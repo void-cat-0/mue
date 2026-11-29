@@ -39,7 +39,10 @@ use mue_core::{
 use taffy::{AvailableSpace, Size};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::{BuildNode, Node, NodeContext, NodeHandle, text::FontState};
+use super::{
+    BuildNode, Node, NodeContext, NodeHandle,
+    text::{FontState, snap_to_pixel},
+};
 use crate::{
     app::runtime::Runtime,
     input::text_input::{
@@ -1315,7 +1318,10 @@ impl BuildNode for TextEditBuilder {
                                     let placeholder_buffer = placeholder_buffer.borrow();
                                     for run in placeholder_buffer.layout_runs() {
                                         let pen =
-                                            vec2(origin.x.round(), (origin.y + run.line_y).round());
+                                            vec2(
+                                                snap_to_pixel(origin.x),
+                                                snap_to_pixel(origin.y + run.line_y),
+                                            );
                                         super::text::draw_run_glyphs(
                                             p,
                                             fonts,
@@ -1328,7 +1334,10 @@ impl BuildNode for TextEditBuilder {
                                 } else {
                                     for run in buffer.layout_runs() {
                                         let pen =
-                                            vec2(origin.x.round(), (origin.y + run.line_y).round());
+                                            vec2(
+                                                snap_to_pixel(origin.x),
+                                                snap_to_pixel(origin.y + run.line_y),
+                                            );
                                         super::text::draw_run_glyphs(
                                             p,
                                             fonts,

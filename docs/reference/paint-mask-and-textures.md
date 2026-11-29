@@ -188,6 +188,9 @@ previously uploaded text/shape meshes. Large text uses retained quads only with 
 solid foreground brush; gradients keep immediate per-vertex sampling. Text cache
 keys track atlas evictions and the block's own glyph residency, not unrelated
 glyph insertions. Fractional layout origins participate in baseline snapping.
+Glyphs are rasterized at the display's pixel density (`screen_dpi_scale`, so
+with `high_dpi` one logical pixel is several glyph pixels) and their origins and
+baselines snap to device pixels, so text stays sharp on high-density screens.
 
 `Style::clip_sector(Sector::new(center, start, end))` clips children to an
 angular sector. `center` is relative to the node's layout origin, angles are

@@ -180,8 +180,50 @@ struct LineBaseline {
 
 impl LineBaseline {
     fn snap(self, origin_y: f32) -> f32 {
-        ((origin_y + self.offset) + self.layout_y).round()
+        snap_to_pixel((origin_y + self.offset) + self.layout_y)
     }
+}
+
+/// Device pixels per logical unit that glyphs are rasterized for. With
+/// `high_dpi` a logical unit spans several device pixels; rasterizing at one
+/// pixel per unit and stretching the bitmap would blur every glyph.
+pub(crate) fn text_scale() -> f32 {
+    let scale = crate::app::viewport::current_dpi_scale();
+    if scale.is_finite() && scale > 0. { scale } else { 1. }
+}
+
+/// Round a logical coordinate to the nearest device pixel, where glyph
+/// bitmaps line up with the screen's pixel grid.
+pub(crate) fn snap_to_pixel(value: f32) -> f32 {
+    let scale = text_scale();
+    (value * scale).round() / scale
+}
+
+/// A glyph rasterized at `scale` device pixels per unit, placed in logical
+/// units for a baseline `pen` on the device pixel grid.
+fn place_glyph(
+    fonts: &mut FontState,
+    glyph: &cosmic_text::LayoutGlyph,
+    pen: crate::math::Vector,
+    scale: f32,
+) -> Option<(Rect, super::atlas::CachedGlyph)> {
+    let physical = glyph.physical((0., 0.), scale);
+    let atlas = fonts
+        .font_atlas
+        .get_or_insert_with(|| Atlas::new(device_page_size()));
+    let cached = atlas.cache_glyph(
+        &mut fonts.font_system,
+        &mut fonts.swash_cache,
+        physical.cache_key,
+    )?;
+    let placement = cached.placement;
+    let rect = Rect::new(
+        (physical.x + placement.left) as f32 / scale + pen.x,
+        (physical.y - placement.top) as f32 / scale + pen.y,
+        placement.width as f32 / scale,
+        placement.height as f32 / scale,
+    );
+    Some((rect, cached))
 }
 
 #[derive(Clone, Copy)]
@@ -403,7 +445,7 @@ impl RetainedTextCache {
             }
         }
         if !same_content {
-            self.glyph_keys = glyph_keys(buffer, content.style.max_lines);
+            self.glyph_keys = glyph_keys(buffer, content.style.max_lines, content.style.scale);
         }
         let before = fonts.atlas_stats();
         let resident_glyphs = pin_glyphs(&self.glyph_keys, fonts);
@@ -544,13 +586,13 @@ fn push_quad(
         .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-fn glyph_keys(buffer: &Buffer, max_lines: Option<usize>) -> Vec<CacheKey> {
+fn glyph_keys(buffer: &Buffer, max_lines: Option<usize>, scale: f32) -> Vec<CacheKey> {
     let mut seen = HashSet::new();
     buffer
         .layout_runs()
         .take(max_lines.unwrap_or(usize::MAX))
         .flat_map(|run| run.glyphs.iter())
-        .map(|glyph| glyph.physical((0., 0.), 1.0).cache_key)
+        .map(|glyph| glyph.physical((0., 0.), scale).cache_key)
         .filter(|&key| seen.insert(key))
         .collect()
 }
@@ -585,6 +627,8 @@ struct RetainedTextStyle {
     strike: bool,
     underline: bool,
     color: Color,
+    /// Device pixels per unit the glyphs are rasterized for.
+    scale: f32,
 }
 
 fn build_retained_text(
@@ -601,6 +645,7 @@ fn build_retained_text(
         strike,
         underline,
         color,
+        scale,
     } = *style;
     let white = retained::white_texture();
     let white_uv = Rect::new(0., 0., 1., 1.);
@@ -618,7 +663,7 @@ fn build_retained_text(
             layout_y: run.line_y,
         };
         let starts: Vec<usize> = batches.iter().map(|batch| batch.indices.len()).collect();
-        let mesh_y = baseline.snap(origin_y) - origin_y.round();
+        let mesh_y = baseline.snap(origin_y) - snap_to_pixel(origin_y);
         let pen = vec2(0., mesh_y);
         // Tight bounds of everything this line contributes. Using the quads
         // themselves instead of the line box keeps glyphs that overhang the
@@ -663,24 +708,9 @@ fn build_retained_text(
             add_bounds(rect);
         }
         for glyph in run.glyphs.iter() {
-            let physical_glyph = glyph.physical((0., 0.), 1.0);
-            let atlas = fonts
-                .font_atlas
-                .get_or_insert_with(|| Atlas::new(device_page_size()));
-            let Some(cached) = atlas.cache_glyph(
-                &mut fonts.font_system,
-                &mut fonts.swash_cache,
-                physical_glyph.cache_key,
-            ) else {
+            let Some((draw_rect, cached)) = place_glyph(fonts, glyph, pen, scale) else {
                 continue;
             };
-            let placement = cached.placement;
-            let draw_rect = Rect::new(
-                (physical_glyph.x + placement.left) as f32 + pen.x,
-                (physical_glyph.y - placement.top) as f32 + pen.y,
-                placement.width as f32,
-                placement.height as f32,
-            );
             let glyph_color = glyph.color_opt.map_or_else(
                 || color,
                 |color| Color::from_rgba(color.r(), color.g(), color.b(), color.a()),
@@ -727,25 +757,11 @@ pub(crate) fn draw_run_glyphs(
     brush: &Brush,
     shader_bounds: Rect,
 ) {
+    let scale = text_scale();
     for glyph in run.glyphs.iter() {
-        let physical_glyph = glyph.physical((0., 0.), 1.0);
-        let atlas = fonts
-            .font_atlas
-            .get_or_insert_with(|| Atlas::new(device_page_size()));
-        let Some(cached) = atlas.cache_glyph(
-            &mut fonts.font_system,
-            &mut fonts.swash_cache,
-            physical_glyph.cache_key,
-        ) else {
+        let Some((draw_rect, cached)) = place_glyph(fonts, glyph, pen, scale) else {
             continue;
         };
-        let placement = cached.placement;
-        let draw_rect = Rect::new(
-            (physical_glyph.x + placement.left) as f32 + pen.x,
-            (physical_glyph.y - placement.top) as f32 + pen.y,
-            placement.width as f32,
-            placement.height as f32,
-        );
         p.draw_texture(
             draw_rect,
             cached.texture,
@@ -962,6 +978,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
             let strike = strike.get();
             let underline = text_underline.get();
             let clip_text = max_lines.is_some() || overflow.get() != TextOverflow::Visible;
+            let glyph_scale = text_scale();
             match &color_brush {
                 Brush::Solid(color) if retained_enabled() => {
                     let mut draw = || {
@@ -979,10 +996,11 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                     strike,
                                     underline,
                                     color: *color,
+                                    scale: glyph_scale,
                                 },
                             },
                             TextPosition {
-                                node_x: bounds.x.round(),
+                                node_x: snap_to_pixel(bounds.x),
                                 node_y: bounds.y,
                                 transform: current_transform(),
                             },
@@ -1019,6 +1037,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                             strike,
                             underline,
                             color: *color,
+                            scale: glyph_scale,
                         },
                     };
                     let same_content = immediate_cache
@@ -1026,12 +1045,12 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                         .as_ref()
                         .is_some_and(|key| key.content == content);
                     if !same_content {
-                        immediate_cache.glyph_keys = glyph_keys(&buffer, max_lines);
+                        immediate_cache.glyph_keys = glyph_keys(&buffer, max_lines, glyph_scale);
                     }
                     let resident_glyphs = pin_glyphs(&immediate_cache.glyph_keys, fonts);
                     Some(ImmediateTextKey {
                         content,
-                        origin: (bounds.x.round(), bounds.y),
+                        origin: (snap_to_pixel(bounds.x), bounds.y),
                         transform,
                         alpha: paint.opacity(),
                         clip,
@@ -1063,7 +1082,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                             offset: y + run.line_i as f32 * spacing,
                             layout_y: run.line_y,
                         };
-                        let pen = vec2(bounds.x.round(), baseline.snap(bounds.y));
+                        let pen = vec2(snap_to_pixel(bounds.x), baseline.snap(bounds.y));
                         if strike {
                             let left = run
                                 .glyphs
@@ -1099,24 +1118,11 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                             }
                         }
                         for glyph in run.glyphs.iter() {
-                            let physical_glyph = glyph.physical((0., 0.), 1.0);
-                            let atlas = fonts
-                                .font_atlas
-                                .get_or_insert_with(|| Atlas::new(device_page_size()));
-                            let Some(cached) = atlas.cache_glyph(
-                                &mut fonts.font_system,
-                                &mut fonts.swash_cache,
-                                physical_glyph.cache_key,
-                            ) else {
+                            let Some((draw_rect, cached)) =
+                                place_glyph(fonts, glyph, pen, glyph_scale)
+                            else {
                                 continue;
                             };
-                            let placement = cached.placement;
-                            let draw_rect = Rect::new(
-                                (physical_glyph.x + placement.left) as f32 + pen.x,
-                                (physical_glyph.y - placement.top) as f32 + pen.y,
-                                placement.width as f32,
-                                placement.height as f32,
-                            );
                             if !text_rect_visible(clip, transform, draw_rect) {
                                 continue;
                             }
