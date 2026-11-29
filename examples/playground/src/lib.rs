@@ -151,6 +151,17 @@ pub extern "C" fn quad_main() {
     );
 }
 
+/// Advance the animation clock only while a page that animates from it is
+/// open. Hidden pages stay mounted, and a clock ticking for them would
+/// re-run their effects (and the app's layout check) on every frame.
+fn advance_clock() {
+    const MOTION: usize = 6;
+    const STYLES: usize = 13;
+    if matches!(SELECTED.with(|selected| selected.get_untracked()), MOTION | STYLES) {
+        styles::update_animation_time(get_time() as f32);
+    }
+}
+
 pub async fn run() {
     responsive::sync();
     // Font parsing is CPU-heavy. Build the database on a blocking thread and
@@ -164,7 +175,7 @@ pub async fn run() {
     let mut sampled_at = get_time();
     loop {
         responsive::sync();
-        styles::update_animation_time(get_time() as f32);
+        advance_clock();
         clear_background(background_color().into());
         if real_app.is_none() {
             let ready = font_db.as_ref().and_then(|resource| {
