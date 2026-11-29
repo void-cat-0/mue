@@ -579,6 +579,7 @@ fn alerts_card() -> Node {
                     ))
             })
             .animation(PresenceAnimation::fade().slide(16., 0.))
+            .collapse(true)
             .style(mue_macroquad::style! { width: 100%; }),
             row((button("Restore alert")
                 .size(ControlSize::Sm)
