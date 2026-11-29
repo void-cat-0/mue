@@ -91,9 +91,13 @@ impl RadioContext {
     /// first enabled one while nothing (enabled) is selected.
     fn is_tab_stop(&self, value: &str) -> bool {
         self.version.get();
-        let selected = self.state.get();
+        // While the group is disposed, a radio's cleanup can re-run its
+        // siblings after the group's value is gone.
+        let Some(selected) = self.state.signal().try_get_clone() else {
+            return false;
+        };
         let entries = self.entries.borrow();
-        let enabled = |entry: &&Entry| !entry.disabled.get();
+        let enabled = |entry: &&Entry| !entry.disabled.try_get().unwrap_or(true);
         if entries
             .iter()
             .filter(enabled)
