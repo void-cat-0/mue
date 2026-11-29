@@ -1008,7 +1008,7 @@ impl ShapesBuilder<'_> {
     }
 
     /// Fill an axis-aligned rectangle. Interior samples follow the shader.
-    pub(crate) fn fill_rect<S>(&mut self, rect: Rect, shader: S)
+    pub fn fill_rect<S>(&mut self, rect: Rect, shader: S)
     where
         S: IntoShader,
     {
@@ -1017,7 +1017,7 @@ impl ShapesBuilder<'_> {
     }
 
     /// Fill a rectangle with per-corner radii, sampling the interior for gradients.
-    pub(crate) fn fill_rounded_rect<S>(&mut self, rect: Rect, radii: CornerRadii, shader: S)
+    pub fn fill_rounded_rect<S>(&mut self, rect: Rect, radii: CornerRadii, shader: S)
     where
         S: IntoShader,
     {
