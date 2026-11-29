@@ -261,6 +261,14 @@ impl BuildNode for AlertBuilder {
             })
             .into()
         };
+        // The mark inside the icon's circle. The subtle background is
+        // translucent in dark mode, so it cannot stand in for a cut-out there.
+        let glyph_color: Prop<Brush> = computed(move |_| match (solid.get(), dark.get()) {
+            (true, _) => background.get_clone(),
+            (false, false) => Brush::Solid(Color::WHITE),
+            (false, true) => Brush::Solid(Palette::Gray.shade(900)),
+        })
+        .into();
         provide_part(AlertContext {
             foreground: foreground.clone(),
         });
@@ -296,7 +304,7 @@ impl BuildNode for AlertBuilder {
                 StatusIcon {
                     status,
                     color: icon_color,
-                    glyph: background.into(),
+                    glyph: glyph_color,
                     style: Style::new(),
                 }
                 .width(Size::Rem(1.25))
