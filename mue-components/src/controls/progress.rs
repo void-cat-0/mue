@@ -25,7 +25,7 @@
 //! # });
 //! ```
 
-use std::f32::consts::PI;
+use std::{cell::Cell, f32::consts::PI, rc::Rc};
 
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -169,10 +169,13 @@ impl BuildNode for Stripes {
             let rect = use_layout(style).rect;
             let paint = use_paint(style);
             let rem = root_font_size();
-            let mut shift = 0_f32;
+            // Shared by both hooks: an f32 moved into each closure would be
+            // two separate copies, and the painter's would never change.
+            let shift = Rc::new(Cell::new(0_f32));
+            let clock = shift.clone();
             style.on_update.append(move |dt| {
                 if moving.get_untracked() {
-                    shift += dt;
+                    clock.set((clock.get() + dt) % 1.);
                 }
             });
             style.on_render.append(move |_| {
@@ -182,7 +185,7 @@ impl BuildNode for Stripes {
                 }
                 // Chakra: 45° white stripes, one per rem, moving one period a second.
                 let period = rem.get_untracked().max(4.);
-                let offset = (shift % 1.) * period;
+                let offset = shift.get() * period;
                 let h = rect.h;
                 let brush = Brush::Solid(white_alpha(0.15));
                 paint.draw(|p| {
@@ -232,10 +235,11 @@ impl BuildNode for Sliding {
             let rect = use_layout(style).rect;
             let paint = use_paint(style);
             let rem = root_font_size();
-            let mut phase = 0_f32;
+            let phase = Rc::new(Cell::new(0_f32));
+            let clock = phase.clone();
             style.on_update.append(move |dt| {
                 if shown.get_untracked() {
-                    phase = (phase + dt) % 1.;
+                    clock.set((clock.get() + dt) % 1.);
                 }
             });
             style.on_render.append(move |_| {
@@ -244,7 +248,7 @@ impl BuildNode for Sliding {
                     return;
                 }
                 // 40 % of the track slides from -40 % to 100 % once a second.
-                let start = rect.x + rect.w * (-0.4 + 1.4 * phase);
+                let start = rect.x + rect.w * (-0.4 + 1.4 * phase.get());
                 let left = start.max(rect.x);
                 let right = (start + rect.w * 0.4).min(rect.right());
                 if right <= left {
@@ -482,8 +486,9 @@ impl BuildNode for Ring {
         ctx.finish(Style::new(), move |style| {
             let rect = use_layout(style).rect;
             let paint = use_paint(style);
-            let mut time = 0_f32;
-            style.on_update.append(move |dt| time += dt);
+            let time = Rc::new(Cell::new(0_f32));
+            let clock = time.clone();
+            style.on_update.append(move |dt| clock.set(clock.get() + dt));
             style.on_render.append(move |_| {
                 let rect = rect.get_untracked();
                 let d = rect.w.min(rect.h);
@@ -493,6 +498,7 @@ impl BuildNode for Ring {
                 let width = (d * thickness).max(1.);
                 let radius = (d - width) / 2.;
                 let center = rect.center();
+                let time = time.get();
                 let (start, sweep) = if indeterminate.get_untracked() {
                     // Chakra's spin: a turn every 2 s while the arc breathes.
                     let start = (time * PI) % (2. * PI) - PI / 2.;
