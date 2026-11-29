@@ -274,6 +274,7 @@ impl BuildNode for AlertBuilder {
             .width(Size::Percent(100.))
             .padding_x(Size::Rem(1.))
             .padding_y(Size::Rem(0.75))
+            .gap(Size::Rem(0.75))
             .padding_left(left_accent.map(|on| Size::Rem(if on { 0.75 } else { 1. })))
             .padding_top(top_accent.map(|on| Size::Rem(if on { 0.5 } else { 0.75 })))
             .border_left(left_accent.map(|on| if on { Size::Rem(0.25) } else { Size::Px(0.) }))
