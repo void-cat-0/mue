@@ -144,9 +144,9 @@ pub struct ButtonBuilder {
     disabled: Prop<bool>,
     loading: Prop<bool>,
     loading_text: Option<Prop<Rc<str>>>,
-    left_icon: Option<Node>,
-    right_icon: Option<Node>,
-    icon: Option<Node>,
+    left_icon: Option<Deferred>,
+    right_icon: Option<Deferred>,
+    icon: Option<Deferred>,
     full_width: bool,
     action: Option<Box<dyn FnMut()>>,
     style: Style,
@@ -186,10 +186,10 @@ pub fn button(label: impl Into<Prop<Rc<str>>>) -> ButtonBuilder {
 ///
 /// let _close = icon_button(text("✕")).on_activate(|| {});
 /// ```
-pub fn icon_button(icon: impl IntoNode) -> ButtonBuilder {
+pub fn icon_button(icon: impl IntoNode + 'static) -> ButtonBuilder {
     ButtonBuilder {
         label: None,
-        icon: Some(icon.into_node()),
+        icon: Some(deferred(icon)),
         variant: ButtonVariant::Ghost,
         ..button("")
     }
@@ -240,14 +240,14 @@ impl ButtonBuilder {
     }
 
     /// An icon before the label.
-    pub fn left_icon(mut self, icon: impl IntoNode) -> Self {
-        self.left_icon = Some(icon.into_node());
+    pub fn left_icon(mut self, icon: impl IntoNode + 'static) -> Self {
+        self.left_icon = Some(deferred(icon));
         self
     }
 
     /// An icon after the label.
-    pub fn right_icon(mut self, icon: impl IntoNode) -> Self {
-        self.right_icon = Some(icon.into_node());
+    pub fn right_icon(mut self, icon: impl IntoNode + 'static) -> Self {
+        self.right_icon = Some(deferred(icon));
         self
     }
 
@@ -400,11 +400,16 @@ impl BuildNode for ButtonBuilder {
             if let Some(loading_text) = loading_text {
                 children.push(text(loading_text).color(foreground).display(visible(is_loading)).into_node());
             }
+            // Icons are built here, inside the button, so they take its
+            // text color (chevrons, icons, spinners) whatever the variant.
+            let icon_node =
+                |icon: Deferred| mue_macroquad::inherit::provide_foreground(foreground, icon).into_node();
             let content: Vec<Node> = left_icon
+                .map(icon_node)
                 .into_iter()
-                .chain(icon)
+                .chain(icon.map(icon_node))
                 .chain(label.map(|label| text(label).color(foreground).into_node()))
-                .chain(right_icon)
+                .chain(right_icon.map(icon_node))
                 .collect();
             if !content.is_empty() {
                 let content = flexbox()
@@ -424,6 +429,13 @@ impl BuildNode for ButtonBuilder {
             use_container(style);
         })
     }
+}
+
+/// An icon built when its button is.
+type Deferred = Box<dyn FnOnce() -> Node>;
+
+fn deferred(icon: impl IntoNode + 'static) -> Deferred {
+    Box::new(move || icon.into_node())
 }
 
 fn visible(shown: ReadSignal<bool>) -> Prop<Display> {

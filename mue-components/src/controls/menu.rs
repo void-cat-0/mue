@@ -239,7 +239,6 @@ fn press_is_inside<'a>(
 
 /// A painted downward chevron in the inherited text color.
 struct Chevron {
-    color: Prop<Brush>,
     style: Style,
 }
 
@@ -251,7 +250,9 @@ impl Styleable for Chevron {
 
 impl BuildNode for Chevron {
     fn build(self, mut ctx: NodeContext) -> Node {
-        let Self { color, style } = self;
+        let Self { style } = self;
+        // Built inside the button: its text color is inherited.
+        let color = mue_macroquad::inherit::inherited_foreground().unwrap_or_else(system::fg);
         ctx.push_style(style);
         ctx.finish(Style::new(), move |style| {
             let rect = use_layout(style).rect;
@@ -339,7 +340,6 @@ impl BuildNode for MenuButtonBuilder {
         if chevron {
             button = button.right_icon(
                 Chevron {
-                    color: system::fg(),
                     style: Style::new(),
                 }
                 .width(Size::Rem(1.))
