@@ -483,6 +483,16 @@ fn tabs_card() -> Node {
             caption("Soft rounded"),
             make(TabsVariant::SoftRounded, Palette::Teal, false),
             mono(show(*selected, move |index| format!("selected tab {index} ({})", names.get(*index).unwrap_or(&"?")))),
+            separator(),
+            caption("Uncontrolled, default_index(2)"),
+            tabs().default_index(2).variant(TabsVariant::SoftRounded).children((
+                tab_list().children((tab("One"), tab("Two"), tab("Three"))),
+                tab_panels().children((
+                    tab_panel().children(hint("First")),
+                    tab_panel().children(hint("Second")),
+                    tab_panel().children(hint("Starts here: the third")),
+                )),
+            )),
         )),
     )
 }
@@ -505,6 +515,8 @@ fn popups_card() -> Node {
                 tip(Placement::Left, "Left"),
                 tip(Placement::Right, "Right"),
                 tooltip("Opens at once", icon_button(text("?")).variant(ButtonVariant::Subtle)).open_delay(0.),
+                tooltip("Lingers for a second after you leave", button("Slow close").size(ControlSize::Sm).variant(ButtonVariant::Ghost))
+                    .close_delay(1.),
             )),
             caption("Menus"),
             row((
@@ -519,6 +531,14 @@ fn popups_card() -> Node {
                             menu_item("Archive").on_select(pick("Archive")),
                             menu_item("Delete").disabled(true),
                         )),
+                    )),
+                )),
+                menu().close_on_select(false).children((
+                    menu_button("Stays open").variant(ButtonVariant::Ghost),
+                    menu_list().children((
+                        menu_item("Bold").on_select(pick("Bold")),
+                        menu_item("Italic").on_select(pick("Italic")),
+                        menu_item("Underline").on_select(pick("Underline")),
                     )),
                 )),
                 menu().placement(Placement::TopStart).children((
@@ -603,9 +623,35 @@ fn toasts_card() -> Node {
                 .show();
         }
     };
+    // A toast that stays until closed from code.
+    let sticky = signal(None::<ToastId>);
+    let sticky_row = row((
+        button("Sticky toast").size(ControlSize::Sm).variant(ButtonVariant::Outline).on_activate(move || {
+            if sticky.get_untracked().is_none() {
+                let id = toast("Sticky")
+                    .description("duration(None): it stays until closed.")
+                    .closable(false)
+                    .duration(None)
+                    .position(position.get_untracked())
+                    .show();
+                sticky.set(Some(id));
+            }
+        }),
+        button("Close sticky").size(ControlSize::Sm).variant(ButtonVariant::Ghost).disabled(sticky.map(|id| id.is_none())).on_activate(move || {
+            if let Some(id) = sticky.get_untracked() {
+                close_toast(id);
+                sticky.set(None);
+            }
+        }),
+        button("Close all").size(ControlSize::Sm).variant(ButtonVariant::Ghost).on_activate(move || {
+            close_all_toasts();
+            sticky.set(None);
+        }),
+    ));
     card(
         "Toasts",
         groups((
+            sticky_row,
             field(
                 "Position",
                 picker(
@@ -862,6 +908,7 @@ fn disclosure_card() -> Node {
             caption("Stat and kbd"),
             row((
                 stat("Sales", "£ 340.20").help("Feb 12 – Feb 28").change(StatChange::Increase, "23.4%"),
+                separator().orientation(Orientation::Vertical).style(mue_macroquad::style! { height: {u(56.)}; }),
                 stat("Returns", "12").change(StatChange::Decrease, "4.1%"),
                 hstack()
                     .style(mue_macroquad::style! { gap: {u(4.)}; align-items: center; })
@@ -905,6 +952,8 @@ pub fn page() -> Node {
                     "The drawer slides in from each edge and closes on the backdrop",
                     "The dismissed alert fades out and returns",
                     "Toasts slide in at the chosen position, close by themselves, and the stack closes the gap",
+                    "The sticky toast stays until Close sticky; Close all empties every stack",
+                    "Slow close lingers a second; Stays open keeps its menu open after a pick",
                     "The dialog keeps focus and closes on Escape, back, and backdrop",
                     "Controls fit at every zoom level and on a phone",
                 ],
