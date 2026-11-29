@@ -1000,7 +1000,7 @@ impl SceneForest {
                 let Some(children) = children else { continue };
                 // Test identity before descending, including layoutless cycles.
                 self.add(node, parent, index)?;
-                if let Some(children) = children.try_get_clone_untracked() {
+                if let Some(children) = children.try_get_rc_untracked() {
                     self.pending
                         .extend(children.iter().rev().map(|&child| (child, Some(node))));
                 }
