@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use cosmic_text::{CacheKey, FontSystem, Placement, SwashCache, SwashContent};
 use guillotiere::euclid::{Size2D, UnknownUnit, size2};
@@ -268,8 +268,8 @@ impl Atlas {
             max_pages: MAX_PAGES,
             pass: 1,
             pages: Vec::new(),
-            glyphs: HashMap::new(),
-            empty: HashSet::new(),
+            glyphs: HashMap::default(),
+            empty: HashSet::default(),
             candidates: Vec::new(),
             candidates_pass: None,
             stats: GlyphAtlasStats::default(),

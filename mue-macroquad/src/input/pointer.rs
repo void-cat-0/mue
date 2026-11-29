@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
     fmt,
     rc::Rc,
 };
@@ -8,6 +7,7 @@ use std::{
 use bitflags::bitflags;
 use glam::vec2;
 use indexmap::IndexSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use miniquad::{EventHandler, MouseButton};
 
 use slotmap::Key;
@@ -242,7 +242,7 @@ impl ClaimToken {
 struct PointerGestureState {
     nodes: IndexSet<NodeRef>,
     gestures: RefCell<IndexSet<GestureId>>,
-    dismissed: RefCell<HashSet<GestureId>>,
+    dismissed: RefCell<FxHashSet<GestureId>>,
     claimed_by: RefCell<GestureId>,
     active: Cell<bool>,
 }
@@ -688,7 +688,7 @@ impl PointerTrack {
 pub struct PointerManager {
     root_node: NodeRef,
     subscriber: InputSubscriber,
-    tracks: HashMap<PointerId, PointerTrack>,
+    tracks: FxHashMap<PointerId, PointerTrack>,
     hover: HoverState,
     // Fallback for position events without a source scale.
     dpi_scale: f32,
@@ -723,7 +723,7 @@ impl PointerManager {
         Self {
             root_node: NodeRef::null(),
             subscriber: InputSubscriber::new(),
-            tracks: HashMap::new(),
+            tracks: FxHashMap::default(),
             hover,
             dpi_scale: screen_scale(),
             next_dpi_scale: None,

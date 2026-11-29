@@ -587,7 +587,7 @@ fn push_quad(
 }
 
 fn glyph_keys(buffer: &Buffer, max_lines: Option<usize>, scale: f32) -> Vec<CacheKey> {
-    let mut seen = HashSet::new();
+    let mut seen = rustc_hash::FxHashSet::default();
     buffer
         .layout_runs()
         .take(max_lines.unwrap_or(usize::MAX))

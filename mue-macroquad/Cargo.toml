@@ -23,6 +23,7 @@ mue-macros = { workspace = true }
 ordered-float = "5.3.0"
 paste = "1.0.15"
 roxmltree = "0.20"
+rustc-hash = "2.1"
 slotmap = { workspace = true }
 smallvec = { workspace = true }
 taffy = { workspace = true }

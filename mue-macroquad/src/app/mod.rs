@@ -47,7 +47,7 @@ use mue_core::{batch, task};
 use ordered_float::NotNan;
 use std::{
     any::Any,
-    collections::{HashMap, VecDeque},
+    collections::VecDeque,
     mem,
     rc::Rc,
     sync::{Arc, atomic::Ordering},
@@ -962,8 +962,8 @@ impl SceneLayout {
 
 #[derive(Default)]
 struct SceneForest {
-    nodes: HashMap<NodeRef, NodeLocation>,
-    layouts: HashMap<taffy::NodeId, usize>,
+    nodes: rustc_hash::FxHashMap<NodeRef, NodeLocation>,
+    layouts: rustc_hash::FxHashMap<taffy::NodeId, usize>,
     pending: Vec<(NodeRef, Option<NodeRef>)>,
 }
 
