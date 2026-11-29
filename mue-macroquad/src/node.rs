@@ -93,6 +93,11 @@ pub(crate) struct NodeInner {
     transform_origin: Prop<TransformOrigin>,
     pub(crate) font_size: Option<Prop<FontSize>>,
     pub(crate) computed_font_size: Signal<f32>,
+    /// Bounds of this node's subtree after its own and its descendants'
+    /// transforms, in its parent's drawing space, as of the last published
+    /// geometry. `None` when unknown (3D transforms, nodes without layout):
+    /// such subtrees are never culled.
+    pub(crate) ink_bounds: Option<Rect>,
 
     pub(crate) children: Owned<Children>,
 }
@@ -135,6 +140,13 @@ impl NodeTransform {
 }
 
 impl NodeInner {
+    /// Whether the node has no transform at all (the common case), without
+    /// reading any signal.
+    pub(crate) fn has_no_transform(&self) -> bool {
+        matches!(self.matrix_transform, Prop::Static(matrix) if matrix == Matrix::IDENTITY)
+            && matches!(&self.transform_list, Prop::Static(list) if list.0.is_empty())
+    }
+
     pub(crate) fn transform(&self) -> NodeTransform {
         NodeTransform {
             rect: *self.layout.rect,
@@ -176,6 +188,7 @@ impl NodeInner {
             transform_origin: Prop::default(),
             font_size: None,
             computed_font_size: Signal::null(),
+            ink_bounds: None,
 
             children,
         }
@@ -279,13 +292,21 @@ impl NodeRef {
     fn render_inner(&self) {
         // Keep the per-level call chain short: debug builds recurse once per
         // tree level and the main thread's stack is small on some platforms.
-        let Some((transform, offscreen, layout_id)) = Runtime::with(|rt| {
+        let Some((transform, offscreen, layout_id, ink)) = Runtime::with(|rt| {
             let nodes = rt.nodes.borrow();
             let node = nodes.get(self.id)?;
-            Some((node.transform(), node.offscreen.clone(), node.layout_id))
+            Some((
+                node.transform(),
+                node.offscreen.clone(),
+                node.layout_id,
+                node.ink_bounds,
+            ))
         }) else {
             return;
         };
+        if ink.is_some_and(outside_clip) {
+            return;
+        }
         if layout_id.is_some_and(layout_hidden) {
             return;
         }
@@ -349,6 +370,31 @@ impl NodeRef {
         }
         Runtime::with(|rt| rt.invoke_hook(self.id, |hooks| &mut hooks.after_children, &()));
     }
+}
+
+/// How far painting may reach outside a subtree's layout bounds: shadows,
+/// outlines, focus rings, and glyph overhang.
+const INK_MARGIN: f32 = 96.;
+
+/// Whether a subtree with these ink bounds (in the current drawing space)
+/// lies entirely outside the active clip, so drawing it would produce
+/// nothing. Long scrolled pages draw only what is near the viewport.
+fn outside_clip(ink: Rect) -> bool {
+    let Some(clip) = crate::paint::current_clip_logical() else {
+        return false;
+    };
+    let transform = crate::paint::current_transform();
+    if transform.row(2) != glam::Vec3::Z {
+        return false;
+    }
+    let ink = Rect::new(
+        ink.x - INK_MARGIN,
+        ink.y - INK_MARGIN,
+        ink.w + 2. * INK_MARGIN,
+        ink.h + 2. * INK_MARGIN,
+    );
+    clip.intersect(&crate::paint::transform_rect(transform, ink))
+        .is_none()
 }
 
 /// Whether a layout node is `display: none`: its subtree has zero-size

@@ -222,7 +222,41 @@ impl NodeRef {
                 return false;
             }
         }
+        self.publish_ink_bounds(geometry.map(|(_, rect, _, _)| rect), &children);
         true
+    }
+
+    /// Record the subtree's bounds for render culling, after its children's.
+    fn publish_ink_bounds(&self, rect: Option<Rect>, children: &[NodeRef]) {
+        Runtime::with(|rt| {
+            let mut nodes = rt.nodes.borrow_mut();
+            let mut bounds = rect;
+            let mut known = rect.is_some() || !children.is_empty();
+            for child in children {
+                match nodes.get(child.id).and_then(|child| child.ink_bounds) {
+                    Some(ink) => bounds = Some(bounds.map_or(ink, |bounds| bounds.union(&ink))),
+                    None => known = false,
+                }
+            }
+            let Some(node) = nodes.get_mut(self.id) else {
+                return;
+            };
+            node.ink_bounds = match bounds.filter(|_| known) {
+                Some(bounds) if node.has_no_transform() => Some(bounds),
+                Some(bounds) => {
+                    let transform = node.transform();
+                    drop(nodes);
+                    let matrix = mue_core::effect::untracked(|| transform.resolve());
+                    let ink = (matrix.row(2) == glam::Vec3::Z && matrix.is_finite())
+                        .then(|| crate::paint::transform_rect(matrix, bounds));
+                    if let Some(node) = rt.nodes.borrow_mut().get_mut(self.id) {
+                        node.ink_bounds = ink;
+                    }
+                    return;
+                }
+                None => None,
+            };
+        });
     }
 }
 
