@@ -625,6 +625,95 @@ fn push_fringe(
     }
 }
 
+/// Antialias a stroke mesh: a strip `width` wide outward from every edge
+/// of its outline (edges used by one triangle only), fading from the stroke
+/// color to transparent. Where two outline edges meet, the strip follows
+/// their miter so it has no gaps at corners.
+fn push_stroke_fringe(
+    buffers: &mut VertexBuffers<Vertex, u32>,
+    shader: &impl Shader,
+    transform: Matrix,
+    alpha: f32,
+    mesh: &VertexBuffers<Vector, u32>,
+    width: f32,
+) {
+    use rustc_hash::FxHashMap;
+    // Lyon repeats positions across joins: identify vertices by position.
+    let quantum = 1024. / width.max(1e-6);
+    let key = |p: Vector| ((p.x * quantum).round() as i64, (p.y * quantum).round() as i64);
+    let mut ids: FxHashMap<(i64, i64), u32> = FxHashMap::default();
+    let mut points: Vec<Vector> = Vec::new();
+    let canonical: Vec<u32> = mesh
+        .vertices
+        .iter()
+        .map(|&p| {
+            *ids.entry(key(p)).or_insert_with(|| {
+                points.push(p);
+                points.len() as u32 - 1
+            })
+        })
+        .collect();
+    // Undirected edge -> (uses, outward normal of its last use, endpoints).
+    let mut edges: FxHashMap<(u32, u32), (u32, Vector, (u32, u32))> = FxHashMap::default();
+    for triangle in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = triangle.map(|index| canonical[index as usize]);
+        if a == b || b == c || a == c {
+            continue;
+        }
+        for (u, v, w) in [(a, b, c), (b, c, a), (c, a, b)] {
+            let (pu, pv, pw) = (points[u as usize], points[v as usize], points[w as usize]);
+            let d = (pv - pu).normalize_or_zero();
+            let mut normal = vec2(d.y, -d.x);
+            // Point away from the triangle's third corner.
+            if normal.dot(pw - (pu + pv) * 0.5) > 0. {
+                normal = -normal;
+            }
+            let entry = edges
+                .entry((u.min(v), u.max(v)))
+                .or_insert((0, normal, (u, v)));
+            entry.0 += 1;
+            entry.1 = normal;
+        }
+    }
+    let outline: Vec<(u32, u32, Vector)> = edges
+        .values()
+        .filter(|(uses, normal, _)| *uses == 1 && *normal != Vector::ZERO)
+        .map(|(_, normal, (u, v))| (*u, *v, *normal))
+        .collect();
+    // Per vertex: the normals of the outline edges that touch it.
+    let mut touching: FxHashMap<u32, SmallVec<[Vector; 2]>> = FxHashMap::default();
+    for &(u, v, normal) in &outline {
+        touching.entry(u).or_default().push(normal);
+        touching.entry(v).or_default().push(normal);
+    }
+    let offset = |vertex: u32, edge_normal: Vector| -> Vector {
+        match touching.get(&vertex).map(|normals| normals.as_slice()) {
+            Some(&[a, b]) => {
+                let miter = (a + b).normalize_or_zero();
+                if miter == Vector::ZERO {
+                    edge_normal * width
+                } else {
+                    miter * (width / miter.dot(edge_normal).max(0.35))
+                }
+            }
+            _ => edge_normal * width,
+        }
+    };
+    for (u, v, normal) in outline {
+        let (pu, pv) = (points[u as usize], points[v as usize]);
+        let base = buffers.vertices.len() as u32;
+        buffers.vertices.extend([
+            shader.new_vertex(&transform, &pu, alpha),
+            shader.new_vertex(&transform, &pv, alpha),
+            shader.new_vertex(&transform, &(pv + offset(v, normal)), 0.),
+            shader.new_vertex(&transform, &(pu + offset(u, normal)), 0.),
+        ]);
+        buffers
+            .indices
+            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+}
+
 struct Inner<'a> {
     cache: &'a mut Cache,
 
@@ -1011,15 +1100,52 @@ impl ShapesBuilder<'_> {
     }
 
     /// Stroke a path with the given line style.
+    /// Stroke `path`, with antialiased edges: the stroke is tessellated one
+    /// device pixel narrower, and a one-pixel strip fading to transparent is
+    /// added along its outline, so the edge sits where `style.width` puts it.
     pub fn stroke<S: IntoShader>(&mut self, path: &PathData, style: &StrokeStyle, shader: S) {
         if style.width <= 0. {
             return;
         }
-        let options = style.options(self.stroke_options.tolerance);
-        self.inner
-            .build(self.shapes, shader.into_shader(), |cache, builder| {
-                cache.stroke_tess.tessellate(path.iter(), &options, builder)
-            });
+        let shader = shader.into_shader();
+        let transform = self.inner.transform;
+        let pixel = 1. / device_scale(transform);
+        // Strokes thinner than a pixel keep a sliver of core and fade by
+        // their coverage instead.
+        let coverage = (style.width / pixel).min(1.);
+        let alpha = self.inner.alpha * coverage;
+        let core = StrokeStyle {
+            width: (style.width - pixel).max(pixel * 0.05),
+            ..*style
+        };
+        let options = core.options(self.stroke_options.tolerance);
+        let mut geometry = VertexBuffers::<Vector, u32>::new();
+        if self
+            .inner
+            .cache
+            .stroke_tess
+            .tessellate(
+                path.iter(),
+                &options,
+                &mut BuffersBuilder::new(&mut geometry, |vertex: StrokeVertex| {
+                    let p = vertex.position();
+                    vec2(p.x, p.y)
+                }),
+            )
+            .is_err()
+        {
+            return;
+        }
+        let mut buffers = VertexBuffers::<Vertex, u32>::new();
+        buffers.vertices.extend(
+            geometry
+                .vertices
+                .iter()
+                .map(|point| shader.new_vertex(&transform, point, alpha)),
+        );
+        buffers.indices.extend_from_slice(&geometry.indices);
+        push_stroke_fringe(&mut buffers, &shader, transform, alpha, &geometry, pixel);
+        append_mesh(self.shapes, shader.texture(), buffers);
     }
 
     /// Fill an axis-aligned rectangle. Interior samples follow the shader.

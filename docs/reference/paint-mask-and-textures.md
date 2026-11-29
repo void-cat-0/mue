@@ -52,12 +52,13 @@ hidden retained nodes too. Paint-building callbacks and their property producers
 should be pure geometry/value computations, not recursively draw or build nodes
 while the shared tessellator is borrowed.
 
-Filled shapes have antialiased edges: rounded backgrounds, borders,
-outlines, backdrop shapes, and vector path fills get a strip one device pixel
-wide along their outline that fades to transparent. The strip is ordinary
-geometry, so antialiased shapes still batch with everything else and need no
-multisampling. Straight axis-aligned rectangles have no fringe, and strokes are
-not antialiased yet.
+Shapes have antialiased edges: rounded backgrounds, borders, outlines,
+backdrop shapes, vector path fills, and strokes get a strip one device pixel
+wide along their outline that fades to transparent (a stroke is tessellated one
+pixel narrower first, so its edge stays where its width puts it; strokes
+thinner than a pixel fade by their coverage). The strip is ordinary geometry,
+so antialiased shapes still batch with everything else and need no
+multisampling. Straight axis-aligned rectangles have no fringe.
 
 `corner-shape` (CSS Borders 4) changes the curve inside each corner's radius
 box: `round` (the default), `squircle`, `bevel` (a straight cut), `scoop`
