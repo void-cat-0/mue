@@ -35,7 +35,7 @@ use mue_macroquad::{
     node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox, flexbox::use_container, text, use_rect},
     overlay::layer::{Layer, teleport},
     paint::{
-        path::{FillRule, PathData},
+        path::{FillRule, PathData, StrokeStyle},
         shader::Brush,
         use_paint,
     },
@@ -211,7 +211,9 @@ impl BuildNode for TooltipBuilder {
                         // painted twice while it fades.
                         Bubble {
                             color: background.clone(),
+                            border: None,
                             arrow: has_arrow.then_some(arrow_size),
+                            radius: 0.125,
                             style: Style::new(),
                         }
                             .transform_list(transform)
@@ -281,10 +283,14 @@ impl BuildNode for TooltipBuilder {
 /// The tooltip's bubble: a flex container that fills a rounded rectangle
 /// in `color`, with an arrow of `arrow` (the side of the square it is cut
 /// from) on the side facing the anchor. Body and arrow are one outline.
-struct Bubble {
-    color: Prop<Brush>,
-    arrow: Option<f32>,
-    style: Style,
+pub(crate) struct Bubble {
+    pub(crate) color: Prop<Brush>,
+    /// A 1-pixel outline around body and arrow (popovers have one).
+    pub(crate) border: Option<Prop<Brush>>,
+    pub(crate) arrow: Option<f32>,
+    /// Corner radius in `rem`.
+    pub(crate) radius: f32,
+    pub(crate) style: Style,
 }
 
 impl Styleable for Bubble {
@@ -295,7 +301,13 @@ impl Styleable for Bubble {
 
 impl BuildNode for Bubble {
     fn build(self, mut ctx: NodeContext) -> Node {
-        let Self { color, arrow, style } = self;
+        let Self {
+            color,
+            border,
+            arrow,
+            radius,
+            style,
+        } = self;
         // Built inside `anchored`, so its placement is available here.
         let anchor = use_anchor();
         ctx.push_style(style);
@@ -310,13 +322,19 @@ impl BuildNode for Bubble {
                 if rect.w <= 0. || rect.h <= 0. {
                     return;
                 }
-                let radius = (0.125 * rem.get_untracked()).min(rect.w / 2.).min(rect.h / 2.);
+                let radius = (radius * rem.get_untracked()).min(rect.w / 2.).min(rect.h / 2.);
                 let notch = arrow.zip(anchor).map(|(size, anchor)| {
                     (anchor.placement.get_untracked(), anchor.arrow.get_untracked(), size)
                 });
                 let outline = bubble_outline(rect, radius, notch);
                 let brush = color.get_clone_untracked();
-                paint.draw(|p| p.fill(&outline, FillRule::NonZero, brush.shader(rect)));
+                let edge = border.as_ref().map(|border| border.get_clone_untracked());
+                paint.draw(|p| {
+                    p.fill(&outline, FillRule::NonZero, brush.shader(rect));
+                    if let Some(edge) = &edge {
+                        p.stroke(&outline, &StrokeStyle::new(1.), edge.shader(rect));
+                    }
+                });
             });
         })
     }
@@ -325,7 +343,7 @@ impl BuildNode for Bubble {
 /// A rounded rectangle, with an isosceles arrow (of a `size` square turned
 /// 45°: half its diagonal deep) at `along` on the side facing the anchor of
 /// `placement`.
-fn bubble_outline(rect: Rect, radius: f32, notch: Option<(Placement, f32, f32)>) -> PathData {
+pub(crate) fn bubble_outline(rect: Rect, radius: f32, notch: Option<(Placement, f32, f32)>) -> PathData {
     const ARC: usize = 6;
     // Corners clockwise from the top left, each with its arc's start angle
     // (y points down), then the side that follows it.

@@ -148,6 +148,8 @@ pub struct ButtonBuilder {
     right_icon: Option<Deferred>,
     icon: Option<Deferred>,
     full_width: bool,
+    /// Label at the start, right icon at the end (a select's field).
+    spread: bool,
     action: Option<Box<dyn FnMut()>>,
     style: Style,
 }
@@ -173,6 +175,7 @@ pub fn button(label: impl Into<Prop<Rc<str>>>) -> ButtonBuilder {
         right_icon: None,
         icon: None,
         full_width: false,
+        spread: false,
         action: None,
         style: Style::new(),
     }
@@ -196,6 +199,13 @@ pub fn icon_button(icon: impl IntoNode + 'static) -> ButtonBuilder {
 }
 
 impl ButtonBuilder {
+    /// Put the label at the start and the right icon at the end, filling
+    /// the button's width.
+    pub(crate) fn spread(mut self) -> Self {
+        self.spread = true;
+        self
+    }
+
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
         self
@@ -283,6 +293,7 @@ impl BuildNode for ButtonBuilder {
             right_icon,
             icon,
             full_width,
+            spread,
             mut action,
             style,
         } = self;
@@ -412,11 +423,14 @@ impl BuildNode for ButtonBuilder {
                 .chain(right_icon.map(icon_node))
                 .collect();
             if !content.is_empty() {
-                let content = flexbox()
+                let mut content = flexbox()
                     .flex_row()
                     .items_center()
                     .gap(size.gap())
                     .children(content);
+                if spread {
+                    content = content.flex_grow(1.).justify_between();
+                }
                 children.push(if has_loading_text {
                     // The loading text replaces the label.
                     content.display(visible(idle)).into_node()

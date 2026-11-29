@@ -158,12 +158,14 @@ impl BuildNode for OverlayHostBuilder {
             .keep_mounted(true)
             .animation(PresenceAnimation::fade())
             .transition(transition)
-            .style(style)
             .absolute()
             .inset((Size::Px(0.),))
             .items_center()
             .justify_center()
             .background(backdrop)
+            // Last, so builder styles can move the content (a drawer
+            // aligns it to an edge).
+            .style(style)
             .on_pointer_event(|_| {})
             .on_activate(on_backdrop)
         })

@@ -240,9 +240,14 @@ fn press_is_inside<'a>(
     within && path.clone().all(|hit| hit.contains(node))
 }
 
-/// A painted downward chevron in the inherited text color.
-struct Chevron {
+/// A painted downward chevron in the inherited text color (also used by
+/// the accordion and select).
+pub(crate) struct Chevron {
     style: Style,
+}
+
+pub(crate) fn chevron() -> Chevron {
+    Chevron { style: Style::new() }
 }
 
 impl Styleable for Chevron {
@@ -332,6 +337,14 @@ impl MenuButtonBuilder {
 impl Styleable for MenuButtonBuilder {
     fn style_mut(&mut self) -> &mut Style {
         self.button.style_mut()
+    }
+}
+
+impl MenuButtonBuilder {
+    /// Label at the start, chevron at the end (a select's field).
+    pub(crate) fn spread(mut self) -> Self {
+        self.button = self.button.spread();
+        self
     }
 }
 

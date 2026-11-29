@@ -74,6 +74,8 @@ and the controls grow with the text.
 | `radio_group()` with `radio(value)` children | `value(Signal<Rc<str>>)` (empty means none) or `default_value`, `horizontal`; arrow keys move the selection |
 | `switch()` | `checked` or `default_checked`, `label`, `palette`, `size`; the thumb springs across |
 | `slider()` | `value(Signal<f32>)` or `default_value`, `min`, `max`, `step`, `on_change_end`; drag, tap the track, or use the arrow keys, Page Up/Down, Home, and End |
+| `select(options)` | `options` are `(label, value)` pairs; `value(Signal<T>)` (else the first option), `placeholder`, `size`, `disabled`, `on_change`. A floating list with a check on the current option; it is a menu, so the arrow keys, Escape, and outside presses work the same |
+| `number_input(Signal<f64>)` | `min`, `max`, `step` (1), `precision` (decimals, 0), `size`, `disabled`; steppers in the right edge and the Up/Down keys add the step; values are clamped and rounded |
 
 ## Feedback
 
@@ -93,6 +95,9 @@ and the controls grow with the text.
 | `badge(label)` | `variant(BadgeVariant::Solid \| Subtle \| Outline)`, `palette`; uppercase text |
 | `tag(label)` | `variant`, `palette`, `size`, `left_icon`; `on_close` adds a close button |
 | `avatar()` | `name` (initials on a color derived from the name), `src(texture)`, `size(AvatarSize::Xs..Xxl)`, `badge(Palette)` |
+| `stat(label, value)` | A small label over a large figure; `help(text)`, `change(StatChange::Increase \| Decrease, amount)` adds a green or red arrow |
+| `kbd(label)` | A key cap in a bold monospace font, for shortcuts |
+| `accordion()` with `accordion_item(title)` children | Each item's children are its panel, which expands and collapses smoothly; `allow_multiple`, `default_open([..])`, `open(Signal<Vec<usize>>)`; items can be `disabled`; headers open with Enter or Space |
 
 ## Navigation and overlays
 
@@ -101,7 +106,9 @@ and the controls grow with the text.
 | `tabs()` with `tab_list()`/`tab(label)` and `tab_panels()`/`tab_panel()` | `index(Signal<usize>)` or `default_index`, `variant(TabsVariant::Line \| Enclosed \| SoftRounded)`, `fitted`; the indicator slides between tabs; arrow keys move between tabs |
 | `tooltip(label, child)` | Opens on hover after `open_delay` (0.4 s) and on long press; `placement`, `has_arrow`; teleported so it is never clipped |
 | `menu()` with `menu_button(label)` and `menu_list()` | Items `menu_item(label)` (`icon`, `command`, `on_select`), `menu_divider()`, `menu_group(title)`; flips to stay in the window and closes on selection, an outside press, Escape, or back |
-| `overlay_host(open, content)` | The modal layer for dialogs; see [layers][layers-reference] |
+| `popover(trigger)` | An interactive panel (the builder's children) anchored to `trigger`; a press on the trigger toggles it, a press outside, Escape, or back closes it; `placement`, `has_arrow`, `open(Signal<bool>)` |
+| `overlay_host(open, content)` | The modal layer for dialogs; see [layers][layers-reference]. Builder styles apply last, so they can move the content (`justify_end()` and so on) |
+| `drawer(open, content)` | A modal panel that slides in from an edge: `placement(DrawerPlacement::Left \| Right \| Top \| Bottom)`, `size(rem)` (20), `dismissible` (on), `on_dismiss` |
 
 ## Graphics effects
 
