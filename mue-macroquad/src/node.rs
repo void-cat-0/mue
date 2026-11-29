@@ -267,7 +267,7 @@ impl NodeRef {
         };
         let children =
             Runtime::with(|rt| rt.nodes.borrow().get(self.id).map(|node| *node.children));
-        if let Some(children) = children.and_then(|children| children.try_get_clone_untracked()) {
+        if let Some(children) = children.and_then(|children| children.try_get_rc_untracked()) {
             for child in children.iter() {
                 changed |= child.sync_layout();
             }
@@ -364,7 +364,7 @@ impl NodeRef {
         let children =
             Runtime::with(|rt| rt.nodes.borrow().get(self.id).map(|node| *node.children));
         if let Some(children) = children.filter(|children| !children.is_null()) {
-            for child in paint_order(children.get_clone()).iter() {
+            for child in paint_order(children.try_get_rc().unwrap_or_default()).iter() {
                 child.render_inner();
             }
         }
@@ -533,7 +533,7 @@ impl NodeRef {
             } else {
                 Some(root.unwrap_or(size))
             };
-            for child in children.get_clone().iter() {
+            for child in children.try_get_rc().unwrap_or_default().iter() {
                 changed |= visit(*child, size, root);
                 if root.is_none() {
                     root = Runtime::with(|rt| {

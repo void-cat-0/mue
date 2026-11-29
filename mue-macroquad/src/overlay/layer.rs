@@ -241,7 +241,7 @@ fn surface_defaults() -> Style {
 fn pass_through() {
     set_hit_test_fn(Rc::new(
         |node: NodeRef, pos: Vector, result: &mut HitTestResult| {
-            for &child in crate::node::paint_order(node.children().get_clone_untracked())
+            for &child in crate::node::paint_order(node.children().try_get_rc_untracked().unwrap_or_default())
                 .iter()
                 .rev()
             {

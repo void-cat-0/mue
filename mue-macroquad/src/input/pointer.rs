@@ -342,7 +342,7 @@ fn path_is_attached(path: &IndexSet<NodeRef>) -> bool {
         // Pulling a computed list can create or dispose Nodes. Never do it
         // under an arena borrow, and check liveness after the pulls.
         children
-            .and_then(|children| children.try_get_clone_untracked())
+            .and_then(|children| children.try_get_rc_untracked())
             .is_some_and(|children| children.contains(&child))
     }) && path_is_live(path)
 }

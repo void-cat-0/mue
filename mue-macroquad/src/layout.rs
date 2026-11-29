@@ -170,7 +170,7 @@ fn bind_layout(style: ReadSignal<taffy::Style>) -> Layout {
         node.scope.run(|| {
             watch_effect(move || {
                 Runtime::with(|rt| {
-                    let children = children.get_clone();
+                    let children = children.try_get_rc().unwrap_or_default();
                     let mut taffy = rt.taffy_mut();
                     taffy.remove_children_range(layout_id, ..).unwrap();
                     for child_layout_id in children

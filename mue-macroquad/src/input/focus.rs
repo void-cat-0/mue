@@ -263,7 +263,7 @@ fn children_of(node: NodeRef) -> Rc<[NodeRef]> {
             .get(node.id)
             .map(|inner| *inner.children)
             .filter(|children| !children.is_null())
-            .and_then(|children| children.try_get_clone_untracked())
+            .and_then(|children| children.try_get_rc_untracked())
     })
     .unwrap_or_else(|| Rc::from([]))
 }

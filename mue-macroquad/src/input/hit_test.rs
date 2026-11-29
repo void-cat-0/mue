@@ -160,7 +160,7 @@ fn visit(node: NodeRef, pos: Vector, result: &mut HitTestResult) -> bool {
     let children = if children.is_null() {
         Rc::from([])
     } else {
-        children.get_clone_untracked()
+        children.try_get_rc_untracked().unwrap_or_default()
     };
     let hit = if let Some(custom) = custom {
         result.frames.push((node, children));

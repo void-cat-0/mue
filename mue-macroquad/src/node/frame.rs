@@ -28,7 +28,7 @@ fn child_list(children: Children) -> Rc<[NodeRef]> {
     if children.is_null() {
         Rc::from([])
     } else {
-        children.get_clone_untracked()
+        children.try_get_rc_untracked().unwrap_or_default()
     }
 }
 
@@ -94,7 +94,9 @@ impl NodeRef {
 
             snapshot.published.clear();
             let mut complete = false;
-            batch(|| complete = self.publish_geometry(None, bounds.min(), &mut snapshot.published));
+            batch(|| {
+                complete = self.publish_geometry(None, bounds.min(), &mut snapshot.published, None)
+            });
             if !self.is_live() {
                 return false;
             }
@@ -155,15 +157,32 @@ impl NodeRef {
         })
     }
 
+    /// `root` is the Taffy root of the parent's layout tree, if known.
     fn publish_geometry(
         &self,
         parent: Option<NodeRef>,
         mut origin: Vector,
         published: &mut Vec<PublishedGeometry>,
+        root: Option<taffy::NodeId>,
     ) -> bool {
+        // This node's layout tree: the parent's, unless it starts its own.
+        let root = Runtime::with(|rt| {
+            let id = rt.nodes.borrow().get(self.id)?.layout_id?;
+            let taffy = rt.taffy.borrow();
+            match (taffy.parent(id), root) {
+                (None, _) => Some(id),
+                (Some(_), Some(root)) => Some(root),
+                (Some(_), None) => None,
+            }
+        })
+        .or(root);
+        let dirty = || match root {
+            Some(root) => Runtime::with(|rt| rt.taffy.borrow().dirty(root).unwrap_or(false)),
+            None => self.layout_tree_is_dirty(),
+        };
         // A layout hook can mount a new subtree. Never run its geometry hooks
         // against uncomputed zero sizes: return to measurement first.
-        if self.layout_tree_is_dirty() {
+        if dirty() {
             return false;
         }
         let geometry = Runtime::with(|rt| {
@@ -207,7 +226,7 @@ impl NodeRef {
         };
         let offset = offset.map_or(Vector::ZERO, |value| value.get_untracked());
         let children = child_list(children);
-        if self.layout_tree_is_dirty() {
+        if dirty() {
             return false;
         }
         published.push(PublishedGeometry {
@@ -218,7 +237,7 @@ impl NodeRef {
             children: children.clone(),
         });
         for child in children.iter() {
-            if !child.publish_geometry(Some(*self), origin - offset, published) {
+            if !child.publish_geometry(Some(*self), origin - offset, published, root) {
                 return false;
             }
         }
