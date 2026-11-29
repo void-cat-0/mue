@@ -630,6 +630,8 @@ fn app_shell() -> Node {
                     border-color: {border()};
                 })
                 .children((top_bar(selected, compact), tab_strip(selected).show_if(compact))),
+            // Draws every toast shown from any page.
+            toaster(),
         ))
         .into_node()
 }

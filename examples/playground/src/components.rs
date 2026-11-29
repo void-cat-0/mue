@@ -589,6 +589,77 @@ fn alerts_card() -> Node {
     )
 }
 
+fn toasts_card() -> Node {
+    let position = signal(ToastPosition::Bottom);
+    let variant = signal(AlertVariant::Solid);
+    let show = move |status: AlertStatus, title: &'static str, description: &'static str| {
+        move || {
+            toast(title)
+                .description(description)
+                .status(status)
+                .variant(variant.get_untracked())
+                .position(position.get_untracked())
+                .show();
+        }
+    };
+    card(
+        "Toasts",
+        groups((
+            field(
+                "Position",
+                picker(
+                    vec![
+                        ("Top", ToastPosition::Top),
+                        ("Top left", ToastPosition::TopLeft),
+                        ("Top right", ToastPosition::TopRight),
+                        ("Bottom", ToastPosition::Bottom),
+                        ("Bottom left", ToastPosition::BottomLeft),
+                        ("Bottom right", ToastPosition::BottomRight),
+                    ],
+                    position,
+                ),
+            ),
+            field(
+                "Variant",
+                picker(
+                    vec![
+                        ("Solid", AlertVariant::Solid),
+                        ("Subtle", AlertVariant::Subtle),
+                        ("Left accent", AlertVariant::LeftAccent),
+                    ],
+                    variant,
+                ),
+            ),
+            row((
+                button("Info").size(ControlSize::Sm).on_activate(show(
+                    AlertStatus::Info,
+                    "Update available",
+                    "Restart to install version 0.3.",
+                )),
+                button("Success").size(ControlSize::Sm).palette(Palette::Green).on_activate(show(
+                    AlertStatus::Success,
+                    "Profile saved",
+                    "Your changes are live.",
+                )),
+                button("Warning").size(ControlSize::Sm).palette(Palette::Orange).on_activate(show(
+                    AlertStatus::Warning,
+                    "Battery low",
+                    "Connect a charger soon.",
+                )),
+                button("Error").size(ControlSize::Sm).palette(Palette::Red).on_activate(show(
+                    AlertStatus::Error,
+                    "Upload failed",
+                    "Check the connection and try again.",
+                )),
+                button("Close all")
+                    .size(ControlSize::Sm)
+                    .variant(ButtonVariant::Outline)
+                    .on_activate(close_all_toasts),
+            )),
+        )),
+    )
+}
+
 fn people_card() -> Node {
     let loaded = signal(false);
     let people = ["Ada Lovelace", "Alan Turing", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton", "Dennis Ritchie"];
@@ -706,6 +777,7 @@ pub fn page() -> Node {
             tabs_card(),
             popups_card(),
             alerts_card(),
+            toasts_card(),
             people_card(),
             dialog_card(),
             checklist(
@@ -720,6 +792,7 @@ pub fn page() -> Node {
                     "Tab indicators slide on click and arrow keys",
                     "Tooltips and menus stay inside the window",
                     "The dismissed alert fades out and returns",
+                    "Toasts slide in at the chosen position, close by themselves, and the stack closes the gap",
                     "The dialog keeps focus and closes on Escape, back, and backdrop",
                     "Controls fit at every zoom level and on a phone",
                 ],
