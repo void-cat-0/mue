@@ -24,6 +24,7 @@ mod overview;
 mod pointer;
 #[path = "../../shared/responsive.rs"]
 mod responsive;
+mod scenes;
 mod scrolling;
 mod selftest;
 mod styles;
@@ -44,7 +45,7 @@ use mue_macroquad::{
 use std::rc::Rc;
 
 /// Every page: its title and the section of the navigation it belongs to.
-const PAGES: [(&str, &str); 15] = [
+const PAGES: [(&str, &str); 16] = [
     ("Overview", "Start"),
     ("Self tests", "Start"),
     ("Components", "Components"),
@@ -58,6 +59,7 @@ const PAGES: [(&str, &str); 15] = [
     ("Overlays & focus", "Input"),
     ("Feedback & directives", "Input"),
     ("Theme & media", "App"),
+    ("Scenes", "App"),
     ("Style declarations", "App"),
     ("Font licenses", "App"),
 ];
@@ -117,7 +119,8 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
         10 => overlays::page(),
         11 => feedback::page(),
         12 => theming::page(),
-        13 => styles::page(),
+        13 => scenes::page(),
+        14 => styles::page(),
         _ => fonts::licenses(),
     };
     let compact = responsive::compact();
@@ -165,7 +168,7 @@ pub extern "C" fn quad_main() {
 /// re-run their effects (and the app's layout check) on every frame.
 fn advance_clock() {
     const MOTION: usize = 6;
-    const STYLES: usize = 13;
+    const STYLES: usize = 14;
     if matches!(SELECTED.with(|selected| selected.get_untracked()), MOTION | STYLES) {
         styles::update_animation_time(get_time() as f32);
     }
@@ -196,7 +199,11 @@ pub async fn run() {
             if let Some(db) = ready {
                 font::initialize("zh-CN", db)
                     .expect("initialize bundled fonts before creating text");
-                real_app = Some(App::new(build_ui()));
+                // The playground is one Scene; the Scenes page pushes others.
+                // Toasts live in the App's overlay, above every Scene.
+                let mut app = App::with_scene(scenes::UiScene::new(build_ui()));
+                app.set_overlay(themed_root(|| toaster().into_node()));
+                real_app = Some(app);
                 loading_app = None;
                 font_db = None;
             }
@@ -542,30 +549,34 @@ impl<F: FnOnce() -> Node> IntoNode for Deferred<F> {
     }
 }
 
-/// The whole UI. It is built lazily inside `App::new`.
+/// A Scene root with the playground's theme, text color, and `rem` base.
 ///
-/// The App's layer host makes each of its children a `rem` root, and its
-/// layer surfaces have the default font size, so a teleported overlay there
-/// would reset the `rem` base. The UI therefore brings its own layer host,
-/// below the node that sets the root font size, and builds everything inside
-/// it (`Deferred`), so teleports find that host.
-fn build_ui() -> impl IntoNode + 'static {
+/// A layer host makes each of its children a `rem` root, and its layer
+/// surfaces have the default font size, so a teleported overlay there would
+/// reset the `rem` base. Each root therefore brings its own layer host,
+/// below the node that sets the root font size, and builds `view` inside it
+/// (`Deferred`), so teleports find that host.
+pub fn themed_root(view: impl FnOnce() -> Node + 'static) -> Node {
     mue_macroquad::inherit::provide_foreground(foreground(), || {
         Theme::install(&theme());
-        icons::register();
-        // The app follows use_color_mode (light, dark, or the system scheme).
-        let color = use_color_mode();
-        watch(color.scheme, |scheme| {
-            set_dark(scheme.get() == ColorScheme::Dark)
-        });
         flexbox()
             .style(mue_macroquad::style! {
                 width: 100%; height: 100%;
                 font-size: {responsive::root_font()};
             })
-            .children(layer_host(Deferred(app_shell)))
+            .children(layer_host(Deferred(view)))
             .into_node()
     })
+    .into_node()
+}
+
+/// The whole playground UI, as the root of its Scene.
+fn build_ui() -> Node {
+    icons::register();
+    // The app follows use_color_mode (light, dark, or the system scheme).
+    let color = use_color_mode();
+    watch(color.scheme, |scheme| set_dark(scheme.get() == ColorScheme::Dark));
+    themed_root(app_shell)
 }
 
 /// The navigation chrome around the pages: a translucent header (top bar,
@@ -640,8 +651,6 @@ fn app_shell() -> Node {
                     border-color: {border()};
                 })
                 .children((top_bar(selected, compact), tab_strip(selected).show_if(compact))),
-            // Draws every toast shown from any page.
-            toaster(),
         ))
         .into_node()
 }
