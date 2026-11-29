@@ -351,6 +351,47 @@ fn inspector_card() -> Node {
     )
 }
 
+/// Field cosmetics and platform hints on the raw text_edit node.
+fn cosmetics_card() -> Node {
+    use mue_macroquad::input::text_input::TextCapitalization;
+    use mue_macroquad::paint::{color::Color, shader::Brush};
+    let field = || {
+        text_edit().style(mue_macroquad::style! {
+            width: 100%;
+            padding: {(u(12.), u(10.))};
+            border-radius: {mue_components::system::radius::MD};
+            background: {raised()};
+            font-size: {f(16.)}; line-height: {u(24.)};
+            color: {foreground()};
+        })
+    };
+    let committed = signal(Rc::<str>::from("nothing yet"));
+    card(
+        "Caret, selection, and platform hints",
+        (
+            field()
+                .placeholder("Pink caret, green selection, amber placeholder")
+                .caret_color(Brush::Solid(Color::from_rgba(255, 105, 180, 255)))
+                .selection_color(Brush::Solid(Color::from_rgba(72, 187, 120, 110)))
+                .placeholder_color(Brush::Solid(Color::from_rgba(236, 201, 75, 200))),
+            field()
+                .multiline(true)
+                .min_lines(3)
+                .placeholder("Multiline with min_lines(3): three lines tall while empty")
+                .on_commit(move |text| committed.set(Rc::from(format!("{} characters", text.chars().count())))),
+            mono(committed.map(|text| Rc::<str>::from(format!("on_commit (on blur): {text}")))),
+            field()
+                .placeholder("Words capitalized, no autocorrect (phones)")
+                .capitalization(TextCapitalization::Words)
+                .autocorrect(false),
+            input()
+                .placeholder("Selects all on focus")
+                .select_all_on_focus(true)
+                .model(signal(String::from("Tab or click here: everything is selected"))),
+        ),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -360,6 +401,7 @@ pub fn page() -> Node {
             textarea_card(),
             groups_card(),
             inspector_card(),
+            cosmetics_card(),
             card(
                 "Events",
                 event_log(),
@@ -375,6 +417,8 @@ pub fn page() -> Node {
                     "The keyboard action key submits",
                     "A focused field scrolls above the soft keyboard",
                     "Password shows no suggestions or plain text",
+                    "Caret, selection, and placeholder colors apply; the empty multiline field is three lines tall",
+                    "on_commit reports when the multiline field loses focus",
                 ],
             ),
         ),
