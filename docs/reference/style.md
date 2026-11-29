@@ -60,7 +60,7 @@ let panel = flexbox().style(style! {
 | `z-index` | An integer or `{i32}`; higher siblings paint and hit-test on top ([layers][layers-reference]) |
 | `hit-slop`, `min-hit-size` | A nonnegative `px` length or `{f32}`; grow the pointer hit area without changing layout or paint |
 
-`border-box` includes padding and borders in the declared size. `content-box` adds those edges to it. An absolute child leaves the parent flow. A relative child keeps its slot. `overflow` takes one keyword for both axes or two in x/y order. For a scroll gesture and scrollbar, use `scroll_area`.
+`border-box` includes padding and borders in the declared size. `content-box` adds those edges to it. An absolute child leaves the parent flow. A relative child keeps its slot. `overflow` takes one keyword for both axes or two in x/y order. `hidden` and `clip` also clip the node's children to its border box, with its corner radii (a rounded card clips an image or header inside it); each clipped node costs a draw call. For a scroll gesture and scrollbar, use `scroll_area`.
 
 `hit-slop: 8px` accepts pointer hits up to 8 px outside the border box. `min-hit-size: 44px` grows the hit area symmetrically to at least 44 × 44 px, the usual minimum touch target, while the control keeps its visual size. Overlapping hit areas resolve in paint order (the topmost sibling wins); a rounded or sector clip still bounds the node's own shape inside its box.
 

@@ -390,6 +390,32 @@ impl NodeRef {
     }
 }
 
+/// Clip the current node's children to its box (rounded by its corner
+/// radii) while either overflow axis is `hidden` or `clip`.
+fn clip_overflow(overflow: [Option<Prop<taffy::Overflow>>; 2], radii: Prop<crate::math::CornerRadii>) {
+    let clips = move || {
+        overflow.iter().flatten().any(|axis| {
+            matches!(axis.get(), taffy::Overflow::Hidden | taffy::Overflow::Clip)
+        })
+    };
+    NodeInner::with_mut(|node| {
+        if node.clip.is_some() || node.layout.rect.is_null() {
+            return;
+        }
+        let rect = *node.layout.rect;
+        node.clip = Some(mue_core::effect::computed(move |_| {
+            if clips() {
+                rect.get()
+            } else {
+                Rect::new(-1e7, -1e7, 2e7, 2e7)
+            }
+        }));
+        if node.clip_radius.is_none() {
+            node.clip_radius = Some(radii.map(|radii| radii.top_left).into());
+        }
+    });
+}
+
 /// How far painting may reach outside a subtree's layout bounds: shadows,
 /// outlines, focus rings, and glyph overhang.
 const INK_MARGIN: f32 = 96.;
@@ -674,11 +700,22 @@ impl Node {
                 let children = plan.into_children();
                 NodeInner::with_mut(|node| node.children = children);
             }
+            // `overflow: hidden` and `clip` also clip painting (Taffy only
+            // uses them for layout): read them, and the corner radii the clip
+            // follows, before the body's layout consumes the style.
+            let overflow = [style.declared_overflow_x(), style.declared_overflow_y()];
+            let overflow_radii = overflow
+                .iter()
+                .any(Option::is_some)
+                .then(|| crate::paint::declared_corner_radii(style));
             body(style);
             let clip_radius = style.take_clip_radius();
             let clip_radius = crate::style::units::resolve_length(clip_radius, "clip-radius");
             if !matches!(clip_radius, Prop::Static(value) if value <= 0.) {
                 NodeInner::with_mut(|node| node.clip_radius = Some(clip_radius));
+            }
+            if let Some(radii) = overflow_radii {
+                clip_overflow(overflow, radii);
             }
             let clip_sector = style.take_clip_sector();
             if !matches!(clip_sector, Prop::Static(sector) if !sector.is_visible()) {
