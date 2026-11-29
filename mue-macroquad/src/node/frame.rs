@@ -88,11 +88,13 @@ impl NodeRef {
                 }
                 changed = self.sync_layout();
             });
-            if changed || !layout_is_clean(&self.layout_roots()) {
+            // Roots are found again below if anything changed in between.
+            if changed || !layout_is_clean(&layout_roots) {
                 continue;
             }
 
             snapshot.published.clear();
+            let changes = mue_core::runtime::change_count();
             let mut complete = false;
             batch(|| {
                 complete = self.publish_geometry(None, bounds.min(), &mut snapshot.published, None)
@@ -102,6 +104,13 @@ impl NodeRef {
             }
             if !complete {
                 continue;
+            }
+            // Publishing changed no signal (geometry as before, no layout
+            // hook reacted): fonts, published values, and roots are as they
+            // were when this pass began.
+            if mue_core::runtime::change_count() == changes && layout_is_clean(&layout_roots) {
+                snapshot.layout_roots = layout_roots;
+                return true;
             }
             self.resolve_font_sizes();
             if snapshot.published.iter().all(PublishedGeometry::is_current) {

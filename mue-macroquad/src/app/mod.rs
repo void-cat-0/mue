@@ -905,6 +905,28 @@ struct SceneLayout {
     roots: Vec<SceneRoot>,
     snapshots: Vec<GeometrySnapshot>,
     forest: SceneForest,
+    /// What the last successful preparation saw; see [`Settled`].
+    settled: Option<Settled>,
+}
+
+/// Geometry depends only on signals, the Taffy tree, and the roots. When
+/// none of them changed since geometry was last prepared, it is still
+/// current and preparing again would only walk the tree to confirm it.
+#[derive(PartialEq)]
+struct Settled {
+    changes: u64,
+    taffy_edits: u64,
+    roots: Vec<(NodeRef, Rect)>,
+}
+
+impl Settled {
+    fn now(roots: &[SceneRoot]) -> Self {
+        Self {
+            changes: mue_core::runtime::change_count(),
+            taffy_edits: runtime::taffy_edits(),
+            roots: roots.iter().map(|root| (root.node, root.bounds)).collect(),
+        }
+    }
 }
 
 impl SceneLayout {
@@ -926,6 +948,17 @@ impl SceneLayout {
     }
 
     fn prepare(&mut self) -> std::result::Result<(), SceneError> {
+        let now = Settled::now(&self.roots);
+        if self.settled.as_ref() == Some(&now) {
+            return Ok(());
+        }
+        self.settled = None;
+        self.prepare_changed()?;
+        self.settled = Some(Settled::now(&self.roots));
+        Ok(())
+    }
+
+    fn prepare_changed(&mut self) -> std::result::Result<(), SceneError> {
         self.snapshots
             .resize_with(self.roots.len(), GeometrySnapshot::default);
         let snapshots = &mut self.snapshots;
