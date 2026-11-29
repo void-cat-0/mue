@@ -28,14 +28,16 @@
 
 use mue_core::prelude::*;
 use mue_macroquad::{
-    math::vec2,
+    layout::use_layout,
+    math::{CornerRadii, vec2},
     motion::transition::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
     paint::{
         color::Color,
         shader::{Brush, ColorStop, LinearGradient},
+        use_paint,
     },
-    style::{Size, Style, Styleable, StyleableExt, values::Display},
+    style::{Size, Style, Styleable, StyleableExt, root_font_size, values::Display},
 };
 
 use crate::system::{self, Palette, white_alpha};
@@ -61,29 +63,69 @@ fn shimmer(phase: f32, base: Color, highlight: Color) -> Brush {
     ))
 }
 
-/// A shimmering brush for one node while `active`; its phase follows the
-/// global clock so separate skeletons move together.
-fn shimmer_brush(style: Style, active: ReadSignal<bool>) -> (Style, ReadSignal<Brush>) {
-    let phase = signal(0_f32);
-    let dark = system::is_dark();
-    let brush = computed(move |_| {
-        if !active.get() {
-            return Brush::Solid(Color::TRANSPARENT);
-        }
-        let (base, highlight) = if dark.get() {
-            (white_alpha(0.08), white_alpha(0.2))
-        } else {
-            (Palette::Gray.shade(200), Palette::Gray.shade(50))
-        };
-        shimmer(phase.get(), base, highlight)
-    });
-    let style = style.on_update(move |_| {
-        if active.get_untracked() {
-            let time = mue_macroquad::app::runtime::get_time();
-            phase.set((time % PERIOD) / PERIOD);
-        }
-    });
-    (style, brush)
+/// The placeholder surface: paints the sweeping band over its own rect.
+/// The phase is read from the clock while painting, so a running skeleton
+/// changes no signal and costs no layout work per frame; all skeletons on
+/// screen sweep in step.
+struct Shimmer {
+    /// Fully round (a circle) instead of small rounded corners.
+    round: bool,
+    style: Style,
+}
+
+impl Styleable for Shimmer {
+    fn style_mut(&mut self) -> &mut Style {
+        &mut self.style
+    }
+}
+
+impl BuildNode for Shimmer {
+    fn build(self, mut ctx: NodeContext) -> Node {
+        let Self { round, style } = self;
+        ctx.push_style(style);
+        ctx.finish(Style::new(), move |style| {
+            let rect = use_layout(style).rect;
+            let paint = use_paint(style);
+            let rem = root_font_size();
+            let dark = system::is_dark();
+            style.on_render.append(move |_| {
+                let rect = rect.get_untracked();
+                if rect.w <= 0. || rect.h <= 0. {
+                    return;
+                }
+                let (base, highlight) = if dark.get_untracked() {
+                    (white_alpha(0.08), white_alpha(0.2))
+                } else {
+                    (Palette::Gray.shade(200), Palette::Gray.shade(50))
+                };
+                let time = mue_macroquad::app::runtime::get_time();
+                let brush = shimmer((time % PERIOD) / PERIOD, base, highlight);
+                let radius = if round {
+                    rect.w.min(rect.h) / 2.
+                } else {
+                    // system::radius::SM
+                    0.125 * rem.get_untracked()
+                };
+                paint.draw(|p| {
+                    p.fill_rounded_rect(rect, CornerRadii::all(radius), brush.shader(rect));
+                });
+            });
+        })
+    }
+}
+
+/// The placeholder layer behind a skeleton's content: visible while
+/// `loading`, fading out when the content arrives.
+fn shimmer_layer(loading: ReadSignal<bool>, round: bool, fade: f32) -> Node {
+    Shimmer {
+        round,
+        style: Style::new(),
+    }
+    .absolute()
+    .inset((Size::Px(0.),))
+    .opacity(loading.map(|loading| if loading { 1. } else { 0. }))
+    .transition(Transition::ease_out(fade))
+    .into_node()
 }
 
 /// Move the caller's box geometry (size, flex, margins, corners) to the
@@ -194,12 +236,10 @@ impl BuildNode for SkeletonBuilder {
             .opacity(loading.map(|loading| if loading { 0. } else { 1. }))
             .transition(Transition::ease_out(fade))
             .style(style);
-        let (root, brush) = shimmer_brush(Style::new(), loading);
         let mut root = flexbox()
-            .style(root)
+            .relative()
             .flex_column()
             .flex_shrink(0.)
-            .background(brush)
             .radius(system::radius::SM);
         root = match circle {
             Some(diameter) => root
@@ -208,7 +248,9 @@ impl BuildNode for SkeletonBuilder {
                 .radius(system::radius::FULL),
             None => root.width(Size::Percent(100.)),
         };
-        root.style(geometry).children(content).build(ctx)
+        root.style(geometry)
+            .children((shimmer_layer(loading, circle.is_some(), fade), content))
+            .build(ctx)
     }
 }
 
