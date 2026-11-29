@@ -362,6 +362,106 @@ fn map_card() -> Node {
     )
 }
 
+/// Cursors, wheel events, enlarged hit areas, stacking, and transform
+/// origins.
+fn cursor_card() -> Node {
+    use mue_macroquad::input::cursor::Cursor;
+    use mue_macroquad::style::TransformOrigin;
+    let cursors = [
+        ("Default", Cursor::Default),
+        ("Pointer", Cursor::Pointer),
+        ("Text", Cursor::Text),
+        ("Crosshair", Cursor::Crosshair),
+        ("Move", Cursor::Move),
+        ("Not allowed", Cursor::NotAllowed),
+        ("Wait", Cursor::Wait),
+        ("Help", Cursor::Help),
+        ("EW resize", Cursor::EwResize),
+        ("NS resize", Cursor::NsResize),
+        ("NESW resize", Cursor::NeswResize),
+        ("NWSE resize", Cursor::NwseResize),
+    ];
+    let tiles = cursors
+        .into_iter()
+        .map(|(label, cursor)| {
+            surface()
+                .style(mue_macroquad::style! { padding: {(u(10.), u(8.))}; align-items: center; })
+                .cursor(cursor)
+                .children(text(label).style(mue_macroquad::style! { font-size: {f(12.)}; color: {muted()}; }))
+        })
+        .collect::<Vec<_>>();
+    // Wheel: the box takes vertical scrolling for itself, the rest goes on.
+    let wheel = signal(Vector::ZERO);
+    let wheel_box = surface()
+        .style(mue_macroquad::style! { width: 100%; height: {u(70.)}; justify-content: center; align-items: center; })
+        .on_wheel_event(move |event| {
+            wheel.update(|total| *total += event.delta);
+            event.consume_delta(Vector::new(0., event.delta.y));
+        })
+        .children(mono(wheel.map(|total| {
+            Rc::<str>::from(format!("wheel here: x {:.0} y {:.0} (vertical is consumed)", total.x, total.y))
+        })));
+    // A 10-pixel dot with a 16-pixel hit slop on every side.
+    let taps = signal(0u32);
+    let dot = flexbox()
+        .style(mue_macroquad::style! {
+            width: 10px; height: 10px; border-radius: 9999px; background: {accent_brush()};
+        })
+        .hit_slop(16.)
+        .cursor(Cursor::Pointer)
+        .on_tap(move |_| taps.update(|n| *n += 1));
+    // Two overlapping cards; the raised one draws and hits on top.
+    let front = signal(0usize);
+    let layered = |index: usize, x: f32, color: mue_macroquad::paint::color::Color| {
+        flexbox()
+            .absolute()
+            .style(mue_macroquad::style! {
+                top: {u(x * 0.4)}; left: {u(x)}; width: {u(110.)}; height: {u(60.)};
+                border-radius: {mue_components::system::radius::MD};
+                padding: {(u(8.),)};
+            })
+            .background(mue_macroquad::paint::shader::Brush::Solid(color))
+            .z_index(front.map(move |front| if front == index { 1 } else { 0 }))
+            .on_tap(move |_| front.set(index))
+            .children(text(if index == 0 { "A: tap to raise" } else { "B: tap to raise" }).style(
+                mue_macroquad::style! { font-size: {f(12.)}; color: #ffffff; },
+            ))
+    };
+    let stacked = flexbox()
+        .style(mue_macroquad::style! { position: relative; width: {u(200.)}; height: {u(100.)}; })
+        .children((layered(0, 0., BLUE), layered(1, 60., CORAL)));
+    // Rotation around different origins on hover.
+    let pivot = |label: &'static str, origin: TransformOrigin| {
+        surface()
+            .style(mue_macroquad::style! { width: {u(70.)}; height: {u(44.)}; justify-content: center; align-items: center; })
+            .transform_origin(origin)
+            .with_hovered(|view, hovered| {
+                view.transform(hovered.map(|on| Transform(vec![TransformOp::Rotate(if on { 0.35 } else { 0. })])))
+                    .transition(mue_macroquad::motion::transition::Transition::spring(0.4, 0.3))
+            })
+            .children(text(label).style(mue_macroquad::style! { font-size: {f(12.)}; color: {muted()}; }))
+    };
+    card(
+        "Cursors, wheel, hit areas, and stacking",
+        (
+            hint("Hover each tile for its cursor (desktop). The tiles sit in a simple_grid."),
+            simple_grid().min_child_width(Some(110.)).children(tiles),
+            wheel_box,
+            row((
+                dot,
+                mono(taps.map(|n| Rc::<str>::from(format!("tiny dot taps {n} (hit slop 16 px)")))),
+            )),
+            row((stacked, mono(front.map(|f| Rc::<str>::from(format!("on top: {}", if f == 0 { "A" } else { "B" })))))),
+            hint("Hover to rotate around the center, the top-left corner, and the bottom edge."),
+            row((
+                pivot("center", TransformOrigin::default()),
+                pivot("top left", TransformOrigin(Size::Percent(0.), Size::Percent(0.))),
+                pivot("bottom", TransformOrigin(Size::Percent(50.), Size::Percent(100.))),
+            )),
+        ),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -369,6 +469,7 @@ pub fn page() -> Node {
             press_card(),
             gestures_card(),
             map_card(),
+            cursor_card(),
             card("Events", event_log()),
             checklist(
                 PAGE,
@@ -381,6 +482,8 @@ pub fn page() -> Node {
                     "Swipe reports the right direction",
                     "Pinch and rotate track two fingers",
                     "The map image pans, zooms, and rotates together",
+                    "Each cursor tile shows its cursor; the wheel box counts and keeps vertical scrolling",
+                    "The tiny dot is easy to hit; tapping A or B raises it above the other",
                 ],
             ),
         ),
