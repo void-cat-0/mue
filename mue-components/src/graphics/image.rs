@@ -37,8 +37,23 @@ pub fn image(
     ctx.finish(Style::new(), move |style| {
         let layout = use_layout(style);
         let rect = layout.rect;
+        let border = layout.border;
         let paint = use_paint(style);
+        // Read before the background takes them: the picture is clipped to
+        // the same rounded corners, inside the border.
+        let radii = mue_macroquad::paint::declared_corner_radii(style);
         use_background(style, rect);
+        // The picture fills the box inside the border.
+        let inner = mue_core::effect::computed(move |_| {
+            let rect = rect.get();
+            let border = border.get();
+            Rect::new(
+                rect.x + border.left,
+                rect.y + border.top,
+                (rect.w - border.left - border.right).max(0.),
+                (rect.h - border.top - border.bottom).max(0.),
+            )
+        });
         let color = style.take_color();
 
         layout.set_measure_fn({
@@ -84,7 +99,7 @@ pub fn image(
             let (draw_rect, adjusted_uv) = calculate_draw_rect_and_uv(
                 object_fit.get(),
                 object_position.get(),
-                rect.get(),
+                inner.get(),
                 region.w,
                 region.h,
                 uv_region,
@@ -94,12 +109,23 @@ pub fn image(
                 draw_rect,
                 texture,
                 adjusted_uv,
-                color.get_clone().shader(rect.get()),
+                color.get_clone().shader(inner.get()),
             );
         });
 
         style.on_render.append(move |_| {
-            shapes.get_clone().draw();
+            let outer = rect.get_untracked();
+            let inner = inner.get_untracked();
+            let border = border.get_untracked();
+            // The inner corners: the box's radius less the border width.
+            let radius = radii.get_untracked().fit(outer).top_left
+                - border.left.max(border.top);
+            let shapes = shapes.get_clone();
+            if radius > 0. {
+                mue_macroquad::paint::clip::with_clip_radius(inner, radius, || shapes.draw());
+            } else {
+                shapes.draw();
+            }
         });
     })
 }
@@ -155,7 +181,10 @@ fn calculate_draw_rect_and_uv(
         draw_width,
         draw_height,
     );
-    let draw_rect_clamped = draw_rect.intersect(&container).unwrap();
+    // An empty box (not laid out yet, or collapsed) shows nothing.
+    let Some(draw_rect_clamped) = draw_rect.intersect(&container) else {
+        return (Rect::new(container.x, container.y, 0., 0.), uv_region);
+    };
     let uv_rect = Rect::new(
         uv_region.x + (draw_rect_clamped.x - draw_rect.x) / draw_rect.w * uv_region.w,
         uv_region.y + (draw_rect_clamped.y - draw_rect.y) / draw_rect.h * uv_region.h,

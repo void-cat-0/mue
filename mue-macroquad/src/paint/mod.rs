@@ -1381,7 +1381,10 @@ pub(crate) fn take_corner_radii(style: &mut Style) -> Prop<CornerRadii> {
 
 /// The declared corner radii without consuming them (so `use_background` can
 /// still take them).
-pub(crate) fn declared_corner_radii(style: &Style) -> Prop<CornerRadii> {
+/// The corner radii declared on `style`, resolved to logical pixels, without
+/// taking them (the background still draws with them). Fit them to a rect
+/// with [`CornerRadii::fit`] before use.
+pub fn declared_corner_radii(style: &Style) -> Prop<CornerRadii> {
     let mut copy = Style::new();
     if let Some(value) = style.declared_radius_top_left() {
         copy.put_radius_top_left(value);

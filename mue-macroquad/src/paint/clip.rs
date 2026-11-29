@@ -162,7 +162,7 @@ fn with_clip_mask<R>(clip: ClipMask, draw: impl FnOnce() -> R) -> R {
 ///
 /// rect is in the node's layout coordinates. The shader maps global v_pos back
 /// through the inverse model, so rotation and scale are exact for the mask.
-pub(crate) fn with_clip_radius<R>(rect: Rect, radius: f32, draw: impl FnOnce() -> R) -> R {
+pub fn with_clip_radius<R>(rect: Rect, radius: f32, draw: impl FnOnce() -> R) -> R {
     if radius <= 0. || rect.w <= 0. || rect.h <= 0. {
         return draw();
     }
