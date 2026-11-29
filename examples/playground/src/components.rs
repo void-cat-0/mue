@@ -570,7 +570,7 @@ fn alerts_card() -> Node {
             alerts,
             presence(dismissed.map(|gone| !gone), move || {
                 alert(AlertStatus::Info)
-                    .variant(AlertVariant::LeftAccent)
+                    .variant(variant)
                     .palette(Palette::Purple)
                     .on_close(move || dismissed.set(true))
                     .children((

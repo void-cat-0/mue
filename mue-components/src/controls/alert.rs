@@ -87,6 +87,7 @@ pub enum AlertVariant {
     /// Subtle, with a thick bar on top.
     TopAccent,
 }
+impl PropValue for AlertVariant {}
 
 #[derive(Clone)]
 struct AlertContext {
@@ -96,7 +97,7 @@ struct AlertContext {
 /// Builder returned by [`alert`].
 pub struct AlertBuilder {
     status: AlertStatus,
-    variant: AlertVariant,
+    variant: Prop<AlertVariant>,
     palette: Option<Palette>,
     show_icon: bool,
     on_close: Option<Box<dyn FnMut()>>,
@@ -112,7 +113,7 @@ pub struct AlertBuilder {
 pub fn alert(status: AlertStatus) -> AlertBuilder {
     AlertBuilder {
         status,
-        variant: AlertVariant::Subtle,
+        variant: Prop::Static(AlertVariant::Subtle),
         palette: None,
         show_icon: true,
         on_close: None,
@@ -121,8 +122,9 @@ pub fn alert(status: AlertStatus) -> AlertBuilder {
 }
 
 impl AlertBuilder {
-    pub fn variant(mut self, variant: AlertVariant) -> Self {
-        self.variant = variant;
+    /// The visual style; it can change while the alert is shown.
+    pub fn variant(mut self, variant: impl Into<Prop<AlertVariant>>) -> Self {
+        self.variant = variant.into();
         self
     }
 
@@ -223,9 +225,13 @@ impl BuildNode for AlertBuilder {
         } = self;
         let palette = palette.unwrap_or(status.palette());
         let dark = system::is_dark();
-        let solid = variant == AlertVariant::Solid;
+        let variant = match variant {
+            Prop::Static(value) => *signal(value),
+            Prop::Dynamic(signal) => signal,
+        };
+        let solid = variant.map(|variant| variant == AlertVariant::Solid);
         let background = computed(move |_| {
-            Brush::Solid(match (solid, dark.get()) {
+            Brush::Solid(match (solid.get(), dark.get()) {
                 (true, false) => palette.shade(500),
                 (true, true) => palette.shade(200),
                 (false, false) => palette.shade(100),
@@ -233,39 +239,49 @@ impl BuildNode for AlertBuilder {
             })
         });
         let accent = system::accent(palette);
-        let foreground: Prop<Brush> = if solid {
-            system::mode(Color::WHITE, Palette::Gray.shade(900))
-        } else {
-            system::fg()
+        let solid_foreground = system::mode(Color::WHITE, Palette::Gray.shade(900));
+        let page_foreground = system::fg();
+        let foreground: Prop<Brush> = computed(move |_| {
+            if solid.get() {
+                solid_foreground.get_clone()
+            } else {
+                page_foreground.get_clone()
+            }
+        })
+        .into();
+        let icon_color: Prop<Brush> = {
+            let foreground = foreground.clone();
+            let accent = accent.clone();
+            computed(move |_| {
+                if solid.get() {
+                    foreground.get_clone()
+                } else {
+                    accent.get_clone()
+                }
+            })
+            .into()
         };
-        let icon_color = if solid { foreground.clone() } else { accent.clone() };
         provide_part(AlertContext {
             foreground: foreground.clone(),
         });
 
-        let mut root = flexbox()
+        let left_accent = variant.map(|variant| variant == AlertVariant::LeftAccent);
+        let top_accent = variant.map(|variant| variant == AlertVariant::TopAccent);
+        let accented = computed(move |_| left_accent.get() || top_accent.get());
+        let root = flexbox()
             .flex_row()
             .items_center()
             .width(Size::Percent(100.))
             .padding_x(Size::Rem(1.))
             .padding_y(Size::Rem(0.75))
-            .gap(Size::Rem(0.75))
-            .radius(system::radius::MD)
+            .padding_left(left_accent.map(|on| Size::Rem(if on { 0.75 } else { 1. })))
+            .padding_top(top_accent.map(|on| Size::Rem(if on { 0.5 } else { 0.75 })))
+            .border_left(left_accent.map(|on| if on { Size::Rem(0.25) } else { Size::Px(0.) }))
+            .border_top(top_accent.map(|on| if on { Size::Rem(0.25) } else { Size::Px(0.) }))
+            .border_color(accent)
+            .radius(accented.map(|on| if on { Size::Px(0.) } else { system::radius::MD }))
             .background(background)
             .color(foreground.clone());
-        root = match variant {
-            AlertVariant::LeftAccent => root
-                .padding_left(Size::Rem(0.75))
-                .border_left(Size::Rem(0.25))
-                .border_color(accent)
-                .radius(Size::Px(0.)),
-            AlertVariant::TopAccent => root
-                .padding_top(Size::Rem(0.5))
-                .border_top(Size::Rem(0.25))
-                .border_color(accent)
-                .radius(Size::Px(0.)),
-            AlertVariant::Subtle | AlertVariant::Solid => root,
-        };
         // The caller's title and description stack in a column.
         let content = flexbox()
             .flex_column()
