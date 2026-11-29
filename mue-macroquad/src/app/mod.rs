@@ -41,7 +41,7 @@ use crate::{
     input::pointer::PointerManager,
     math::{Rect, Vector},
     motion::transition,
-    node::{GeometrySnapshot, IntoNode, NodeRef},
+    node::{GeometrySnapshot, IntoNode, Node, NodeRef},
 };
 use mue_core::{batch, task};
 use ordered_float::NotNan;
@@ -128,6 +128,8 @@ pub struct App {
     layout: SceneLayout,
     pointer_manager: PointerManager,
     opaque_window: bool,
+    /// UI above every Scene; see [`App::set_overlay`].
+    overlay: Option<Node>,
 }
 
 impl Drop for App {
@@ -137,6 +139,7 @@ impl Drop for App {
         drop(self.default_transition.take());
         self.cancel_transition();
         self.drop_scenes();
+        drop(self.overlay.take());
     }
 }
 
@@ -218,7 +221,30 @@ impl App {
             layout: SceneLayout::default(),
             pointer_manager: PointerManager::new(),
             opaque_window: true,
+            overlay: None,
         }
+    }
+
+    /// Show `root` above every Scene, for UI that outlives Scene switches:
+    /// toasts, a debug HUD, a persistent player bar.
+    ///
+    /// The overlay is laid out over the whole window, updated and drawn
+    /// every frame after the top Scene and any [`SceneTransition`] (so it
+    /// does not take part in transition pictures), and receives pointer
+    /// input first. Like [`App::new`], it is wrapped in a
+    /// [`layer_host`](crate::overlay::layer::layer_host): mount a toaster here
+    /// and its toasts stay on screen while Scenes change. Pointers pass
+    /// through wherever the overlay has no interactive node. Replaces any
+    /// previous overlay.
+    pub fn set_overlay(&mut self, root: impl IntoNode + 'static) {
+        let root = crate::overlay::layer::layer_host(root).into_node();
+        root.resolve_font_sizes();
+        drop(self.overlay.replace(root));
+    }
+
+    /// Remove the overlay set with [`App::set_overlay`].
+    pub fn clear_overlay(&mut self) {
+        drop(self.overlay.take());
     }
 
     /// Whether each frame ends by forcing the window's alpha channel to 1
@@ -441,7 +467,8 @@ impl App {
 
     fn prepare_scene(&mut self, frame: SceneFrame, update_nodes: bool) -> Result<()> {
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
-        self.layout.collect(scene, &frame)?;
+        let overlay = self.overlay.as_deref().copied();
+        self.layout.collect(scene, &frame, overlay)?;
         self.layout.prepare()?;
         if update_nodes {
             let changes = mue_core::runtime::change_count();
@@ -461,7 +488,7 @@ impl App {
             // none (a static screen, or animations that only repaint), the
             // geometry prepared above is still current.
             if mue_core::runtime::change_count() != changes {
-                self.layout.collect(scene, &frame)?;
+                self.layout.collect(scene, &frame, overlay)?;
                 self.layout.prepare()?;
             }
         }
@@ -514,6 +541,12 @@ impl App {
         } else {
             draw_normal(scene, None)?
         };
+        if let Some(overlay) = self.overlay.as_deref().copied()
+            && let Some(root) = roots.iter().find(|root| root.node == overlay)
+        {
+            overlay.render();
+            self.displayed.push(*root);
+        }
         if self.opaque_window {
             crate::paint::render::restore_opaque_alpha(frame.viewport);
         }
@@ -930,11 +963,19 @@ impl Settled {
 }
 
 impl SceneLayout {
-    fn collect(&mut self, scene: &mut dyn Scene, frame: &SceneFrame) -> Result<()> {
+    fn collect(
+        &mut self,
+        scene: &mut dyn Scene,
+        frame: &SceneFrame,
+        overlay: Option<NodeRef>,
+    ) -> Result<()> {
         self.roots.clear();
         scene
             .layout(frame, &mut self.roots)
             .map_err(|error| CallbackError::new("layout", error))?;
+        // Last, so it is hit first; Scenes never draw it themselves.
+        self.roots
+            .extend(overlay.map(|node| SceneRoot::new(node, frame.viewport)));
         for root in &self.roots {
             if !(root.bounds.min().is_finite()
                 && root.bounds.size().is_finite()
