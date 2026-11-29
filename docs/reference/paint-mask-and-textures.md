@@ -18,7 +18,7 @@
 | `use_paint(style).draw(...)` | Build and submit transient geometry in the current render callback. |
 | `Shapes::build(...)` | Own geometry independently of a node's style bindings. |
 
-A node's tree rendering applies its transform to the subtree. Build geometry in the supplied layout coordinates and let `use_paint` handle effective opacity. `ShapesBuilder` tessellates [`PathData`](#vector-paths-and-svg) with `fill(path, rule, shader)` and `stroke(path, stroke_style, shader)`, and draws textured quads with `draw_texture`. The following node caches a rounded track and invalidates it when its layout rect changes.
+A node's tree rendering applies its transform to the subtree. Build geometry in the supplied layout coordinates and let `use_paint` handle effective opacity: the renderer multiplies each node's `opacity` into `render_alpha()` around its subtree as it draws the tree, so content fades with its parent however and whenever it was built, cached shapes keep their geometry while the alpha animates, and fully transparent subtrees are skipped. `ShapesBuilder` tessellates [`PathData`](#vector-paths-and-svg) with `fill(path, rule, shader)` and `stroke(path, stroke_style, shader)`, and draws textured quads with `draw_texture`. The following node caches a rounded track and invalidates it when its layout rect changes.
 
 ```rust,no_run
 use mue::{prelude::*, renderer::{paint::color::Color, layout::use_layout, paint::use_paint, paint::path::FillRule}};

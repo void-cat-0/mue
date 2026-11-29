@@ -167,49 +167,73 @@ pub fn with_clip<R>(rect: Rect, draw: impl FnOnce() -> R) -> R {
     result
 }
 
+/// Marks paint consumers built inside the node mount protocol, where the
+/// node renderer applies transforms and opacity.
 #[derive(Clone)]
-struct PaintContext {
-    opacity: Prop<f32>,
+struct PaintContext;
+
+thread_local! {
+    /// Opacity of what is being drawn: the product of the opacities of the
+    /// nodes being rendered, outermost to innermost.
+    static RENDER_ALPHA: Cell<f32> = const { Cell::new(1.) };
 }
 
-fn combine_opacity(inherited: Option<Prop<f32>>, local: Prop<f32>) -> Prop<f32> {
-    match inherited {
-        Some(Prop::Static(parent)) => local.map(move |local| parent * local),
-        Some(parent) => computed(move |_| parent.get() * local.get()).into(),
-        None => local,
-    }
+/// The opacity everything drawn now is multiplied by: the product of the
+/// `opacity` of the node being rendered and all of its ancestors. It comes
+/// from the node tree as drawn, so a subtree fades with its parent however
+/// and whenever its nodes were built.
+pub fn render_alpha() -> f32 {
+    RENDER_ALPHA.get()
 }
 
-/// Bind this node's final opacity before mounting its children or paint consumers.
+/// Draw `f` with the render alpha multiplied by `alpha`.
+pub(crate) fn with_render_alpha<R>(alpha: f32, f: impl FnOnce() -> R) -> R {
+    let outer = RENDER_ALPHA.get();
+    RENDER_ALPHA.set(outer * alpha);
+    let result = f();
+    RENDER_ALPHA.set(outer);
+    result
+}
+
+/// Bind this node's opacity before mounting its children or paint consumers.
 ///
-/// Called once after transition binding, this retains the local property in Style
-/// while publishing the effective alpha for both this node and its descendants.
+/// Called once after transition binding. The node keeps its local opacity;
+/// the renderer multiplies it into [`render_alpha`] around the subtree.
 pub(crate) fn bind_node_style(style: &mut Style) {
-    let inherited = inject::<PaintContext>().map(|context| context.opacity);
-    let opacity = combine_opacity(
-        inherited,
-        style.declared_opacity().unwrap_or(Prop::Static(1.)),
-    );
-    provide(PaintContext { opacity });
+    let opacity = style.declared_opacity().unwrap_or(Prop::Static(1.));
+    crate::node::NodeInner::with_mut(|node| node.opacity = opacity);
+    provide(PaintContext);
 }
 
-/// Draw geometry using the node's paint transform and effective inherited opacity.
+/// Draw geometry using the node's paint transform and opacity.
 pub struct Paint {
     pub transform: Prop<Matrix>,
-    opacity: Prop<f32>,
+    /// `None` inside the node protocol: the renderer's [`render_alpha`]
+    /// applies when shapes are drawn.
+    opacity: Option<Prop<f32>>,
     tolerance: Prop<f32>,
 }
 
 impl Paint {
-    /// Effective alpha for retained geometry.
+    /// Effective alpha of what this paint draws now.
     pub(crate) fn opacity(&self) -> f32 {
-        self.opacity.get()
+        match &self.opacity {
+            None => render_alpha(),
+            Some(opacity) => opacity.get() * render_alpha(),
+        }
     }
 
-    /// Build cached shapes that update whenever their tracked dependencies change.
+    /// Alpha baked into built geometry; the render alpha is applied when
+    /// [`Shapes`] are drawn.
+    fn baked_alpha(&self) -> Prop<f32> {
+        self.opacity.clone().unwrap_or(Prop::Static(1.))
+    }
+
+    /// Build cached shapes that update whenever their tracked dependencies
+    /// change. They are drawn with the opacity current at drawing time.
     pub fn build(&self, mut f: impl FnMut(&mut ShapesBuilder) + 'static) -> ReadSignal<Rc<Shapes>> {
         let transform = self.transform;
-        let alpha = self.opacity;
+        let alpha = self.baked_alpha();
         let tolerance = self.tolerance;
         computed_always(move |_| {
             let mut shapes = Shapes::default();
@@ -226,15 +250,15 @@ impl Paint {
         })
     }
 
-    /// Build shapes with this paint's transform and opacity without drawing
-    /// them, for callers that keep the geometry while its inputs are unchanged.
+    /// Build shapes with this paint's transform without drawing them, for
+    /// callers that keep the geometry while its inputs are unchanged.
     pub fn capture(&self, f: impl FnOnce(&mut ShapesBuilder)) -> Rc<Shapes> {
         let mut shapes = Shapes::default();
         CACHE.with_borrow_mut(|cache| {
             f(&mut ShapesBuilder::new(
                 cache,
                 self.transform.get(),
-                self.opacity.get(),
+                self.baked_alpha().get(),
                 self.tolerance.get(),
                 &mut shapes,
             ));
@@ -244,12 +268,15 @@ impl Paint {
 
     /// Draw shapes immediately in immediate mode.
     pub fn draw(&self, f: impl FnOnce(&mut ShapesBuilder)) {
+        if render_alpha() <= 0. {
+            return;
+        }
         let mut shapes = Shapes::default();
         CACHE.with_borrow_mut(|cache| {
             f(&mut ShapesBuilder::new(
                 cache,
                 self.transform.get(),
-                self.opacity.get(),
+                self.baked_alpha().get(),
                 self.tolerance.get(),
                 &mut shapes,
             ));
@@ -274,7 +301,7 @@ impl Paint {
         texture: Option<&Texture2D>,
     ) {
         let transform = self.transform.get();
-        let alpha = self.opacity.get();
+        let alpha = self.opacity();
         // Row-major corners and the diagonal match ShapesBuilder::fill_quad.
         let vertices = [
             rect.min(),
@@ -297,17 +324,17 @@ fn frobenius_norm(m: &Matrix) -> f32 {
 
 /// Obtain this node's already bound paint state while building its consumers.
 pub fn use_paint(style: &mut Style) -> Paint {
-    let (transform, opacity) = if let Some(context) = inject::<PaintContext>() {
-        // Node::render applies the node transform around the entire subtree.
-        // Geometry stays in layout coordinates, and local alpha is already bound.
-        (Prop::Static(Matrix::IDENTITY), context.opacity)
+    let (transform, opacity) = if inject::<PaintContext>().is_some() {
+        // Node::render applies the node transform and opacity around the
+        // entire subtree. Geometry stays in layout coordinates.
+        (Prop::Static(Matrix::IDENTITY), None)
     } else {
         // Preserve direct use outside the node mount protocol.
         (
             style
                 .declared_matrix_transform()
                 .unwrap_or(Prop::Static(Matrix::IDENTITY)),
-            style.declared_opacity().unwrap_or(Prop::Static(1.)),
+            Some(style.declared_opacity().unwrap_or(Prop::Static(1.))),
         )
     };
     let tolerance = transform.map(|t| {
@@ -433,6 +460,10 @@ impl Default for Shape {
 
 impl Shape {
     fn draw(&self) {
+        let alpha = render_alpha();
+        if alpha <= 0. {
+            return;
+        }
         let gl = unsafe { get_internal_gl() }.quad_gl;
         match self.texture.as_deref() {
             Some(texture) => gl.texture(Some(texture)),
@@ -444,7 +475,22 @@ impl Shape {
             },
         }
         gl.draw_mode(DrawMode::Triangles);
-        gl.geometry(&self.buffers.vertices, &self.buffers.indices);
+        if alpha >= 1. {
+            gl.geometry(&self.buffers.vertices, &self.buffers.indices);
+        } else {
+            // A fading subtree: scale the cached vertices' alpha on the way.
+            let vertices: Vec<Vertex> = self
+                .buffers
+                .vertices
+                .iter()
+                .map(|vertex| {
+                    let mut vertex = *vertex;
+                    vertex.color[3] = (vertex.color[3] as f32 * alpha).round() as u8;
+                    vertex
+                })
+                .collect();
+            gl.geometry(&vertices, &self.buffers.indices);
+        }
     }
 }
 

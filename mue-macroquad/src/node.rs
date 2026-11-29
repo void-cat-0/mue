@@ -98,6 +98,9 @@ pub(crate) struct NodeInner {
     /// geometry. `None` when unknown (3D transforms, nodes without layout):
     /// such subtrees are never culled.
     pub(crate) ink_bounds: Option<Rect>,
+    /// This node's own opacity; the renderer multiplies it into the render
+    /// alpha around the subtree.
+    pub(crate) opacity: Prop<f32>,
 
     pub(crate) children: Owned<Children>,
 }
@@ -189,6 +192,7 @@ impl NodeInner {
             font_size: None,
             computed_font_size: Signal::null(),
             ink_bounds: None,
+            opacity: Prop::Static(1.),
 
             children,
         }
@@ -292,7 +296,7 @@ impl NodeRef {
     fn render_inner(&self) {
         // Keep the per-level call chain short: debug builds recurse once per
         // tree level and the main thread's stack is small on some platforms.
-        let Some((transform, offscreen, layout_id, ink)) = Runtime::with(|rt| {
+        let Some((transform, offscreen, layout_id, ink, opacity)) = Runtime::with(|rt| {
             let nodes = rt.nodes.borrow();
             let node = nodes.get(self.id)?;
             Some((
@@ -300,10 +304,16 @@ impl NodeRef {
                 node.offscreen.clone(),
                 node.layout_id,
                 node.ink_bounds,
+                node.opacity.clone(),
             ))
         }) else {
             return;
         };
+        let opacity = opacity.get();
+        if opacity <= 0. {
+            // Fully transparent: nothing of the subtree would show.
+            return;
+        }
         if ink.is_some_and(outside_clip) {
             return;
         }
@@ -315,11 +325,13 @@ impl NodeRef {
             return;
         }
         let transform = transform.resolve();
-        crate::paint::with_transform(transform, || match &offscreen {
-            Some(state) => {
-                crate::paint::offscreen::render(state, window_ink, || self.render_content())
-            }
-            None => self.render_content(),
+        crate::paint::with_render_alpha(opacity, || {
+            crate::paint::with_transform(transform, || match &offscreen {
+                Some(state) => {
+                    crate::paint::offscreen::render(state, window_ink, || self.render_content())
+                }
+                None => self.render_content(),
+            })
         });
     }
 
