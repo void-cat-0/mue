@@ -91,6 +91,57 @@ fn chrome_card() -> Node {
     )
 }
 
+thread_local! {
+    /// The playground's catalog: two locales of one small namespace.
+    static I18N: mue_i18n::I18n = {
+        use mue_i18n::{CatalogBuilder, I18n, langid};
+        let mut catalog = CatalogBuilder::new();
+        catalog
+            .add_ftl(
+                langid!("en-US"),
+                "demo",
+                "greeting = Hello from mue\nitems = { $count ->\n    [one] { $count } item in the cart\n   *[other] { $count } items in the cart\n}\nonly-english = This line exists only in English, so it falls back.\n",
+            )
+            .expect("valid FTL");
+        catalog
+            .add_ftl(
+                langid!("zh-CN"),
+                "demo",
+                "greeting = 来自 mue 的问候\nitems = 购物车里有 { $count } 件商品\n",
+            )
+            .expect("valid FTL");
+        I18n::new(catalog.build().expect("catalog"), langid!("en-US")).expect("locale")
+    };
+}
+
+/// Live locale switching with mue-i18n: text, plurals, and fallback.
+fn locale_card() -> Node {
+    use mue_i18n::{langid, tl};
+    let chinese = signal(false);
+    watch(*chinese, |chinese| {
+        let locale = if chinese.get() { langid!("zh-CN") } else { langid!("en-US") };
+        I18N.with(|i18n| i18n.set_locale(locale).expect("known locale"));
+    });
+    let demo = I18N.with(|i18n| i18n.translator("demo").expect("namespace"));
+    let count = signal(1u32);
+    card(
+        "Locale (mue-i18n)",
+        (
+            field("Language", picker(vec![("English", false), ("中文", true)], chinese)),
+            text(demo.text("greeting")).style(style! { font-size: {f(18.)}; color: {foreground()}; }),
+            text(tl!(demo, "items", "count" => count.get())).style(style! { color: {foreground()}; }),
+            text(demo.text("only-english")).style(style! { color: {muted()}; }),
+            row((
+                button("Add item").on_activate(move || count.update(|n| *n += 1)),
+                button("Remove item")
+                    .variant(ButtonVariant::Ghost)
+                    .on_activate(move || count.update(|n| *n = n.saturating_sub(1))),
+            )),
+            hint("Text updates in place when the locale changes; English picks one or other by count; a key missing in Chinese falls back to English."),
+        ),
+    )
+}
+
 fn tokens_card() -> Node {
     let selected = signal(true);
     card(
@@ -174,6 +225,7 @@ pub fn page() -> Node {
         (
             color_mode_card(),
             chrome_card(),
+            locale_card(),
             tokens_card(),
             media_card(),
             checklist(
@@ -181,6 +233,7 @@ pub fn page() -> Node {
                 &[
                     "Light, Dark, and System switch the whole app at once",
                     "Frosted header off makes the header opaque, with no blur",
+                    "Switching the language updates the locale card in place, with plurals and fallback",
                     "Width and orientation queries follow resizing and rotation",
                     "Hover and pointer queries follow the last input device",
                 ],
