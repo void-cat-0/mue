@@ -133,6 +133,19 @@ pub fn push(ctx: &mut SceneContext<'_>, scene: impl Scene + 'static) {
     }
 }
 
+/// Replace the top Scene with `scene`, using the selected effect.
+pub fn replace(ctx: &mut SceneContext<'_>, scene: impl Scene + 'static) {
+    let request = ctx.replace(scene);
+    match effect().get_untracked().transition(true) {
+        Some(transition) => {
+            request.transition(transition);
+        }
+        None => {
+            request.without_transition();
+        }
+    }
+}
+
 /// Pop the top Scene with the selected effect, returning a calibrated
 /// offset (milliseconds) to the Scene below if there is one.
 pub fn pop(ctx: &mut SceneContext<'_>, result: Option<f32>) {
@@ -281,6 +294,8 @@ pub fn page() -> Node {
                 "Back and Escape leave the top Scene first",
                 "A toast stays on screen during a transition",
                 "Calibration returns its offset to the Scene below",
+                "Calibrate (replace) from the game demo returns straight to this page",
+                "The beat counter in calibration ignores taps (a second root without input)",
                 "Taps on the calibration buttons do not count as beats",
             ],
         ),

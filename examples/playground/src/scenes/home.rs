@@ -2,7 +2,9 @@
 //! macroquad under a mue UI, a settings dialog in the Scene's own overlay
 //! layer, and a calibration screen pushed on top that returns its result.
 use super::super::{controls::*, icons::ico, themed_root};
-use super::{apply_requests, calibration::CalibrationScene, clear, offset, pop, push, receive, request};
+use super::{
+    apply_requests, calibration::CalibrationScene, clear, offset, pop, push, receive, replace, request,
+};
 use macroquad::prelude::{Color as MqColor, draw_poly};
 use mue_components::system::{ControlSize, Palette};
 use mue_components::*;
@@ -128,8 +130,8 @@ fn view() -> Node {
         .style(mue_macroquad::style! {
             flex: 3;
             min-width: {u(260.)};
-            min-height: {u(220.)};
-            padding: {(u(28.),)};
+            min-height: {u(200.)};
+            padding: {(u(24.),)};
             gap: {u(8.)};
             border-radius: {u(20.)};
             justify-content: flex-end;
@@ -167,7 +169,7 @@ fn view() -> Node {
         link_overlay()
             .style(mue_macroquad::style! {
                 width: 100%;
-                padding: {(u(18.), u(16.))};
+                padding: {(u(12.), u(16.))};
                 gap: {u(14.)};
                 flex-direction: row;
                 align-items: center;
@@ -199,7 +201,7 @@ fn view() -> Node {
         .style(mue_macroquad::style! {
             flex: 2;
             min-width: {u(240.)};
-            gap: {u(12.)};
+            gap: {u(10.)};
         })
         .children((
             tile(
@@ -207,6 +209,12 @@ fn view() -> Node {
                 "Tap along to measure your input offset",
                 "check",
                 Rc::new(|| request(|ctx| push(ctx, CalibrationScene::new()))),
+            ),
+            tile(
+                "Replace with calibration",
+                "Leaving it returns to the playground",
+                "arrow-right",
+                Rc::new(|| request(|ctx| replace(ctx, CalibrationScene::new()))),
             ),
             tile(
                 "Notify",
@@ -262,18 +270,21 @@ fn view() -> Node {
         })
         .children((
             top_bar,
-            flexbox()
-                .style(mue_macroquad::style! {
-                    flex: 1;
-                    min-height: 0px;
-                    width: 100%;
-                    gap: {u(16.)};
-                    flex-direction: row;
-                    flex-wrap: wrap;
-                    align-content: center;
-                    align-items: stretch;
-                })
-                .children((play, side)),
+            // Scrolls when the window is too short for both columns.
+            scroll_area()
+                .style(mue_macroquad::style! { flex: 1; min-height: 0px; width: 100%; })
+                .options(ScrollOptions { touch: true, ..Default::default() })
+                .children(
+                    flexbox()
+                        .style(mue_macroquad::style! {
+                            width: 100%;
+                            gap: {u(16.)};
+                            flex-direction: row;
+                            flex-wrap: wrap;
+                            align-items: stretch;
+                        })
+                        .children((play, side)),
+                ),
             text("Esc or Back returns to the playground").style(mue_macroquad::style! {
                 font-size: {f(12.)}; line-height: {u(16.)}; color: {white(0.45)};
             }),

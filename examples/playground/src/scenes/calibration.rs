@@ -11,7 +11,7 @@ use macroquad::{
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    CallbackResult, Scene, SceneContext, SceneEvent, SceneFrame, SceneRender, SceneRoot,
+    CallbackResult, RootInput, Scene, SceneContext, SceneEvent, SceneFrame, SceneRender, SceneRoot,
     input::back::use_back_handler, math::Rect, node::NodeHandle, style::{Styleable, StyleableExt},
 };
 use std::rc::Rc;
@@ -25,6 +25,10 @@ const KEEP: usize = 12;
 
 pub struct CalibrationScene {
     root: Node,
+    /// A second root drawn over the lane that takes no input: taps pass
+    /// through it to the Scene.
+    hud: Node,
+    beat: Signal<i32>,
     /// UI that takes taps for itself: they are not beats.
     chrome: [NodeHandle; 2],
     /// Seconds since the Scene first ran.
@@ -37,8 +41,11 @@ impl CalibrationScene {
     pub fn new() -> Self {
         let taps = signal(Vec::new());
         let chrome = [NodeHandle::new(), NodeHandle::new()];
+        let beat = signal(0);
         Self {
             root: themed_root(move || view(taps, chrome)),
+            hud: themed_root(move || hud(beat)),
+            beat,
             chrome,
             clock: 0.,
             taps,
@@ -136,12 +143,17 @@ impl Scene for CalibrationScene {
 
     fn update(&mut self, ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
         self.clock += ctx.frame.dt;
+        let beat = ((self.clock - LEAD) / PERIOD).floor() as i32 + 1;
+        if beat != self.beat.get_untracked() {
+            self.beat.set(beat.max(0));
+        }
         apply_requests(ctx);
         Ok(())
     }
 
     fn layout(&mut self, frame: &SceneFrame, roots: &mut Vec<SceneRoot>) -> CallbackResult<()> {
         roots.push(SceneRoot::new(*self.root, frame.viewport));
+        roots.push(SceneRoot::new(*self.hud, frame.viewport).input(RootInput::None));
         Ok(())
     }
 
@@ -149,6 +161,7 @@ impl Scene for CalibrationScene {
         let frame = render.frame;
         self.draw_lane(&frame);
         render.draw(*self.root)?;
+        render.draw(*self.hud)?;
         Ok(())
     }
 }
@@ -172,6 +185,8 @@ impl CalibrationScene {
                 continue;
             }
             let alpha = if at < self.clock { (1. - (self.clock - at) * 4.).max(0.) } else { 1. };
+            // Fade in below the header text.
+            let alpha = alpha * ((y - v.y - 70.) / 60.).clamp(0., 1.);
             draw_rectangle(
                 cx - lane / 2. + 8.,
                 y - 6.,
@@ -203,6 +218,29 @@ impl CalibrationScene {
             draw_circle(x, scale_y, 5., MqColor::new(1., 0.8, 0.35, 1. - age * 0.8));
         }
     }
+}
+
+/// The beat counter: a big number in the top-right corner, drawn as a
+/// separate root without input.
+fn hud(beat: Signal<i32>) -> Node {
+    stack()
+        .style(mue_macroquad::style! {
+            width: 100%;
+            height: 100%;
+            padding: {(u(20.), u(24.))};
+            align-items: flex-end;
+        })
+        .children((
+            text(beat.map(|beat| Rc::<str>::from(beat.to_string()))).style(mue_macroquad::style! {
+                font-size: {f(44.)}; line-height: {u(52.)}; font-weight: 700;
+                color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.25))};
+            }),
+            text("beat").style(mue_macroquad::style! {
+                font-size: {f(12.)}; line-height: {u(16.)};
+                color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.35))};
+            }),
+        ))
+        .into_node()
 }
 
 fn average(taps: &[f32]) -> Option<f32> {
