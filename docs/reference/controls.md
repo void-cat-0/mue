@@ -82,7 +82,8 @@ and the controls grow with the text.
 | `spinner()` | `size`, `color`, `track`, `thickness`, `speed` |
 | `progress()` | `value`, `min`, `max`, `indeterminate`, `has_stripe`, `is_animated`, `palette`, `size` |
 | `circular_progress()` | `value` or `indeterminate`, `diameter`, `thickness`, `color`, `track`, `label(node)` |
-| `alert(AlertStatus::Info \| Warning \| Success \| Error)` | `variant(AlertVariant::Subtle \| Solid \| LeftAccent \| TopAccent)`, `show_icon`, `on_close`; children `alert_title(..)` and `alert_description(..)` |
+| `alert(AlertStatus::Info \| Warning \| Success \| Error)` | `variant(AlertVariant::Subtle \| Solid \| LeftAccent \| TopAccent)` (reactive), `show_icon`, `on_close`; children `alert_title(..)` and `alert_description(..)` |
+| `toast(title)` then `.show()` | `description`, `status(AlertStatus)`, `variant(AlertVariant)` (solid by default), `duration(Some(seconds))` (5 s; `None` stays), `closable`, `position(ToastPosition::Top \| TopLeft \| TopRight \| Bottom \| BottomLeft \| BottomRight)`; returns a `ToastId` for `close_toast`; `close_all_toasts()`. Mount one `toaster()` in the app's root to draw them |
 | `skeleton()`, `skeleton_circle(rem)`, `skeleton_text()` | Shimmering placeholders; `loaded(prop)` fades the real content in |
 
 ## Data display
