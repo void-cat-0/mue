@@ -74,6 +74,23 @@ fn color_mode_card() -> Node {
     )
 }
 
+fn chrome_card() -> Node {
+    card(
+        "Window chrome",
+        (
+            switch()
+                .checked(super::frosted_header())
+                .label("Frosted header")
+                .size(mue_components::system::ControlSize::Sm),
+            hint(
+                "The header blurs the page scrolling under it (backdrop-filter). The blur \
+                 renders the window to an off-screen image every frame; turn it off on \
+                 slow GPUs to make the header opaque.",
+            ),
+        ),
+    )
+}
+
 fn tokens_card() -> Node {
     let selected = signal(true);
     card(
@@ -156,12 +173,14 @@ pub fn page() -> Node {
     page_body(
         (
             color_mode_card(),
+            chrome_card(),
             tokens_card(),
             media_card(),
             checklist(
                 PAGE,
                 &[
                     "Light, Dark, and System switch the whole app at once",
+                    "Frosted header off makes the header opaque, with no blur",
                     "Width and orientation queries follow resizing and rotation",
                     "Hover and pointer queries follow the last input device",
                 ],

@@ -64,6 +64,14 @@ const PAGES: [(&str, &str); 15] = [
 thread_local! {
     static FPS: Signal<u32> = Scope::null().run(|| signal(0));
     static SELECTED: Signal<usize> = Scope::null().run(|| signal(0));
+    static FROSTED: Signal<bool> = Scope::null().run(|| signal(true));
+}
+
+/// Whether the header blurs the page under it. The blur renders the whole
+/// window to an off-screen image every frame; turning it off makes the
+/// header opaque and removes that pass.
+pub fn frosted_header() -> Signal<bool> {
+    FROSTED.with(|frosted| *frosted)
 }
 
 /// Frames per second, averaged over half a second.
@@ -624,8 +632,8 @@ fn app_shell() -> Node {
                     left: 0px; top: 0px;
                     width: 100%;
                     gap: 0px;
-                    background: {header_brush()};
-                    backdrop-filter: blur(12px);
+                    background: {header_fill()};
+                    backdrop-filter: {frosted_header().map(|on| Size::Px(if on { 12. } else { 0. }))};
                     border-bottom-width: 1px;
                     border-color: {border()};
                 })
@@ -634,6 +642,21 @@ fn app_shell() -> Node {
             toaster(),
         ))
         .into_node()
+}
+
+/// The header's fill: translucent over the blur, opaque without it.
+fn header_fill() -> Prop<Brush> {
+    let frosted = frosted_header();
+    let glass = header_brush();
+    let solid = chrome();
+    computed(move |_| {
+        if frosted.get() {
+            glass.get_clone()
+        } else {
+            solid.get_clone()
+        }
+    })
+    .into()
 }
 
 fn loading_screen() -> Node {
