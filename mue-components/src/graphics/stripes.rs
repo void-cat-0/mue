@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use macroquad::{
-    math::Vec4,
+    math::{Vec2, Vec4},
     miniquad::{UniformDesc, UniformType},
 };
 use mue_core::prelude::*;
@@ -15,23 +15,31 @@ use mue_macroquad::{
 };
 
 const FRAGMENT: &str = r#"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying highp vec2 v_pos;
 uniform vec4 u_rect;
-uniform float u_time;
-uniform float u_angle;
+uniform float u_dpi;
+uniform vec2 u_dir;
 uniform float u_period;
-uniform float u_duty;
-uniform float u_speed;
+uniform float u_width;
+uniform float u_offset;
 uniform vec4 u_color;
 void main() {
-    vec2 dir = vec2(cos(u_angle), sin(u_angle));
-    // Distance across the stripes, in logical pixels from the box origin.
-    float d = dot(v_pos - u_rect.xy, dir) - u_time * u_speed;
-    float p = mod(d, u_period);
-    float width = u_duty * u_period;
-    // One logical pixel of antialiasing on both stripe edges.
-    float band = smoothstep(0.0, 1.0, p) * (1.0 - smoothstep(width, width + 1.0, p));
+    // Distance across the stripes from the box center, in logical pixels.
+    // Every operand stays within the box's size: the phase is accumulated
+    // on the CPU, so precision does not degrade as time passes.
+    vec2 center = u_rect.xy + u_rect.zw * 0.5;
+    float d = dot(v_pos - center, u_dir) - u_offset;
+    // Distance from the middle of the nearest stripe.
+    float half_width = u_width * 0.5;
+    float q = abs(mod(d - half_width + u_period * 0.5, u_period) - u_period * 0.5);
+    // One device pixel of antialiasing across each edge.
+    float aa = 1.0 / max(u_dpi, 1.0);
+    float band = clamp((half_width - q) / aa + 0.5, 0.0, 1.0);
     gl_FragColor = vec4(u_color.rgb, u_color.a * band);
 }
 "#;
@@ -141,32 +149,38 @@ impl BuildNode for StripesBuilder {
         let material = Rc::new(
             UiMaterial::new(
                 FRAGMENT,
-                ["u_angle", "u_period", "u_duty", "u_speed"]
-                    .into_iter()
-                    .map(|name| UniformDesc::new(name, UniformType::Float1))
-                    .chain([
-                        UniformDesc::new("u_color", UniformType::Float4),
-                        UniformDesc::new("u_rect", UniformType::Float4),
-                    ])
-                    .collect(),
+                vec![
+                    UniformDesc::new("u_dir", UniformType::Float2),
+                    UniformDesc::new("u_period", UniformType::Float1),
+                    UniformDesc::new("u_width", UniformType::Float1),
+                    UniformDesc::new("u_offset", UniformType::Float1),
+                    UniformDesc::new("u_color", UniformType::Float4),
+                    UniformDesc::new("u_rect", UniformType::Float4),
+                ],
                 Vec::new(),
             )
             .expect("the stripes shader compiles"),
         );
         let guard = FlushOnDrop(material.clone());
-        let upload = move || {
+        // How far the stripes have moved, modulo one period: changing the
+        // speed or period continues from the current position.
+        let mut offset = 0_f32;
+        let mut upload = move |dt: f32| {
             let material = &guard.0;
-            material.set_uniform("u_angle", angle.get_untracked());
-            material.set_uniform("u_period", period.get_untracked().max(1.));
-            material.set_uniform("u_duty", duty.get_untracked().clamp(0., 1.));
-            material.set_uniform("u_speed", speed.get_untracked());
+            let period = period.get_untracked().max(1.);
+            offset = (offset + dt * speed.get_untracked()).rem_euclid(period);
+            let angle = angle.get_untracked();
+            material.set_uniform("u_dir", Vec2::new(angle.cos(), angle.sin()));
+            material.set_uniform("u_period", period);
+            material.set_uniform("u_width", duty.get_untracked().clamp(0., 1.) * period);
+            material.set_uniform("u_offset", offset);
             let c = color.get_untracked();
             material.set_uniform("u_color", Vec4::new(c.r, c.g, c.b, c.a));
         };
         // Before the first frame's update, then every frame.
-        upload();
+        upload(0.);
         let mut builder = shader_box(material);
-        builder.style_mut().on_update.append(move |_| upload());
+        builder.style_mut().on_update.append(move |dt| upload(*dt));
         builder.style(style).build(ctx)
     }
 }
