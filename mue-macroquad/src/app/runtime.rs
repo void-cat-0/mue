@@ -70,6 +70,20 @@ pub(crate) struct Runtime {
     pub timeouts: RefCell<BTreeMap<TimeoutKey, Box<dyn FnOnce()>>>,
 }
 
+/// The runtime is dropped when its thread exits (closing the window ends the
+/// main thread). Dropping the node tree then would run the cleanups of every
+/// node, and those reach back into this half-destroyed runtime through
+/// effects and hooks. Nothing they do matters while the thread is ending, so
+/// the tree, gestures, and timers are leaked; the process reclaims them.
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        mem::forget(mem::take(self.nodes.get_mut()));
+        mem::forget(mem::take(self.gestures.get_mut()));
+        mem::forget(mem::take(self.timeouts.get_mut()));
+        mem::forget(mem::replace(self.taffy.get_mut(), TaffyTree::new()));
+    }
+}
+
 impl Runtime {
     fn new() -> Self {
         let mut taffy = TaffyTree::new();
