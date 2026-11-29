@@ -304,7 +304,7 @@ impl NodeRef {
                 node.offscreen.clone(),
                 node.layout_id,
                 node.ink_bounds,
-                node.opacity.clone(),
+                node.opacity,
             ))
         }) else {
             return;
@@ -411,7 +411,7 @@ fn clip_overflow(overflow: [Option<Prop<taffy::Overflow>>; 2], radii: Prop<crate
             }
         }));
         if node.clip_radius.is_none() {
-            node.clip_radius = Some(radii.map(|radii| radii.top_left).into());
+            node.clip_radius = Some(radii.map(|radii| radii.top_left));
         }
     });
 }

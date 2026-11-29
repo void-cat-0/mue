@@ -226,7 +226,7 @@ impl Paint {
     /// Alpha baked into built geometry; the render alpha is applied when
     /// [`Shapes`] are drawn.
     fn baked_alpha(&self) -> Prop<f32> {
-        self.opacity.clone().unwrap_or(Prop::Static(1.))
+        self.opacity.unwrap_or(Prop::Static(1.))
     }
 
     /// Build cached shapes that update whenever their tracked dependencies
@@ -700,7 +700,8 @@ fn push_stroke_fringe(
         })
         .collect();
     // Undirected edge -> (uses, outward normal of its last use, endpoints).
-    let mut edges: FxHashMap<(u32, u32), (u32, Vector, (u32, u32))> = FxHashMap::default();
+    type Use = (u32, Vector, (u32, u32));
+    let mut edges: FxHashMap<(u32, u32), Use> = FxHashMap::default();
     for triangle in mesh.indices.as_chunks::<3>().0 {
         let [a, b, c] = triangle.map(|index| canonical[index as usize]);
         if a == b || b == c || a == c {
