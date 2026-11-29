@@ -2,6 +2,7 @@
 //! with live readouts of what the controls report.
 
 use super::controls::*;
+use super::icons::ico;
 use mue_components::system::{ControlSize, Palette};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -105,15 +106,15 @@ fn buttons_card() -> Node {
             variants,
             caption("Icons and loading"),
             row((
-                button("Star").left_icon(text("★")).palette(Palette::Yellow).on_activate(press("Star")),
-                button("Next").right_icon(text("→")).variant(ButtonVariant::Outline).palette(Palette::Teal).on_activate(press("Next")),
+                button("Star").left_icon(ico("star")).palette(Palette::Yellow).on_activate(press("Star")),
+                button("Next").right_icon(ico("arrow-right")).variant(ButtonVariant::Outline).palette(Palette::Teal).on_activate(press("Next")),
                 button("Save")
                     .primary(true)
                     .loading(true)
                     .loading_text("Saving…"),
-                icon_button(text("✕")).on_activate(press("✕")),
-                icon_button(text("♥")).variant(ButtonVariant::Solid).palette(Palette::Pink).on_activate(press("♥")),
-                icon_button(text("≡")).variant(ButtonVariant::Outline).on_activate(press("⚙")),
+                icon_button(ico("close")).on_activate(press("close")),
+                icon_button(ico("heart")).variant(ButtonVariant::Solid).palette(Palette::Pink).on_activate(press("heart")),
+                icon_button(ico("menu")).variant(ButtonVariant::Outline).on_activate(press("menu")),
             )),
             button("Full width").full_width(true).variant(ButtonVariant::Subtle).palette(Palette::Purple).on_activate(press("Full width")),
             caption("Groups"),
@@ -444,7 +445,7 @@ fn badges_card() -> Node {
                 mue_components::tag("Medium").size(ControlSize::Md).palette(Palette::Teal),
                 mue_components::tag("Large").size(ControlSize::Lg).palette(Palette::Teal),
                 mue_components::tag("Outline").variant(BadgeVariant::Outline).palette(Palette::Cyan),
-                mue_components::tag("With icon").left_icon(text("★")).palette(Palette::Yellow),
+                mue_components::tag("With icon").left_icon(ico("star")).palette(Palette::Yellow),
             )),
             caption("Closable tags"),
             closable,
@@ -510,7 +511,7 @@ fn popups_card() -> Node {
                 menu().children((
                     menu_button("Actions").palette(Palette::Blue).variant(ButtonVariant::Solid),
                     menu_list().children((
-                        menu_item("Add file").command("Ctrl+N").icon(text("＋")).on_select(pick("Add file")),
+                        menu_item("Add file").command("Ctrl+N").icon(ico("plus")).on_select(pick("Add file")),
                         menu_item("Duplicate").command("Ctrl+D").on_select(pick("Duplicate")),
                         menu_item("Rename").on_select(pick("Rename")),
                         menu_divider(),
@@ -729,7 +730,7 @@ fn dialog_card() -> Node {
                         heading("Profile").level(HeadingLevel::H4).style(mue_macroquad::style! {
                             flex: 1; font-size: {f(18.)}; line-height: {u(24.)}; color: {foreground()};
                         }),
-                        icon_button(text("✕")).size(ControlSize::Sm).on_activate(move || open.set(false)),
+                        icon_button(ico("close")).size(ControlSize::Sm).on_activate(move || open.set(false)),
                     )),
                 input().model(name).placeholder("Your name"),
                 checkbox().checked(newsletter).label("Send me the newsletter"),

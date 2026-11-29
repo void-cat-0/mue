@@ -14,6 +14,7 @@ mod controls;
 mod feedback;
 mod fonts;
 mod graphics;
+mod icons;
 #[path = "../../shared/halftone.rs"]
 mod halftone;
 mod layout;
@@ -498,14 +499,14 @@ fn top_bar(selected: Signal<usize>, compact: ReadSignal<bool>) -> Node {
                 .children((
                     tooltip(
                         "Previous page",
-                        icon_button(text("‹"))
+                        icon_button(icons::ico("chevron-left"))
                             .variant(ButtonVariant::Ghost)
                             .size(ControlSize::Sm)
                             .on_activate(move || selected.update(|index| *index = index.saturating_sub(1))),
                     ),
                     tooltip(
                         "Next page",
-                        icon_button(text("›"))
+                        icon_button(icons::ico("chevron-right"))
                             .variant(ButtonVariant::Ghost)
                             .size(ControlSize::Sm)
                             .on_activate(move || {
@@ -551,6 +552,7 @@ impl<F: FnOnce() -> Node> IntoNode for Deferred<F> {
 fn build_ui() -> impl IntoNode + 'static {
     mue_macroquad::inherit::provide_foreground(foreground(), || {
         Theme::install(&theme());
+        icons::register();
         // The app follows use_color_mode (light, dark, or the system scheme).
         let color = use_color_mode();
         watch(color.scheme, |scheme| {

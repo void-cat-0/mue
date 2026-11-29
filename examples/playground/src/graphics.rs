@@ -231,8 +231,9 @@ fn corner_card() -> Node {
 
 fn vector_card() -> Node {
     register_icon("clock", SvgDocument::parse(CLOCK).expect("valid icon"));
+    // A path icon, without an SVG document.
     register_icon(
-        "check",
+        "check-path",
         IconSource::stroked(PathData::parse("M5 12.5l4.5 4.5L19 7.5").unwrap(), 24., 2.),
     );
     let star = PathData::polygon((0..10).map(|i| {
@@ -293,7 +294,7 @@ fn vector_card() -> Node {
                     .style(mue_macroquad::style! { font-size: {f(16.)}; color: {foreground()}; }),
                 icon_named("clock")
                     .style(mue_macroquad::style! { font-size: {f(24.)}; color: {foreground()}; }),
-                icon_named("check")
+                icon_named("check-path")
                     .style(mue_macroquad::style! { font-size: {f(32.)}; color: #7fd1a8; }),
             )),
         ),
