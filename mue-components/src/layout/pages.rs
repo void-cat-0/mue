@@ -7,7 +7,7 @@ use mue_macroquad::{
     motion::transition::{self, Driver, Transition as Curve},
     node::{BuildNode, IntoNode, Node, NodeContext, NodeRef},
     paint::use_background,
-    style::{Style, Styleable, StyleableExt},
+    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -213,12 +213,21 @@ where
                             Vector::new(distance * size.x, 0.)
                         }
                     });
+                    // Slide with a transform, not a layout offset: moving a
+                    // page by layout would change the geometry of every node
+                    // in it on every frame of the slide.
                     flexbox()
                         .absolute()
+                        .inset_left(0.)
+                        .inset_top(0.)
                         .width(computed(move |_| size.get().x))
                         .height(computed(move |_| size.get().y))
-                        .inset_left(computed(move |_| offset.get().x))
-                        .inset_top(computed(move |_| offset.get().y))
+                        .transform_list(offset.map(|offset| {
+                            Transform(vec![TransformOp::Translate(
+                                Size::Px(offset.x),
+                                Size::Px(offset.y),
+                            )])
+                        }))
                         .children(page)
                         .into_node()
                 })
