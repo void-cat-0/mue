@@ -125,6 +125,19 @@ pub(crate) struct Runtime {
     pending_updates: RefCell<Vec<EffectId>>,
 }
 
+/// The runtime is dropped when its thread exits. Dropping effects and scopes
+/// then would run their captured values' destructors and cleanups, which
+/// reach back into this half-destroyed runtime (`untracked`, signal sets) and
+/// panic. Nothing they do matters while the thread is ending, so the reactive
+/// graph is leaked; the process reclaims it.
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        mem::forget(mem::take(self.effects.get_mut()));
+        mem::forget(mem::take(self.scopes.get_mut()));
+        mem::forget(mem::take(self.signals.get_mut()));
+    }
+}
+
 impl Runtime {
     fn new() -> Self {
         let signals = RefCell::new(SlotMap::with_key());
@@ -613,6 +626,33 @@ mod tests {
         panic::{AssertUnwindSafe, catch_unwind},
         rc::Rc,
     };
+
+    #[test]
+    fn thread_exit_does_not_run_reactive_cleanups() {
+        // UI trees live in thread-locals; their captured values may call
+        // back into the runtime from their destructors.
+        struct CallsBack;
+        impl Drop for CallsBack {
+            fn drop(&mut self) {
+                crate::effect::untracked(|| ());
+            }
+        }
+        std::thread::spawn(|| {
+            let held = CallsBack;
+            let value = signal(0);
+            let owner = crate::scope::OwnedScope::new();
+            owner.run(move || {
+                watch_effect(move || {
+                    let _ = &held;
+                    value.get();
+                });
+            });
+            // Still alive when the thread's runtime is destroyed.
+            std::mem::forget(owner);
+        })
+        .join()
+        .expect("no panic during thread exit");
+    }
 
     #[test]
     fn change_count_counts_only_real_changes() {
