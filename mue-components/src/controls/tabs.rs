@@ -558,11 +558,14 @@ impl Styleable for TabPanelsBuilder {
 
 impl BuildNode for TabPanelsBuilder {
     fn build(self, ctx: NodeContext) -> Node {
-        flexbox()
-            .flex_column()
-            .width(Size::Percent(100.))
-            .style(self.style)
-            .build(ctx)
+        // Panels differ in height: ease between them rather than jump.
+        crate::motion::auto_height::auto_height(
+            flexbox()
+                .flex_column()
+                .width(Size::Percent(100.))
+                .style(self.style),
+        )
+        .build(ctx)
     }
 }
 
