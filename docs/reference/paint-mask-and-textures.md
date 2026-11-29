@@ -263,7 +263,7 @@ node draws a document with the same fitting and measuring rules as `path`;
 ## Offscreen layers and backdrop blur
 
 `mue_macroquad::paint::offscreen::offscreen()` is a flex container whose subtree is
-rendered into a window-sized render target and composited once. Its `opacity`
+rendered into a render target covering just its content and composited once. Its `opacity`
 applies to the composited result (true group opacity: overlapping children do
 not show through each other), and `filter(..)` adds whole-layer effects:
 
@@ -281,7 +281,8 @@ Content keeps its screen position; ancestor transforms and clips still apply.
 drawn behind a node, inside the nearest offscreen ancestor, before the node's
 background draws on top, following its corner radii (frosted glass). A layer
 host, and therefore every `App::new` root, becomes that ancestor automatically
-while at least one backdrop-blurred node exists. Give the root an opaque
+while a backdrop-blurred node is drawn (from the frame after it first draws;
+mounted but hidden or scrolled-away ones cost nothing). Give the root an opaque
 background so there is something to sample.
 
 ```rust
@@ -295,8 +296,11 @@ let glass = flexbox().style(style! {
 });
 ```
 
-Each active layer costs a full-window render target (pooled) and one composite;
-blur adds two passes. Offscreen rendering uses OpenGL; on other backends the
+Each active layer costs a render target the size of its content on screen
+(plus the blur's reach, within the window and the active clip; pooled) and one
+composite of that area; blur adds two passes over it. A backdrop blur
+processes only the area behind its node, but its layer host renders the whole
+window offscreen. Offscreen rendering uses OpenGL; on other backends the
 subtree draws directly and backdrop blur draws nothing. Content is drawn into a
 transparent target with the default blending, so alpha is reconstructed when
 compositing; one level of translucency is exact, stacked translucency inside

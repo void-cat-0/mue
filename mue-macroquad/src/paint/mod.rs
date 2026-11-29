@@ -51,6 +51,19 @@ struct Cache {
 thread_local! {
     static CACHE: RefCell<Cache> = RefCell::default();
     static DRAW_TRANSFORM: Cell<Matrix> = const { Cell::new(Matrix::IDENTITY) };
+    /// Window pixel position of the current render target's top-left corner:
+    /// non-zero while drawing into an offscreen layer that covers only part
+    /// of the window. Scissor rectangles are in target pixels.
+    static TARGET_ORIGIN: Cell<(f32, f32)> = const { Cell::new((0., 0.)) };
+}
+
+/// See `TARGET_ORIGIN`.
+pub(crate) fn target_origin() -> (f32, f32) {
+    TARGET_ORIGIN.get()
+}
+
+pub(crate) fn set_target_origin(origin: (f32, f32)) {
+    TARGET_ORIGIN.set(origin);
 }
 
 /// Apply a transform to a subtree without changing its layout coordinates.
@@ -100,10 +113,11 @@ pub(crate) fn transform_rect(transform: Matrix, rect: Rect) -> Rect {
 pub(crate) fn current_clip_logical() -> Option<Rect> {
     let scale = macroquad::window::screen_dpi_scale().max(f32::EPSILON);
     let gl = unsafe { get_internal_gl() };
+    let (ox, oy) = TARGET_ORIGIN.get();
     gl.quad_gl.get_scissor().map(|(x, y, w, h)| {
         Rect::new(
-            x as f32 / scale,
-            y as f32 / scale,
+            (x as f32 + ox) / scale,
+            (y as f32 + oy) / scale,
             w as f32 / scale,
             h as f32 / scale,
         )
@@ -128,9 +142,10 @@ pub fn with_clip<R>(rect: Rect, draw: impl FnOnce() -> R) -> R {
     let gl = unsafe { macroquad::window::get_internal_gl() }.quad_gl;
     let previous = gl.get_scissor();
     let scale = macroquad::window::screen_dpi_scale();
+    let (ox, oy) = TARGET_ORIGIN.get();
     let mut bounds = Rect::new(
-        rect.x * scale,
-        rect.y * scale,
+        rect.x * scale - ox,
+        rect.y * scale - oy,
         rect.w * scale,
         rect.h * scale,
     );
@@ -1347,7 +1362,8 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
             let blur = backdrop_blur.get();
             if blur > 0. {
                 let radii = radii.get().fit(rect);
-                crate::paint::offscreen::draw_backdrop(blur, |texture| {
+                let region = transform_rect(current_transform(), rect);
+                crate::paint::offscreen::draw_backdrop(blur, region, |texture| {
                     let texture = SharedTexture::from(texture.clone());
                     paint.draw(|p| {
                         let shader = crate::paint::shader::TextureShader::new(

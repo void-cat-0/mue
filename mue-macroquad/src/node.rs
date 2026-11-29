@@ -307,12 +307,18 @@ impl NodeRef {
         if ink.is_some_and(outside_clip) {
             return;
         }
+        let window_ink = offscreen.as_ref().and(ink).and_then(|ink| {
+            let parent = crate::paint::current_transform();
+            (parent.row(2) == glam::Vec3::Z).then(|| crate::paint::transform_rect(parent, ink))
+        });
         if layout_id.is_some_and(layout_hidden) {
             return;
         }
         let transform = transform.resolve();
         crate::paint::with_transform(transform, || match &offscreen {
-            Some(state) => crate::paint::offscreen::render(state, || self.render_content()),
+            Some(state) => {
+                crate::paint::offscreen::render(state, window_ink, || self.render_content())
+            }
             None => self.render_content(),
         });
     }

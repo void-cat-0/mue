@@ -9,15 +9,17 @@
 //! A node with `backdrop_blur` blurs whatever was drawn behind it, inside the
 //! nearest offscreen ancestor (frosted glass). [`layer_host`](crate::overlay::layer::layer_host),
 //! and therefore every [`App::new`](crate::App::new) root, becomes that
-//! ancestor automatically while any backdrop-blurred node exists. Give the
+//! ancestor automatically while a backdrop-blurred node is drawn. Give the
 //! root an opaque background so the backdrop has something to sample.
 //!
 //! Requirements and limits:
 //!
 //! - OpenGL only; on other backends offscreen layers draw directly and
 //!   backdrop blur draws nothing.
-//! - Each active layer costs a full-window render target and one extra
-//!   composite per frame; blur adds two passes at reduced resolution.
+//! - Each active layer costs a render target covering its content on screen
+//!   and one extra composite of that area per frame; blur adds two passes at
+//!   reduced resolution. A layer host renders the whole window offscreen only
+//!   while a backdrop blur inside it is drawn.
 //! - Semi-transparent content is drawn into a transparent target with the
 //!   default blending, so alpha is reconstructed when compositing. A single
 //!   layer of translucency is exact; translucent content stacked inside one
@@ -32,7 +34,10 @@
 //!     .children((flexbox().width(40.).height(40.), flexbox().width(40.).height(40.)));
 //! ```
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use macroquad::{
     color::{BLACK, WHITE},
@@ -51,6 +56,7 @@ use mue_core::{
 };
 
 use crate::{
+    math::Rect,
     node::{BuildNode, Node, NodeContext, NodeInner, flexbox::use_container},
     paint::material::UiMaterial,
     paint::render::RenderStateGuard,
@@ -90,8 +96,11 @@ impl PropValue for Filter {}
 pub(crate) struct OffscreenState {
     filters: Prop<Vec<Filter>>,
     opacity: Prop<f32>,
-    /// Only render offscreen while a backdrop-blurred node exists.
+    /// Only render offscreen while a backdrop-blurred node inside it draws.
     backdrop_root: bool,
+    /// A backdrop blur inside this root asked for a source since the root
+    /// last rendered.
+    backdrop_wanted: Cell<bool>,
 }
 
 impl OffscreenState {
@@ -100,15 +109,25 @@ impl OffscreenState {
             filters: Prop::Static(Vec::new()),
             opacity: Prop::Static(1.),
             backdrop_root: true,
+            backdrop_wanted: Cell::new(false),
         })
     }
 }
 
+/// A render target and the logical window rectangle its texture covers.
+#[derive(Clone)]
+struct Layer {
+    target: RenderTarget,
+    rect: Rect,
+}
+
 thread_local! {
     static POOL: RefCell<Vec<((u32, u32), RenderTarget)>> = const { RefCell::new(Vec::new()) };
-    /// Render targets currently receiving an offscreen subtree, innermost last.
-    static SOURCES: RefCell<Vec<RenderTarget>> = const { RefCell::new(Vec::new()) };
-    static BACKDROP_USERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Layers currently receiving an offscreen subtree, innermost last.
+    static SOURCES: RefCell<Vec<Layer>> = const { RefCell::new(Vec::new()) };
+    /// Backdrop roots currently rendering, innermost last.
+    static BACKDROP_ROOTS: RefCell<Vec<Rc<OffscreenState>>> = const { RefCell::new(Vec::new()) };
+    static BACKDROP_USERS: Cell<usize> = const { Cell::new(0) };
     static MATERIALS: RefCell<Option<Materials>> = const { RefCell::new(None) };
 }
 
@@ -121,6 +140,26 @@ fn window_pixels(scale: f32) -> (u32, u32) {
     (
         ((screen_width() * dpi * scale).ceil() as u32).max(1),
         ((screen_height() * dpi * scale).ceil() as u32).max(1),
+    )
+}
+
+fn window_rect() -> Rect {
+    Rect::new(0., 0., screen_width(), screen_height())
+}
+
+/// The device-pixel-aligned rectangle covering `bounds` at `scale` of the
+/// window's resolution, and its size in pixels. Sizes are rounded up to 32
+/// pixels so pooled targets are reused while the bounds move or animate.
+fn layer_pixels(bounds: Rect, scale: f32) -> (Rect, (u32, u32)) {
+    let px = screen_dpi_scale() * scale;
+    let x0 = (bounds.x * px).floor();
+    let y0 = (bounds.y * px).floor();
+    let w = ((bounds.right() * px).ceil() - x0).max(1.) as u32;
+    let h = ((bounds.bottom() * px).ceil() - y0).max(1.) as u32;
+    let (w, h) = (w.div_ceil(32) * 32, h.div_ceil(32) * 32);
+    (
+        Rect::new(x0 / px, y0 / px, w as f32 / px, h as f32 / px),
+        (w, h),
     )
 }
 
@@ -143,11 +182,10 @@ fn release(target: RenderTarget) {
     );
     POOL.with(|pool| {
         let mut pool = pool.borrow_mut();
-        // Keep a small pool; drop targets from older window sizes.
-        pool.retain(|((w, h), _)| {
-            let current = window_pixels(1.);
-            (*w <= current.0) && (*h <= current.1)
-        });
+        // Keep a small pool; drop targets larger than the window allows
+        // (older window sizes).
+        let current = window_pixels(1.);
+        pool.retain(|((w, h), _)| *w <= current.0 + 32 && *h <= current.1 + 32);
         if pool.len() < 8 {
             pool.push((size, target));
         }
@@ -185,10 +223,14 @@ precision mediump float;
 varying highp vec2 v_pos;
 varying lowp vec4 v_color;
 uniform sampler2D Texture;
-uniform vec2 u_resolution;
+// The logical window rectangle the blurred texture covers.
+uniform vec4 u_source;
 
 void main() {
-    vec2 uv = vec2(v_pos.x / u_resolution.x, 1.0 - v_pos.y / u_resolution.y);
+    vec2 uv = vec2(
+        (v_pos.x - u_source.x) / u_source.z,
+        1.0 - (v_pos.y - u_source.y) / u_source.w
+    );
     vec4 c = texture2D(Texture, uv);
     float a = sqrt(clamp(c.a, 0.0, 1.0));
     vec3 rgb = a > 0.0001 ? c.rgb / a : vec3(0.0);
@@ -237,7 +279,12 @@ fn with_materials<R>(f: impl FnOnce(&Materials) -> R) -> R {
                 Vec::new(),
             )
             .expect("offscreen composite material"),
-            backdrop: UiMaterial::new(BACKDROP, Vec::new(), Vec::new()).expect("backdrop material"),
+            backdrop: UiMaterial::new(
+                BACKDROP,
+                vec![UniformDesc::new("u_source", UniformType::Float4)],
+                Vec::new(),
+            )
+            .expect("backdrop material"),
             // Blur passes overwrite their target, so they use no blending.
             blur: macroquad::material::load_material(
                 macroquad::miniquad::ShaderSource::Glsl {
@@ -255,16 +302,11 @@ fn with_materials<R>(f: impl FnOnce(&Materials) -> R) -> R {
     })
 }
 
-fn window_camera(target: &RenderTarget) -> Camera2D {
+fn layer_camera(target: &RenderTarget, rect: Rect) -> Camera2D {
     Camera2D {
         render_target: Some(target.clone()),
         // Negative zoom.y agrees with mue's top-left scissor coordinates.
-        ..Camera2D::from_display_rect(macroquad::math::Rect::new(
-            0.,
-            0.,
-            screen_width(),
-            screen_height(),
-        ))
+        ..Camera2D::from_display_rect(macroquad::math::Rect::new(rect.x, rect.y, rect.w, rect.h))
     }
 }
 
@@ -276,9 +318,9 @@ fn reset_draw_state() {
     gl.draw_mode(macroquad::prelude::DrawMode::Triangles);
 }
 
-/// Draw a full-window quad of `texture` in screen space, whatever the current
-/// node transform is.
-fn draw_window_quad(texture: &Texture2D) {
+/// Draw `texture` over the logical window rectangle `rect`, whatever the
+/// current node transform is.
+fn draw_layer_quad(texture: &Texture2D, rect: Rect) {
     let transform = crate::paint::current_transform();
     let gl = unsafe { get_internal_gl() }.quad_gl;
     let inverse = transform.inverse();
@@ -288,11 +330,11 @@ fn draw_window_quad(texture: &Texture2D) {
     }
     draw_texture_ex(
         texture,
-        0.,
-        0.,
+        rect.x,
+        rect.y,
         WHITE,
         DrawTextureParams {
-            dest_size: Some(Vec2::new(screen_width(), screen_height())),
+            dest_size: Some(Vec2::new(rect.w, rect.h)),
             flip_y: true,
             ..Default::default()
         },
@@ -302,34 +344,51 @@ fn draw_window_quad(texture: &Texture2D) {
     }
 }
 
-/// Render `draw` into a fresh target. The caller's camera and draw state are
-/// restored afterwards; the node transform stack is kept, so content lands at
-/// its normal screen position.
-fn capture(draw: impl FnOnce()) -> RenderTarget {
-    let target = acquire(window_pixels(1.));
-    let scissor = unsafe { get_internal_gl() }.quad_gl.get_scissor();
+/// Render `draw` into a fresh target covering `bounds` (logical window
+/// coordinates). The caller's camera and draw state are restored
+/// afterwards; the node transform stack is kept, so content lands at its
+/// normal screen position.
+fn capture(bounds: Rect, draw: impl FnOnce()) -> Layer {
+    let (rect, size) = layer_pixels(bounds, 1.);
+    let target = acquire(size);
+    let outer_scissor = unsafe { get_internal_gl() }.quad_gl.get_scissor();
+    let outer_origin = crate::paint::target_origin();
     unsafe { get_internal_gl() }.flush();
     push_camera_state();
     let state = RenderStateGuard::enter();
-    set_camera(&window_camera(&target));
+    set_camera(&layer_camera(&target, rect));
     reset_draw_state();
     // Apply the all-channel default pipeline before clearing (see scene pictures).
     draw_rectangle(0., 0., 0., 0., BLACK);
     unsafe { get_internal_gl() }.flush();
     clear_background(macroquad::color::Color::new(0., 0., 0., 0.));
-    unsafe { get_internal_gl() }.quad_gl.scissor(scissor);
-    SOURCES.with(|sources| sources.borrow_mut().push(target.clone()));
+    // Scissors are in target pixels: move the enclosing clip into this one.
+    let dpi = screen_dpi_scale();
+    let origin = (rect.x * dpi, rect.y * dpi);
+    let shift = (
+        (outer_origin.0 - origin.0).round() as i32,
+        (outer_origin.1 - origin.1).round() as i32,
+    );
+    unsafe { get_internal_gl() }
+        .quad_gl
+        .scissor(outer_scissor.map(|(x, y, w, h)| (x + shift.0, y + shift.1, w, h)));
+    crate::paint::set_target_origin(origin);
+    let layer = Layer { target, rect };
+    SOURCES.with(|sources| sources.borrow_mut().push(layer.clone()));
     draw();
     SOURCES.with(|sources| sources.borrow_mut().pop());
     unsafe { get_internal_gl() }.flush();
+    crate::paint::set_target_origin(outer_origin);
     drop(state);
     pop_camera_state();
-    target
+    layer
 }
 
-/// Blur `source` (a full-window target) into a new target.
-fn blur(source: &Texture2D, radius: f32) -> RenderTarget {
-    let radius_px = radius.max(0.) * screen_dpi_scale();
+/// Blur `source` into a new layer. Only `region` (logical window
+/// coordinates, grown by the blur's reach) is processed when given.
+fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
+    let dpi = screen_dpi_scale();
+    let radius_px = radius.max(0.) * dpi;
     let scale = if radius_px > 32. {
         0.25
     } else if radius_px > 8. {
@@ -337,37 +396,63 @@ fn blur(source: &Texture2D, radius: f32) -> RenderTarget {
     } else {
         1.
     };
-    let size = window_pixels(scale);
+    let reach = radius.max(0.) + 1.;
+    let bounds = region
+        .and_then(|region| {
+            Rect::new(
+                region.x - reach,
+                region.y - reach,
+                region.w + 2. * reach,
+                region.h + 2. * reach,
+            )
+            .intersect(&source.rect)
+        })
+        .unwrap_or(source.rect);
+    let (rect, size) = layer_pixels(bounds, scale);
     let first = acquire(size);
     let second = acquire(size);
+    let outer_origin = crate::paint::target_origin();
     let state = RenderStateGuard::enter();
     push_camera_state();
-    let pass = |target: &RenderTarget, input: &Texture2D, step: Vec2| {
-        set_camera(&window_camera(target));
+    let pass = |target: &RenderTarget, input: &Texture2D, input_rect: Rect, step: Vec2| {
+        set_camera(&layer_camera(target, rect));
         reset_draw_state();
         with_materials(|materials| {
             materials.blur.set_uniform("u_step", step);
             macroquad::material::gl_use_material(&materials.blur);
         });
-        // Full-window quad in screen space, whatever the node transform is.
-        draw_window_quad(input);
+        draw_layer_quad(input, input_rect);
         unsafe { get_internal_gl() }.flush();
         macroquad::material::gl_use_default_material();
     };
+    crate::paint::set_target_origin((0., 0.));
     // Four taps on each side cover the radius. Steps are in texture
-    // coordinates of the full-resolution window, so both axes reach the same
-    // distance whatever resolution the passes run at.
-    let (full_w, full_h) = window_pixels(1.);
+    // coordinates of each input, measured in full-resolution pixels, so both
+    // axes reach the same distance whatever resolution the passes run at.
     let tap = (radius_px / 4.).max(1.);
-    pass(&first, source, Vec2::new(tap / full_w as f32, 0.));
-    pass(&second, &first.texture, Vec2::new(0., tap / full_h as f32));
+    pass(
+        &first,
+        &source.target.texture,
+        source.rect,
+        Vec2::new(tap / (source.rect.w * dpi), 0.),
+    );
+    pass(
+        &second,
+        &first.texture,
+        rect,
+        Vec2::new(0., tap / (rect.h * dpi)),
+    );
+    crate::paint::set_target_origin(outer_origin);
     pop_camera_state();
     drop(state);
     release(first);
-    second
+    Layer {
+        target: second,
+        rect,
+    }
 }
 
-fn composite(target: &RenderTarget, filters: &[Filter], opacity: f32) {
+fn composite(layer: &Layer, filters: &[Filter], opacity: f32) {
     let mut grayscale = 0.;
     let mut brightness = 1.;
     let mut blur_radius = 0.;
@@ -380,43 +465,89 @@ fn composite(target: &RenderTarget, filters: &[Filter], opacity: f32) {
             Filter::Custom(material) => custom = Some(material.clone()),
         }
     }
-    let blurred = (blur_radius > 0.).then(|| blur(&target.texture, blur_radius));
-    let texture = blurred.as_ref().map_or(&target.texture, |b| &b.texture);
+    let blurred = (blur_radius > 0.).then(|| blur(layer, blur_radius, None));
+    let shown = blurred.as_ref().unwrap_or(layer);
+    let (texture, rect) = (&shown.target.texture, shown.rect);
     match custom {
         Some(material) => {
             material.set_uniform("u_opacity", opacity);
-            material.with(|| draw_window_quad(texture));
+            material.with(|| draw_layer_quad(texture, rect));
         }
         None => with_materials(|materials| {
             let material = &materials.composite;
             material.set_uniform("u_opacity", opacity);
             material.set_uniform("u_grayscale", grayscale);
             material.set_uniform("u_brightness", brightness);
-            material.with(|| draw_window_quad(texture));
+            material.with(|| draw_layer_quad(texture, rect));
         }),
     }
     unsafe { get_internal_gl() }.flush();
     if let Some(blurred) = blurred {
-        release(blurred);
+        release(blurred.target);
     }
 }
 
-/// Render a node body through its offscreen state, or directly when inactive.
-pub(crate) fn render(state: &OffscreenState, body: impl FnOnce()) {
-    let active =
-        supported() && (!state.backdrop_root || BACKDROP_USERS.with(std::cell::Cell::get) > 0);
-    if !active {
+/// Total blur radius of `filters`: how far the layer's content spreads.
+fn blur_reach(filters: &[Filter]) -> f32 {
+    filters
+        .iter()
+        .map(|filter| match filter {
+            Filter::Blur(radius) => radius.max(0.),
+            _ => 0.,
+        })
+        .sum()
+}
+
+fn grow(rect: Rect, by: f32) -> Rect {
+    Rect::new(rect.x - by, rect.y - by, rect.w + 2. * by, rect.h + 2. * by)
+}
+
+/// Render a node body through its offscreen state, or directly when
+/// inactive. `ink` is the subtree's extent in logical window coordinates
+/// when known; the layer covers only that (and what a blur spreads it to),
+/// within the window and the active clip.
+pub(crate) fn render(state: &Rc<OffscreenState>, ink: Option<Rect>, body: impl FnOnce()) {
+    if !supported() {
         body();
+        return;
+    }
+    if state.backdrop_root {
+        // Capture the whole window only while a backdrop blur inside drew
+        // last frame. Mounted but hidden blurs (retained pages, culled
+        // subtrees) cost nothing.
+        let wanted =
+            state.backdrop_wanted.replace(false) && BACKDROP_USERS.with(Cell::get) > 0;
+        BACKDROP_ROOTS.with(|roots| roots.borrow_mut().push(state.clone()));
+        if wanted {
+            let layer = capture(window_rect(), body);
+            composite(&layer, &[], 1.);
+            release(layer.target);
+        } else {
+            body();
+        }
+        BACKDROP_ROOTS.with(|roots| roots.borrow_mut().pop());
         return;
     }
     let opacity = state.opacity.get();
     if opacity <= 0. {
         return;
     }
-    let target = capture(body);
     let filters = state.filters.get_clone();
-    composite(&target, &filters, opacity);
-    release(target);
+    let reach = blur_reach(&filters);
+    let bounds = grow(ink.unwrap_or_else(window_rect), reach);
+    let visible = window_rect().intersect(&bounds).and_then(|bounds| {
+        // A blur pulls in content from up to `reach` outside the clip.
+        match crate::paint::current_clip_logical() {
+            Some(clip) => grow(clip, reach).intersect(&bounds),
+            None => Some(bounds),
+        }
+    });
+    let Some(bounds) = visible.filter(|bounds| bounds.w > 0. && bounds.h > 0.) else {
+        return;
+    };
+    let layer = capture(bounds, body);
+    composite(&layer, &filters, opacity);
+    release(layer.target);
 }
 
 /// Register a node that uses backdrop blur for its lifetime.
@@ -434,23 +565,31 @@ impl Drop for BackdropUser {
 }
 
 /// Fill `shape` (built in the node's local space) with a blurred copy of what
-/// the nearest offscreen ancestor has drawn so far.
-pub(crate) fn draw_backdrop(radius: f32, shape: impl FnOnce(&Texture2D)) {
+/// the nearest offscreen ancestor has drawn so far. `region` is the shape's
+/// extent in logical window coordinates; only it is blurred.
+pub(crate) fn draw_backdrop(radius: f32, region: Rect, shape: impl FnOnce(&Texture2D)) {
     if !supported() {
         return;
     }
+    // Ask the enclosing backdrop root to capture from the next frame on.
+    BACKDROP_ROOTS.with(|roots| {
+        if let Some(root) = roots.borrow().last() {
+            root.backdrop_wanted.set(true);
+        }
+    });
     let Some(source) = SOURCES.with(|sources| sources.borrow().last().cloned()) else {
         return;
     };
     unsafe { get_internal_gl() }.flush();
-    let blurred = blur(&source.texture, radius);
+    let blurred = blur(&source, radius, Some(region));
     with_materials(|materials| {
         let material = &materials.backdrop;
-        material.set_uniform("u_rect", Vec4::ZERO);
-        material.with(|| shape(&blurred.texture));
+        let rect = blurred.rect;
+        material.set_uniform("u_source", Vec4::new(rect.x, rect.y, rect.w, rect.h));
+        material.with(|| shape(&blurred.target.texture));
     });
     unsafe { get_internal_gl() }.flush();
-    release(blurred);
+    release(blurred.target);
 }
 
 /// Builder returned by [`offscreen`].
@@ -509,6 +648,7 @@ impl BuildNode for OffscreenBuilder {
                     filters,
                     opacity,
                     backdrop_root: false,
+                    backdrop_wanted: Cell::new(false),
                 }));
             });
         })
