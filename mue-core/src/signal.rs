@@ -368,6 +368,38 @@ impl<T: 'static> ReadSignal<T> {
     }
 }
 
+impl<U: ?Sized + 'static> ReadSignal<Rc<U>> {
+    /// Like [`Self::try_get_clone`], cheaper: cloning an `Rc` runs no user
+    /// code, so the value is cloned in place instead of being taken out of
+    /// the signal and put back.
+    pub fn try_get_rc(&self) -> Option<Rc<U>> {
+        self.try_read(true, |rt| self.rc_value(rt))
+    }
+
+    /// Like [`Self::try_get_clone_untracked`], cheaper; see [`Self::try_get_rc`].
+    pub fn try_get_rc_untracked(&self) -> Option<Rc<U>> {
+        self.try_read(false, |rt| self.rc_value(rt))
+    }
+
+    fn rc_value(&self, rt: &Runtime) -> Option<Rc<U>> {
+        let producer = {
+            let signals = rt.signals.borrow();
+            let signal = signals.get(self.id)?;
+            if signal.effect.is_none() {
+                return Some(signal.value.as_ref()?.downcast_ref::<Rc<U>>()?.clone());
+            }
+            // Do not recursively refresh a computed value that is already in use.
+            signal.value.as_ref()?;
+            signal.effect
+        };
+        if let Some(producer) = producer {
+            rt.update_effect_if_necessary(producer);
+        }
+        let signals = rt.signals.borrow();
+        Some(signals.get(self.id)?.value.as_ref()?.downcast_ref::<Rc<U>>()?.clone())
+    }
+}
+
 impl ReadSignal<bool> {
     /// Choose between two values whenever this boolean changes.
     /// For example, `expanded.select(480., 180.)` supplies a reactive pixel width.
