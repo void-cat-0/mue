@@ -160,6 +160,35 @@ fn shape_buffer(buffer: &mut Buffer, fonts: &mut FontSystem, metrics: Metrics, w
     buffer.shape_until_scroll(fonts, false);
 }
 
+#[derive(PartialEq)]
+struct MeasureKey {
+    generation: u64,
+    width: Option<u32>,
+    spacing: u32,
+    max_lines: Option<usize>,
+}
+
+/// The last few measured sizes of one text node.
+#[derive(Default)]
+struct MeasureMemo(Vec<(MeasureKey, Size<f32>)>);
+
+impl MeasureMemo {
+    const CAPACITY: usize = 4;
+
+    fn get(&self, key: &MeasureKey) -> Option<Size<f32>> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, size)| *size)
+    }
+
+    fn put(&mut self, key: MeasureKey, size: Size<f32>) {
+        // Entries of an older generation can never match again.
+        self.0.retain(|(k, _)| k.generation == key.generation);
+        if self.0.len() == Self::CAPACITY {
+            self.0.remove(0);
+        }
+        self.0.push((key, size));
+    }
+}
+
 fn measured_size(buffer: &Buffer, paragraph_spacing: f32, max_lines: Option<usize>) -> Size<f32> {
     let mut size = Size::ZERO;
     for run in buffer.layout_runs().take(max_lines.unwrap_or(usize::MAX)) {
@@ -843,8 +872,15 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
         Buffer::new(&mut fonts.font_system, metrics.get())
     })));
 
+    // Bumped whenever the buffer's content or attributes change; measured
+    // sizes are remembered per width constraint until then. Taffy asks for
+    // the same few constraints on every pass, and each answer would
+    // otherwise re-lay out the text.
+    let generation = Rc::new(std::cell::Cell::new(0_u64));
     layout.set_measure_fn({
         let buffer = buffer.clone();
+        let generation = generation.clone();
+        let mut memo = MeasureMemo::default();
         move |known_dimensions: Size<Option<f32>>,
               available_space: Size<AvailableSpace>|
               -> Size<f32> {
@@ -861,17 +897,31 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 AvailableSpace::MaxContent => None,
                 AvailableSpace::MinContent => Some(0.),
             });
-
-            let mut buffer = buffer.borrow_mut();
-            Runtime::with_fonts_mut(|fonts| {
-                shape_buffer(
-                    &mut buffer,
-                    &mut fonts.font_system,
-                    metrics.get_untracked(),
-                    width_constraint,
-                );
-            });
-            let measured = measured_size(&buffer, spacing.get().max(0.), max_lines.get());
+            let spacing = spacing.get().max(0.);
+            let max_lines = max_lines.get();
+            let key = MeasureKey {
+                generation: generation.get(),
+                width: width_constraint.map(f32::to_bits),
+                spacing: spacing.to_bits(),
+                max_lines,
+            };
+            let measured = match memo.get(&key) {
+                Some(measured) => measured,
+                None => {
+                    let mut buffer = buffer.borrow_mut();
+                    Runtime::with_fonts_mut(|fonts| {
+                        shape_buffer(
+                            &mut buffer,
+                            &mut fonts.font_system,
+                            metrics.get_untracked(),
+                            width_constraint,
+                        );
+                    });
+                    let measured = measured_size(&buffer, spacing, max_lines);
+                    memo.put(key, measured);
+                    measured
+                }
+            };
 
             Size {
                 width: known_dimensions.width.unwrap_or(measured.width),
@@ -929,6 +979,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 );
                 buffer.set_metrics_and_size(metrics, None, None);
                 let _ = spacing.get();
+                generation.set(generation.get().wrapping_add(1));
                 layout.mark_dirty();
                 revision.update(|value| *value = value.wrapping_add(1));
             });
