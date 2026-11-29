@@ -432,6 +432,58 @@ fn clock_card() -> Node {
     )
 }
 
+/// Height that follows content, and presence that keeps or drops state.
+fn layout_motion_card() -> Node {
+    let lines = signal(2usize);
+    let growing = auto_height(stack().children(keyed(*lines, |count| {
+        stack()
+            .style(mue_macroquad::style! { width: 100%; gap: {u(6.)}; padding: {(u(10.),)}; })
+            .children(
+                (0..*count)
+                    .map(|i| text(Rc::<str>::from(format!("Line {}", i + 1))).into_node())
+                    .collect::<Vec<_>>(),
+            )
+    })))
+    .style(mue_macroquad::style! {
+        width: 100%;
+        border-radius: {mue_components::system::radius::MD};
+        background: {raised()};
+    });
+    let shown = signal(true);
+    // The same counter under two presences: one keeps it mounted while
+    // hidden, the other builds it afresh each time.
+    let counter = |kept: bool| {
+        let count = signal(0u32);
+        stack()
+            .style(mue_macroquad::style! { gap: {u(6.)}; padding: {(u(10.),)}; border-radius: {mue_components::system::radius::MD}; background: {raised()}; })
+            .children((
+                text(if kept { "keep_mounted(true)" } else { "rebuilt when shown" })
+                    .style(mue_macroquad::style! { font-size: {f(12.)}; color: {muted()}; }),
+                button(count.map(|n| Rc::<str>::from(format!("Count {n}"))))
+                    .size(mue_components::system::ControlSize::Sm)
+                    .on_activate(move || count.update(|n| *n += 1)),
+            ))
+            .into_node()
+    };
+    card(
+        "Height and presence helpers",
+        (
+            row((
+                button("Add line").on_activate(move || lines.update(|n| *n = (*n + 1).min(8))),
+                button("Remove line").on_activate(move || lines.update(|n| *n = n.saturating_sub(1))),
+            )),
+            hint("auto_height eases the box below to its content's height."),
+            growing,
+            mue_components::switch().checked(shown).label("Show counters").size(mue_components::system::ControlSize::Sm),
+            row((
+                presence(shown, move || counter(true)).keep_mounted(true).animation(PresenceAnimation::fade()),
+                presence(shown, move || counter(false)).animation(PresenceAnimation::fade()),
+            )),
+            hint("Count both, hide, and show again: only the kept counter remembers."),
+        ),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -440,12 +492,15 @@ pub fn page() -> Node {
             stagger_card(),
             presence_card(),
             list_card(),
+            layout_motion_card(),
             clock_card(),
             checklist(
                 PAGE,
                 &[
                     "Switching mid-animation retargets smoothly",
                     "Springs overshoot and turn around mid-flight",
+                    "Adding and removing lines eases the box height",
+                    "Only the keep_mounted counter keeps its count after hiding",
                     "The wave fills the grid diagonally at each stagger",
                     "Presence plays the enter and the exit animation",
                     "Items slide into place after every list change",
