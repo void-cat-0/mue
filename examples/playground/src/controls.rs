@@ -387,7 +387,7 @@ pub fn option_switch(label: &str, initial: bool) -> (Signal<bool>, Node) {
 }
 
 /// A small labeled value tile.
-pub fn stat(label: &str, value: impl Into<Prop<Rc<str>>>) -> Node {
+pub fn stat_tile(label: &str, value: impl Into<Prop<Rc<str>>>) -> Node {
     stack()
         .style(mue_macroquad::style! {
             flex: none;

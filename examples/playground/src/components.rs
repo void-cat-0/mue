@@ -766,6 +766,112 @@ fn dialog_card() -> Node {
     )
 }
 
+fn disclosure_card() -> Node {
+    let open = signal(vec![0usize]);
+    let multiple = signal(false);
+    let flavor = signal("vanilla");
+    let quantity = signal(2.0f64);
+    let price = signal(9.5f64);
+    let drawer_open = signal(false);
+    let side = signal(DrawerPlacement::Right);
+    let items = move || {
+        (
+            accordion_item("What is a Scene?")
+                .children(text("A screen with its own UI, drawing, and input, kept on a stack.")),
+            accordion_item("Can items open together?")
+                .children(text("Turn on Allow multiple above; then each item toggles on its own.")),
+            accordion_item("Disabled section").disabled(true).children(text("Hidden.")),
+            accordion_item("Long answer").children((
+                text("Panels of any height ease open and closed,"),
+                text("and the content below glides along."),
+                button("A button inside").size(ControlSize::Sm),
+            )),
+        )
+    };
+    let summary = computed(move |_| {
+        Rc::<str>::from(format!(
+            "open {:?} · flavor {} · quantity {} · price {:.2}",
+            open.get_clone(),
+            flavor.get(),
+            quantity.get(),
+            price.get()
+        ))
+    });
+    card(
+        "Disclosure, pickers, and panels",
+        groups((
+            caption("Accordion"),
+            mue_components::switch().checked(multiple).label("Allow multiple").size(ControlSize::Sm),
+            // Rebuilt when the mode changes.
+            mue_macroquad::node::keyed(*multiple, move |multiple| {
+                accordion().allow_multiple(*multiple).open(open).children(items())
+            }),
+            caption("Select and number input"),
+            row((
+                select([("Vanilla", "vanilla"), ("Chocolate", "chocolate"), ("Strawberry", "strawberry"), ("Pistachio", "pistachio")])
+                    .value(flavor)
+                    .style(mue_macroquad::style! { width: {u(200.)}; }),
+                number_input(quantity).min(0.).max(10.)
+                    .style(mue_macroquad::style! { width: {u(120.)}; }),
+                number_input(price).min(0.).step(0.25).precision(2)
+                    .style(mue_macroquad::style! { width: {u(140.)}; }),
+            )),
+            caption("Popover"),
+            row((
+                popover(button("Details").variant(ButtonVariant::Outline))
+                    .has_arrow(true)
+                    .children((
+                        text("Shipping").style(mue_macroquad::style! { font-weight: 600; }),
+                        text("Arrives Tuesday. Press outside, Escape, or the button again to close."),
+                        button("Track parcel").size(ControlSize::Sm).primary(true),
+                    )),
+                popover(button("Above").variant(ButtonVariant::Ghost))
+                    .placement(Placement::Top)
+                    .children(text("A popover placed above, without an arrow.")),
+            )),
+            caption("Drawer"),
+            row((
+                picker(
+                    vec![
+                        ("Left", DrawerPlacement::Left),
+                        ("Right", DrawerPlacement::Right),
+                        ("Top", DrawerPlacement::Top),
+                        ("Bottom", DrawerPlacement::Bottom),
+                    ],
+                    side,
+                ),
+                button("Open drawer").primary(true).on_activate(move || drawer_open.set(true)),
+            )),
+            mue_macroquad::node::keyed(*side, move |placement| {
+                let placement = *placement;
+                drawer(
+                    drawer_open,
+                    stack().style(mue_macroquad::style! { gap: {u(12.)}; }).children((
+                        heading("Filters").level(HeadingLevel::H4).style(mue_macroquad::style! {
+                            font-size: {f(18.)}; line-height: {u(24.)};
+                        }),
+                        checkbox().label("In stock only"),
+                        checkbox().label("Free shipping"),
+                        button("Apply").primary(true).on_activate(move || drawer_open.set(false)),
+                    )),
+                )
+                .placement(placement)
+                .size(if matches!(placement, DrawerPlacement::Top | DrawerPlacement::Bottom) { 14. } else { 20. })
+                .on_dismiss(move || drawer_open.set(false))
+            }),
+            caption("Stat and kbd"),
+            row((
+                stat("Sales", "£ 340.20").help("Feb 12 – Feb 28").change(StatChange::Increase, "23.4%"),
+                stat("Returns", "12").change(StatChange::Decrease, "4.1%"),
+                hstack()
+                    .style(mue_macroquad::style! { gap: {u(4.)}; align-items: center; })
+                    .children((kbd("Ctrl"), text("+"), kbd("Shift"), text("+"), kbd("K"))),
+            )),
+            mono(summary),
+        )),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -777,6 +883,7 @@ pub fn page() -> Node {
             badges_card(),
             tabs_card(),
             popups_card(),
+            disclosure_card(),
             alerts_card(),
             toasts_card(),
             people_card(),
@@ -792,6 +899,10 @@ pub fn page() -> Node {
                     "Removing a tag slides the others into place",
                     "Tab indicators slide on click and arrow keys",
                     "Tooltips and menus stay inside the window",
+                    "Accordion panels ease open and closed; one at a time unless multiple",
+                    "Select, number input steppers, and Up/Down keys change the summary",
+                    "Popovers toggle on their button and close on an outside press or Escape",
+                    "The drawer slides in from each edge and closes on the backdrop",
                     "The dismissed alert fades out and returns",
                     "Toasts slide in at the chosen position, close by themselves, and the stack closes the gap",
                     "The dialog keeps focus and closes on Escape, back, and backdrop",

@@ -37,16 +37,16 @@ fn diagnostics() -> Node {
     card(
         "Device",
         row((
-            stat("Platform", Rc::<str>::from(platform())),
-            stat(
+            stat_tile("Platform", Rc::<str>::from(platform())),
+            stat_tile(
                 "Window (logical px)",
                 show(viewport.map(|v| format!("{:.0} × {:.0}", v.width, v.height))),
             ),
-            stat(
+            stat_tile(
                 "DPI scale",
                 show(viewport.map(|v| format!("{:.2}", v.dpi_scale))),
             ),
-            stat(
+            stat_tile(
                 "Orientation",
                 show(viewport.map(|v| {
                     String::from(if v.is_portrait() {
@@ -56,7 +56,7 @@ fn diagnostics() -> Node {
                     })
                 })),
             ),
-            stat(
+            stat_tile(
                 "Safe area (t r b l)",
                 show(
                     safe.map(|e| {
@@ -64,13 +64,13 @@ fn diagnostics() -> Node {
                     }),
                 ),
             ),
-            stat(
+            stat_tile(
                 "Pointer",
                 show(
                     hover.map(|hover| String::from(if hover { "hover (mouse)" } else { "touch" })),
                 ),
             ),
-            stat(
+            stat_tile(
                 "Soft keyboard",
                 show(computed(move |_| {
                     if keyboard.visible.get() {
@@ -80,15 +80,15 @@ fn diagnostics() -> Node {
                     }
                 })),
             ),
-            stat(
+            stat_tile(
                 "Color scheme",
                 show(color.scheme.map(|scheme| format!("{scheme:?}"))),
             ),
-            stat(
+            stat_tile(
                 "Reduced motion",
                 show(reduced.map(|on| String::from(if on { "yes" } else { "no" }))),
             ),
-            stat(
+            stat_tile(
                 "Frame rate",
                 show(super::fps().map(|fps| format!("{fps} FPS"))),
             ),
