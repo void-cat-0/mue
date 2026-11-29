@@ -615,6 +615,55 @@ fn shapes_card() -> Node {
     )
 }
 
+/// Brightness filter, a sector clip, and a clip radius.
+fn clips_card() -> Node {
+    use mue_macroquad::paint::clip::Sector;
+    let brightness = signal(1.3f32);
+    let sweep = signal(0.7f32);
+    let gradient = || {
+        linear_gradient(
+            (0., 0.),
+            (1., 1.),
+            [ColorStop::new(0., Color::from_rgba(255, 211, 110, 255)), ColorStop::new(1., Color::from_rgba(194, 65, 122, 255))],
+        )
+    };
+    let size = mue_macroquad::style::Size::Px(96.);
+    let pie = flexbox()
+        .width(size)
+        .height(size)
+        .clip_sector(sweep.map(|sweep| {
+            let start = -std::f32::consts::FRAC_PI_2;
+            Sector::new(vec2(48., 48.), start, start + sweep * std::f32::consts::TAU).feather(1.)
+        }))
+        .children(flexbox().width(size).height(size).radius(48.).background(gradient()));
+    let rounded = flexbox()
+        .width(size)
+        .height(size)
+        .style(mue_macroquad::style! { overflow: hidden; })
+        .clip_radius(mue_macroquad::style::Size::Px(28.))
+        .children(
+            flexbox()
+                .width(mue_macroquad::style::Size::Px(140.))
+                .height(mue_macroquad::style::Size::Px(140.))
+                .background(gradient()),
+        );
+    card(
+        "Brightness, sector clips, and clip radius",
+        (
+            row((
+                swatch(
+                    brightness.map(|b| Rc::<str>::from(format!("brightness {b:.1}"))),
+                    offscreen().filters(brightness.map(|b| vec![Filter::Brightness(b)])).children(pair()),
+                ),
+                swatch(sweep.map(|s| Rc::<str>::from(format!("clip_sector {:.0}%", s * 100.))), pie),
+                swatch("clip_radius 28 (child overflows)", rounded),
+            )),
+            field("Brightness", slider().value(brightness).min(0.).max(2.).step(0.1)),
+            field("Sector", slider().value(sweep).min(0.).max(1.).step(0.01)),
+        ),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -625,6 +674,7 @@ pub fn page() -> Node {
             vector_card(),
             shapes_card(),
             effects_card(),
+            clips_card(),
             stripes_card(),
             checklist(
                 PAGE,
@@ -632,6 +682,7 @@ pub fn page() -> Node {
                     "Each object-fit mode places the photo as labeled",
                     "Borders, radii, and outlines are crisp at this DPI",
                     "Shadows are soft with no bright halo",
+                    "Brightness darkens and brightens the pair; the sector sweeps with its slider",
                     "Group opacity shows no darker overlap",
                     "Blur and grayscale apply to the whole group",
                     "Shapes follow the Sides, Points, Inner ratio, and Sweep sliders",
