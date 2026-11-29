@@ -121,6 +121,13 @@ becomes true and animates a progress value from 0 to 1. When `present` becomes
 false, progress animates back to 0 and the view is unmounted afterwards, so
 exit animations play. `keep_mounted(true)` builds the view once and keeps it
 (hidden with `display: none`) to preserve its state.
+`collapse(true)` also grows the wrapper's height from 0 on enter and shrinks
+it back on exit (clipping the content meanwhile), so the content below moves
+smoothly instead of jumping when the view appears or goes.
+
+`auto_height(content)` is the same idea for content whose size changes while
+shown: the container eases its height to the content's new height (0.25 s by
+default, `.transition(..)`), clipped while it moves and `auto` at rest.
 
 `PresenceAnimation` applies wrapper effects from progress: `fade()`,
 `.scale(from)`, `.slide(dx, dy)`, or `none()`. `transition(Transition)` sets
@@ -140,7 +147,9 @@ keyed list and animates its changes. New items enter and removed items leave
 with the group's `PresenceAnimation` (`.animation(..)`, `.transition(..)`);
 a leaving item stays in place until its exit finishes. Items that remain
 slide from their old positions to their new ones (FLIP), timed by
-`.move_transition(..)`.
+`.move_transition(..)`. The group's own height eases along (it is wrapped in
+`auto_height`), so what follows the list glides too; `.animate_height(false)`
+turns that off.
 
 ```rust
 use mue::prelude::*;

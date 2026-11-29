@@ -68,6 +68,7 @@ pub struct TransitionGroupBuilder<T: 'static, K: 'static> {
     animation: PresenceAnimation,
     transition: Transition,
     move_transition: Transition,
+    animate_height: bool,
     style: Style,
 }
 
@@ -89,6 +90,7 @@ where
         animation: PresenceAnimation::fade().scale(0.96),
         transition: Transition::ease_out(0.22),
         move_transition: Transition::ease_out(0.25),
+        animate_height: true,
         style: Style::new(),
     }
 }
@@ -109,6 +111,15 @@ impl<T, K> TransitionGroupBuilder<T, K> {
     /// Curve and duration of moves; `Transition::Instant` disables them.
     pub fn move_transition(mut self, transition: Transition) -> Self {
         self.move_transition = transition;
+        self
+    }
+
+    /// Ease the group's height when items arrive or leave (default on), so
+    /// what follows the list glides instead of jumping. The group is then
+    /// wrapped in an [`auto_height`](crate::motion::auto_height::auto_height)
+    /// container.
+    pub fn animate_height(mut self, animate: bool) -> Self {
+        self.animate_height = animate;
         self
     }
 }
@@ -162,7 +173,27 @@ where
     T: 'static,
     K: Hash + Eq + Clone + 'static,
 {
-    fn build(self, mut ctx: NodeContext) -> Node {
+    fn build(self, ctx: NodeContext) -> Node {
+        if self.animate_height {
+            let move_transition = self.move_transition;
+            let group = TransitionGroupBuilder {
+                animate_height: false,
+                ..self
+            };
+            return crate::motion::auto_height::auto_height(group)
+                .transition(move_transition)
+                .build(ctx);
+        }
+        self.build_group(ctx)
+    }
+}
+
+impl<T, K> TransitionGroupBuilder<T, K>
+where
+    T: 'static,
+    K: Hash + Eq + Clone + 'static,
+{
+    fn build_group(self, mut ctx: NodeContext) -> Node {
         let Self {
             list,
             mut key_fn,
@@ -170,6 +201,7 @@ where
             animation,
             transition,
             move_transition,
+            animate_height: _,
             style,
         } = self;
         ctx.push_style(style);

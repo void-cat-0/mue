@@ -37,7 +37,7 @@ use mue_core::{
 use mue_macroquad::{
     motion::transition::{Transition, animated},
     node::{BuildNode, IntoNode, Node, NodeContext, NodeRef, flexbox::use_container, set_children},
-    style::{Style, Styleable, Transform, TransformOp, values::Display},
+    style::{Size, Style, Styleable, Transform, TransformOp, values::Display},
 };
 
 /// Wrapper effects driven by presence progress (0 hidden, 1 shown).
@@ -109,6 +109,7 @@ pub struct PresenceBuilder<F> {
     animation: PresenceAnimation,
     transition: Prop<Transition>,
     keep_mounted: bool,
+    collapse: bool,
     style: Style,
 }
 
@@ -128,6 +129,7 @@ where
         animation: PresenceAnimation::fade(),
         transition: Prop::Static(Transition::ease_out(0.2)),
         keep_mounted: false,
+        collapse: false,
         style: Style::new(),
     }
 }
@@ -146,6 +148,14 @@ impl<F> PresenceBuilder<F> {
 
     pub fn keep_mounted(mut self, keep: bool) -> Self {
         self.keep_mounted = keep;
+        self
+    }
+
+    /// Also grow the height from 0 on enter and shrink it back on exit
+    /// (clipping the content meanwhile), so what follows the content moves
+    /// smoothly instead of jumping when it appears or goes.
+    pub fn collapse(mut self, collapse: bool) -> Self {
+        self.collapse = collapse;
         self
     }
 }
@@ -170,6 +180,7 @@ where
             animation,
             transition,
             keep_mounted,
+            collapse,
             style,
         } = self;
         let target = present.map(|present| if present { 1_f32 } else { 0. });
@@ -196,13 +207,30 @@ where
             }
         });
         ctx.push_style(style);
+        // Collapsing uses block layout: the content keeps its own height
+        // while the wrapper's shrinks, so it can be measured meanwhile.
+        let shown_display = if collapse { Display::Block } else { Display::Flex };
         let mut defaults = Style::new().display(computed(move |_| {
             if mounted.get() {
-                Display::Flex
+                shown_display
             } else {
                 Display::None
             }
         }));
+        // The content's natural height, for collapsing.
+        let natural: Signal<f32> = signal(0.);
+        let collapsing = computed(move |_| {
+            collapse && !(present_signal.get() && progress.get() >= 1. - SETTLED)
+        });
+        if collapse {
+            defaults = defaults.height(computed(move |_| {
+                if collapsing.get() {
+                    Size::Px(natural.get() * progress.get().clamp(0., 1.))
+                } else {
+                    Size::Auto
+                }
+            }));
+        }
         if animation.fade {
             defaults = defaults.opacity(computed(move |_| progress.get().clamp(0., 1.)));
         }
@@ -228,6 +256,7 @@ where
             let scope = mue_core::scope::current_scope();
             // The current content and the scope that owns its resources.
             let current: Rc<RefCell<Option<(Node, OwnedScope)>>> = Rc::default();
+            let measured = current.clone();
             let children = computed(move |_| {
                 let show = mounted.get();
                 mue_core::effect::untracked(|| {
@@ -252,6 +281,29 @@ where
             .owned();
             set_children(children);
             use_container(style);
+            if collapse {
+                let rect = mue_macroquad::node::use_rect();
+                mue_macroquad::node::set_clip(computed(move |_| {
+                    if collapsing.get() {
+                        rect.get()
+                    } else {
+                        mue_macroquad::math::Rect::new(-1e7, -1e7, 2e7, 2e7)
+                    }
+                }));
+                style.on_layout.append(move |_| {
+                    let height = measured
+                        .borrow()
+                        .as_ref()
+                        .and_then(|(node, _)| node.rect())
+                        .and_then(|rect| rect.try_get_untracked())
+                        .map(|rect| rect.h);
+                    if let Some(height) = height
+                        && (natural.get_untracked() - height).abs() > 0.01
+                    {
+                        natural.set(height);
+                    }
+                });
+            }
         })
     }
 }
