@@ -88,6 +88,15 @@ the same layout preparation, so the content never draws at a stale position.
 Children read the result with `use_anchor()`: the final `placement` after
 flipping, the `arrow` offset of the anchor's center along the content's edge,
 and the `anchor` rectangle.
+Pass children that read it as builders or a `ChildrenPlan`, not as built
+nodes: a node built before `anchored` cannot see its state.
+
+For enter and exit motion, pair a fade-only `presence` with
+`floating_motion(from)` on the content's box: it returns a transform and a
+transform origin that scale the box from `from` around the point of its edge
+facing the anchor, so menus grow out of their button and tooltips out of their
+target (scaling the presence wrapper instead would scale around the wrapper's
+center and drift the content sideways).
 
 ```rust
 use mue::{prelude::*, components::overlay::anchor::{Placement, anchored}, renderer::overlay::layer::{Layer, teleport}};

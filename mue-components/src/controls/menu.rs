@@ -33,7 +33,7 @@
 //! # });
 //! ```
 
-use crate::overlay::anchor::{Placement, anchored};
+use crate::overlay::anchor::{Placement, anchored, floating_motion};
 use crate::motion::presence::{PresenceAnimation, presence};
 use std::{cell::RefCell, rc::Rc};
 
@@ -49,7 +49,10 @@ use mue_macroquad::{
     layout::use_layout,
     math::{Vector, vec2},
     motion::transition::Transition,
-    node::{BuildNode, IntoNode, Node, NodeContext, NodeHandle, NodeRef, flexbox, text},
+    node::{
+        BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef,
+        flexbox, text,
+    },
     overlay::layer::{Layer, teleport},
     paint::{
         color::Color,
@@ -413,8 +416,12 @@ impl BuildNode for MenuListBuilder {
                 anchored(menu.trigger)
                     .placement(menu.placement)
                     .offset(offset)
-                    .children(
+                    .children(ChildrenPlan::new(move || {
+                        // Grows out of the side facing the button.
+                        let (transform, origin) = floating_motion(0.95);
                         flexbox()
+                            .transform_list(transform)
+                            .transform_origin(origin)
                             .node_handle(menu.list)
                             .flex_column()
                             .min_width(Size::Rem(14.))
@@ -451,11 +458,12 @@ impl BuildNode for MenuListBuilder {
                                 }
                                 event.stop_propagation();
                             })
-                            .style(style),
-                    )
+                            .style(style)
+                            .into_children()
+                    }))
             })
             .keep_mounted(true)
-            .animation(PresenceAnimation::fade().scale(0.95))
+            .animation(PresenceAnimation::fade())
             .transition(Transition::ease_out(0.15))
         })
         .build(ctx)

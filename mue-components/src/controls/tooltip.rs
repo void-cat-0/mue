@@ -22,7 +22,7 @@
 //! # });
 //! ```
 
-use crate::overlay::anchor::{Placement, anchored, use_anchor};
+use crate::overlay::anchor::{Placement, anchored, floating_motion, use_anchor};
 use crate::motion::presence::{PresenceAnimation, presence};
 use std::{cell::RefCell, rc::Rc};
 
@@ -31,7 +31,7 @@ use mue_macroquad::{
     app::runtime::{TimeoutHandle, set_timeout},
     input::pointer::{PointerAction, PointerType},
     motion::transition::Transition,
-    node::{BuildNode, IntoNode, Node, NodeContext, NodeHandle, flexbox, text},
+    node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox, text},
     overlay::layer::{Layer, teleport},
     paint::shader::Brush,
     style::{BoxShadow, BoxShadows, Size, Style, Styleable, StyleableExt, Transform, TransformOp, root_font_size},
@@ -186,28 +186,35 @@ impl BuildNode for TooltipBuilder {
             let mut parts = parts.take();
             presence(shown, move || {
                 let (style, label) = parts.take().unwrap_or_default();
-                let mut children: Vec<Node> = vec![
-                    text(label.clone())
-                        .font_size(system::font_size::SM)
-                        .line_height(Size::Rem(1.25))
-                        .font_weight(cosmic_text::Weight::MEDIUM)
-                        .color(foreground.clone())
-                        .into_node(),
-                ];
-                if has_arrow {
-                    children.push(
+                let label = text(label.clone())
+                    .font_size(system::font_size::SM)
+                    .line_height(Size::Rem(1.25))
+                    .font_weight(cosmic_text::Weight::MEDIUM)
+                    .color(foreground.clone());
+                // Builders, not nodes: they are built inside `anchored`,
+                // where the arrow can read the final placement.
+                let children = if has_arrow {
+                    (
+                        label,
                         Arrow {
                             size: arrow_size,
                             color: background.clone(),
-                        }
-                        .into_node(),
-                    );
-                }
+                        },
+                    )
+                        .into_children_plan()
+                } else {
+                    label.into_children_plan()
+                };
+                let background = background.clone();
                 anchored(trigger)
                     .placement(placement)
                     .offset(offset + if has_arrow { arrow_size / 2. } else { 0. })
-                    .children(
+                    .children(ChildrenPlan::new(move || {
+                        // Grows out of the side facing the child.
+                        let (transform, origin) = floating_motion(0.9);
                         flexbox()
+                            .transform_list(transform)
+                            .transform_origin(origin)
                             .relative()
                             .padding_x(Size::Rem(0.5))
                             .padding_y(Size::Rem(0.125))
@@ -223,11 +230,12 @@ impl BuildNode for TooltipBuilder {
                                 ))
                             }))
                             .children(children)
-                            .style(style),
-                    )
+                            .style(style)
+                            .into_children()
+                    }))
             })
             .keep_mounted(true)
-            .animation(PresenceAnimation::fade().scale(0.9))
+            .animation(PresenceAnimation::fade())
             .transition(Transition::ease_out(0.15))
         });
 

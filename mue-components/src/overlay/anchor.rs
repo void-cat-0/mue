@@ -43,7 +43,7 @@ use mue_macroquad::{
     math::{Rect, Vector, vec2},
     node::{BuildNode, Node, NodeContext, NodeHandle, NodeRef},
     paint::use_background,
-    style::{Size, Style, Styleable, StyleableExt},
+    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin},
 };
 
 /// The anchor side and alignment of floating content.
@@ -194,6 +194,49 @@ pub struct AnchorState {
 /// The nearest [`anchored`] ancestor's placement state.
 pub fn use_anchor() -> Option<AnchorState> {
     inject::<AnchorState>()
+}
+
+/// Enter and exit motion for floating content built inside [`anchored`] and
+/// a [`presence`](crate::motion::presence::presence): the content scales from
+/// `from` to full size around the point of its edge that faces the anchor, so
+/// a menu below its button grows out of the button and a tooltip out of its
+/// target. Pair it with a fade-only presence. Returns the transform and the
+/// transform origin for the content's box.
+///
+/// ```
+/// use mue_components::overlay::anchor::{anchored, floating_motion};
+/// use mue_macroquad::{node::{NodeHandle, flexbox}, style::{Styleable, StyleableExt}};
+///
+/// # let owner = mue_core::scope::OwnedScope::new();
+/// # owner.run(|| {
+/// let trigger = NodeHandle::new();
+/// let _popover = anchored(trigger).children(move || {
+///     let (transform, origin) = floating_motion(0.95);
+///     flexbox().transform_list(transform).transform_origin(origin)
+/// });
+/// # });
+/// ```
+pub fn floating_motion(from: f32) -> (Prop<Transform>, Prop<TransformOrigin>) {
+    let progress = crate::motion::presence::use_presence().map(|state| state.progress);
+    let anchor = use_anchor();
+    let transform = computed(move |_| {
+        let p = progress.map_or(1., |progress| progress.get().clamp(0., 1.));
+        let scale = from + (1. - from) * p;
+        Transform(vec![TransformOp::Scale(scale, scale)])
+    });
+    let origin = computed(move |_| {
+        let Some(anchor) = anchor else {
+            return TransformOrigin::default();
+        };
+        let along = Size::Px(anchor.arrow.get());
+        match anchor.placement.get().parts().0 {
+            Side::Top => TransformOrigin(along, Size::Percent(100.)),
+            Side::Bottom => TransformOrigin(along, Size::Percent(0.)),
+            Side::Left => TransformOrigin(Size::Percent(100.), along),
+            Side::Right => TransformOrigin(Size::Percent(0.), along),
+        }
+    });
+    (transform.into(), origin.into())
 }
 
 /// Builder returned by [`anchored`].
