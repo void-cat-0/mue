@@ -205,15 +205,19 @@ pub fn use_anchor() -> Option<AnchorState> {
 ///
 /// ```
 /// use mue_components::overlay::anchor::{anchored, floating_motion};
-/// use mue_macroquad::{node::{NodeHandle, flexbox}, style::{Styleable, StyleableExt}};
+/// use mue_macroquad::{
+///     node::{ChildrenPlan, IntoChildren, NodeHandle, flexbox},
+///     style::{Styleable, StyleableExt},
+/// };
 ///
 /// # let owner = mue_core::scope::OwnedScope::new();
 /// # owner.run(|| {
 /// let trigger = NodeHandle::new();
-/// let _popover = anchored(trigger).children(move || {
+/// // Built inside `anchored`, where the placement is known.
+/// let _popover = anchored(trigger).children(ChildrenPlan::new(move || {
 ///     let (transform, origin) = floating_motion(0.95);
-///     flexbox().transform_list(transform).transform_origin(origin)
-/// });
+///     flexbox().transform_list(transform).transform_origin(origin).into_children()
+/// }));
 /// # });
 /// ```
 pub fn floating_motion(from: f32) -> (Prop<Transform>, Prop<TransformOrigin>) {

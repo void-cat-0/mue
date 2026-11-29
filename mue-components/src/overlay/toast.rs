@@ -8,7 +8,9 @@
 //! default) or with its close button, and fades out while the stack closes
 //! the gap. Colors follow the color mode; sizes are in `rem`.
 //!
-//! ```
+//! (`no_run`: closing a toast after its duration needs the app's clock.)
+//!
+//! ```no_run
 //! use mue_components::prelude::*;
 //!
 //! # let owner = mue_core::scope::OwnedScope::new();
