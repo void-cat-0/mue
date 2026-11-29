@@ -30,11 +30,11 @@ use mue_macroquad::{
     input::cursor::Cursor,
     input::{keyboard::KeyCode, pointer::PointerAction},
     layout::use_layout,
-    math::vec2,
+    math::{Vector, vec2},
     motion::transition::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox, text},
     paint::{
-        path::{PathData, StrokeStyle},
+        path::{FillRule, PathData},
         shader::Brush,
         use_paint,
     },
@@ -144,25 +144,34 @@ impl BuildNode for Cross {
                 if d <= 0. {
                     return;
                 }
-                let center = rect.center();
-                let r = d * 0.3;
-                let stroke = StrokeStyle::round((d * 0.14).max(1.));
                 let brush = color.get_clone_untracked();
-                paint.draw(|p| {
-                    p.stroke(
-                        &PathData::line(center + vec2(-r, -r), center + vec2(r, r)),
-                        &stroke,
-                        brush.shader(rect),
-                    );
-                    p.stroke(
-                        &PathData::line(center + vec2(-r, r), center + vec2(r, -r)),
-                        &stroke,
-                        brush.shader(rect),
-                    );
-                });
+                // One outline, filled: two crossing strokes would paint the
+                // middle twice, which shows whenever the mark is translucent.
+                let cross = cross_outline(rect.center(), d * 0.3, (d * 0.06).max(0.5));
+                paint.draw(|p| p.fill(&cross, FillRule::NonZero, brush.shader(rect)));
             });
         })
     }
+}
+
+/// The outline of an × centered on `center`: two bars of half-thickness
+/// `half` with round ends, whose centerlines reach `arm` from the center.
+fn cross_outline(center: Vector, arm: f32, half: f32) -> PathData {
+    const CAP: usize = 6;
+    let mut points = Vec::with_capacity(4 * (CAP + 3));
+    for k in 0..4 {
+        let angle = std::f32::consts::FRAC_PI_4 + k as f32 * std::f32::consts::FRAC_PI_2;
+        let along = vec2(angle.cos(), angle.sin());
+        let across = vec2(-along.y, along.x);
+        // The inner corner shared with the previous bar.
+        points.push(center + (along - across) * half);
+        let end = center + along * arm;
+        for step in 0..=CAP {
+            let a = angle - std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * step as f32 / CAP as f32;
+            points.push(end + vec2(a.cos(), a.sin()) * half);
+        }
+    }
+    PathData::polygon(points)
 }
 
 /// A close mark for tags, alerts, and other dismissible parts: a round,

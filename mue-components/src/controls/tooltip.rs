@@ -31,10 +31,15 @@ use mue_macroquad::{
     app::runtime::{TimeoutHandle, set_timeout},
     input::pointer::{PointerAction, PointerType},
     motion::transition::Transition,
-    node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox, text},
+    math::{Rect, vec2},
+    node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox, flexbox::use_container, text, use_rect},
     overlay::layer::{Layer, teleport},
-    paint::shader::Brush,
-    style::{BoxShadow, BoxShadows, Size, Style, Styleable, StyleableExt, Transform, TransformOp, root_font_size},
+    paint::{
+        path::{FillRule, PathData},
+        shader::Brush,
+        use_paint,
+    },
+    style::{BoxShadow, BoxShadows, Size, Style, Styleable, StyleableExt, root_font_size},
 };
 
 use crate::system::{self, Palette, black_alpha, white_alpha};
@@ -191,20 +196,9 @@ impl BuildNode for TooltipBuilder {
                     .line_height(Size::Rem(1.25))
                     .font_weight(cosmic_text::Weight::MEDIUM)
                     .color(foreground.clone());
-                // Builders, not nodes: they are built inside `anchored`,
-                // where the arrow can read the final placement.
-                let children = if has_arrow {
-                    (
-                        label,
-                        Arrow {
-                            size: arrow_size,
-                            color: background.clone(),
-                        },
-                    )
-                        .into_children_plan()
-                } else {
-                    label.into_children_plan()
-                };
+                // A builder, built inside the bubble, so it takes no context
+                // from here.
+                let children = label.into_children_plan();
                 let background = background.clone();
                 anchored(trigger)
                     .placement(placement)
@@ -212,7 +206,14 @@ impl BuildNode for TooltipBuilder {
                     .children(ChildrenPlan::new(move || {
                         // Grows out of the side facing the child.
                         let (transform, origin) = floating_motion(0.9);
-                        flexbox()
+                        // The bubble paints its own fill: rounded body and
+                        // arrow as one outline, so their overlap is not
+                        // painted twice while it fades.
+                        Bubble {
+                            color: background.clone(),
+                            arrow: has_arrow.then_some(arrow_size),
+                            style: Style::new(),
+                        }
                             .transform_list(transform)
                             .transform_origin(origin)
                             .relative()
@@ -220,7 +221,6 @@ impl BuildNode for TooltipBuilder {
                             .padding_y(Size::Rem(0.125))
                             .max_width(Size::Rem(20.))
                             .radius(system::radius::SM)
-                            .background(background.clone())
                             .box_shadow(dark.map(|dark| {
                                 BoxShadows::from(BoxShadow::new(
                                     0.,
@@ -278,50 +278,102 @@ impl BuildNode for TooltipBuilder {
     }
 }
 
-/// A small square rotated 45° on the side of the bubble facing the anchor.
-struct Arrow {
-    size: f32,
+/// The tooltip's bubble: a flex container that fills a rounded rectangle
+/// in `color`, with an arrow of `arrow` (the side of the square it is cut
+/// from) on the side facing the anchor. Body and arrow are one outline.
+struct Bubble {
     color: Prop<Brush>,
+    arrow: Option<f32>,
+    style: Style,
 }
 
-impl BuildNode for Arrow {
-    fn build(self, ctx: NodeContext) -> Node {
-        let Self { size, color } = self;
-        // Built inside `anchored`, so its placement is available here.
-        let state = use_anchor();
-        let half = size / 2.;
-        let position = computed(move |_| {
-            let Some(state) = state else {
-                return (Size::Px(0.), Size::Px(0.), Size::Auto, Size::Auto);
-            };
-            let along = Size::Px(state.arrow.get() - half);
-            let edge = Size::Px(-half);
-            match state.placement.get() {
-                // Above the anchor: the arrow hangs from the bottom edge.
-                Placement::Top | Placement::TopStart | Placement::TopEnd => {
-                    (along, Size::Auto, Size::Auto, edge)
-                }
-                Placement::Bottom | Placement::BottomStart | Placement::BottomEnd => {
-                    (along, edge, Size::Auto, Size::Auto)
-                }
-                Placement::Left | Placement::LeftStart | Placement::LeftEnd => {
-                    (Size::Auto, along, edge, Size::Auto)
-                }
-                Placement::Right | Placement::RightStart | Placement::RightEnd => {
-                    (edge, along, Size::Auto, Size::Auto)
-                }
-            }
-        });
-        flexbox()
-            .absolute()
-            .width(Size::Px(size))
-            .height(Size::Px(size))
-            .inset_left(position.map(|p| p.0))
-            .inset_top(position.map(|p| p.1))
-            .inset_right(position.map(|p| p.2))
-            .inset_bottom(position.map(|p| p.3))
-            .background(color)
-            .transform(Transform(vec![TransformOp::Rotate(std::f32::consts::FRAC_PI_4)]))
-            .build(ctx)
+impl Styleable for Bubble {
+    fn style_mut(&mut self) -> &mut Style {
+        &mut self.style
     }
+}
+
+impl BuildNode for Bubble {
+    fn build(self, mut ctx: NodeContext) -> Node {
+        let Self { color, arrow, style } = self;
+        // Built inside `anchored`, so its placement is available here.
+        let anchor = use_anchor();
+        ctx.push_style(style);
+        ctx.finish(Style::new(), move |style| {
+            // Only the shadow: the fill below replaces the background.
+            use_container(style);
+            let rect = use_rect();
+            let paint = use_paint(style);
+            let rem = root_font_size();
+            style.on_render.append(move |_| {
+                let rect = rect.get_untracked();
+                if rect.w <= 0. || rect.h <= 0. {
+                    return;
+                }
+                let radius = (0.125 * rem.get_untracked()).min(rect.w / 2.).min(rect.h / 2.);
+                let notch = arrow.zip(anchor).map(|(size, anchor)| {
+                    (anchor.placement.get_untracked(), anchor.arrow.get_untracked(), size)
+                });
+                let outline = bubble_outline(rect, radius, notch);
+                let brush = color.get_clone_untracked();
+                paint.draw(|p| p.fill(&outline, FillRule::NonZero, brush.shader(rect)));
+            });
+        })
+    }
+}
+
+/// A rounded rectangle, with an isosceles arrow (of a `size` square turned
+/// 45°: half its diagonal deep) at `along` on the side facing the anchor of
+/// `placement`.
+fn bubble_outline(rect: Rect, radius: f32, notch: Option<(Placement, f32, f32)>) -> PathData {
+    const ARC: usize = 6;
+    // Corners clockwise from the top left, each with its arc's start angle
+    // (y points down), then the side that follows it.
+    let corners = [
+        (vec2(rect.x + radius, rect.y + radius), std::f32::consts::PI),
+        (vec2(rect.right() - radius, rect.y + radius), -std::f32::consts::FRAC_PI_2),
+        (vec2(rect.right() - radius, rect.bottom() - radius), 0.),
+        (vec2(rect.x + radius, rect.bottom() - radius), std::f32::consts::FRAC_PI_2),
+    ];
+    // Which side (0 top, 1 right, 2 bottom, 3 left) carries the arrow.
+    let notch = notch.map(|(placement, along, size)| {
+        let side = match placement {
+            Placement::Top | Placement::TopStart | Placement::TopEnd => 2,
+            Placement::Bottom | Placement::BottomStart | Placement::BottomEnd => 0,
+            Placement::Left | Placement::LeftStart | Placement::LeftEnd => 1,
+            Placement::Right | Placement::RightStart | Placement::RightEnd => 3,
+        };
+        (side, along, size * std::f32::consts::FRAC_1_SQRT_2)
+    });
+    let mut points = Vec::with_capacity(4 * (ARC + 1) + 3);
+    for (side, (center, start)) in corners.into_iter().enumerate() {
+        for step in 0..=ARC {
+            let a = start + std::f32::consts::FRAC_PI_2 * step as f32 / ARC as f32;
+            points.push(center + vec2(a.cos(), a.sin()) * radius);
+        }
+        // The arrow on the side after this corner: base, tip, base.
+        let Some((_, along, half)) = notch.filter(|notch| notch.0 == side) else {
+            continue;
+        };
+        let (base, out) = match side {
+            0 => (vec2(1., 0.), vec2(0., -1.)),
+            1 => (vec2(0., 1.), vec2(1., 0.)),
+            2 => (vec2(-1., 0.), vec2(0., 1.)),
+            _ => (vec2(0., -1.), vec2(-1., 0.)),
+        };
+        // `along` runs left to right or top to bottom; keep the base
+        // between the corner arcs.
+        let length = if side % 2 == 0 { rect.w } else { rect.h };
+        let along = along.clamp(radius + half, (length - radius - half).max(radius + half));
+        let origin = match side {
+            0 => vec2(rect.x + along, rect.y),
+            1 => vec2(rect.right(), rect.y + along),
+            2 => vec2(rect.x + along, rect.bottom()),
+            _ => vec2(rect.x, rect.y + along),
+        };
+        points.push(origin - base * half);
+        points.push(origin + out * half);
+        points.push(origin + base * half);
+    }
+    PathData::polygon(points)
 }
