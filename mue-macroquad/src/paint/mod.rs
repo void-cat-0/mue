@@ -1488,23 +1488,34 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
             let radii = radii.get().fit(rect);
             let shape = corner_shape.get();
             let brush = background.get_clone();
-            if !matches!(&brush, Brush::Solid(color) if color.a <= 0.) {
-                if radii.is_zero() {
-                    p.fill_rect(rect, brush.shader(rect));
-                } else {
-                    p.fill_shaped_rect(rect, radii, shape, brush.shader(rect));
-                }
-            }
             let border_brush = border_color.get_clone();
             let widths: Edges = if border.is_null() {
                 Edges::ZERO
             } else {
                 border.get()
             };
+            let uniform = widths.top == widths.right
+                && widths.top == widths.bottom
+                && widths.top == widths.left;
+            if !matches!(&brush, Brush::Solid(color) if color.a <= 0.) {
+                // Under an opaque border at least a pixel wide, fill only
+                // inside it: a fill to the outer edge would show its
+                // antialiased rim beyond the border's (background bleed).
+                let covered = uniform
+                    && widths.top >= 1.
+                    && matches!(&border_brush, Brush::Solid(color) if color.a >= 1.);
+                let (area, area_radii) = if covered {
+                    (rect.deflate(widths), radii.inset(widths))
+                } else {
+                    (rect, radii)
+                };
+                if area_radii.is_zero() {
+                    p.fill_rect(area, brush.shader(rect));
+                } else {
+                    p.fill_shaped_rect(area, area_radii, shape, brush.shader(rect));
+                }
+            }
             if !widths.is_zero() && !matches!(&border_brush, Brush::Solid(color) if color.a <= 0.) {
-                let uniform = widths.top == widths.right
-                    && widths.top == widths.bottom
-                    && widths.top == widths.left;
                 if radii.is_zero() && !uniform {
                     // Square corners with some sides thinner (often zero, as
                     // in a bottom-only border): draw each side on its own. A
