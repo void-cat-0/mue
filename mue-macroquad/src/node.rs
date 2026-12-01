@@ -82,6 +82,7 @@ pub(crate) struct NodeInner {
     pub(crate) cursor: Option<Prop<crate::input::cursor::Cursor>>,
     /// `(hit_slop, min_hit_size)` when either is declared.
     pub(crate) hit_area: Option<(Prop<f32>, Prop<f32>)>,
+    pub(crate) pointer_events: Option<Prop<crate::input::hit_test::PointerEvents>>,
     pub(crate) z_index: Option<Prop<i32>>,
     pub(crate) offscreen: Option<Rc<crate::paint::offscreen::OffscreenState>>,
     /// Wrapper nodes (layer hosts) that must not become the `rem` root.
@@ -185,6 +186,7 @@ impl NodeInner {
             focus: None,
             cursor: None,
             hit_area: None,
+            pointer_events: None,
             z_index: None,
             offscreen: None,
             font_root_transparent: false,
@@ -753,6 +755,10 @@ impl Node {
             let cursor = style.take_cursor();
             if !matches!(cursor, Prop::Static(crate::input::cursor::Cursor::Auto)) {
                 NodeInner::with_mut(|node| node.cursor = Some(cursor));
+            }
+            let pointer_events = style.take_pointer_events();
+            if !matches!(pointer_events, Prop::Static(crate::input::hit_test::PointerEvents::Auto)) {
+                NodeInner::with_mut(|node| node.pointer_events = Some(pointer_events));
             }
             let hit_slop = style.take_hit_slop();
             let min_hit_size = style.take_min_hit_size();

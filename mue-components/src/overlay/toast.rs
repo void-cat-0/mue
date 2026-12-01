@@ -33,10 +33,9 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     app::runtime::set_timeout,
     motion::transition::Transition,
-    input::hit_test::{hit_test_into, set_hit_test_fn},
-    node::{BuildNode, IntoChildren, IntoNode, Node, NodeContext, flexbox, flexbox::use_container},
+    node::{BuildNode, IntoChildren, IntoNode, Node, NodeContext, flexbox},
     overlay::layer::{Layer, teleport},
-    style::{BoxShadows, Size, Style, Styleable, StyleableExt, root_font_size},
+    style::{BoxShadows, Size, Styleable, StyleableExt, root_font_size},
 };
 
 use crate::{
@@ -205,35 +204,8 @@ pub fn close_all_toasts() {
 
 /// A flex container that pointers pass through: only its children can be
 /// hit. The toast areas span the window edges but must not block the page.
-struct PassThrough {
-    style: Style,
-}
-
-impl Styleable for PassThrough {
-    fn style_mut(&mut self) -> &mut Style {
-        &mut self.style
-    }
-}
-
-impl BuildNode for PassThrough {
-    fn build(self, mut ctx: NodeContext) -> Node {
-        ctx.push_style(self.style);
-        ctx.finish(Style::new(), |style| {
-            use_container(style);
-            set_hit_test_fn(Rc::new(|node, pos, result| {
-                let children = node.children().try_get_rc_untracked().unwrap_or_default();
-                for &child in children.iter().rev() {
-                    if hit_test_into(child, pos, result) {
-                        return;
-                    }
-                }
-            }));
-        })
-    }
-}
-
-fn pass_through() -> PassThrough {
-    PassThrough { style: Style::new() }
+fn pass_through() -> mue_macroquad::node::FlexboxBuilder {
+    mue_macroquad::node::flexbox().pointer_events(mue_macroquad::input::hit_test::PointerEvents::BoxNone)
 }
 
 /// Builder returned by [`toaster`].

@@ -126,6 +126,22 @@ pub(super) fn declaration(
             };
             setter("cursor", value)
         }
+        "pointer-events" => {
+            let ty = quote!(#host::input::hit_test::PointerEvents);
+            let value = if let Some(value) = token(input, &ty)? {
+                value
+            } else if let Some(expr) = expression_with_token(input, &ty)? {
+                expr
+            } else {
+                let variant = match keyword(input, &["auto", "none", "box-none"])?.as_str() {
+                    "none" => format_ident!("None"),
+                    "box-none" => format_ident!("BoxNone"),
+                    _ => format_ident!("Auto"),
+                };
+                quote!(#ty::#variant)
+            };
+            setter("pointer_events", value)
+        }
         _ => return Ok(None),
     }))
 }

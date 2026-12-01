@@ -98,6 +98,23 @@ pub fn hit_rect(rect: Rect, slop: f32, min_size: f32) -> Rect {
     hit
 }
 
+/// Whether a node takes pointer input (CSS `pointer-events`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PointerEvents {
+    /// The node and its children are hit where they are drawn.
+    #[default]
+    Auto,
+    /// Neither the node nor its children are ever hit: pointers reach what
+    /// lies below.
+    None,
+    /// Only the children are hit (React Native's `box-none`): an overlay
+    /// layer that covers the window lets pointers through except on its
+    /// content.
+    BoxNone,
+}
+
+impl mue_core::prop::PropValue for PointerEvents {}
+
 fn visit(node: NodeRef, pos: Vector, result: &mut HitTestResult) -> bool {
     let snapshot = Runtime::with(|rt| {
         let nodes = rt.nodes.borrow();
@@ -114,6 +131,9 @@ fn visit(node: NodeRef, pos: Vector, result: &mut HitTestResult) -> bool {
                 .as_ref()
                 .map(|(slop, size)| (slop.get_untracked(), size.get_untracked())),
             n.layout_id,
+            n.pointer_events
+                .as_ref()
+                .map_or(PointerEvents::Auto, |events| events.get_untracked()),
         ))
     });
     let Some((
@@ -126,10 +146,15 @@ fn visit(node: NodeRef, pos: Vector, result: &mut HitTestResult) -> bool {
         custom,
         hit_area,
         layout_id,
+        pointer_events,
     )) = snapshot
     else {
         return false;
     };
+    if pointer_events == PointerEvents::None {
+        return false;
+    }
+    let box_none = pointer_events == PointerEvents::BoxNone;
     if layout_id.is_some_and(crate::node::layout_hidden) {
         return false;
     }
@@ -176,7 +201,8 @@ fn visit(node: NodeRef, pos: Vector, result: &mut HitTestResult) -> bool {
             .rev()
             .any(|&child| visit(child, pos, result));
         result.frames.pop();
-        child_hit || in_slop || (!rect.is_null() && rect.get_untracked().contains(&pos))
+        child_hit
+            || (!box_none && (in_slop || (!rect.is_null() && rect.get_untracked().contains(&pos))))
     };
     if hit {
         result.path.insert(node);

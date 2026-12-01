@@ -217,6 +217,9 @@ define_style! {
     /// Grow the hit area symmetrically to at least this width and height, in
     /// logical pixels; 44 keeps small controls easy to touch.
     min_hit_size: f32 = 0.;
+    /// Whether pointers hit this node: `BoxNone` passes them through the
+    /// node itself to what lies below, except on its children.
+    pointer_events: crate::input::hit_test::PointerEvents = crate::input::hit_test::PointerEvents::Auto;
 
     @rects {
         margin: taffy::Rect<Size> = Size::Px(0.);
