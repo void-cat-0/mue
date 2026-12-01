@@ -118,6 +118,31 @@ pub fn use_interval(period: f32, tick: impl FnMut() + 'static) {
     });
 }
 
+/// Seconds since the call, advancing every frame while the current scope
+/// lives: drive continuous effects (a shimmer, a breathing glow) from it.
+/// Each frame it changes, everything reading it updates, so use it for
+/// effects that are meant to move all the time.
+pub fn use_time() -> ReadSignal<f32> {
+    let time = signal(0_f32);
+    let start = mue_macroquad::app::runtime::get_time();
+    let alive = Rc::new(Cell::new(true));
+    fn schedule(time: Signal<f32>, start: f32, alive: Rc<Cell<bool>>) {
+        // The shortest delay fires on the next frame.
+        set_timeout(0.0001, move || {
+            if alive.get() {
+                let _ = time.try_set(mue_macroquad::app::runtime::get_time() - start);
+                schedule(time, start, alive);
+            }
+        });
+    }
+    schedule(time, start, alive.clone());
+    watch_effect(move || {
+        let alive = alive.clone();
+        on_cleanup(move || alive.set(false));
+    });
+    *time
+}
+
 /// The system clipboard (text only). On platforms without a clipboard,
 /// `paste` returns `None` and `copy` does nothing.
 #[derive(Clone, Copy, Default)]

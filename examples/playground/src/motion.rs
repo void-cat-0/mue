@@ -485,6 +485,79 @@ fn layout_motion_card() -> Node {
     )
 }
 
+/// Material ripples, glows, and a shimmer sweep.
+fn effects_card() -> Node {
+    let accent = mue_macroquad::paint::color::Color::from_rgba(99, 179, 237, 255);
+    let warm = mue_macroquad::paint::color::Color::from_rgba(255, 184, 77, 255);
+    let entry = |title: &'static str, detail: &'static str| {
+        ripple_surface()
+            .style(style! {
+                width: 100%;
+                padding: 0.75rem 1rem;
+                gap: 0.125rem;
+                border-radius: {mue_components::system::radius::MD};
+                background: {raised()};
+                color: {foreground()};
+            })
+            .on_activate(move || log_event(format!("{title} opened")))
+            .children((
+                text(title).style(style! { font-size: 0.9375rem; line-height: 1.375rem; color: {foreground()}; }),
+                text(detail).style(style! { font-size: 0.8125rem; line-height: 1.125rem; color: {muted()}; }),
+            ))
+    };
+    card(
+        "Ripple, glow, and shimmer",
+        (
+            hint("Buttons ripple from where they are pressed; ripple_surface does the same for any pressable surface."),
+            row((
+                button("Ripple").primary(true),
+                button("Subtle").variant(ButtonVariant::Subtle),
+                button("Outline").variant(ButtonVariant::Outline),
+                button("No ripple").variant(ButtonVariant::Outline).ripple(false),
+            )),
+            entry("Glasswing", "Sora & the Static · AT 15"),
+            entry("Paper Satellites", "Odd Meridian · HD 10"),
+            row((
+                flexbox()
+                    .style(style! {
+                        width: 9rem; height: 5rem;
+                        border-radius: {mue_components::system::radius::LG};
+                        background: {raised()};
+                        align-items: center; justify-content: center;
+                    })
+                    .box_shadow(glow(accent, 0.8))
+                    .children(text("glow").style(style! { color: {foreground()}; })),
+                flexbox()
+                    .style(style! {
+                        width: 9rem; height: 5rem;
+                        border-radius: {mue_components::system::radius::LG};
+                        background: {raised()};
+                        align-items: center; justify-content: center;
+                    })
+                    .box_shadow(pulsing_glow(warm, 2.))
+                    .children(text("pulsing_glow").style(style! { color: {foreground()}; })),
+                flexbox()
+                    .style(style! {
+                        width: 12rem; height: 5rem;
+                        border-radius: {mue_components::system::radius::LG};
+                        overflow: hidden;
+                        position: relative;
+                        align-items: center; justify-content: center;
+                    })
+                    .background(mue_macroquad::paint::shader::linear_gradient(
+                        (0., 0.),
+                        (1., 1.),
+                        [
+                            mue_macroquad::paint::shader::ColorStop::new(0., mue_macroquad::paint::color::Color::from_rgba(76, 92, 230, 255)),
+                            mue_macroquad::paint::shader::ColorStop::new(1., mue_macroquad::paint::color::Color::from_rgba(200, 70, 170, 255)),
+                        ],
+                    ))
+                    .children((text("shimmer").style(style! { color: #ffffff; }), shimmer())),
+            )),
+        ),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -495,6 +568,7 @@ pub fn page() -> Node {
             list_card(),
             layout_motion_card(),
             clock_card(),
+            effects_card(),
             checklist(
                 PAGE,
                 &[
@@ -507,6 +581,8 @@ pub fn page() -> Node {
                     "Items slide into place after every list change",
                     "Orbit and equalizer freeze when paused",
                     "The fps readout stays steady while animating",
+                    "A ripple spreads from the press point and fades on release",
+                    "The shimmer band stays inside the card's rounded corners",
                 ],
             ),
         ),

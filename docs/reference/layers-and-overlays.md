@@ -184,3 +184,21 @@ moved into several closures.
 [guide-reference]: index.md
 [components-reference]: components-and-node.md
 [mobile-reference]: mobile.md
+
+## Ripples and light effects
+
+Buttons send a Material ripple out from the press point: a circle of their
+text color that grows to the far corner while pressed and fades on release,
+clipped to the button's corners (`.ripple(false)` turns it off; link buttons
+never ripple). `ripple_surface()` is a container that ripples the same way,
+for list rows, cards, and other pressable surfaces; a component of your own
+calls `use_ripple(style, color, enabled)` in its `finish` closure, after its
+layout is set up.
+
+`glow(color, strength)` is a colored halo (a tight and a wide layer of
+`box-shadow`); `pulsing_glow(color, period)` breathes in and out.
+`shimmer()` fills its parent with a band of light that sweeps across it;
+give the parent `overflow: hidden` and corner radii to keep it inside.
+`use_time()` is the clock behind these: seconds that advance every frame
+while the scope lives.
+

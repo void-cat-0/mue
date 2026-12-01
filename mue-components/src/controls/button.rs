@@ -150,6 +150,7 @@ pub struct ButtonBuilder {
     full_width: bool,
     /// Label at the start, right icon at the end (a select's field).
     spread: bool,
+    ripple: bool,
     action: Option<Box<dyn FnMut()>>,
     style: Style,
 }
@@ -159,8 +160,8 @@ pub struct ButtonBuilder {
 /// It is focusable, shows a focus ring for keyboard focus, and activates on
 /// a click, a tap, or Enter or Space while focused. A disabled or loading
 /// button ignores activation; a loading one shows a [`spinner`] (and
-/// [`loading_text`](ButtonBuilder::loading_text) when set). Pressing scales it
-/// down slightly. Its hit area is at least 44 × 44 logical pixels even when
+/// [`loading_text`](ButtonBuilder::loading_text) when set). Pressing sends a
+/// Material ripple out from the touch point and scales it down slightly. Its hit area is at least 44 × 44 logical pixels even when
 /// it is drawn smaller. Label, disabled, and loading accept reactive values.
 pub fn button(label: impl Into<Prop<Rc<str>>>) -> ButtonBuilder {
     ButtonBuilder {
@@ -176,6 +177,7 @@ pub fn button(label: impl Into<Prop<Rc<str>>>) -> ButtonBuilder {
         icon: None,
         full_width: false,
         spread: false,
+        ripple: true,
         action: None,
         style: Style::new(),
     }
@@ -261,6 +263,13 @@ impl ButtonBuilder {
         self
     }
 
+    /// Send a Material ripple out from the press point (on by default;
+    /// link buttons never ripple).
+    pub fn ripple(mut self, ripple: bool) -> Self {
+        self.ripple = ripple;
+        self
+    }
+
     /// Stretch to the width of the container.
     pub fn full_width(mut self, full: bool) -> Self {
         self.full_width = full;
@@ -294,6 +303,7 @@ impl BuildNode for ButtonBuilder {
             icon,
             full_width,
             spread,
+            ripple,
             mut action,
             style,
         } = self;
@@ -441,6 +451,10 @@ impl BuildNode for ButtonBuilder {
             }
             mue_macroquad::node::set_children(children.into_children());
             use_container(style);
+            // After the layout exists: the ripple reads the node's rect.
+            if ripple && !link {
+                crate::motion::ripple::use_ripple(style, foreground, computed(move |_| !inactive()));
+            }
         })
     }
 }
