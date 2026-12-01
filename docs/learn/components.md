@@ -23,15 +23,11 @@ use std::rc::Rc;
 
 #[component]
 fn stat(label: Rc<str>, value: Rc<str>, #[default] highlight: bool) -> impl Component {
-    let tint = highlight.map(|on| {
-        mue::renderer::paint::shader::Brush::Solid(if on {
-            mue::renderer::paint::color::Color::from_rgba(224, 122, 79, 255)
-        } else {
-            mue::renderer::paint::color::Color::from_rgba(45, 42, 38, 255)
-        })
-    });
     vstack().style(style! { flex-grow: 1; align-items: center; gap: 2px; }).children((
-        text(value).style(style! { font-size: 20px; font-weight: 700; color: {tint}; }),
+        text(value).style(style! {
+            font-size: 20px; font-weight: 700; color: #2d2a26;
+            when {highlight} { color: #e07a4f; }
+        }),
         text(label).style(style! { font-size: 13px; color: #8a8178; }),
     ))
 }
@@ -52,8 +48,8 @@ let row = hstack().style(style! { width: 320px; }).children((
 </div>
 
 Inside the body every prop is a `Prop<T>`: either a fixed value or one that
-follows a signal. That is why `highlight.map(...)` works whether the caller
-wrote `.highlight(true)` or `.highlight(some_signal)`. The returned builder can
+follows a signal. That is why the `when {highlight} { .. }` block works whether
+the caller wrote `.highlight(true)` or `.highlight(some_signal)`. The returned builder can
 still be styled by the caller, as with `stat(...).style(...)`; caller styles
 win over the component's own.
 
@@ -68,10 +64,9 @@ use mue::prelude::*;
 
 #[component]
 fn length_picker(#[model] #[default(25)] minutes: u32) -> impl Component {
-    let label = minutes.map(|m| std::rc::Rc::<str>::from(format!("{m} min")));
     hstack().gap(8.).style(style! { align-items: center; }).children((
         button("−").on_activate(move || minutes.update(|m| *m = (*m - 5).max(5))),
-        text(label),
+        text!("{minutes} min"),
         button("+").on_activate(move || minutes.update(|m| *m = (*m + 5).min(90))),
     ))
 }

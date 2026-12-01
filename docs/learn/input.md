@@ -29,7 +29,7 @@ use mue::{components::{Hotkey, WithDirective}, prelude::*, renderer::input::keyb
 fn timer_shortcuts(#[model] running: bool, #[model] remaining: u32) -> impl Component {
     vstack()
         .focusable(true)
-        .directive(Hotkey::new(KeyCode::Space, move || running.update(|on| *on = !*on)))
+        .directive(Hotkey::new(KeyCode::Space, move || running.toggle()))
         .directive(Hotkey::command(KeyCode::R, move || remaining.set(25 * 60)))
 }
 ```

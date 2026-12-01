@@ -83,7 +83,7 @@ fn timer() -> impl Component {
     vstack().gap(16.).style(style! { align-items: center; }).children((
         text("25:00").style(style! { font-size: 64px; color: #2d2a26; }),
         button(running.pick("Pause", "Start"))
-            .on_activate(move || running.update(|on| *on = !*on)),
+            .on_activate(move || running.toggle()),
     ))
 }
 ```
@@ -97,7 +97,8 @@ Three things happen here:
 - `running.pick("Pause", "Start")` creates a label that *follows* the signal:
   "Pause" while it is true, "Start" while it is false.
 - `on_activate` runs when the button is clicked, tapped, or pressed with Enter
-  or Space while focused. It flips the signal, and the label updates by itself.
+  or Space while focused. `toggle()` flips the signal, and the label updates
+  by itself.
 
 `#[component]` turns the function into a builder you can style and place like
 any other. The function body runs **once**, when the view is built. That is why
@@ -114,7 +115,6 @@ a second while the timer runs:
 
 ```rust
 use mue::{components::use_interval, prelude::*};
-use std::rc::Rc;
 
 #[component]
 fn timer() -> impl Component {
@@ -127,15 +127,12 @@ fn timer() -> impl Component {
         }
     });
 
-    let clock = remaining.map(|seconds| {
-        Rc::<str>::from(format!("{:02}:{:02}", seconds / 60, seconds % 60))
-    });
-
     vstack().gap(16.).style(style! { align-items: center; }).children((
-        text(clock).style(style! { font-size: 64px; color: #2d2a26; }),
+        text!("{:02}:{:02}", remaining.get() / 60, remaining.get() % 60)
+            .style(style! { font-size: 64px; color: #2d2a26; }),
         button(running.pick("Pause", "Start"))
             .primary(true)
-            .on_activate(move || running.update(|on| *on = !*on)),
+            .on_activate(move || running.toggle()),
     ))
 }
 ```
@@ -149,16 +146,47 @@ fn timer() -> impl Component {
 </div>
 
 `use_interval(1., tick)` calls `tick` every second for as long as the component
-exists. `remaining.map(...)` turns the number of seconds into the text
-`mm:ss`; like `pick`, it updates whenever the signal changes.
+exists. `text!` works like `format!`, but the text formats again whenever a
+signal it reads changes; like `pick`, it follows `remaining`.
 
 Press **Start** and watch the clock count down. Press **Pause** and it stops.
+
+## The same view as markup
+
+`view!` writes the same tree as markup, which some find easier to scan: each
+element is a builder, `name = value` calls a method, and braces hold the
+children.
+
+```rust
+use mue::{components::use_interval, prelude::*};
+
+#[component]
+fn timer() -> impl Component {
+    let running = signal(false);
+    let remaining = signal(25 * 60_u32);
+    use_interval(1., move || {
+        if running.get() && remaining.get() > 0 {
+            remaining.update(|seconds| *seconds -= 1);
+        }
+    });
+
+    view! {
+        vstack(gap = 16., style = { align-items: center; }) {
+            text!("{:02}:{:02}", remaining.get() / 60, remaining.get() % 60)
+            button(running.pick("Pause", "Start"), primary = true, on_activate = move || running.toggle())
+        }
+    }
+}
+```
+
+Both forms build the same nodes; use whichever reads better. The
+[view markup reference][view-markup-reference] lists the whole syntax.
 
 ## What you learned
 
 - A view is a tree of builders configured with methods and `style!`.
-- Signals hold values that change; `map` and `pick` derive values that follow
-  them.
+- Signals hold values that change; `map`, `pick`, and `text!` derive values
+  that follow them.
 - A component's body runs once. Anything that should update later must be a
   signal or derived from one.
 - `App::frame()` does a whole frame: input, layout, and drawing.
@@ -172,3 +200,4 @@ In the next chapter the timer remembers the sessions you finish.
 
 [learn-index]: index.md
 [basics-guide]: basics.md
+[view-markup-reference]: ../reference/view-markup.md

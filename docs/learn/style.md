@@ -125,7 +125,6 @@ fn ring_arc(progress: f32) -> PathData {
 
 #[component]
 fn progress_ring(remaining: u32, total: u32) -> impl Component {
-    let label = remaining.map(|s| Rc::<str>::from(format!("{:02}:{:02}", s / 60, s % 60)));
     let arc = computed(move |_| ring_arc(remaining.get() as f32 / total.get() as f32));
     flexbox()
         .style(style! { width: 200px; height: 200px; })
@@ -140,7 +139,10 @@ fn progress_ring(remaining: u32, total: u32) -> impl Component {
                 .style(style! { position: absolute; width: 100%; height: 100%; color: #e07a4f; }),
             center()
                 .style(style! { width: 100%; height: 100%; })
-                .children(text(label).style(style! { font-size: 40px; color: #2d2a26; })),
+                .children(
+                    text!("{:02}:{:02}", remaining.get() / 60, remaining.get() % 60)
+                        .style(style! { font-size: 40px; color: #2d2a26; }),
+                ),
         ))
 }
 ```
@@ -186,31 +188,24 @@ shorten long text with an ellipsis, and `font-weight`, `font-family`,
 ## Property transitions
 
 A value set with `style!` can animate whenever it changes. Add a `transition`
-to the property's box and bind the property to a signal:
+to the property's box and let a signal change the property, here with a
+`when` block that applies while `running` is true:
 
 ```rust
 use mue::prelude::*;
-use mue::renderer::{
-    paint::{color::Color, shader::Brush},
-    style::{Transform, TransformOp},
-};
 
 #[component]
 fn breathing_dot(#[model] running: bool) -> impl Component {
-    let fill = running.map(|on| {
-        Brush::Solid(if on { Color::from_rgba(224, 122, 79, 255) } else { Color::from_rgba(200, 190, 178, 255) })
-    });
-    let scale = running.map(|on| {
-        let s = if on { 1.15 } else { 1. };
-        Transform(vec![TransformOp::Scale(s, s)])
-    });
     flexbox().style(style! {
         width: 16px;
         height: 16px;
         border-radius: 8px;
-        background: {fill};
-        transform: {scale};
+        background: #c8beb2;
         transition: 400ms ease-out;
+        when {running} {
+            background: #e07a4f;
+            transform: scale(1.15);
+        }
     })
 }
 ```

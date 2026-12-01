@@ -51,7 +51,6 @@ impl TimerScene {
         let (view, minutes, open_settings) = owner.run(|| {
             let minutes = signal(25_u32);
             let open_settings = signal(false);
-            let label = minutes.map(|m| Rc::<str>::from(format!("{m}:00")));
             let view = vstack()
                 .style(style! {
                     width: 100%; height: 100%; gap: 16px;
@@ -59,7 +58,7 @@ impl TimerScene {
                     background: #f4efe6;
                 })
                 .children((
-                    text(label).style(style! { font-size: 56px; color: #2d2a26; }),
+                    text!("{minutes}:00").style(style! { font-size: 56px; color: #2d2a26; }),
                     button("Settings").on_activate(move || open_settings.set(true)),
                 ))
                 .into_node();
@@ -132,7 +131,6 @@ impl SettingsScene {
         let (view, minutes, done) = owner.run(|| {
             let minutes = signal(current);
             let done = signal(false);
-            let label = minutes.map(|m| Rc::<str>::from(format!("Session length: {m} min")));
             let view = vstack()
                 .style(style! {
                     width: 100%; height: 100%; gap: 16px;
@@ -140,7 +138,7 @@ impl SettingsScene {
                     background: #fffaf3;
                 })
                 .children((
-                    text(label).style(style! { font-size: 22px; color: #2d2a26; }),
+                    text!("Session length: {minutes} min").style(style! { font-size: 22px; color: #2d2a26; }),
                     hstack().gap(8.).children((
                         button("15").on_activate(move || minutes.set(15)),
                         button("25").on_activate(move || minutes.set(25)),

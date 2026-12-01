@@ -15,19 +15,18 @@ a normal parameter. A part that also *writes* it marks the parameter
 
 ```rust
 use mue::{components::use_interval, prelude::*};
-use std::rc::Rc;
 
 #[component]
 fn clock_face(remaining: u32) -> impl Component {
-    let label = remaining.map(|s| Rc::<str>::from(format!("{:02}:{:02}", s / 60, s % 60)));
-    text(label).style(style! { font-size: 64px; color: #2d2a26; })
+    text!("{:02}:{:02}", remaining.get() / 60, remaining.get() % 60)
+        .style(style! { font-size: 64px; color: #2d2a26; })
 }
 
 #[component]
 fn start_button(#[model] running: bool) -> impl Component {
     button(running.pick("Pause", "Start"))
         .primary(true)
-        .on_activate(move || running.update(|on| *on = !*on))
+        .on_activate(move || running.toggle())
 }
 
 #[component]
@@ -48,7 +47,7 @@ fn timer() -> impl Component {
 ```
 
 Inside `clock_face`, `remaining` is a `Prop<u32>`: it can be a fixed number or
-follow a signal, and `map` works on both. `clock_face(1500)` shows a fixed
+follow a signal, and `get`, `map`, and `text!` work on both. `clock_face(1500)` shows a fixed
 time; `clock_face(remaining)` follows the timer. Inside `start_button`,
 `running` is a writable `Signal<bool>` that belongs to the caller, so the
 button changes the parent's state directly.
@@ -59,6 +58,7 @@ button changes the parent's state directly.
 | `history.get_clone()` | The current value of a type that must be cloned, such as a list. |
 | `remaining.map(...)` | A value derived from one signal that stays up to date. |
 | `computed(move \|_\| ...)` | A value derived from several signals; read them inside the closure. |
+| `rstr!("{remaining} s")`, `text!(..)` | Text formatted from signals that stays up to date. |
 
 ## Keep a list of sessions
 
@@ -84,17 +84,13 @@ fn history() -> impl Component {
     let sessions = signal(Rc::<[Session]>::from(vec![]));
     let next_id = signal(1_u32);
 
-    let total = sessions.map(|list| {
-        let minutes: u32 = list.iter().map(|s| s.minutes).sum();
-        Rc::<str>::from(format!("{minutes} minutes today"))
-    });
+    let total = sessions.map(|list| list.iter().map(|s| s.minutes).sum::<u32>());
     let rows = map_keyed(sessions, |s| s.id, |s| {
-        text(Rc::<str>::from(format!("Session {}: {} min", s.id, s.minutes)))
-            .style(style! { color: #2d2a26; })
+        text(format!("Session {}: {} min", s.id, s.minutes)).style(style! { color: #2d2a26; })
     });
 
     vstack().gap(8.).children((
-        text(total).style(style! { font-weight: 700; color: #2d2a26; }),
+        text!("{total} minutes today").style(style! { font-weight: 700; color: #2d2a26; }),
         hstack().gap(8.).children((
             button("Finish session").on_activate(move || {
                 let id = next_id.get();
@@ -140,11 +136,9 @@ use std::rc::Rc;
 #[component]
 fn history_rows(sessions: Rc<[(u32, u32)]>) -> impl Component {
     let rows = map_keyed_prop(sessions, |(id, _)| *id, |row| {
-        let label = computed(move |_| {
-            let (id, minutes) = row.value.get();
-            Rc::<str>::from(format!("#{} · session {id} · {minutes} min", row.index.get() + 1))
-        });
-        text(label).style(style! { color: #2d2a26; })
+        let (id, minutes) = (row.value.map(|v| v.0), row.value.map(|v| v.1));
+        text!("#{} · session {id} · {minutes} min", row.index.get() + 1)
+            .style(style! { color: #2d2a26; })
     });
     vstack().gap(4.).children(rows)
 }
@@ -165,8 +159,7 @@ use mue::{prelude::*, renderer::node::show_if};
 fn history_panel() -> impl Component {
     let open = signal(false);
     vstack().gap(8.).children((
-        button(open.pick("Hide history", "Show history"))
-            .on_activate(move || open.update(|o| *o = !*o)),
+        button(open.pick("Hide history", "Show history")).on_activate(move || open.toggle()),
         show_if(open, text("Your finished sessions appear here.").style(style! { color: #2d2a26; })),
     ))
 }
