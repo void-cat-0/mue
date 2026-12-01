@@ -459,6 +459,8 @@ fn tab_strip(selected: Signal<usize>) -> Node {
         .options(ScrollOptions {
             scrollbars: false,
             axis: ScrollAxis::Horizontal,
+            // Tabs cut off at an edge fade out instead of ending mid-letter.
+            fade_edges: 32.,
             ..Default::default()
         })
         .content_style(style! {

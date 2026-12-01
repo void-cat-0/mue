@@ -85,7 +85,7 @@ pub(crate) fn clip_shader_helpers(depth: usize) -> String {
     source.push_str("float combined_clip_mask(vec2 global_pos) {\n    float combined = 1.0;\n");
     for index in 0..depth {
         source.push_str(&format!(
-            "    vec2 local_{index} = (clip_inverse_{index} * vec4(global_pos, 0.0, 1.0)).xy;\n    float mask_{index};\n    if (clip_shape_{index}.x < 0.5) {{\n        vec2 half_size = (clip_data_{index}.zw - clip_data_{index}.xy) * 0.5;\n        vec2 center = clip_data_{index}.xy + half_size;\n        vec2 q = abs(local_{index} - center) - half_size + vec2(clip_shape_{index}.y);\n        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - clip_shape_{index}.y;\n        mask_{index} = 1.0 - smoothstep(-0.5, 0.5, d);\n    }} else {{\n        float a = atan(local_{index}.y - clip_data_{index}.y, local_{index}.x - clip_data_{index}.x);\n        float span = mod(clip_shape_{index}.z - clip_shape_{index}.y, CLIP_TAU);\n        float rel = mod(a - clip_shape_{index}.y, CLIP_TAU);\n        float edge = min(rel, span - rel);\n        mask_{index} = clip_shape_{index}.w > 0.0 ? smoothstep(0.0, clip_shape_{index}.w, edge) : step(0.0, edge);\n    }}\n    combined *= mask_{index};\n"
+            "    vec2 local_{index} = (clip_inverse_{index} * vec4(global_pos, 0.0, 1.0)).xy;\n    float mask_{index};\n    if (clip_shape_{index}.x < 0.5) {{\n        vec2 half_size = (clip_data_{index}.zw - clip_data_{index}.xy) * 0.5;\n        vec2 center = clip_data_{index}.xy + half_size;\n        vec2 q = abs(local_{index} - center) - half_size + vec2(clip_shape_{index}.y);\n        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - clip_shape_{index}.y;\n        mask_{index} = 1.0 - smoothstep(-0.5, 0.5, d);\n    }} else if (clip_shape_{index}.x > 1.5) {{\n        vec2 lo = clip_data_{index}.xy;\n        vec2 hi = clip_data_{index}.zw;\n        float p = clip_shape_{index}.x < 2.5 ? local_{index}.y : local_{index}.x;\n        float a0 = clip_shape_{index}.x < 2.5 ? lo.y : lo.x;\n        float a1 = clip_shape_{index}.x < 2.5 ? hi.y : hi.x;\n        float start = clip_shape_{index}.y > 0.0 ? clamp((p - a0) / clip_shape_{index}.y, 0.0, 1.0) : 1.0;\n        float end = clip_shape_{index}.z > 0.0 ? clamp((a1 - p) / clip_shape_{index}.z, 0.0, 1.0) : 1.0;\n        mask_{index} = start * end;\n    }} else {{\n        float a = atan(local_{index}.y - clip_data_{index}.y, local_{index}.x - clip_data_{index}.x);\n        float span = mod(clip_shape_{index}.z - clip_shape_{index}.y, CLIP_TAU);\n        float rel = mod(a - clip_shape_{index}.y, CLIP_TAU);\n        float edge = min(rel, span - rel);\n        mask_{index} = clip_shape_{index}.w > 0.0 ? smoothstep(0.0, clip_shape_{index}.w, edge) : step(0.0, edge);\n    }}\n    combined *= mask_{index};\n"
         ));
     }
     source.push_str("    return combined;\n}\n");
@@ -200,6 +200,42 @@ pub fn with_clip_radius<R>(rect: Rect, radius: f32, draw: impl FnOnce() -> R) ->
         draw,
     )
 }
+
+/// Fade a subtree out toward two edges of `rect`: over `start` logical
+/// pixels at the top (or left, when `vertical` is false) and `end` at the
+/// bottom (or right). A zero length leaves that edge sharp. Text, shapes,
+/// and images inside all fade; nested clips combine.
+pub fn with_clip_fade<R>(rect: Rect, fade: EdgeFade, draw: impl FnOnce() -> R) -> R {
+    if (fade.start <= 0. && fade.end <= 0.) || rect.w <= 0. || rect.h <= 0. {
+        return draw();
+    }
+    let transform = current_transform();
+    let inverse = transform.inverse();
+    if !inverse.is_finite() || inverse.determinant().abs() < f32::EPSILON {
+        return draw();
+    }
+    with_clip_mask(
+        ClipMask {
+            data: [rect.x, rect.y, rect.right(), rect.bottom()],
+            shape: [if fade.vertical { 2. } else { 3. }, fade.start.max(0.), fade.end.max(0.), 0.],
+            inverse: model_matrix(inverse),
+        },
+        draw,
+    )
+}
+
+/// How a node's content fades toward its edges; see [`with_clip_fade`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EdgeFade {
+    /// Fade along y (top and bottom) rather than x (left and right).
+    pub vertical: bool,
+    /// Length of the fade at the top or left edge, in logical pixels.
+    pub start: f32,
+    /// Length of the fade at the bottom or right edge.
+    pub end: f32,
+}
+
+impl PropValue for EdgeFade {}
 
 /// An angular sector clip.
 ///

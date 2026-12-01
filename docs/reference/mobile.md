@@ -70,6 +70,10 @@ work.
 - `.handle(ScrollAreaHandle)`: scroll from code with `scroll_to`,
   `scroll_by`, `scroll_to_top`, `scroll_to_end`, and `scroll_into_view`,
   each optionally animated.
+- `ScrollOptions { fade_edges: 32., .. }`: fade the content out over 32
+  pixels at each edge with more content beyond it, growing in as it
+  scrolls away from that end (a tab strip whose labels would otherwise
+  end mid-letter). It is a mask, so text, images, and shapes all fade.
 - `.scrollbar_insets(Edges)`: keep the overlay scrollbars inside the
   viewport's edges, as iOS's scroll indicator insets; inset the top by the
   height of a translucent header that the content scrolls under.

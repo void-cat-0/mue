@@ -77,6 +77,7 @@ pub(crate) struct NodeInner {
     pub(crate) clip: Option<ReadSignal<Rect>>,
     pub(crate) clip_radius: Option<Prop<f32>>,
     pub(crate) clip_sector: Option<Prop<Sector>>,
+    pub(crate) clip_fade: Option<ReadSignal<crate::paint::clip::EdgeFade>>,
     pub(crate) focus: Option<Box<crate::input::focus::FocusSlot>>,
     pub(crate) cursor: Option<Prop<crate::input::cursor::Cursor>>,
     /// `(hit_slop, min_hit_size)` when either is declared.
@@ -180,6 +181,7 @@ impl NodeInner {
             clip: None,
             clip_radius: None,
             clip_sector: None,
+            clip_fade: None,
             focus: None,
             cursor: None,
             hit_area: None,
@@ -347,18 +349,22 @@ impl NodeRef {
     /// Draw this node and its subtree under its clips, then its post-clip hooks.
     fn render_content(&self) {
         Runtime::with(|rt| rt.invoke_hook(self.id, |hooks| &mut hooks.render, &()));
-        let Some((clip, clip_radius, clip_sector, layout_rect)) = Runtime::with(|rt| {
+        let Some((clip, clip_radius, clip_sector, clip_fade, layout_rect)) = Runtime::with(|rt| {
             let nodes = rt.nodes.borrow();
             let node = nodes.get(self.id)?;
             Some((
                 node.clip,
                 node.clip_radius,
                 node.clip_sector,
+                node.clip_fade,
                 *node.layout.rect,
             ))
         }) else {
             return;
         };
+        let fade = clip_fade
+            .map(|fade| fade.try_get().unwrap_or_default())
+            .filter(|fade| fade.start > 0. || fade.end > 0.);
         let clip = clip.map(|rect| rect.get());
         let sector = clip_sector
             .map(|sector| sector.try_get().unwrap_or_default())
@@ -366,7 +372,7 @@ impl NodeRef {
         let radius = clip_radius
             .map(|radius| radius.try_get().unwrap_or(0.))
             .filter(|radius| *radius > 0.);
-        let clipped = || {
+        let shaped = || {
             if let Some(sector) = sector {
                 crate::paint::clip::with_clip_sector(layout_rect.get(), sector, || {
                     self.render_children()
@@ -378,6 +384,10 @@ impl NodeRef {
             } else {
                 self.render_children();
             }
+        };
+        let clipped = || match fade {
+            Some(fade) => crate::paint::clip::with_clip_fade(layout_rect.get(), fade, shaped),
+            None => shaped(),
         };
         match clip {
             Some(clip) => crate::paint::with_clip(clip, clipped),
@@ -923,6 +933,12 @@ pub fn use_rect() -> ReadSignal<Rect> {
 
 pub fn set_clip(rect: ReadSignal<Rect>) {
     NodeInner::with_mut(|node| node.clip = Some(rect));
+}
+
+/// Fade the node's children toward its edges (a scroll area's content where
+/// more lies beyond the edge).
+pub fn set_clip_fade(fade: ReadSignal<crate::paint::clip::EdgeFade>) {
+    NodeInner::with_mut(|node| node.clip_fade = Some(fade));
 }
 
 pub fn set_child_offset(offset: ReadSignal<Vector>) {

@@ -78,6 +78,10 @@ pub struct ScrollOptions {
     /// mouse comes near the edge, and can be dragged (clicking the track
     /// jumps there).
     pub scrollbars: bool,
+    /// Fade the content out over this many logical pixels at each edge
+    /// that has more content beyond it (0, the default, keeps edges sharp).
+    /// The fade grows in as the content scrolls away from that end.
+    pub fade_edges: f32,
 }
 
 impl Default for ScrollOptions {
@@ -95,6 +99,7 @@ impl Default for ScrollOptions {
             max_velocity: 6000.,
             chain: true,
             scrollbars: true,
+            fade_edges: 0.,
         }
     }
 }
@@ -370,6 +375,20 @@ impl BuildNode for ScrollAreaBuilder {
             let content_id = content.layout_id().unwrap();
             mue_macroquad::node::set_children(content.into_children());
             mue_macroquad::node::set_clip(*clip_rect);
+            let max_offset = signal(Vector::ZERO);
+            if options.fade_edges > 0. {
+                let length = options.fade_edges;
+                let vertical = options.axis != ScrollAxis::Horizontal;
+                mue_macroquad::node::set_clip_fade(computed(move |_| {
+                    let (at, max) = (offset.get(), max_offset.get());
+                    let (at, max) = if vertical { (at.y, max.y) } else { (at.x, max.x) };
+                    mue_macroquad::paint::clip::EdgeFade {
+                        vertical,
+                        start: at.clamp(0., length),
+                        end: (max - at).clamp(0., length),
+                    }
+                }));
+            }
             // Pulling to refresh moves the content down past the top.
             mue_macroquad::node::set_child_offset(computed(move |_| {
                 offset.get() - Vector::new(0., pull.get())
@@ -413,6 +432,9 @@ impl BuildNode for ScrollAreaBuilder {
                     state.max = options
                         .axis
                         .mask((extent - viewport.size()).max(Vector::ZERO));
+                    if max_offset.get_untracked() != state.max {
+                        max_offset.set(state.max);
+                    }
                     state.correct_offset();
                 }
             });
