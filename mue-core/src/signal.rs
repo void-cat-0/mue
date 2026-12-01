@@ -21,6 +21,11 @@ pub(crate) struct SignalInner {
     pub subscribers: Subscribers,
     pub comparator: Option<Comparator>,
     pub revision: u64,
+    /// The change count when the value last changed, and the effect whose
+    /// run changed it: an effect that read the value earlier in the same run
+    /// saw a stale value and runs again.
+    pub changed_at: u64,
+    pub changed_by: Option<EffectId>,
     #[cfg(debug_assertions)]
     #[allow(dead_code)]
     pub location: &'static std::panic::Location<'static>,
@@ -38,6 +43,8 @@ impl SignalInner {
             subscribers: Subscribers::default(),
             comparator,
             revision: 0,
+            changed_at: 0,
+            changed_by: None,
             #[cfg(debug_assertions)]
             location,
         }

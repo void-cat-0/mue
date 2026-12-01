@@ -6,6 +6,7 @@ use std::{
 };
 
 use slotmap::{Key, SlotMap};
+use smallvec::SmallVec;
 
 use crate::{
     effect::{
@@ -25,6 +26,10 @@ struct DependencyTracker {
     dependencies: DependencyList,
     index: usize,
     new_dependencies: DependencyList,
+    /// The change count when the run began.
+    started: u64,
+    /// Each read of this run and the change count right after it.
+    reads: SmallVec<[(SignalId, u64); 4]>,
 }
 
 impl DependencyTracker {
@@ -33,16 +38,30 @@ impl DependencyTracker {
             dependencies,
             index: 0,
             new_dependencies: DependencyList::new(),
+            started: change_count(),
+            reads: SmallVec::new(),
         }
     }
 
     pub fn push(&mut self, signal_id: SignalId) {
+        self.reads.push((signal_id, change_count()));
         if self.new_dependencies.is_empty() && self.dependencies.get(self.index) == Some(&signal_id)
         {
             self.index += 1;
         } else {
             self.new_dependencies.push(signal_id);
         }
+    }
+
+    /// Whether a value this run read was changed afterwards by someone else
+    /// (another effect running nested in this one): the run saw a stale value.
+    fn read_stale(&self, effect: EffectId, signals: &SlotMap<SignalId, SignalInner>) -> bool {
+        self.started != change_count()
+            && self.reads.iter().any(|&(id, read_at)| {
+                signals.get(id).is_some_and(|signal| {
+                    signal.changed_at > read_at && signal.changed_by != Some(effect)
+                })
+            })
     }
 }
 
@@ -52,6 +71,7 @@ struct EffectRun<'a> {
     effect_id: EffectId,
     signal_id: SignalId,
     previous_effect: Option<EffectId>,
+    previous_running: Option<EffectId>,
     previous_tracker: Option<DependencyTracker>,
     callback: Option<EffectCallback>,
     value: Option<Value>,
@@ -62,7 +82,9 @@ impl Drop for EffectRun<'_> {
     fn drop(&mut self) {
         let rt = self.runtime;
         rt.current_effect.replace(self.previous_effect);
+        rt.running.set(self.previous_running);
         let tracker = rt.tracker.replace(self.previous_tracker.take());
+        let mut rerun = false;
 
         // The callback may have disposed itself or its owning scope. Never
         // resurrect resources removed while their callback was executing.
@@ -81,6 +103,7 @@ impl Drop for EffectRun<'_> {
             }
             effect.state = EffectState::Clean;
             if let Some(mut tracker) = tracker {
+                rerun = tracker.read_stale(self.effect_id, &signals);
                 for signal_id in tracker.dependencies.drain(tracker.index..) {
                     if let Some(signal) = signals.get_mut(signal_id) {
                         signal.subscribers.remove(&self.effect_id);
@@ -107,6 +130,14 @@ impl Drop for EffectRun<'_> {
                 }
             }
         }
+        drop(signals);
+        drop(effects);
+        // A write that mark_stale ignored because this effect was still
+        // running: run again with the new value.
+        if rerun {
+            rt.mark_stale(self.effect_id, EffectState::Dirty);
+            rt.rerun_queued.set(true);
+        }
     }
 }
 
@@ -119,6 +150,10 @@ pub(crate) struct Runtime {
     pub null_signal: SignalId,
 
     pub current_effect: RefCell<Option<EffectId>>,
+    /// The effect whose callback is running, even inside `untracked`.
+    running: Cell<Option<EffectId>>,
+    /// A finished run queued itself to run again (see `read_stale`).
+    rerun_queued: Cell<bool>,
     tracker: RefCell<Option<DependencyTracker>>,
 
     batch_depth: Cell<usize>,
@@ -158,6 +193,8 @@ impl Runtime {
             null_signal,
 
             current_effect: RefCell::default(),
+            running: Cell::new(None),
+            rerun_queued: Cell::new(false),
             tracker: RefCell::default(),
 
             batch_depth: Cell::new(0),
@@ -232,9 +269,14 @@ impl Runtime {
     }
 
     pub fn on_update(&self, signal_id: SignalId) {
-        CHANGES.with(|changes| changes.set(changes.get().wrapping_add(1)));
+        let now = CHANGES.with(|changes| {
+            changes.set(changes.get().wrapping_add(1));
+            changes.get()
+        });
         let mut signal = self.signal_mut(signal_id);
         signal.revision = signal.revision.wrapping_add(1);
+        signal.changed_at = now;
+        signal.changed_by = self.running.get();
         let mut subscribers = mem::take(&mut signal.subscribers);
         drop(signal);
         for effect_id in subscribers.iter() {
@@ -301,11 +343,13 @@ impl Runtime {
             None
         };
         drop(effect);
+        let previous_running = self.running.replace(Some(effect_id));
         let mut run = EffectRun {
             runtime: self,
             effect_id,
             signal_id,
             previous_effect: prev_effect,
+            previous_running,
             previous_tracker: prev_tracker,
             callback,
             value: None,
@@ -320,6 +364,9 @@ impl Runtime {
             update_context.run(|| run.callback.as_mut().unwrap()(&mut run.value))
         };
         drop(run);
+        if self.rerun_queued.replace(false) && self.batch_depth.get() == 0 {
+            self.flush_updates();
+        }
 
         if updated && self.signals.borrow().contains_key(signal_id) {
             update_context.run(|| self.on_update(signal_id));

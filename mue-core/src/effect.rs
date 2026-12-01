@@ -845,6 +845,50 @@ mod test {
     }
 
     #[test]
+    fn effect_reruns_when_a_nested_effect_changes_what_it_read() {
+        let x = signal(0);
+        let y = signal(0);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        // F turns a change of y into a change of x.
+        watch_effect(move || {
+            let v = y.get();
+            if v > 0 {
+                x.set(v * 10);
+            }
+        });
+        // E reads x, then sets y, which runs F inside E's run.
+        watch_effect({
+            let seen = seen.clone();
+            move || {
+                seen.borrow_mut().push(x.get());
+                if y.get_untracked() == 0 {
+                    y.set(1);
+                }
+            }
+        });
+        // E's first run saw x = 0 before F changed it, so E ran again.
+        assert_eq!(*seen.borrow(), vec![0, 10]);
+    }
+
+    #[test]
+    fn effect_writing_what_it_read_does_not_loop() {
+        let x = signal(0);
+        let runs = Rc::new(Cell::new(0));
+        watch_effect({
+            let runs = runs.clone();
+            move || {
+                runs.set(runs.get() + 1);
+                let value = x.get();
+                if value < 3 {
+                    x.set(value + 1);
+                }
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        assert_eq!(x.get(), 1);
+    }
+
+    #[test]
     fn subscribers_run_in_subscription_order() {
         let source = signal(0);
         let order = Rc::new(RefCell::new(Vec::new()));
