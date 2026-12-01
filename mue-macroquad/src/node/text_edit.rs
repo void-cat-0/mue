@@ -372,6 +372,9 @@ struct Press {
     start: Vector,
     time: f32,
     long_pressed: bool,
+    /// The press focused a field that selects all on focus: it keeps that
+    /// selection unless it turns into a drag.
+    keeps_selection: bool,
 }
 
 struct State {
@@ -412,6 +415,7 @@ struct Field {
     buffer: RefCell<Buffer>,
     config: TextInputConfig,
     multiline: bool,
+    select_all_on_focus: bool,
     secure: bool,
     mask: char,
     formatters: Vec<SharedFormatter>,
@@ -949,6 +953,7 @@ impl BuildNode for TextEditBuilder {
                 })),
                 config,
                 multiline,
+                select_all_on_focus,
                 secure: config.is_secure(),
                 mask,
                 formatters,
@@ -1823,6 +1828,12 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
             if !touch {
                 field.state.borrow_mut().handles = Handles::Hidden;
             }
+            // Focus follows this press; a field that selects all on focus
+            // keeps that selection instead of placing the caret.
+            let keeps_selection = field.select_all_on_focus
+                && clicks == 1
+                && !shift
+                && !field.state.borrow().focused;
             field.state.borrow_mut().press = Some(Press {
                 pointer: event.pointer_id(),
                 touch,
@@ -1832,8 +1843,9 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
                 start: position,
                 time,
                 long_pressed: false,
+                keeps_selection,
             });
-            if touch {
+            if touch || keeps_selection {
                 // Touches act on release, so a drag can scroll an ancestor.
                 return;
             }
@@ -1859,6 +1871,18 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
             else {
                 return;
             };
+            // The focusing press keeps its select-all until it really drags.
+            if !touch {
+                let mut state = field.state.borrow_mut();
+                if let Some(press) = state.press.as_mut()
+                    && press.keeps_selection
+                {
+                    if (event.position() - start).length() <= TAP_SLOP {
+                        return;
+                    }
+                    press.keeps_selection = false;
+                }
+            }
             if touch {
                 let long = field
                     .state
@@ -1891,7 +1915,12 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
             let Some(press) = press.filter(|press| press.touch) else {
                 return;
             };
-            if !press.moved && !press.long_pressed {
+            if press.keeps_selection && !press.moved && !press.long_pressed {
+                // A tap that focused the field: keep what focus selected.
+                if !field.state.borrow().value.selection.is_collapsed() {
+                    field.show_handles(Handles::Selection);
+                }
+            } else if !press.moved && !press.long_pressed {
                 let offset = hit(field, event.position());
                 let text = field.state.borrow().value.text.clone();
                 let range = select_granular(&text, offset, press.granularity, field.multiline);
