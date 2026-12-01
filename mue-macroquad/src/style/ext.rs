@@ -232,6 +232,53 @@ pub trait StyleableExt: Styleable {
         })
     }
 
+    /// Apply `state` while the pointer is over this node (`hover { .. }` in
+    /// `style!`). Its properties replace this node's until the pointer
+    /// leaves; declare a `transition` to animate the change.
+    fn hover_style(mut self, state: crate::style::Style) -> Self {
+        let owner = self.style_mut().ensure_hovered();
+        let hovered = *owner.signal;
+        owner.scope.run(|| self.style_mut().merge_when(state, hovered));
+        self
+    }
+
+    /// Apply `state` while a pointer presses this node (`pressed { .. }`).
+    fn pressed_style(mut self, state: crate::style::Style) -> Self {
+        let owner = self.style_mut().ensure_hovered();
+        let pressed = owner.scope.run(|| mue_core::signal::signal(false));
+        owner.scope.run(|| self.style_mut().merge_when(state, *pressed));
+        self.use_pressed(pressed)
+    }
+
+    /// Apply `state` while this node has focus (`focus { .. }`).
+    fn focus_style(mut self, state: crate::style::Style) -> Self {
+        let owner = self.style_mut().ensure_focus_owner();
+        let focused = owner.state().focused;
+        self.style_mut().merge_when(state, focused);
+        self
+    }
+
+    /// Apply `state` while this node has keyboard focus (`focus-visible { .. }`):
+    /// focus rings that do not show for taps and clicks.
+    fn focus_visible_style(mut self, state: crate::style::Style) -> Self {
+        let owner = self.style_mut().ensure_focus_owner();
+        let visible = owner.state().visible;
+        self.style_mut().merge_when(state, visible);
+        self
+    }
+
+    /// Apply `state` while `when` is true (`when {signal} { .. }`).
+    fn style_when(mut self, when: impl Into<Prop<bool>>, state: crate::style::Style) -> Self {
+        match when.into() {
+            Prop::Static(true) => {
+                self.style_mut().style(state);
+            }
+            Prop::Static(false) => drop(state),
+            Prop::Dynamic(when) => self.style_mut().merge_when(state, when),
+        }
+        self
+    }
+
     /// Configure styles from this node's shared, read-only hover state.
     ///
     /// The callback runs once now. Reactive values created inside it belong to

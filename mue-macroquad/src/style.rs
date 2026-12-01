@@ -24,7 +24,11 @@ use cosmic_text::Align;
 use cosmic_text::{FamilyOwned, Weight};
 pub use ext::StyleableExt;
 
-use mue_core::{effect::computed, prop::Prop, signal::Access};
+use mue_core::{
+    effect::{computed, computed_always},
+    prop::Prop,
+    signal::{Access, ReadSignal},
+};
 use paste::paste;
 use std::{mem, rc::Rc};
 
@@ -328,4 +332,9 @@ pub mod values {
         AlignContent, AlignItems, BoxSizing, Display, FlexDirection, FlexWrap, GridAutoFlow,
         Overflow, Position,
     };
+}
+
+/// `on` while `when` is true, `off` otherwise.
+pub(crate) fn switch_prop<T: Clone + 'static>(when: ReadSignal<bool>, on: Prop<T>, off: Prop<T>) -> Prop<T> {
+    Prop::Dynamic(computed_always(move |_| if when.get() { on.get_clone() } else { off.get_clone() }))
 }

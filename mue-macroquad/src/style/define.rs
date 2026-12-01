@@ -200,6 +200,28 @@ macro_rules! define_style {
                         }
                     )*
                 }
+                /// Use `state`'s properties while `when` is true and this style's
+                /// otherwise (the property's default where this style sets none).
+                /// The basis of `hover { .. }` and the other state blocks of
+                /// `style!`; a `transition` declared on the node animates the switch.
+                pub fn merge_when(&mut self, mut state: Style, when: ReadSignal<bool>) {
+                    $(if let Some(on) = state.props.take::<$ty>(StyleKey::$name as u16) {
+                        let off = self.props.take::<$ty>(StyleKey::$name as u16)
+                            .unwrap_or_else(|| define_style!(@extract_default ($ty, $($default)?)));
+                        self.[<put_ $name>](crate::style::switch_prop(when, on, off));
+                    })*
+                    $(
+                        for key in [StyleKey::[<$rect_name _left>], StyleKey::[<$rect_name _right>], StyleKey::[<$rect_name _top>], StyleKey::[<$rect_name _bottom>]] {
+                            if let Some(on) = state.props.take::<$rect_ty>(key as u16) {
+                                let off = self.props.take::<$rect_ty>(key as u16)
+                                    .unwrap_or_else(|| define_style!(@extract_default ($rect_ty, $($rect_default)?)));
+                                self.props.set(key as u16, crate::style::switch_prop(when, on, off));
+                            }
+                        }
+                    )*
+                    // Hooks and children in a state block apply always.
+                    self.provide_defaults_mut(&mut state);
+                }
                 /// Fill missing properties and prepend the default hooks.
                 pub fn provide_defaults(&mut self, mut default: Self) {
                     self.provide_defaults_mut(&mut default);

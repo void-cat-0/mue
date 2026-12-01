@@ -5,7 +5,7 @@ use syn::{
     Ident, LitFloat, LitInt, LitStr, Result, Token, braced,
     ext::IdentExt,
     parenthesized,
-    parse::{Parse, ParseStream},
+    parse::{discouraged::Speculative, Parse, ParseStream},
     visit_mut::VisitMut,
 };
 
@@ -86,7 +86,14 @@ pub(super) fn end(input: ParseStream) -> bool {
 
 pub(super) fn parse_declarations(input: ParseStream, host: &TokenStream) -> Result<Declarations> {
     let mut result = Vec::new();
+    // State blocks apply after every plain declaration, whatever their order,
+    // so they switch from the final base values.
+    let mut states = Vec::new();
     while !input.is_empty() {
+        if let Some(state) = state_block(input, host)? {
+            states.push(state);
+            continue;
+        }
         let (name, span) = property(input)?;
         input.parse::<Token![:]>()?;
         let method = name.replace('-', "_");
@@ -97,7 +104,58 @@ pub(super) fn parse_declarations(input: ParseStream, host: &TokenStream) -> Resu
             input.parse::<Token![;]>()?;
         }
     }
+    result.extend(states);
     Ok(Declarations(result))
+}
+
+/// `hover { .. }`, `pressed { .. }`, `focus { .. }`, `focus-visible { .. }`,
+/// or `when {condition} { .. }`: declarations that apply while the state holds.
+fn state_block(input: ParseStream, host: &TokenStream) -> Result<Option<TokenStream>> {
+    let fork = input.fork();
+    let Ok(first) = Ident::parse_any(&fork) else {
+        return Ok(None);
+    };
+    let mut name = first.to_string();
+    if name == "focus" && fork.peek(Token![-]) {
+        fork.parse::<Token![-]>()?;
+        name.push('-');
+        name.push_str(&Ident::parse_any(&fork)?.to_string());
+    }
+    let condition = if name == "when" {
+        if !fork.peek(syn::token::Brace) {
+            return Ok(None);
+        }
+        let content;
+        braced!(content in fork);
+        Some(content.parse::<syn::Expr>()?)
+    } else {
+        None
+    };
+    let method = match name.as_str() {
+        "hover" => "hover_style",
+        "pressed" => "pressed_style",
+        "focus" => "focus_style",
+        "focus-visible" => "focus_visible_style",
+        "when" => "style_when",
+        _ => return Ok(None),
+    };
+    if !fork.peek(syn::token::Brace) {
+        return Ok(None);
+    }
+    input.advance_to(&fork);
+    let content;
+    braced!(content in input);
+    let inner = parse_declarations(&content, host)?.expand()?;
+    // An optional `;` after the block.
+    if input.peek(Token![;]) {
+        input.parse::<Token![;]>()?;
+    }
+    let style = Ident::new("__style", Span::mixed_site());
+    let method = format_ident!("{method}");
+    Ok(Some(match condition {
+        Some(condition) => quote!(#style.#method(#condition, #inner)),
+        None => quote!(#style.#method(#inner)),
+    }))
 }
 
 /// Try each property group in turn; the first group that knows the name parses it.

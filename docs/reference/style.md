@@ -203,6 +203,21 @@ Use `transition: none` for an instant change, a braced `Transition` for a Rust v
 
 The initial binding starts at its initial value. Later writes retarget from the current presentation. Only compatible value pairs interpolate. For example, changing `Size::Percent(30.)` to `Size::Percent(70.)` can animate. Switching from `Percent` to `Px` snaps to the target. This declaration affects style bindings. For stack changes, configure the effect on a Scene request. See the [Scene transition contract][scene-transitions-reference].
 
+## State blocks
+
+`hover { .. }`, `pressed { .. }`, `focus { .. }`, `focus-visible { .. }`, and `when {signal} { .. }` hold declarations that apply while the node is in that state; a `transition` animates the switch. See [state styles][view-markup-reference] for the table and examples.
+
+```rust
+use mue::prelude::*;
+
+let row = flexbox().style(style! {
+    padding: 8px 12px;
+    background: #ffffff;
+    transition: 120ms ease-out;
+    hover { background: #f1f5f9; }
+});
+```
+
 ## Scoped and explicit tokens
 
 Theme tokens use the `token!(...)` value form. It reads the nearest installed `Theme` and takes the value type from the property:
@@ -229,3 +244,4 @@ Bare identifiers are stringified and string literals pass through, so `token!("t
 Return to the [illustrated style chapter][style-guide] for rendered comparisons.
 [focus-reference]: focus-and-keyboard.md
 [layers-reference]: layers-and-overlays.md
+[view-markup-reference]: view-markup.md
