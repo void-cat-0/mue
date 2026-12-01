@@ -370,8 +370,9 @@ fn cosmetics_card() -> Node {
         "Caret, selection, and platform hints",
         (
             field()
-                .placeholder("Pink caret, green selection, amber placeholder")
+                .placeholder("Pink caret and handles, green selection, amber placeholder")
                 .caret_color(Brush::Solid(Color::from_rgba(255, 105, 180, 255)))
+                .handle_color(Brush::Solid(Color::from_rgba(255, 105, 180, 255)))
                 .selection_color(Brush::Solid(Color::from_rgba(72, 187, 120, 110)))
                 .placeholder_color(Brush::Solid(Color::from_rgba(236, 201, 75, 200))),
             field()
@@ -418,6 +419,8 @@ pub fn page() -> Node {
                     "A focused field scrolls above the soft keyboard",
                     "Password shows no suggestions or plain text",
                     "Caret, selection, and placeholder colors apply; the empty multiline field is three lines tall",
+                    "Touch: a tap shows a caret handle that drags the caret and fades after a few seconds",
+                    "Touch: a long press shows handles at both ends; dragging one moves that end and keeps the keyboard open",
                     "on_commit reports when the multiline field loses focus",
                 ],
             ),

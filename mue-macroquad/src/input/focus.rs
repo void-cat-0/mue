@@ -505,7 +505,16 @@ fn maintain() {
 }
 
 /// A pointer press: focus the deepest focusable node on the path, else blur.
+/// A press on a node that keeps focus changes nothing.
 pub(crate) fn pointer_down(path: &IndexSet<NodeRef>) {
+    let keeps_focus = Runtime::with(|rt| {
+        let nodes = rt.nodes.borrow();
+        path.iter()
+            .any(|node| nodes.get(node.id).is_some_and(|inner| inner.keeps_focus))
+    });
+    if keeps_focus {
+        return;
+    }
     let target = path.iter().copied().find(|node| is_focusable(*node));
     set_focus(target, FocusReason::Pointer);
 }

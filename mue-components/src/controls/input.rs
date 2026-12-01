@@ -90,7 +90,7 @@ pub struct InputBuilder {
 /// a parsed model that cannot parse the text also marks the field invalid.
 pub fn input() -> InputBuilder {
     InputBuilder {
-        field: text_edit(),
+        field: text_edit().handle_color(system::focus_ring()),
         model: None,
         lazy: false,
         trim: false,

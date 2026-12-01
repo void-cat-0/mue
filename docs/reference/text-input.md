@@ -61,8 +61,10 @@ let search = input_group(input().model(query).placeholder("Search"))
 `mue_macroquad::node::text_edit()` is the editable text node underneath the
 controls. Use it directly for fields with custom chrome. It takes
 `.value(prop)` (a controlled value), `.multiline(bool)`, `.min_lines(n)`,
-`.mask('•')`, the colors `.caret_color`, `.selection_color`, and
-`.placeholder_color`, and the same hints and events as the controls, plus
+`.mask('•')`, the colors `.caret_color`, `.selection_color`,
+`.placeholder_color`, and `.handle_color` (the touch selection handles; the
+caret color by default, the focus-ring accent in `input`), and the same hints
+and events as the controls, plus
 `.on_commit(|text| ..)`, which runs with the text when the field loses focus.
 
 `TextEditHandle` gives imperative access, like a Vue component ref exposed
@@ -79,10 +81,16 @@ with `defineExpose`: bind it with `.handle(handle)`, then call `focus`,
   lines of different lengths.
 - **Pointer:** click places the caret, drag selects, double-click selects a
   word, triple-click a paragraph. Shift+click extends the selection.
-- **Touch:** a tap places the caret; a long press or a double tap selects a
-  word and, on Android, opens the system's floating text toolbar (Cut, Copy,
-  Paste, Select all) over the selection. The next touch or edit closes it. A
-  drag that starts as a scroll does not move the caret.
+- **Touch:** a tap places the caret and shows a handle under it for a few
+  seconds; drag the handle to move the caret. A long press or a double tap
+  selects a word, shows a handle under each end of the selection, and, on
+  Android, opens the system's floating text toolbar (Cut, Copy, Paste, Select
+  all) over the selection. Drag a handle to move that end; the other stays,
+  and the toolbar returns when you let go. The next touch elsewhere, typing,
+  or a mouse click hides them. Handles are drawn in the popover layer, so
+  scroll areas and clipped cards do not cut them off, and pressing one keeps
+  the field focused (the keyboard stays open). A drag that starts as a
+  scroll does not move the caret.
 - **Display:** the selection, the composition underline, and a blinking
   caret are drawn with the text. A single-line field scrolls horizontally to
   keep the caret visible; a multiline field grows with its content and

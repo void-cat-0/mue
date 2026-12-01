@@ -63,6 +63,9 @@ use crate::{
     style::{Style, Styleable, StyleableExt},
 };
 
+mod handles;
+use handles::Handles;
+
 type TextHandler = Rc<dyn Fn(&str)>;
 type ActionHandler = Rc<dyn Fn(TextInputAction)>;
 
@@ -163,6 +166,7 @@ pub struct TextEditBuilder {
     min_lines: usize,
     mask: char,
     caret_color: Option<Prop<Brush>>,
+    handle_color: Option<Prop<Brush>>,
     selection_color: Prop<Brush>,
     placeholder_color: Option<Prop<Brush>>,
     on_change: Vec<TextHandler>,
@@ -192,6 +196,7 @@ pub fn text_edit() -> TextEditBuilder {
         min_lines: 1,
         mask: '•',
         caret_color: None,
+        handle_color: None,
         selection_color: Prop::Static(Brush::Solid(Color::from_rgba(80, 140, 255, 110))),
         placeholder_color: None,
         on_change: Vec::new(),
@@ -301,6 +306,12 @@ impl TextEditBuilder {
         self
     }
 
+    /// The color of the touch selection handles (the caret color by default).
+    pub fn handle_color(mut self, brush: impl Into<Prop<Brush>>) -> Self {
+        self.handle_color = Some(brush.into());
+        self
+    }
+
     pub fn selection_color(mut self, brush: impl Into<Prop<Brush>>) -> Self {
         self.selection_color = brush.into();
         self
@@ -382,6 +393,8 @@ struct State {
     /// A touch selected text (long press, double tap): show the platform's
     /// text toolbar over the selection until the next touch or edit.
     menu: TextMenu,
+    /// Touch selection handles to show.
+    handles: Handles,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -414,9 +427,27 @@ struct Field {
     /// Set while writing bound signals, so their watchers ignore the echo.
     writing: Cell<bool>,
     content: Cell<Rect>,
+    /// Where the selection handles point, recorded while drawing.
+    anchors: Cell<handles::Anchors>,
+    /// The paint transform the field was last drawn with.
+    transform: Cell<crate::math::Matrix>,
+    /// A selection handle being dragged.
+    drag: Cell<Option<handles::Drag>>,
+    /// The layer drawing the handles; dropped with the field.
+    handle_layer: RefCell<Option<Node>>,
 }
 
 impl Field {
+    /// A window position in the field's layout coordinates.
+    fn window_to_field(&self, position: Vector) -> Vector {
+        let transform = self.transform.get();
+        if transform == crate::math::Matrix::IDENTITY || transform.determinant().abs() < f32::EPSILON {
+            position
+        } else {
+            crate::math::project_point(transform.inverse(), position)
+        }
+    }
+
     fn editable(&self) -> bool {
         !self.read_only.get_untracked() && !self.disabled.get_untracked()
     }
@@ -459,6 +490,7 @@ impl Field {
             state.value = next.clone();
             state.preferred_x = None;
             state.blink_epoch = time;
+            state.handles = Handles::Hidden;
         }
         self.publish(&old);
     }
@@ -816,6 +848,7 @@ impl BuildNode for TextEditBuilder {
             min_lines,
             mask,
             caret_color,
+            handle_color,
             selection_color,
             placeholder_color,
             on_change,
@@ -893,6 +926,7 @@ impl BuildNode for TextEditBuilder {
                     shaped: None,
                     pre_compose: None,
                     menu: TextMenu::Hidden,
+                    handles: Handles::Hidden,
                 }),
                 buffer: RefCell::new(Runtime::with_fonts_mut(|fonts| {
                     Buffer::new(fonts.font_system(), metrics.get_untracked())
@@ -913,7 +947,18 @@ impl BuildNode for TextEditBuilder {
                 on_blur_commit,
                 writing: Cell::new(false),
                 content: Cell::new(Rect::default()),
+                anchors: Cell::default(),
+                transform: Cell::new(crate::math::Matrix::IDENTITY),
+                drag: Cell::new(None),
+                handle_layer: RefCell::new(None),
             });
+            *field.handle_layer.borrow_mut() =
+                Some(handles::layer(
+                    Rc::downgrade(&field),
+                    handle_color
+                        .or_else(|| caret_color.clone())
+                        .unwrap_or_else(|| color.clone()),
+                ));
             if let Some(handle) = &handle {
                 *handle.0.borrow_mut() = Rc::downgrade(&field);
             }
@@ -1195,6 +1240,28 @@ impl BuildNode for TextEditBuilder {
                                 local,
                             ));
                         }
+
+                        // Where the selection handles point: the bottom of the
+                        // carets at both ends, while that spot is visible.
+                        let transform = current_transform();
+                        field.transform.set(transform);
+                        let clip = crate::paint::current_clip_logical();
+                        let anchor = |offset: usize| {
+                            let caret = Field::caret_rect(&buffer, &display, offset, line);
+                            let point = vec2(origin.x + caret.x, origin.y + caret.y + caret.h);
+                            let inside = |area: Rect| {
+                                point.x >= area.x - 1.
+                                    && point.x <= area.right() + 1.
+                                    && point.y >= area.y
+                                    && point.y <= area.bottom() + 1.
+                            };
+                            (inside(content) && clip.is_none_or(inside))
+                                .then(|| crate::math::project_point(transform, point))
+                        };
+                        field.anchors.set(handles::Anchors {
+                            start: anchor(value.selection.start()),
+                            end: anchor(value.selection.end()),
+                        });
 
                         // The text toolbar sits over the selection's bounds.
                         let menu = field.state.borrow().menu;
@@ -1736,6 +1803,9 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
             let text = field.state.borrow().value.text.clone();
             let anchor = select_granular(&text, offset, granularity, field.multiline);
             field.hide_text_menu();
+            if !touch {
+                field.state.borrow_mut().handles = Handles::Hidden;
+            }
             field.state.borrow_mut().press = Some(Press {
                 pointer: event.pointer_id(),
                 touch,
@@ -1801,18 +1871,25 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
         }
         PointerAction::Up => {
             let press = field.state.borrow_mut().press.take();
-            if let Some(press) = press
-                && press.touch
-                && !press.moved
-                && !press.long_pressed
-            {
+            let Some(press) = press.filter(|press| press.touch) else {
+                return;
+            };
+            if !press.moved && !press.long_pressed {
                 let offset = hit(field, event.position());
                 let text = field.state.borrow().value.text.clone();
                 let range = select_granular(&text, offset, press.granularity, field.multiline);
                 field.set_selection(TextSelection::new(range.start, range.end));
+                field.state.borrow_mut().handles = if range.is_empty() {
+                    Handles::Caret { since: miniquad::date::now() }
+                } else {
+                    Handles::Selection
+                };
                 if press.granularity != Granularity::Grapheme {
                     field.request_text_menu();
                 }
+            } else if press.long_pressed && !field.state.borrow().value.selection.is_collapsed() {
+                // A long press (and the drag after it) selected text.
+                field.state.borrow_mut().handles = Handles::Selection;
             }
         }
         PointerAction::Cancel => {
@@ -1848,6 +1925,7 @@ fn long_press_tick(field: &Rc<Field>) {
             press.anchor = range.clone();
         }
         field.set_selection(TextSelection::new(range.start, range.end));
+        field.state.borrow_mut().handles = Handles::Selection;
         field.request_text_menu();
     }
 }

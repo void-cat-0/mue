@@ -85,6 +85,9 @@ pub(crate) struct NodeInner {
     pub(crate) offscreen: Option<Rc<crate::paint::offscreen::OffscreenState>>,
     /// Wrapper nodes (layer hosts) that must not become the `rem` root.
     pub(crate) font_root_transparent: bool,
+    /// Pressing this node leaves keyboard focus where it is (text selection
+    /// handles drag the focused field's selection).
+    pub(crate) keeps_focus: bool,
     node_handles: Vec<NodeHandle>,
     pub(crate) child_offset: Option<ReadSignal<Vector>>,
     pub(crate) center_on_layout_origin: bool,
@@ -183,6 +186,7 @@ impl NodeInner {
             z_index: None,
             offscreen: None,
             font_root_transparent: false,
+            keeps_focus: false,
             node_handles: Vec::new(),
             child_offset: None,
             center_on_layout_origin: false,
