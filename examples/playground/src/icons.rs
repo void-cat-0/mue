@@ -8,7 +8,7 @@ use mue_components::*;
 const STROKE: &str = r#"fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round""#;
 
-const STROKED: [(&str, &str); 9] = [
+const STROKED: [(&str, &str); 10] = [
     ("arrow-right", r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#),
     ("arrow-left", r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#),
     ("chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#),
@@ -17,6 +17,7 @@ const STROKED: [(&str, &str); 9] = [
     ("close", r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
     ("menu", r#"<path d="M4 7h16M4 12h16M4 17h16"/>"#),
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
+    ("pause", r#"<path d="M9 6v12M15 6v12"/>"#),
     ("settings", r#"<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>"#),
 ];
 

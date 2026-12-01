@@ -1,6 +1,7 @@
 //! Scenes: the playground itself is one Scene of an App, and the Scenes page
 //! pushes others on top of it: a rhythm-game home screen, and from there an
-//! input-offset calibration screen with custom drawing and raw input.
+//! input-offset calibration screen with custom drawing and raw input; and a
+//! complete rhythm-game client (see [`rhythm`]) with menus, play, and results.
 //!
 //! UI callbacks have no `SceneContext`. They queue stack requests with
 //! [`request`]; the top Scene applies them in its next `update`. Toasts are
@@ -8,6 +9,7 @@
 //! while Scenes change.
 mod calibration;
 mod home;
+mod rhythm;
 
 use super::controls::*;
 use macroquad::prelude::{
@@ -246,6 +248,9 @@ pub fn page() -> Node {
                     button("Open game demo")
                         .primary(true)
                         .on_activate(|| request(|ctx| push(ctx, home::HomeScene::new()))),
+                    button("Open rhythm client")
+                        .variant(ButtonVariant::Outline)
+                        .on_activate(|| request(|ctx| push(ctx, rhythm::RhythmScene::new()))),
                     button("Calibrate offset")
                         .variant(ButtonVariant::Outline)
                         .on_activate(|| {
@@ -297,6 +302,11 @@ pub fn page() -> Node {
                 "Calibrate (replace) from the game demo returns straight to this page",
                 "The beat counter in calibration ignores taps (a second root without input)",
                 "Taps on the calibration buttons do not count as beats",
+                "Rhythm client: every menu screen cross-fades and keeps its scroll position",
+                "Rhythm client: search, filters, and sort narrow and reorder the library",
+                "Rhythm client: auto play hits every note; without it taps and Space are judged",
+                "Rhythm client: pausing freezes the chart and Resume counts down from 3",
+                "Rhythm client: the result screen saves a new best and the library shows it",
             ],
         ),
     ))
