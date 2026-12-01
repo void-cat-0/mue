@@ -37,7 +37,7 @@ pub use mue_macroquad as renderer;
 pub use mue_i18n as i18n;
 
 pub use mue_macroquad::{App, Scene};
-pub use mue_macros::{component, node, style, view};
+pub use mue_macros::{component, node, style, view, view_file};
 
 pub mod guide;
 
@@ -62,5 +62,5 @@ pub mod prelude {
         text,
     };
     pub use crate::core::rstr;
-    pub use crate::{component, node, style, view};
+    pub use crate::{component, node, style, view, view_file};
 }

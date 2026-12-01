@@ -11,7 +11,7 @@ freely.
 - [The view macro](#the-view-macro)
 - [Reactive text](#reactive-text)
 - [State styles](#state-styles)
-- [Markup files (planned)](#markup-files-planned)
+- [Markup files](#markup-files)
 
 ## The view macro
 
@@ -156,14 +156,24 @@ assert_eq!(width.get(), Size::Px(240.));
 builder methods `hover_style`, `pressed_style`, `focus_style`,
 `focus_visible_style`, and `style_when` take a `Style` for the same effect.
 
-## Markup files (planned)
+## Markup files
 
-The `view!` grammar is shaped so that a static page can later be loaded from
-a file at runtime: elements name registered components, attributes are their
-setters with literal values, `{name}` reads a value the application exposes,
-and `on_activate = "action"` names an action the application registers.
-`if` and `for` read exposed booleans and lists. Logic stays in Rust; a file
-only arranges registered pieces, so a page can change without a rebuild.
-This loader does not exist yet.
+`view_file!("path")` compiles `view!` markup kept in its own file. The path
+is relative to the calling crate's manifest directory; the file is checked
+as if it were written inline, so it reads the caller's names and any Rust
+expression works in it. Editing the file rebuilds the crate.
+
+```rust,ignore
+// views/profile.view
+hstack(gap = 12.) {
+    text!("{name}")
+    button("Follow", primary = true, on_activate = move || following.set(true))
+}
+
+// Rust
+let name = "Ada";
+let following = signal(false);
+let row = view_file!("views/profile.view");
+```
 
 [guide-reference]: index.md

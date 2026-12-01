@@ -182,7 +182,7 @@ pub use mue_macroquad::{
     overlay::layer::{Layer, layer_host, teleport},
     paint::offscreen::{Filter, offscreen},
 };
-pub use mue_macros::{component, node, style, view};
+pub use mue_macros::{component, node, style, view, view_file};
 pub use mue_core::rstr;
 pub use mue_macroquad::text;
 pub use overlay::*;
