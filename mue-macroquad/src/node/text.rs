@@ -285,13 +285,16 @@ struct ImmediateTextCache {
     shapes: Option<Rc<crate::paint::Shapes>>,
 }
 
+/// What the cached quads depend on. They are built relative to the text's
+/// pixel-snapped origin and drawn at it, so moving the text (scrolling)
+/// keeps them; opacity applies when they are drawn, and every glyph is
+/// built (the node as a whole is culled), so neither is part of the key.
 #[derive(PartialEq)]
 struct ImmediateTextKey {
     content: RetainedTextContentKey,
-    origin: (f32, f32),
-    transform: Matrix,
-    alpha: f32,
-    clip: Option<Rect>,
+    /// The origin's offset from the device pixel grid: baselines are snapped
+    /// from the unsnapped origin, so the quads depend on it.
+    phase: (f32, f32),
     atlas_evicted: u64,
     resident_glyphs: usize,
 }
@@ -1104,27 +1107,40 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                     let resident_glyphs = pin_glyphs(&immediate_cache.glyph_keys, fonts);
                     Some(ImmediateTextKey {
                         content,
-                        origin: (snap_to_pixel(bounds.x), bounds.y),
-                        transform,
-                        alpha: paint.opacity(),
-                        clip,
+                        phase: (bounds.x - snap_to_pixel(bounds.x), bounds.y - snap_to_pixel(bounds.y)),
                         atlas_evicted: fonts.atlas_stats().evicted,
                         resident_glyphs,
                     })
                 }
                 _ => None,
             };
+            // Quads are built relative to the origin snapped to the device
+            // pixel grid; baselines are snapped from the remaining phase, so
+            // the result matches snapping the absolute position.
+            let origin = vec2(snap_to_pixel(bounds.x), snap_to_pixel(bounds.y));
+            let local_bounds = Rect::new(bounds.x - origin.x, bounds.y - origin.y, bounds.w, bounds.h);
             if let (Some(key), Some(shapes)) = (&cache_key, &immediate_cache.shapes)
                 && immediate_cache.key.as_ref() == Some(key)
             {
                 let shapes = shapes.clone();
                 if clip_text {
-                    crate::paint::with_clip(bounds, || shapes.draw());
+                    crate::paint::with_clip(bounds, || shapes.draw_at(origin));
                 } else {
-                    shapes.draw();
+                    shapes.draw_at(origin);
                 }
                 return;
             }
+            // Cached geometry keeps every glyph; uncached geometry (gradient
+            // text) skips glyphs outside the clip.
+            let cull = cache_key.is_none();
+            let visible = |rect: Rect| {
+                !cull
+                    || text_rect_visible(
+                        clip,
+                        transform,
+                        Rect::new(rect.x + origin.x, rect.y + origin.y, rect.w, rect.h),
+                    )
+            };
 
             let rejected_before = fonts.atlas_stats().rejected_exhausted;
             let mut draw = || {
@@ -1136,7 +1152,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                             offset: y + run.line_i as f32 * spacing,
                             layout_y: run.line_y,
                         };
-                        let pen = vec2(snap_to_pixel(bounds.x), baseline.snap(bounds.y));
+                        let pen = vec2(0., baseline.snap(bounds.y - origin.y));
                         if strike {
                             let left = run
                                 .glyphs
@@ -1150,8 +1166,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                 run.line_w,
                                 (font_size / 16.).max(1.),
                             );
-                            if text_rect_visible(clip, transform, rule) {
-                                p.fill_rect(rule, color_brush.shader(bounds));
+                            if visible(rule) {
+                                p.fill_rect(rule, color_brush.shader(local_bounds));
                             }
                         }
                         if underline {
@@ -1167,8 +1183,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                 run.line_w,
                                 (font_size / 16.).max(1.),
                             );
-                            if text_rect_visible(clip, transform, underline) {
-                                p.fill_rect(underline, color_brush.shader(bounds));
+                            if visible(underline) {
+                                p.fill_rect(underline, color_brush.shader(local_bounds));
                             }
                         }
                         for glyph in run.glyphs.iter() {
@@ -1177,7 +1193,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                             else {
                                 continue;
                             };
-                            if !text_rect_visible(clip, transform, draw_rect) {
+                            if !visible(draw_rect) {
                                 continue;
                             }
                             let glyph_brush = glyph.color_opt.map(|color| {
@@ -1192,7 +1208,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                 draw_rect,
                                 cached.texture,
                                 cached.uv,
-                                glyph_brush.as_ref().unwrap_or(&color_brush).shader(bounds),
+                                glyph_brush.as_ref().unwrap_or(&color_brush).shader(local_bounds),
                             );
                         }
                     }
@@ -1201,7 +1217,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                         atlas.end_pass();
                     }
                 });
-                shapes.draw();
+                shapes.draw_at(origin);
                 shapes
             };
             let shapes = if clip_text {

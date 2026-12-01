@@ -233,7 +233,7 @@ impl NodeRef {
         let Some((offset, children)) = state else {
             return true;
         };
-        let offset = offset.map_or(Vector::ZERO, |value| value.get_untracked());
+        let offset = offset.map_or(Vector::ZERO, snapped_offset);
         let children = child_list(children);
         if dirty() {
             return false;
@@ -318,6 +318,14 @@ impl GeometrySnapshot {
     }
 }
 
+/// A child offset (a scroll position) on the device pixel grid, as browsers
+/// do: scrolled text then keeps its sub-pixel phase, so it stays as sharp as
+/// at rest and its cached glyph quads stay valid.
+fn snapped_offset(offset: mue_core::signal::ReadSignal<Vector>) -> Vector {
+    let offset = offset.get_untracked();
+    Vector::new(super::text::snap_to_pixel(offset.x), super::text::snap_to_pixel(offset.y))
+}
+
 impl PublishedGeometry {
     fn is_current(&self) -> bool {
         let state = Runtime::with(|rt| {
@@ -330,7 +338,7 @@ impl PublishedGeometry {
         };
         self.rect
             .is_none_or(|value| rect.try_get_untracked() == Some(value))
-            && offset.map_or(Vector::ZERO, |value| value.get_untracked()) == self.offset
+            && offset.map_or(Vector::ZERO, snapped_offset) == self.offset
             && child_list(children) == self.children
     }
 }
