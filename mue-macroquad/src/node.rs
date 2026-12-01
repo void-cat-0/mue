@@ -300,7 +300,7 @@ impl NodeRef {
             let nodes = rt.nodes.borrow();
             let node = nodes.get(self.id)?;
             Some((
-                node.transform(),
+                (!node.has_no_transform()).then(|| node.transform()),
                 node.offscreen.clone(),
                 node.layout_id,
                 node.ink_bounds,
@@ -324,15 +324,20 @@ impl NodeRef {
         if layout_id.is_some_and(layout_hidden) {
             return;
         }
-        let transform = transform.resolve();
-        crate::paint::with_render_alpha(opacity, || {
-            crate::paint::with_transform(transform, || match &offscreen {
-                Some(state) => {
-                    crate::paint::offscreen::render(state, window_ink, || self.render_content())
-                }
-                None => self.render_content(),
-            })
-        });
+        let content = || match &offscreen {
+            Some(state) => crate::paint::offscreen::render(state, window_ink, || self.render_content()),
+            None => self.render_content(),
+        };
+        // Most nodes have neither a transform nor an opacity below 1.
+        let transformed = || match transform {
+            Some(transform) => crate::paint::with_transform(transform.resolve(), content),
+            None => content(),
+        };
+        if opacity < 1. {
+            crate::paint::with_render_alpha(opacity, transformed);
+        } else {
+            transformed();
+        }
     }
 
     /// Draw this node and its subtree under its clips, then its post-clip hooks.
@@ -455,16 +460,17 @@ pub(crate) fn layout_hidden(id: taffy::NodeId) -> bool {
 pub(crate) fn paint_order(children: Rc<[NodeRef]>) -> Rc<[NodeRef]> {
     let keys: Option<Vec<i32>> = Runtime::with(|rt| {
         let nodes = rt.nodes.borrow();
-        let keys: Vec<i32> = children
+        let z = |child: &NodeRef| {
+            nodes
+                .get(child.id)
+                .and_then(|node| node.z_index.as_ref())
+                .map_or(0, |z| z.get())
+        };
+        // The common case, no z-index among the children, allocates nothing.
+        children
             .iter()
-            .map(|child| {
-                nodes
-                    .get(child.id)
-                    .and_then(|node| node.z_index.as_ref())
-                    .map_or(0, |z| z.get())
-            })
-            .collect();
-        keys.iter().any(|z| *z != 0).then_some(keys)
+            .any(|child| z(child) != 0)
+            .then(|| children.iter().map(z).collect())
     });
     let Some(keys) = keys else {
         return children;

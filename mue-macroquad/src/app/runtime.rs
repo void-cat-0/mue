@@ -189,7 +189,12 @@ impl Runtime {
             let Some(node) = nodes.get_mut(node_id) else {
                 return;
             };
-            mem::take(hook_fn(&mut node.hooks))
+            let hook = hook_fn(&mut node.hooks);
+            // Most nodes have no callback for most hooks.
+            if hook.is_empty() {
+                return;
+            }
+            mem::take(hook)
         };
         hook.invoke_while(arg, &|| {
             may_invoke() && self.nodes.borrow().contains_key(node_id)
