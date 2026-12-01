@@ -232,8 +232,10 @@ define_style! {
         /// Advance local frame state once per App frame, with delta time in seconds.
         /// Layout preparation and repeated drawing do not invoke this hook.
         on_update: CallbackList<f32>;
-        /// Prepare geometry after publishing this node's absolute rect, before its children.
-        /// May run repeatedly while layout stabilizes; do not advance time here.
+        /// Prepare geometry once a layout pass has published its rects (parents run
+        /// before children); runs again when the node is laid out again, moves, or
+        /// anything it read tracked changes. May run repeatedly while layout
+        /// stabilizes; do not advance time here.
         on_layout: CallbackList<()>;
         /// Draw using prepared geometry. Do not change layout or advance time here.
         on_render: CallbackList<()>;
