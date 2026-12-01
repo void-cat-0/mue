@@ -65,6 +65,10 @@ const FONTS: &[(&str, &[u8])] = &[
         "NotoSansSymbols2-Regular.ttf",
         include_bytes!("../assets/fonts/NotoSansSymbols2-Regular.ttf"),
     ),
+    (
+        "NotoColorEmoji.ttf",
+        include_bytes!("../assets/fonts/NotoColorEmoji.ttf"),
+    ),
 ];
 
 const NOTICES: &[&str] = &[
@@ -73,6 +77,7 @@ const NOTICES: &[&str] = &[
     include_str!("../assets/fonts/OFL-NotoCJK.txt"),
     include_str!("../assets/fonts/OFL-NotoArabic.txt"),
     include_str!("../assets/fonts/OFL-NotoSymbols.txt"),
+    include_str!("../assets/fonts/OFL-NotoEmoji.txt"),
 ];
 
 pub fn database() -> fontdb::Database {
@@ -103,6 +108,7 @@ pub fn licenses() -> Node {
         "Noto Sans CJK",
         "Noto Sans Arabic",
         "Noto Sans Symbols 2",
+        "Noto Color Emoji",
     ];
     page_body(
         NOTICES

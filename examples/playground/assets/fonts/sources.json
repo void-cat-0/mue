@@ -253,6 +253,27 @@
       "bytes": 4301,
       "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
       "license": "OFL-NotoCJK.txt"
+    },
+    {
+      "file": "NotoColorEmoji.ttf",
+      "source": "https://raw.githubusercontent.com/googlefonts/noto-emoji/8998f5dd683424a73e2314a8c1f1e359c19e8742/fonts/NotoColorEmoji.ttf",
+      "bytes": 10673480,
+      "sha256": "72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b",
+      "license": "OFL-NotoEmoji.txt",
+      "font_metadata": {
+        "0": "Copyright 2022 Google Inc.",
+        "1": "Noto Color Emoji",
+        "2": "Regular",
+        "5": "Version 2.051;GOOG;noto-emoji:20250818:e92753bfa55fd449e427d4d325f9c8c40408c74e",
+        "14": "http://scripts.sil.org/OFL"
+      }
+    },
+    {
+      "file": "OFL-NotoEmoji.txt",
+      "source": "https://raw.githubusercontent.com/googlefonts/noto-emoji/8998f5dd683424a73e2314a8c1f1e359c19e8742/fonts/LICENSE",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "license": "OFL-NotoEmoji.txt"
     }
   ]
 }
