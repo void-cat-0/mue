@@ -200,9 +200,12 @@ fn panel_toggle(text: &'static str, which: Side) -> Node {
         .into_node()
 }
 
-fn top_bar(chart: usize) -> Node {
+fn top_bar(chart: usize, start: ReadSignal<f32>) -> Node {
     let favorite = signal(chart.is_multiple_of(3));
+    let (alpha, lift) = rise(start, 0.);
     flexbox()
+        .opacity(alpha)
+        .transform_list(lift)
         .style(style! { position: absolute; flex-direction: row; align-items: center; })
         .style(style! { right: {u(0.03)}; top: {u(0.045)}; gap: {u(0.014)}; })
         .children((
@@ -804,7 +807,7 @@ pub fn view() -> Node {
                             side_panel(Side::Leaderboard, 1.1, leaderboard_panel(chart)),
                             side_panel(Side::Info, 0.9, info_panel(chart)),
                             side_panel(Side::Mods, 0.95, mods_panel()),
-                            top_bar(chart),
+                            top_bar(chart, appeared),
                             play_sheet(chart),
                         ))
                 },
