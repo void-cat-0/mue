@@ -280,9 +280,12 @@ impl BuildNode for TagBuilder {
             .font_size(font_size)
             .line_height(Size::Rem(line_height));
         if variant == BadgeVariant::Outline {
-            root = root
-                .border((Size::Px(1.),))
-                .border_color(colors.map(|(_, _, border)| Brush::Solid(border)));
+            // Inset, so outline tags keep the size of the other variants.
+            root = root.outline(
+                Size::Px(1.),
+                colors.map(|(_, _, border)| Brush::Solid(border)),
+                Size::Px(-1.),
+            );
         }
         let mut children: Vec<Node> = Vec::new();
         children.extend(left_icon);

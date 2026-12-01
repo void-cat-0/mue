@@ -116,9 +116,13 @@ impl BuildNode for BadgeBuilder {
             .background(colors.map(|(background, _, _)| Brush::Solid(background)))
             .color(colors.map(|(_, foreground, _)| Brush::Solid(foreground)));
         if variant == BadgeVariant::Outline {
-            root = root
-                .border((Size::Px(1.),))
-                .border_color(colors.map(|(_, _, border)| Brush::Solid(border)));
+            // An inset outline, as Chakra's inset box shadow: the badge keeps
+            // the size of the other variants.
+            root = root.outline(
+                Size::Px(1.),
+                colors.map(|(_, _, border)| Brush::Solid(border)),
+                Size::Px(-1.),
+            );
         }
         let label = label.map(|label| Rc::<str>::from(label.to_uppercase()));
         root.children(
