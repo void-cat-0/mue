@@ -98,6 +98,21 @@ App measures subsequent normal-frame deltas at its own frame boundary, so it doe
 
 Roots newly submitted in the second layout pass are prepared and may draw immediately, without an extra node update.
 
+### Frame statistics
+
+`mue::renderer::app::stats::last_frame_stats()` reports where the last finished frame spent its time: CPU seconds for input, update (tasks, host and Scene updates, Node update hooks), layout, draw (building geometry), and submit (macroquad uploading the batch and issuing draw calls), plus the node count, draw calls, uploaded vertices, render passes, and whether layout ran. Timing is a few clock reads per frame, so it stays on in release builds; GPU time is not included.
+
+```rust,no_run
+use mue::renderer::app::stats::last_frame_stats;
+
+let stats = last_frame_stats();
+if stats.relayout {
+    println!("layout ran: {:.2} ms for {} nodes", stats.layout * 1000., stats.nodes);
+}
+```
+
+The value is plain data, not a signal: sample it a few times a second for a debug overlay. The playground's Performance page shows it as a HUD and runs a benchmark over every page.
+
 ## Layout roots and drawing
 
 `SceneRoot` borrows a `NodeRef`; the Scene keeps the owning Node alive. Its `bounds` provide a logical origin and available width/height, matching `NodeRef::prepare_layout_in(bounds)`.

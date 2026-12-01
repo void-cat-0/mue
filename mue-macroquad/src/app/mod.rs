@@ -24,6 +24,7 @@ pub mod error;
 pub mod runtime;
 pub mod scene;
 pub mod scene_transition;
+pub mod stats;
 pub mod viewport;
 
 use crate::{
@@ -351,6 +352,7 @@ impl App {
     /// The host callback runs after displayed-frame input and ready tasks, but
     /// before Scene update/layout. It runs once per normal App frame.
     pub fn try_frame_with_update(&mut self, update: impl FnOnce()) -> Result<()> {
+        stats::begin_frame();
         let input = self.pointer_manager.prepare_input();
         let time = macroquad::time::get_time();
         let frame = SceneFrame {
@@ -391,6 +393,7 @@ impl App {
             frame.dt = 0.;
         }
         let can_present = drawable(frame.viewport);
+        let started = stats::now();
         self.retire_transition();
         let switched = if self.state != AppState::Active {
             // Recovery never replays the drained batch, nor resumes a failed Scene.
@@ -420,6 +423,7 @@ impl App {
             })?;
             false
         };
+        let input_done = stats::add(stats::Phase::Input, started);
         if self.state == AppState::Exited {
             return Ok(());
         }
@@ -454,6 +458,7 @@ impl App {
         } else {
             switch_ready && self.advance_switch_boundary(frame)?
         };
+        stats::add(stats::Phase::Update, input_done);
         if self.state == AppState::Exited || !can_present {
             return Ok(());
         }
@@ -468,8 +473,11 @@ impl App {
     fn prepare_scene(&mut self, frame: SceneFrame, update_nodes: bool) -> Result<()> {
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
         let overlay = self.overlay.as_deref().copied();
+        let started = stats::now();
+        self.layout.relaid = false;
         self.layout.collect(scene, &frame, overlay)?;
         self.layout.prepare()?;
+        let mut since = stats::add(stats::Phase::Layout, started);
         if update_nodes {
             let changes = mue_core::runtime::change_count();
             batch(|| {
@@ -487,11 +495,15 @@ impl App {
             // Layout depends only on signals: when the update hooks changed
             // none (a static screen, or animations that only repaint), the
             // geometry prepared above is still current.
+            since = stats::add(stats::Phase::Update, since);
             if mue_core::runtime::change_count() != changes {
                 self.layout.collect(scene, &frame, overlay)?;
                 self.layout.prepare()?;
+                stats::add(stats::Phase::Layout, since);
             }
         }
+        let nodes = self.layout.snapshots.iter().map(|snapshot| snapshot.nodes().count()).sum();
+        stats::record_layout(self.layout.relaid, nodes);
         Ok(())
     }
 
@@ -517,6 +529,7 @@ impl App {
 
     fn render_scene(&mut self, frame: SceneFrame) -> Result<()> {
         self.prepare_scene(frame, true)?;
+        let started = stats::now();
         let roots = &self.layout.roots;
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
         let draw_normal = |scene, sample| {
@@ -550,6 +563,7 @@ impl App {
         if self.opaque_window {
             crate::paint::render::restore_opaque_alpha(frame.viewport);
         }
+        stats::add(stats::Phase::Draw, started);
         self.pointer_manager
             .mark_undisplayed_captures(&self.displayed, |parent, child| {
                 self.layout
@@ -940,6 +954,8 @@ struct SceneLayout {
     forest: SceneForest,
     /// What the last successful preparation saw; see [`Settled`].
     settled: Option<Settled>,
+    /// Whether the last [`SceneLayout::prepare`] laid out again.
+    relaid: bool,
 }
 
 /// Geometry depends only on signals, the Taffy tree, and the roots. When
@@ -994,6 +1010,7 @@ impl SceneLayout {
             return Ok(());
         }
         self.settled = None;
+        self.relaid = true;
         self.prepare_changed()?;
         self.settled = Some(Settled::now(&self.roots));
         Ok(())
