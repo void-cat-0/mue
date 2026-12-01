@@ -216,7 +216,8 @@ fn press_card() -> Node {
             .with_hovered(move |view, hover| {
                 view.style(style! {
                     border-width: 2px;
-                    border-color: {hover.map(|on| mue_macroquad::paint::shader::Brush::Solid(if on { BLUE } else { mue_macroquad::paint::color::Color::TRANSPARENT }))};
+                    border-color: transparent;
+                    hover { border-color: {BLUE}; }
                 })
                 .children((
                     mono(computed(move |_| {
@@ -228,7 +229,7 @@ fn press_card() -> Node {
                             hover.get()
                         ))
                     })),
-                    link(child.map(|n| Rc::<str>::from(format!("Nested link ({n}×)"))))
+                    link(rstr!("Nested link ({child}×)"))
                         .style(style! { font-size: 0.875rem; line-height: 1.25rem; })
                         .on_activate(move || {
                             child.update(|n| *n += 1);
@@ -449,7 +450,7 @@ fn cursor_card() -> Node {
             wheel_box,
             row((
                 dot,
-                mono(taps.map(|n| Rc::<str>::from(format!("tiny dot taps {n} (hit slop 16 px)")))),
+                mono(rstr!("tiny dot taps {taps} (hit slop 16 px)")),
             )),
             row((stacked, mono(front.map(|f| Rc::<str>::from(format!("on top: {}", if f == 0 { "A" } else { "B" })))))),
             hint("Hover to rotate around the center, the top-left corner, and the bottom edge."),

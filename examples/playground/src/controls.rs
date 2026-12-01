@@ -583,14 +583,9 @@ pub fn checklist(page: &'static str, labels: &[&'static str]) -> Node {
                     flex-direction: row;
                     align-items: center;
                 })
-                .with_hovered(move |view, hovered| {
-                    let tint = hover_tint();
-                    view.style(style! {
-                        background: {computed(move |_| {
-                            if hovered.get() { tint.get_clone() } else { Brush::Solid(Color::TRANSPARENT) }
-                        })};
-                        transition: 120ms ease-out;
-                    })
+                .style(style! {
+                    transition: 120ms ease-out;
+                    hover { background: {hover_tint()}; }
                 })
                 .on_activate(move || {
                     state.update(|state| {

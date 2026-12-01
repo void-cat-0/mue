@@ -572,7 +572,7 @@ fn shapes_card() -> Node {
             )),
             row((
                 button("Draw outlines").size(ControlSize::Sm).on_activate(draw),
-                mono(drawn.clone().map(|drawn| Rc::<str>::from(format!("trim(0, {drawn:.2})")))),
+                mono(rstr!("trim(0, {drawn:.2})")),
             )),
             row((
                 swatch(
@@ -652,7 +652,7 @@ fn clips_card() -> Node {
         (
             row((
                 swatch(
-                    brightness.map(|b| Rc::<str>::from(format!("brightness {b:.1}"))),
+                    rstr!("brightness {brightness:.1}"),
                     offscreen().filters(brightness.map(|b| vec![Filter::Brightness(b)])).children(pair()),
                 ),
                 swatch(sweep.map(|s| Rc::<str>::from(format!("clip_sector {:.0}%", s * 100.))), pie),

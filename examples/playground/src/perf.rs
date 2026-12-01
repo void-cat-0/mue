@@ -16,7 +16,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     app::stats::{FrameStats, last_frame_stats},
     math::Vector,
-    paint::{color::Color, shader::Brush},
+    paint::color::Color,
     style::{Size, Styleable},
 };
 use std::{cell::RefCell, fmt::Write, rc::Rc};
@@ -158,7 +158,7 @@ fn budget_bar(sample: ReadSignal<FrameStats>) -> Node {
             flexbox()
                 .style(style! {
                     height: 100%;
-                    background: {Brush::Solid(PHASES[phase].1)};
+                    background: {PHASES[phase].1};
                     width: {sample.map(move |stats| {
                         Size::Percent((phase_times(&stats)[phase] / BUDGET * 100.).min(100.))
                     })};
@@ -172,7 +172,7 @@ fn budget_bar(sample: ReadSignal<FrameStats>) -> Node {
             gap: 0px;
             border-radius: 3px;
             overflow: hidden;
-            background: {Brush::Solid(Color::from_rgba(127, 127, 127, 60))};
+            background: {Color::from_rgba(127, 127, 127, 60)};
         })
         .children(segments)
         .into_node()
@@ -211,8 +211,8 @@ pub fn hud() -> mue_macroquad::node::ChildrenPlan {
             gap: 6px;
             flex-direction: column;
             border-radius: 6px;
-            background: {Brush::Solid(Color::from_rgba(15, 23, 42, 210))};
-            color: {Brush::Solid(Color::from_rgba(226, 232, 240, 255))};
+            background: {Color::from_rgba(15, 23, 42, 210)};
+            color: {Color::from_rgba(226, 232, 240, 255)};
         })
         .children((
             text(sample.map(hud_lines)).style(style! {

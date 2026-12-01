@@ -20,7 +20,7 @@ use mue_macroquad::{
     SceneRoot, SceneTransition,
     TransitionPhase, TransitionTiming, motion::transition::Transition,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::cell::RefCell;
 
 const PAGE: &str = "Scenes";
 
@@ -252,7 +252,7 @@ pub fn page() -> Node {
                             request(|ctx| push(ctx, calibration::CalibrationScene::new()))
                         }),
                 )),
-                mono(offset.map(|ms| Rc::<str>::from(format!("offset {ms:+.0} ms")))),
+                mono(rstr!("offset {offset:+.0} ms")),
                 hint(
                     "Slide and Crossfade blend complete pictures of both Scenes (composite); \
                      Wipe draws over the live Scenes and switches while they are covered \

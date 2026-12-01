@@ -233,11 +233,11 @@ fn hud(beat: Signal<i32>) -> Node {
         .children((
             text(beat.map(|beat| Rc::<str>::from(beat.to_string()))).style(style! {
                 font-size: 2.75rem; line-height: 3.25rem; font-weight: 700;
-                color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.25))};
+                color: {mue_macroquad::paint::color::Color::new(1., 1., 1., 0.25)};
             }),
             text("beat").style(style! {
                 font-size: 0.75rem; line-height: 1rem;
-                color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.35))};
+                color: {mue_macroquad::paint::color::Color::new(1., 1., 1., 0.35)};
             }),
         ))
         .into_node()
@@ -281,7 +281,7 @@ fn view(taps: Signal<Vec<f32>>, chrome: [NodeHandle; 2]) -> Node {
                             "Tap, click, or press Space as each note reaches the line · saved {previous:+.0} ms"
                         )))
                         .style(style! {
-                            font-size: 0.75rem; line-height: 1rem; color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.6))};
+                            font-size: 0.75rem; line-height: 1rem; color: {mue_macroquad::paint::color::Color::new(1., 1., 1., 0.6)};
                         }),
                     )),
                 )),

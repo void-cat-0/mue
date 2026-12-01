@@ -527,7 +527,7 @@ fn top_bar(selected: Signal<usize>, compact: ReadSignal<bool>) -> Node {
                 )),
             flexbox().style(style! { flex: 1; min-width: 0px; }),
             // Tapping the readout toggles the frame-cost HUD.
-            text(fps().map(|fps| Rc::<str>::from(format!("{fps} fps"))))
+            text(rstr!("{} fps", fps()))
                 .style(style! {
                     flex: none;
                     font-size: 0.75rem; line-height: 1rem;

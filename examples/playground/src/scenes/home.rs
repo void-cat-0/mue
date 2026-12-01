@@ -115,7 +115,7 @@ fn view() -> Node {
                 .style(style! { gap: 0px; })
                 .children((
                     label("Nova Reyes", 15., 600),
-                    text(offset().map(|ms| Rc::<str>::from(format!("Rating 14.82 · offset {ms:+.0} ms"))))
+                    text(rstr!("Rating 14.82 · offset {:+.0} ms", offset()))
                         .style(style! {
                             font-size: 0.75rem; line-height: 1rem; color: {white(0.6)};
                         }),

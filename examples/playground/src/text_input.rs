@@ -380,7 +380,7 @@ fn cosmetics_card() -> Node {
                 .min_lines(3)
                 .placeholder("Multiline with min_lines(3): three lines tall while empty")
                 .on_commit(move |text| committed.set(Rc::from(format!("{} characters", text.chars().count())))),
-            mono(committed.map(|text| Rc::<str>::from(format!("on_commit (on blur): {text}")))),
+            mono(rstr!("on_commit (on blur): {committed}")),
             field()
                 .placeholder("Words capitalized, no autocorrect (phones)")
                 .capitalization(TextCapitalization::Words)

@@ -7,8 +7,6 @@ use mue_macroquad::{
     input::cursor::Cursor,
     node::NodeHandle,
     overlay::layer::{Layer, teleport},
-    paint::color::Color,
-    paint::shader::Brush,
     style::{Styleable, StyleableExt},
 };
 use mue_components::overlay::anchor::{AnchorTarget, Placement, anchored};
@@ -76,12 +74,7 @@ fn menu_item(label: &'static str, open: Signal<bool>) -> Node {
     link_overlay()
         .focusable(true)
         .cursor(Cursor::Pointer)
-        .with_hovered(|view, hovered| {
-            let tint = hover_tint();
-            view.style(style! {
-                background: {computed(move |_| if hovered.get() { tint.get_clone() } else { Brush::Solid(Color::TRANSPARENT) })};
-            })
-        })
+        .style(style! { hover { background: {hover_tint()}; } })
         .focus_ring(2., mue_components::system::Palette::Blue.shade(400), -2.)
         .style(style! {
             padding: 0.75rem 0.5rem;

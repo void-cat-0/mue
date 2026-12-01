@@ -123,7 +123,7 @@ fn directives_card() -> Node {
                     "LongPressRepeat",
                     row((
                         stepper("−", -1),
-                        mono(count.map(|n| Rc::<str>::from(format!("{n:>3}")))),
+                        mono(rstr!("{count:>3}")),
                         stepper("+", 1),
                         hint("Hold to repeat"),
                     )),

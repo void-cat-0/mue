@@ -198,7 +198,7 @@ fn ratio_card() -> Node {
                             center()
                                 .style(style! { width: 100%; height: 100%; })
                                 .children(
-                                    text(ratio.map(|r| Rc::<str>::from(format!("ratio {r:.2}"))))
+                                    text(rstr!("ratio {ratio:.2}"))
                                         .style(style! {
                                             font-size: 1rem; line-height: 1.375rem;
                                             color: {muted()};
@@ -265,7 +265,7 @@ fn touch_target_card() -> Node {
             slop_control,
             row((
                 target,
-                para(taps.map(|n| Rc::<str>::from(format!("{n} taps")))),
+                para(rstr!("{taps} taps")),
             )),
         ),
     )

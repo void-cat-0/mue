@@ -459,7 +459,7 @@ fn layout_motion_card() -> Node {
             .children((
                 text(if kept { "keep_mounted(true)" } else { "rebuilt when shown" })
                     .style(style! { font-size: 0.75rem; color: {muted()}; }),
-                button(count.map(|n| Rc::<str>::from(format!("Count {n}"))))
+                button(rstr!("Count {count}"))
                     .size(mue_components::system::ControlSize::Sm)
                     .on_activate(move || count.update(|n| *n += 1)),
             ))
