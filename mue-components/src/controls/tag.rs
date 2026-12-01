@@ -287,6 +287,12 @@ impl BuildNode for TagBuilder {
                 Size::Px(-1.),
             );
         }
+        if on_close.is_some() {
+            // Tighter on the close button's side. A negative margin on the
+            // button would do the same but breaks intrinsic sizing: the tag
+            // measured only its minimum width inside a column wrapper.
+            root = root.padding_right(Size::Rem((pad - 0.25_f32).max(0.)));
+        }
         let mut children: Vec<Node> = Vec::new();
         children.extend(left_icon);
         children.push(
@@ -299,7 +305,6 @@ impl BuildNode for TagBuilder {
         if let Some(action) = on_close {
             children.push(
                 close_button(Size::Rem(line_height), foreground, disabled, action)
-                    .margin_right(Size::Rem(-0.25))
                     .into_node(),
             );
         }
