@@ -115,6 +115,19 @@ pub(crate) fn apply_active_clip_uniforms(
     });
 }
 
+/// Upload the active clips to a clip-aware variant of a custom material.
+pub(crate) fn apply_clip_uniforms(material: &macroquad::material::Material) {
+    CLIP_STACK.with_borrow(|stack| {
+        for (index, clip) in stack.iter().enumerate() {
+            let shape = vec4(clip.shape[0], clip.shape[1], clip.shape[2], clip.shape[3]);
+            let data = vec4(clip.data[0], clip.data[1], clip.data[2], clip.data[3]);
+            material.set_uniform(&format!("clip_shape_{index}"), shape);
+            material.set_uniform(&format!("clip_data_{index}"), data);
+            material.set_uniform(&format!("clip_inverse_{index}"), clip.inverse);
+        }
+    });
+}
+
 fn clip_material(depth: usize) -> ClipMaterials {
     CLIP_MATERIALS.with_borrow_mut(|materials| {
         if materials.len() < depth {

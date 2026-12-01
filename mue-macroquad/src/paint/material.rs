@@ -17,8 +17,16 @@
 //! | `u_resolution` | `vec2` | Window size in logical pixels (the range of `v_pos`) |
 //! | `u_dpi` | `float` | Physical pixels per logical pixel |
 //! | `u_rect` | `vec4` | `x, y, w, h` of the drawn rectangle, set by `with_rect` or [`shader_box`](fn@crate::node::shader_box) |
+//!
+//! # Clipping
+//!
+//! Inside rounded or sector clips (`overflow: hidden` with a radius), a
+//! UiMaterial draws with a variant of its fragment shader that multiplies the
+//! alpha by the clip mask, like mue's own shapes. The variant is compiled the
+//! first time it is needed for a clip depth; uniforms and textures set on the
+//! material reach every variant.
 
-use std::{cell::RefCell, ops::Range};
+use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use macroquad::{
     Error,
@@ -75,6 +83,116 @@ void main() {
 #[derive(Clone, Debug)]
 pub struct UiMaterial {
     material: Material,
+    clipped: Rc<ClipVariants>,
+}
+
+type Setter = Rc<dyn Fn(&Material)>;
+
+/// The source a material was built from, its variants for clip depths 1, 2,
+/// ..., and every uniform and texture set so far, to replay into a variant
+/// built later.
+struct ClipVariants {
+    fragment: String,
+    uniforms: Vec<UniformDesc>,
+    textures: Vec<String>,
+    /// `None` until built; `Some(None)` when the variant failed to compile.
+    variants: RefCell<Vec<Option<Option<Material>>>>,
+    values: RefCell<Vec<(String, Setter)>>,
+}
+
+impl std::fmt::Debug for ClipVariants {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClipVariants")
+            .field("variants", &self.variants.borrow().len())
+            .finish_non_exhaustive()
+    }
+}
+
+fn load_ui_material(
+    fragment: &str,
+    uniforms: Vec<UniformDesc>,
+    textures: Vec<String>,
+) -> Result<Material, Error> {
+    load_material(
+        ShaderSource::Glsl {
+            vertex: UI_VERTEX,
+            fragment,
+        },
+        MaterialParams {
+            pipeline_params: PipelineParams {
+                color_blend: Some(BlendState::new(
+                    Equation::Add,
+                    BlendFactor::Value(BlendValue::SourceAlpha),
+                    BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                )),
+                ..Default::default()
+            },
+            uniforms,
+            textures,
+        },
+    )
+}
+
+/// `fragment` with its `main` renamed and a new `main` that applies `depth`
+/// clip masks after it, or `None` when it has no `main` to rename.
+fn clip_variant_source(fragment: &str, depth: usize) -> Option<String> {
+    let at = fragment.find("void main")?;
+    let mut source = String::with_capacity(fragment.len() + 2048);
+    source.push_str(&fragment[..at]);
+    source.push_str("void mue_material_main");
+    source.push_str(&fragment[at + "void main".len()..]);
+    source.push('\n');
+    if !fragment.contains("v_pos") {
+        source.push_str("varying highp vec2 v_pos;\n");
+    }
+    source.push_str(&crate::paint::clip::clip_shader_helpers(depth));
+    source.push_str(
+        "void main() {\n    mue_material_main();\n    gl_FragColor.a *= combined_clip_mask(v_pos);\n}\n",
+    );
+    Some(source)
+}
+
+impl ClipVariants {
+    /// The material for drawing inside `depth` clips, built on first use.
+    fn variant(&self, depth: usize) -> Option<Material> {
+        let mut variants = self.variants.borrow_mut();
+        if variants.len() < depth {
+            variants.resize(depth, None);
+        }
+        variants[depth - 1]
+            .get_or_insert_with(|| {
+                let source = clip_variant_source(&self.fragment, depth)?;
+                let mut uniforms = self.uniforms.clone();
+                uniforms.extend(crate::paint::clip::clip_uniforms(depth));
+                match load_ui_material(&source, uniforms, self.textures.clone()) {
+                    Ok(material) => {
+                        for (_, set) in self.values.borrow().iter() {
+                            set(&material);
+                        }
+                        Some(material)
+                    }
+                    Err(error) => {
+                        macroquad::miniquad::warn!(
+                            "UiMaterial: no clipped variant ({error:?}); drawing unclipped"
+                        );
+                        None
+                    }
+                }
+            })
+            .clone()
+    }
+
+    /// Remember `set` under `name` and apply it to the variants built so far.
+    fn record(&self, name: &str, set: Setter) {
+        for material in self.variants.borrow().iter().flatten().flatten() {
+            set(material);
+        }
+        let mut values = self.values.borrow_mut();
+        match values.iter_mut().find(|(key, _)| key == name) {
+            Some(slot) => slot.1 = set,
+            None => values.push((name.to_string(), set)),
+        }
+    }
 }
 
 impl UiMaterial {
@@ -94,25 +212,17 @@ impl UiMaterial {
                 uniforms.push(UniformDesc::new(name, ty));
             }
         }
-        let material = load_material(
-            ShaderSource::Glsl {
-                vertex: UI_VERTEX,
-                fragment,
-            },
-            MaterialParams {
-                pipeline_params: PipelineParams {
-                    color_blend: Some(BlendState::new(
-                        Equation::Add,
-                        BlendFactor::Value(BlendValue::SourceAlpha),
-                        BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
-                    )),
-                    ..Default::default()
-                },
+        let material = load_ui_material(fragment, uniforms.clone(), textures.clone())?;
+        Ok(Self {
+            material,
+            clipped: Rc::new(ClipVariants {
+                fragment: fragment.to_string(),
                 uniforms,
                 textures,
-            },
-        )?;
-        Ok(Self { material })
+                variants: RefCell::default(),
+                values: RefCell::default(),
+            }),
+        })
     }
 
     /// The underlying macroquad material, for APIs not covered here.
@@ -121,13 +231,21 @@ impl UiMaterial {
     }
 
     /// Set a uniform value.
-    pub fn set_uniform(&self, name: &str, value: impl UniformValue) {
+    pub fn set_uniform<V: UniformValue + 'static>(&self, name: &str, value: V) {
         value.apply(&self.material, name);
+        let key = name.to_string();
+        self.clipped
+            .record(name, Rc::new(move |material: &Material| value.apply(material, &key)));
     }
 
     /// Bind a named texture.
     pub fn set_texture(&self, name: &str, texture: Texture2D) {
-        self.material.set_texture(name, texture);
+        self.material.set_texture(name, texture.clone());
+        let key = name.to_string();
+        self.clipped.record(
+            &format!("texture:{name}"),
+            Rc::new(move |material: &Material| material.set_texture(&key, texture.clone())),
+        );
     }
 
     /// Draw f with this material, restoring the previous pipeline afterwards.
@@ -135,6 +253,13 @@ impl UiMaterial {
     /// Fills `u_time`, `u_resolution`, and `u_dpi` first.
     pub fn with<R>(&self, f: impl FnOnce() -> R) -> R {
         self.set_globals();
+        let depth = crate::paint::clip::active_clip_depth();
+        if depth > 0
+            && let Some(variant) = self.clipped.variant(depth)
+        {
+            crate::paint::clip::apply_clip_uniforms(&variant);
+            return with_material(&variant, f);
+        }
         with_material(&self.material, f)
     }
 

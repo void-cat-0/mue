@@ -329,6 +329,12 @@ radii, using the material. `u_rect` is the node's layout rect and the vertex
 color is the node's foreground `color`. Set other uniforms from an `on_update`
 hook or an effect.
 
+Inside a rounded or sector clip (an ancestor with `overflow: hidden` and a
+radius), a material draws through a variant of its shader that also applies
+the clip mask, so custom fills stay inside rounded cards. The variant is
+compiled on first use for each clip depth; the shader must have a
+`void main()` for this.
+
 ```rust,no_run
 use mue::{prelude::*, renderer::{UiMaterial, node::shader_box}};
 
