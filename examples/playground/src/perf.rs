@@ -57,6 +57,10 @@ impl Sum {
         t.passes = t.passes.max(stats.passes);
     }
 
+    fn relayout_share(&self) -> f32 {
+        self.relayouts as f32 / self.frames.max(1) as f32
+    }
+
     /// Mean times; counts are the maximum seen.
     fn mean(&self) -> FrameStats {
         let n = self.frames.max(1) as f32;
@@ -98,10 +102,15 @@ pub fn tick() {
     });
 }
 
-/// Publish the mean since the last sample to the HUD (four times a second).
+/// Publish the mean since the last sample (four times a second), while the
+/// HUD or the Performance page shows it: a new sample changes text, which
+/// lays the window out again.
 fn sample() {
     let mean = RUNNING.with(|sum| std::mem::take(&mut *sum.borrow_mut()).mean());
-    SAMPLE.with(|sample| sample.set(mean));
+    let shown = hud_visible().get_untracked() || super::current_page() == super::PERFORMANCE;
+    if shown && BENCH.with(|bench| bench.borrow().is_none()) {
+        SAMPLE.with(|sample| sample.set(mean));
+    }
 }
 
 fn ms(seconds: f32) -> f32 {
@@ -203,25 +212,31 @@ enum Stage {
     Scroll,
 }
 
-const SETTLE_FRAMES: u32 = 45;
-const MEASURE_FRAMES: u32 = 90;
+/// Seconds to wait after opening a page (its slide-in takes 0.2 s).
+const SETTLE: f32 = 0.6;
+/// Seconds to measure each stage.
+const MEASURE: f32 = 1.5;
 /// Logical pixels scrolled per frame.
 const SCROLL_SPEED: f32 = 14.;
 
 struct PageResult {
     page: &'static str,
     idle: FrameStats,
+    /// Share of idle frames that laid out again.
+    idle_relayout: f32,
     scroll: FrameStats,
+    scroll_relayout: f32,
 }
 
 struct Bench {
     page: usize,
     stage: Stage,
-    frames: u32,
+    elapsed: f32,
     sum: Sum,
     direction: f32,
     results: Vec<PageResult>,
     idle: FrameStats,
+    idle_relayout: f32,
     quit_when_done: bool,
 }
 
@@ -231,29 +246,31 @@ impl Bench {
         Self {
             page: 0,
             stage: Stage::Settle,
-            frames: 0,
+            elapsed: 0.,
             sum: Sum::default(),
             direction: 1.,
             results: Vec::new(),
             idle: FrameStats::default(),
+            idle_relayout: 0.,
             quit_when_done,
         }
     }
 
     /// Record one frame; true when every page is done.
     fn step(&mut self, stats: FrameStats) -> bool {
-        self.frames += 1;
+        self.elapsed += stats.frame;
         match self.stage {
             Stage::Settle => {
-                if self.frames >= SETTLE_FRAMES {
+                if self.elapsed >= SETTLE {
                     super::scroll_page(self.page, None);
                     self.next(Stage::Idle);
                 }
             }
             Stage::Idle => {
                 self.sum.add(stats);
-                if self.frames >= MEASURE_FRAMES {
+                if self.elapsed >= MEASURE {
                     self.idle = self.sum.mean();
+                    self.idle_relayout = self.sum.relayout_share();
                     self.direction = 1.;
                     self.next(Stage::Scroll);
                 }
@@ -264,11 +281,13 @@ impl Bench {
                 if !super::scroll_page(self.page, Some(SCROLL_SPEED * self.direction)) {
                     self.direction = -self.direction;
                 }
-                if self.frames >= MEASURE_FRAMES {
+                if self.elapsed >= MEASURE {
                     self.results.push(PageResult {
                         page: super::PAGES[self.page].0,
                         idle: self.idle,
+                        idle_relayout: self.idle_relayout,
                         scroll: self.sum.mean(),
+                        scroll_relayout: self.sum.relayout_share(),
                     });
                     self.page += 1;
                     if self.page >= super::PAGES.len() {
@@ -284,13 +303,14 @@ impl Bench {
 
     fn next(&mut self, stage: Stage) {
         self.stage = stage;
-        self.frames = 0;
+        self.elapsed = 0.;
         self.sum = Sum::default();
     }
 
     fn report(&self) -> String {
         let mut out = String::from(
-            "page                    | idle ms: upd  lay  draw sub  | scroll ms: upd  lay  draw sub  frame | nodes draws\n",
+            "page                  | idle ms: upd  lay  draw  sub relay | scroll ms: upd  lay  draw  sub relay | nodes draws
+",
         );
         let mut idle_total = 0.;
         let mut scroll_total = 0.;
@@ -300,10 +320,10 @@ impl Bench {
             scroll_total += s.busy();
             let _ = writeln!(
                 out,
-                "{:<23} | {:>12.2} {:>4.2} {:>4.2} {:>4.2} | {:>14.2} {:>4.2} {:>4.2} {:>4.2} {:>5.1} | {:>5} {:>5}",
+                "{:<21} | {:>12.2} {:>4.2} {:>5.2} {:>4.2} {:>4.0}% | {:>14.2} {:>4.2} {:>5.2} {:>4.2} {:>4.0}% | {:>5} {:>5}",
                 r.page,
-                ms(i.update), ms(i.layout), ms(i.draw), ms(i.submit),
-                ms(s.update), ms(s.layout), ms(s.draw), ms(s.submit), ms(s.frame),
+                ms(i.update), ms(i.layout), ms(i.draw), ms(i.submit), r.idle_relayout * 100.,
+                ms(s.update), ms(s.layout), ms(s.draw), ms(s.submit), r.scroll_relayout * 100.,
                 s.nodes, s.draw_calls,
             );
         }

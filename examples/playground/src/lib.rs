@@ -93,6 +93,14 @@ pub fn fps() -> ReadSignal<u32> {
     FPS.with(|fps| **fps)
 }
 
+/// The Performance page's index.
+pub const PERFORMANCE: usize = 15;
+
+/// The open page's index.
+pub fn current_page() -> usize {
+    SELECTED.with(|selected| selected.get_untracked())
+}
+
 /// Open a page by index.
 pub fn open_page(index: usize) {
     SELECTED.with(|selected| selected.set(index.min(PAGES.len() - 1)));
