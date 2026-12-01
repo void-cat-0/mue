@@ -181,19 +181,34 @@ fn paragraphs(count: usize, breathe: bool) -> Node {
         .into_node()
 }
 
+thread_local! {
+    static SELECTED: (Signal<Scene>, Signal<usize>) =
+        Scope::null().run(|| (signal(Scene::Off), signal(1usize)));
+}
+
+/// Pick a stress scene by its label and a size (0 small to 3 huge), as the
+/// pickers do; used by benchmarks.
+pub fn select(name: &str, size: usize) {
+    let scene = SCENES.iter().find(|(label, _)| *label == name).map_or(Scene::Off, |(_, scene)| *scene);
+    SELECTED.with(|(selected, chosen)| {
+        selected.set(scene);
+        chosen.set(size.min(3));
+    });
+}
+
 /// The stress test cards for the Performance page.
 pub fn cards() -> Node {
-    let scene = signal(Scene::Off);
-    let size = signal(1usize);
+    let (scene, size) = SELECTED.with(|selected| *selected);
     let breathe = signal(true);
-    let counts = |scene: Scene| -> [usize; 3] {
+    // Huge: about 100,000 nodes for the node-heavy scenes.
+    let counts = |scene: Scene| -> [usize; 4] {
         match scene {
-            Scene::Off => [0; 3],
-            Scene::Rows => [200, 1000, 3000],
-            Scene::Spinners => [100, 500, 2000],
-            Scene::Shadows => [24, 120, 400],
-            Scene::Fanout => [100, 500, 2000],
-            Scene::Paragraphs => [10, 50, 150],
+            Scene::Off => [0; 4],
+            Scene::Rows => [200, 1000, 3000, 20000],
+            Scene::Spinners => [100, 500, 2000, 20000],
+            Scene::Shadows => [24, 120, 400, 2000],
+            Scene::Fanout => [100, 500, 2000, 10000],
+            Scene::Paragraphs => [10, 50, 150, 600],
         }
     };
     let label = computed(move |_| {
@@ -215,7 +230,7 @@ pub fn cards() -> Node {
         "Stress tests",
         (
             field("Scene", picker(SCENES.to_vec(), scene)),
-            field("Size", picker(vec![("Small", 0), ("Medium", 1), ("Large", 2)], size)),
+            field("Size", picker(vec![("Small", 0), ("Medium", 1), ("Large", 2), ("Huge", 3)], size)),
             switch()
                 .checked(breathe)
                 .label("Paragraphs: re-wrap every frame")

@@ -97,6 +97,11 @@ pub fn fps() -> ReadSignal<u32> {
 pub const PERFORMANCE: usize = 15;
 
 /// The open page's index.
+/// Pick a stress scene on the Performance page (see `stress::select`).
+pub fn select_stress(name: &str, size: usize) {
+    stress::select(name, size);
+}
+
 pub fn current_page() -> usize {
     SELECTED.with(|selected| selected.get_untracked())
 }
@@ -233,6 +238,14 @@ pub async fn run() {
                 }));
                 if std::env::var_os("MUE_BENCH").is_some() {
                     perf::start_bench(true);
+                }
+                // `MUE_STRESS=Rows,3` opens the Performance page with that
+                // stress scene and size (0 small to 3 huge) mounted.
+                if let Ok(stress) = std::env::var("MUE_STRESS")
+                    && let Some((name, size)) = stress.split_once(',')
+                {
+                    select_stress(name, size.trim().parse().unwrap_or(0));
+                    open_page(PAGES.iter().position(|(title, _)| *title == "Performance").unwrap_or(0));
                 }
                 real_app = Some(app);
                 loading_app = None;
