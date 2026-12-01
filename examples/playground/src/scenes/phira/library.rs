@@ -120,7 +120,7 @@ fn card(library: Library, tab: usize, chart: usize, order: usize) -> Node {
                         .background(illustration(chart))
                         .children(illustration_art(chart)),
                     flexbox()
-                        .style(style! { position: absolute; inset: 0px; })
+                        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                         .background(linear_gradient(
                             (0.5, 0.),
                             (0.5, 1.),
@@ -147,7 +147,7 @@ fn grid(library: Library, tab: usize) -> Node {
         CHARTS.len().div_ceil(PAGE)
     });
     flexbox()
-        .style(style! { position: absolute; inset: 0px; flex-direction: column; })
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
         .children((
             scroll_area()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
@@ -295,7 +295,7 @@ pub fn view() -> Node {
         }
     });
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
             block(Page::Library, 0, tabs_view(selected, &TABS, move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),

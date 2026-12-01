@@ -129,7 +129,7 @@ fn slider_control(value: Signal<f32>, (min, max, step): (f32, f32, f32), decimal
 
 fn list(rows: impl IntoChildren) -> Node {
     scroll_area()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
         .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(u(0.01), Size::Px(0.))}; }).children(rows))
         .into_node()
@@ -190,7 +190,7 @@ fn debug() -> Node {
 
 fn about() -> Node {
     scroll_area()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
         .children(
             flexbox()
@@ -222,7 +222,7 @@ fn about() -> Node {
 pub fn view() -> Node {
     let selected = signal(0usize);
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children(block(
             Page::Settings,
             0,

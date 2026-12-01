@@ -182,7 +182,7 @@ fn screen(chart: usize) -> Node {
         })
         .children(glyph(&icons.play, 0.18, white(1.)));
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
             // Name and composer, beside the back arrow.
             flexbox()
@@ -487,7 +487,7 @@ pub fn view() -> Node {
                     |c| *c,
                     |&chart| {
                         flexbox()
-                            .style(style! { position: absolute; inset: 0px; })
+                            .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                             .children((
                                 screen(chart),
                                 side_panel(Side::Leaderboard, 0.94, leaderboard(chart)),

@@ -73,7 +73,7 @@ fn board(state: Board) -> Node {
             .children(map_keyed(chart.map(|chart| Rc::<[usize]>::from([chart])), |chart| *chart, |chart| illustration_art(*chart)))
     };
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((strip(false), strip(true)))
         .into_node()
 }
@@ -121,7 +121,7 @@ fn play_card() -> Node {
         .children((
             board(state),
             flexbox()
-                .style(style! { position: absolute; inset: 0px; })
+                .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                 .background(linear_gradient(
                     (0., 0.5),
                     (1., 0.5),
@@ -241,7 +241,7 @@ pub fn view() -> Node {
     let icons = icons();
     let tilted = |content: Node| {
         flexbox()
-            .style(style! { position: absolute; inset: 0px; })
+            .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
             .transform_list(Prop::Static(tilt(-0.93, -0.37, 0.127)))
             .children(content)
             .into_node()
@@ -249,12 +249,12 @@ pub fn view() -> Node {
     // Home cards are placed from the window's vertical center.
     let centered = |content: Node| {
         flexbox()
-            .style(style! { position: absolute; left: 0px; top: 50%; width: 100%; height: 0px; })
+            .style(style! { position: absolute; left: 0px; top: 50%; width: 100%; height: 0px; pointer-events: box-none; })
             .children(content)
             .into_node()
     };
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
             block(Page::Home, 0, recent()),
             block(Page::Home, 1, centered(play_card())),
@@ -265,7 +265,7 @@ pub fn view() -> Node {
                 4,
                 centered(tilted(
                     flexbox()
-                        .style(style! { position: absolute; inset: 0px; })
+                        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                         .children((
                             square(0.17, &icons.message, 0.09, true, soon),
                             square(0.29, &icons.settings, 0.118, false, move || s.push(Page::Settings)),

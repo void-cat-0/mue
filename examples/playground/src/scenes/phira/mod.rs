@@ -384,6 +384,7 @@ pub fn block(page: Page, index: usize, child: impl IntoNode + 'static) -> Node {
     flexbox()
         .style(style! {
             position: absolute; inset: 0px;
+            pointer-events: box-none;
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
         })
@@ -492,7 +493,7 @@ pub fn illustration(chart: usize) -> Brush {
 /// color.
 pub fn illustration_art(chart: usize) -> Node {
     use mue_macroquad::node::{circle, regular_polygon};
-    let layer = flexbox().style(style! { position: absolute; inset: 0px; });
+    let layer = flexbox().style(style! { position: absolute; inset: 0px; pointer-events: box-none; });
     match chart % 3 {
         0 => layer.children((
             circle().fill(white(0.2)).style(style! { position: absolute; left: 52%; top: 8%; width: 40%; height: 56%; }),
@@ -679,7 +680,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: &[&'static str], content: impl
         .style(style! { left: {u(0.3)}; top: {u(0.15)}; width: {u(1.67)}; bottom: {u(0.03)}; })
         .children(panels);
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((column, panel))
         .into_node()
 }
@@ -735,7 +736,7 @@ fn background() -> Node {
     let period = viewport.map(|v| v.width * 0.01);
     let speed = viewport.map(|v| v.width * 0.0125);
     flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .background(linear_gradient(
             (0., 0.),
             (1., 1.),
@@ -755,7 +756,7 @@ fn background() -> Node {
                 .duty(0.6)
                 .speed(speed)
                 .color(Color::new(1., 1., 1., 0.07))
-                .style(style! { position: absolute; inset: 0px; }),
+                .style(style! { position: absolute; inset: 0px; pointer-events: box-none; }),
         ))
         .into_node()
 }
@@ -803,7 +804,7 @@ fn title_band() -> Node {
             .into_node()
     });
     flexbox()
-        .style(style! { position: absolute; left: 0px; width: 100%; overflow: hidden; })
+        .style(style! { position: absolute; left: 0px; width: 100%; overflow: hidden; pointer-events: none; })
         .inset_top(u(0.08 - 0.048))
         .height(u(0.096))
         .children(Vec::from(titles))
@@ -860,6 +861,7 @@ fn view() -> Node {
         flexbox()
             .style(style! {
                 position: absolute; inset: 0px;
+                pointer-events: box-none;
                 display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
             })
             .children(build())
