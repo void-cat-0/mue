@@ -166,10 +166,15 @@ impl BuildNode for NumberInputBuilder {
         let nudge = move |by: f64| value.update(|v| *v = fit(*v + by));
         let at_max = computed(move |_| disabled.get() || value.get() >= max);
         let at_min = computed(move |_| disabled.get() || value.get() <= min);
+        // Flush against the field's right border (inside its 1px), not
+        // centered in the element slot, which is as wide as the field is
+        // tall and left a blank strip on its right.
         let steppers = flexbox()
             .flex_column()
             .width(Size::Rem(1.5))
             .height(Size::Percent(100.))
+            .margin_left(Size::Auto)
+            .margin_right(Size::Px(1.))
             .border_left(Size::Px(1.))
             .border_color(system::border())
             .color(system::fg_muted())
