@@ -366,6 +366,13 @@ impl_prop_value_tuple!(T1 T2 T3 T4 T5 T6);
 impl_prop_value_tuple!(T1 T2 T3 T4 T5 T6 T7);
 impl_prop_value_tuple!(T1 T2 T3 T4 T5 T6 T7 T8);
 
+/// Formats the current value, tracked; see [`ReadSignal`]'s `Display`.
+impl<T: std::fmt::Display + Clone + 'static> std::fmt::Display for Prop<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.get_clone(), f)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

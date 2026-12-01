@@ -654,6 +654,21 @@ pub fn signal<T: PartialEq + 'static>(value: T) -> Signal<T> {
     Signal::new(value)
 }
 
+/// Formats the current value, tracked: inside [`rstr!`](crate::rstr) or a
+/// computed value, the text follows the signal.
+impl<T: std::fmt::Display + Clone + 'static> std::fmt::Display for ReadSignal<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.get_clone(), f)
+    }
+}
+
+/// Formats the current value, tracked; see [`ReadSignal`]'s `Display`.
+impl<T: std::fmt::Display + Clone + 'static> std::fmt::Display for Signal<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.get_clone(), f)
+    }
+}
+
 #[cfg(test)]
 mod test {
     use std::{
