@@ -3,9 +3,12 @@
 use super::{Children, NodeRef};
 use crate::{
     app::runtime::Runtime,
-    math::{Rect, Vector},
+    math::{Edges, Rect, Vector},
 };
-use mue_core::{batch, signal::Access};
+use mue_core::{
+    batch,
+    signal::{Access, Signal},
+};
 use std::rc::Rc;
 use taffy::{AvailableSpace, Size};
 
@@ -14,6 +17,8 @@ use taffy::{AvailableSpace, Size};
 pub(crate) struct GeometrySnapshot {
     published: Vec<PublishedGeometry>,
     layout_roots: Vec<taffy::NodeId>,
+    /// The available size layout was last computed for.
+    computed_for: Option<Vector>,
 }
 
 struct PublishedGeometry {
@@ -68,31 +73,17 @@ impl NodeRef {
             }
             self.resolve_font_sizes();
             let layout_roots = self.layout_roots();
-            let mut changed = false;
-            batch(|| {
-                for &id in &layout_roots {
-                    Runtime::with_taffy_mut(|taffy| {
-                        taffy
-                            .compute_layout_with_measure(
-                                id,
-                                Size {
-                                    width: AvailableSpace::Definite(available_size.x),
-                                    height: AvailableSpace::Definite(available_size.y),
-                                },
-                                |known, available, _, context, _| {
-                                    context.map_or(Size::ZERO, |f| f.measure(known, available))
-                                },
-                            )
-                            .unwrap();
-                    });
+            // A clean tree laid out for this size already has its layout, and
+            // its size observers have seen it (scrolling changes neither).
+            let laid_out =
+                snapshot.computed_for == Some(available_size) && layout_is_clean(&layout_roots);
+            if !laid_out {
+                snapshot.computed_for = None;
+                if !Self::compute_layout(&layout_roots, available_size, || self.sync_layout()) {
+                    continue;
                 }
-                changed = self.sync_layout();
-            });
-            // Roots are found again below if anything changed in between.
-            if changed || !layout_is_clean(&layout_roots) {
-                continue;
+                snapshot.computed_for = Some(available_size);
             }
-
             snapshot.published.clear();
             let changes = mue_core::runtime::change_count();
             let mut complete = false;
@@ -121,6 +112,33 @@ impl NodeRef {
             }
         }
         panic!("layout dependencies did not stabilize before rendering");
+    }
+
+    /// Lay out each root for `available` and let size observers react.
+    /// False when that changed something and layout must run again.
+    fn compute_layout(roots: &[taffy::NodeId], available: Vector, sync: impl FnOnce() -> bool) -> bool {
+        let mut changed = false;
+        batch(|| {
+            for &id in roots {
+                Runtime::with_taffy_mut(|taffy| {
+                    taffy
+                        .compute_layout_with_measure(
+                            id,
+                            Size {
+                                width: AvailableSpace::Definite(available.x),
+                                height: AvailableSpace::Definite(available.y),
+                            },
+                            |known, available, _, context, _| {
+                                context.map_or(Size::ZERO, |f| f.measure(known, available))
+                            },
+                        )
+                        .unwrap();
+                });
+            }
+            changed = sync();
+        });
+        // Roots are found again by the caller if anything changed in between.
+        !changed && layout_is_clean(roots)
     }
 
     fn layout_roots(&self) -> Vec<taffy::NodeId> {
@@ -174,74 +192,91 @@ impl NodeRef {
         published: &mut Vec<PublishedGeometry>,
         root: Option<taffy::NodeId>,
     ) -> bool {
-        // This node's layout tree: the parent's, unless it starts its own.
-        let root = Runtime::with(|rt| {
-            let id = rt.nodes.borrow().get(self.id)?.layout_id?;
-            let taffy = rt.taffy.borrow();
-            match (taffy.parent(id), root) {
-                (None, _) => Some(id),
-                (Some(_), Some(root)) => Some(root),
-                (Some(_), None) => None,
-            }
-        })
-        .or(root);
-        let dirty = || match root {
-            Some(root) => Runtime::with(|rt| rt.taffy.borrow().dirty(root).unwrap_or(false)),
-            None => self.layout_tree_is_dirty(),
-        };
-        // A layout hook can mount a new subtree. Never run its geometry hooks
-        // against uncomputed zero sizes: return to measurement first.
-        if dirty() {
-            return false;
+        // Everything this node needs, read in one borrow: this walk visits
+        // every node on every frame that geometry changes (each scroll frame).
+        struct Geometry {
+            rect: (Signal<Rect>, Rect),
+            border: (Signal<Edges>, Edges),
+            padding: (Signal<Edges>, Edges),
         }
-        let geometry = Runtime::with(|rt| {
+        struct State {
+            root: Option<taffy::NodeId>,
+            /// `None` when the tree must be checked from the node upwards.
+            dirty: Option<bool>,
+            geometry: Option<Geometry>,
+            layout_hook: bool,
+            offset: Option<mue_core::signal::ReadSignal<Vector>>,
+            children: Children,
+        }
+        let state = Runtime::with(|rt| {
             let nodes = rt.nodes.borrow();
             let node = nodes.get(self.id)?;
-            node.layout_id.map(|id| {
-                let taffy = rt.taffy.borrow();
+            let taffy = rt.taffy.borrow();
+            // This node's layout tree: the parent's, unless it starts its own.
+            let root = match node.layout_id {
+                Some(id) => match (taffy.parent(id), root) {
+                    (None, _) => Some(id),
+                    (Some(_), root) => root,
+                },
+                None => root,
+            };
+            let dirty = root.map(|root| taffy.dirty(root).unwrap_or(false));
+            let geometry = node.layout_id.map(|id| {
                 let layout = taffy.layout(id).unwrap();
                 origin += Vector::new(layout.location.x, layout.location.y);
                 let size = Vector::new(layout.size.width, layout.size.height);
                 if node.center_on_layout_origin {
                     origin -= size / 2.;
                 }
-                (
-                    node.layout.rect,
-                    Rect::new(origin.x, origin.y, size.x, size.y),
-                    (node.layout.border, crate::math::Edges::from(layout.border)),
-                    (
-                        node.layout.padding,
-                        crate::math::Edges::from(layout.padding),
-                    ),
-                )
+                Geometry {
+                    rect: (node.layout.rect, Rect::new(origin.x, origin.y, size.x, size.y)),
+                    border: (node.layout.border, Edges::from(layout.border)),
+                    padding: (node.layout.padding, Edges::from(layout.padding)),
+                }
+            });
+            Some(State {
+                root,
+                dirty,
+                geometry,
+                layout_hook: !node.hooks.layout.is_empty(),
+                offset: node.child_offset,
+                children: *node.children,
             })
         });
-        if let Some((signal, rect, border, padding)) = geometry {
+        let Some(state) = state else {
+            return false;
+        };
+        let root = state.root;
+        let dirty = || match root {
+            Some(root) => Runtime::with(|rt| rt.taffy.borrow().dirty(root).unwrap_or(false)),
+            None => self.layout_tree_is_dirty(),
+        };
+        // A layout hook can mount a new subtree. Never run its geometry hooks
+        // against uncomputed zero sizes: return to measurement first.
+        if state.dirty.unwrap_or_else(dirty) {
+            return false;
+        }
+        let rect = state.geometry.map(|Geometry { rect: (signal, rect), border, padding }| {
             signal.set(rect);
             for (signal, value) in [border, padding] {
                 if !signal.is_null() && signal.get_untracked() != value {
                     signal.set(value);
                 }
             }
-        }
-        Runtime::with(|rt| rt.invoke_hook(self.id, |hooks| &mut hooks.layout, &()));
-        let state = Runtime::with(|rt| {
-            let nodes = rt.nodes.borrow();
-            let node = nodes.get(self.id)?;
-            Some((node.child_offset, *node.children))
+            rect
         });
-        let Some((offset, children)) = state else {
-            return true;
-        };
-        let offset = offset.map_or(Vector::ZERO, snapped_offset);
-        let children = child_list(children);
-        if dirty() {
-            return false;
+        if state.layout_hook {
+            Runtime::with(|rt| rt.invoke_hook(self.id, |hooks| &mut hooks.layout, &()));
+            if dirty() {
+                return false;
+            }
         }
+        let offset = state.offset.map_or(Vector::ZERO, snapped_offset);
+        let children = child_list(state.children);
         published.push(PublishedGeometry {
             node: *self,
             parent,
-            rect: geometry.map(|(_, rect, _, _)| rect),
+            rect,
             offset,
             children: children.clone(),
         });
@@ -250,7 +285,7 @@ impl NodeRef {
                 return false;
             }
         }
-        self.publish_ink_bounds(geometry.map(|(_, rect, _, _)| rect), &children);
+        self.publish_ink_bounds(rect, &children);
         true
     }
 

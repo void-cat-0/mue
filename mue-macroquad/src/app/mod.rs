@@ -1023,14 +1023,18 @@ impl SceneLayout {
         for _ in 0..64 {
             // Check tree structure before recursively preparing any root.
             self.forest.visit(&self.roots)?;
+            // The change count after the first root was prepared.
+            let mut after_first = None;
             for (root, snapshot) in self.roots.iter().zip(snapshots.iter_mut()) {
                 if !root.node.prepare_layout_snapshot(root.bounds, snapshot) {
                     return Err(SceneError::DisposedRoot);
                 }
+                after_first.get_or_insert_with(mue_core::runtime::change_count);
             }
-            // A later root can invalidate an earlier root's font or geometry.
-            // Each root already checked its own publication before returning.
-            if self.roots.len() > 1 {
+            // A later root can invalidate an earlier root's font or geometry,
+            // but only by changing a signal. Each root already checked its own
+            // publication before returning.
+            if self.roots.len() > 1 && after_first != Some(mue_core::runtime::change_count()) {
                 for root in &self.roots {
                     root.node.resolve_font_sizes();
                 }
