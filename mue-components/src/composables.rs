@@ -238,15 +238,25 @@ impl ColorModeState {
     }
 }
 
-pub fn use_color_mode() -> ColorModeState {
-    let mode = COLOR_MODE.with(|signal| *signal);
-    let system = SYSTEM_SCHEME.with(|signal| **signal);
-    let scheme = computed(move |_| match mode.get() {
-        ColorMode::Light => ColorScheme::Light,
-        ColorMode::Dark => ColorScheme::Dark,
-        ColorMode::System => system.get(),
+thread_local! {
+    /// The resolved scheme, shared by every caller: components read it to
+    /// pick their colors, and one derived value is enough for all of them.
+    static SCHEME: ReadSignal<ColorScheme> = mue_core::scope::Scope::null().run(|| {
+        let mode = COLOR_MODE.with(|signal| *signal);
+        let system = SYSTEM_SCHEME.with(|signal| **signal);
+        computed(move |_| match mode.get() {
+            ColorMode::Light => ColorScheme::Light,
+            ColorMode::Dark => ColorScheme::Dark,
+            ColorMode::System => system.get(),
+        })
     });
-    ColorModeState { mode, scheme }
+}
+
+pub fn use_color_mode() -> ColorModeState {
+    ColorModeState {
+        mode: COLOR_MODE.with(|signal| *signal),
+        scheme: SCHEME.with(|scheme| *scheme),
+    }
 }
 
 /// Evaluate a CSS media query against the window (Vue's `useMediaQuery`).
