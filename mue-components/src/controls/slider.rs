@@ -243,7 +243,6 @@ impl BuildNode for SliderBuilder {
             .items_center()
             .width(Size::Percent(100.))
             .height(Size::Rem(thumb))
-            .opacity(disabled.map(|disabled| if disabled { 0.4 } else { 1. }))
             .focusable(true)
             .min_hit_size(44.)
             .cursor(disabled.map(|disabled| {
@@ -318,7 +317,15 @@ impl BuildNode for SliderBuilder {
             .width(Size::Percent(100.))
             .height(Size::Percent(100.))
             .radius(system::radius::FULL)
-            .background(Color::WHITE)
+            // Disabled colors are opaque: an opacity on the whole slider
+            // would let the track show through the thumb.
+            .background(computed(move |_| {
+                Brush::Solid(match (dark.get(), disabled.get()) {
+                    (_, false) => Color::WHITE,
+                    (false, true) => Palette::Gray.shade(200),
+                    (true, true) => Palette::Gray.shade(500),
+                })
+            }))
             .border((Size::Px(1.),))
             .border_color(system::mode(Palette::Gray.shade(200), Color::TRANSPARENT))
             .box_shadow(BoxShadow::new(0., 1., 3., black_alpha(0.3)))
