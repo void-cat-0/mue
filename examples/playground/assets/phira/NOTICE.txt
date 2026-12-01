@@ -1,0 +1,13 @@
+PHIRA ASSETS
+
+These files come unmodified from Phira (https://github.com/TeamFlos/phira,
+commit 36d2669e2e3a2c17dba21bf7d1f868d00b1052ce, directory assets/), the
+open-source rhythm game whose interface the playground's Phira scene
+rebuilds. They are covered by Phira's license (GNU GPL v3), not by the
+playground's MIT license, except where noted.
+
+- *.png, rank/*.png: Phira's icons and rank badges.
+- Onest-Bold.ttf (assets/bold.ttf upstream): Onest Bold, Copyright 2021
+  The Onest Project Authors (https://github.com/simpals/onest), SIL Open
+  Font License 1.1.
+- phigros.ttf: Phira's score digits face, Copyright (c) 2023, Mivik.

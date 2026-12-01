@@ -69,6 +69,9 @@ const FONTS: &[(&str, &[u8])] = &[
         "NotoColorEmoji.ttf",
         include_bytes!("../assets/fonts/NotoColorEmoji.ttf"),
     ),
+    // Phira's title and score faces, for the Phira scene.
+    ("Onest-Bold.ttf", include_bytes!("../assets/phira/Onest-Bold.ttf")),
+    ("phigros.ttf", include_bytes!("../assets/phira/phigros.ttf")),
 ];
 
 const NOTICES: &[&str] = &[
