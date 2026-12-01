@@ -90,12 +90,14 @@ use mue::components::{swipe_actions, text};
 use mue::prelude::*;
 
 let row = swipe_actions(text("Message from Ada"))
-    .leading(button("Archive"))
-    .trailing(button("Delete"))
+    .leading(button("Archive").style(style! { height: 100%; }))
+    .trailing(button("Delete").style(style! { height: 100%; }))
     .on_full_swipe_trailing(|| println!("deleted"));
 ```
 
-Releasing past half the actions' width keeps them open; swiping past 60%
+The actions sit in a row as tall as the item; a button has its own height,
+so `height: 100%` makes it fill the row. Releasing past half the actions'
+width keeps them open; swiping past 60%
 of the row runs the full-swipe action. Tapping the row or opening another
 row closes it.
 

@@ -215,12 +215,12 @@ fn feed_card() -> Node {
         )
         .leading(
             button("Archive")
-                .style(style! { border-radius: 0px; min-width: 5.5rem; background: #2d6cdf; })
+                .style(style! { border-radius: 0px; min-width: 5.5rem; height: 100%; background: #2d6cdf; })
                 .on_activate(move || log_event(format!("message {id} archived"))),
         )
         .trailing(
             button("Delete")
-                .style(style! { border-radius: 0px; min-width: 5.5rem; background: #c0392b; })
+                .style(style! { border-radius: 0px; min-width: 5.5rem; height: 100%; background: #c0392b; })
                 .on_activate(remove),
         )
         .on_full_swipe_trailing(remove)

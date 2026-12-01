@@ -30,11 +30,14 @@ thread_local! {
 /// past 60% of the row to run the full-swipe action. Tapping the row or
 /// opening another row closes it.
 ///
+/// The actions sit in a row as tall as the item. A control with its own
+/// height, such as a button, fills it with `height: 100%`.
+///
 /// ```
 /// use mue_components::prelude::*;
 ///
 /// let _row = swipe_actions(text("Message from Ada"))
-///     .trailing(button("Delete"))
+///     .trailing(button("Delete").style(style! { height: 100%; border-radius: 0px; }))
 ///     .on_full_swipe_trailing(|| println!("deleted"));
 /// ```
 pub fn swipe_actions(content: impl IntoNode) -> SwipeActionsBuilder {
