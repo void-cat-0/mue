@@ -58,6 +58,7 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 mod paths;
 mod style;
+mod view;
 
 /// Build a renderer `Style` from typed declarations.
 ///
@@ -109,4 +110,34 @@ pub fn style(input: TokenStream) -> TokenStream {
         Ok(tokens) => tokens.into(),
         Err(error) => error.into_compile_error().into(),
     }
+}
+
+/// Write a tree of builders as markup.
+///
+/// Each element calls a builder function with its positional arguments,
+/// then one method per named argument (`gap = 8` becomes `.gap(8)`), then
+/// `.children(..)` with the nodes in its braces. `style = { .. }` takes
+/// [`style!`](macro@style) declarations. A string literal is a text node,
+/// `{expression}` inserts any child, and macro calls such as `text!(..)`
+/// work as children. `if` builds a branch while its condition holds (a
+/// signal or a `bool`), and `for item in list; key = item.id { .. }` renders a
+/// keyed list from an `Rc<[T]>` signal.
+///
+/// ```text
+/// view! {
+///     vstack(gap = 16, style = { align-items: center; }) {
+///         text!("{count} clicks")
+///         button("Add", primary = true, on_activate = move || count.update(|n| *n += 1))
+///         if open { "Shown while open is true" }
+///         for row in rows; key = row.id { text(row.label.clone()) }
+///     }
+/// }
+/// ```
+///
+/// It returns the root builder (or a tuple of children for several roots),
+/// so the result can be styled further or returned from a component.
+#[proc_macro]
+pub fn view(input: TokenStream) -> TokenStream {
+    let view = syn::parse_macro_input!(input as view::View);
+    view.expand().unwrap_or_else(syn::Error::into_compile_error).into()
 }

@@ -93,7 +93,17 @@ pub fn set_task_wake_callback(callback: Option<std::sync::Arc<dyn Fn() + Send + 
     mue_core::task::set_wake_callback(callback);
 }
 
-pub use mue_macros::style;
+pub use mue_macros::{style, view};
+
+/// A text node whose content is a reactive `format!`: it changes when a
+/// signal it reads changes. Signals format as their value, so they can be
+/// named inline: `text!("{count} items")`. See `mue_core::rstr!`.
+#[macro_export]
+macro_rules! text {
+    ($($arg:tt)*) => {
+        $crate::node::text($crate::__private::core::rstr!($($arg)*))
+    };
+}
 
 #[doc(hidden)]
 pub mod __private {

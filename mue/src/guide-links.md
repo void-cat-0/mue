@@ -19,6 +19,7 @@
 [state-reference]: mod@crate::guide::reference::reactive_runtime
 [paint-reference]: mod@crate::guide::reference::rendering
 [style-reference]: mod@crate::guide::reference::style_syntax
+[view-markup-reference]: mod@crate::guide::reference::view_markup
 [focus-reference]: mod@crate::guide::reference::focus_keyboard
 [text-input-reference]: mod@crate::guide::reference::text_input
 [mobile-reference]: mod@crate::guide::reference::touch_mobile

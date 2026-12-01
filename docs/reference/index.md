@@ -14,6 +14,7 @@ Look up supported syntax, type contracts, and scheduling rules from any chapter.
 | [Text input and IME][text-input-reference] | Input controls, model modifiers, the `text_edit` node, formatters, undo, input methods, and platform support. |
 | [Touch and mobile][mobile-reference] | Touch targets, hover on touch screens, back navigation, pull to refresh, swipe actions, the soft keyboard, and haptics. |
 | [Style declarations][style-reference] | All `style!` declarations, accepted values, units, transforms, and transitions. |
+| [View markup][view-markup-reference] | The `view!` macro, reactive text with `text!` and `rstr!`, and hover, pressed, and focus styles. |
 | [Scene runtime][scenes-reference] | Callbacks, input, scheduling, stack operations, faults, and effects. |
 | [Theme store and context][themes-reference] | Typed lookup, snapshots, live bindings, and inheritance. |
 | [Task executor][tasks-reference] | Handles, timing, cancellation, operation scopes, and worker threads. |
@@ -25,6 +26,7 @@ Look up supported syntax, type contracts, and scheduling rules from any chapter.
 [state-reference]: state-children-and-scope.md
 [paint-reference]: paint-mask-and-textures.md
 [style-reference]: style.md
+[view-markup-reference]: view-markup.md
 [focus-reference]: focus-and-keyboard.md
 [text-input-reference]: text-input.md
 [mobile-reference]: mobile.md

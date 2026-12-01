@@ -37,7 +37,7 @@ pub use mue_macroquad as renderer;
 pub use mue_i18n as i18n;
 
 pub use mue_macroquad::{App, Scene};
-pub use mue_macros::{component, node, style};
+pub use mue_macros::{component, node, style, view};
 
 pub mod guide;
 
@@ -59,6 +59,8 @@ pub mod prelude {
         paint::path::{PathData, StrokeStyle},
         paint::svg::SvgDocument,
         style::{Style, Styleable, StyleableExt},
+        text,
     };
-    pub use crate::{component, node, style};
+    pub use crate::core::rstr;
+    pub use crate::{component, node, style, view};
 }

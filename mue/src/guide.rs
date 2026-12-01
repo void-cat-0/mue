@@ -48,6 +48,7 @@ pub mod reference {
     );
     guide!(controls, "../../docs/reference/controls.md");
     guide!(style_syntax, "../../docs/reference/style.md");
+    guide!(view_markup, "../../docs/reference/view-markup.md");
     guide!(focus_keyboard, "../../docs/reference/focus-and-keyboard.md");
     guide!(text_input, "../../docs/reference/text-input.md");
     guide!(touch_mobile, "../../docs/reference/mobile.md");
