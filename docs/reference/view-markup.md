@@ -12,6 +12,7 @@ freely.
 - [Reactive text](#reactive-text)
 - [State styles](#state-styles)
 - [Markup files](#markup-files)
+- [Markup at runtime](#markup-at-runtime)
 
 ## The view macro
 
@@ -175,5 +176,51 @@ let name = "Ada";
 let following = signal(false);
 let row = view_file!("views/profile.view");
 ```
+
+## Markup at runtime
+
+`mue_components::markup::Markup` reads the same grammar from text at
+runtime, so a page can change without a rebuild, or be edited live. A source
+only arranges registered pieces: elements name registered components,
+arguments are literals, `{name}` reads a value the application exposes, an
+`on_*` argument names a registered action, and `if` and `for` read exposed
+flags and lists. Logic stays in Rust.
+
+```rust
+use mue_components::markup::Markup;
+use mue_core::prelude::*;
+
+let count = signal(0);
+let mut ui = Markup::new();
+ui.display("count", count);
+ui.action("add", move || count.update(|n| *n += 1));
+let page = ui.build(r#"
+    vstack(gap = 8, style = { padding: 16px; align-items: center; }) {
+        "Clicked {count} times"
+        button("Add", primary = true, on_activate = "add")
+    }
+"#);
+assert!(page.is_ok());
+```
+
+| Markup | Means |
+| --- | --- |
+| `name(args) { children }` | A registered component; arguments and braces are optional. |
+| `"Text {value}"`, `{value}` | Text following exposed values. |
+| `gap = 8`, `primary = true`, `checked = {flag}` | A literal or exposed argument. |
+| `on_activate = "save"` | A registered action. |
+| `style = { padding: 12px; }` | Common style declarations (sizes, gaps, padding, margin, borders, radius, colors, font size and weight, flex). |
+| `if flag { .. } else { .. }`, `if !flag { .. }` | Shown while an exposed flag (or toggle) holds. |
+| `for item in list { "{item.title}" }` | One copy per record of an exposed list. |
+
+Expose values with `text`, `display` (any `Display`), `flag`, `toggle` (a
+`Signal<bool>` markup may change), `number`, and `list` (records of named
+text fields), and actions with `action`. Built-in components are `stack`,
+`vstack`, `hstack`, `wrap`, `center`, `box`, `text`, `heading`, `button`,
+`badge`, `switch`, `checkbox`, `progress`, and `spinner`; register more with
+`component`, reading arguments through `Args`. `build` resolves every name
+at once, so an unknown component, value, attribute, or action is an error
+with its line and column; `parse` and `instantiate` split the two steps.
+The playground's View markup page edits markup live.
 
 [guide-reference]: index.md

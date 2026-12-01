@@ -153,6 +153,7 @@ pub mod controls;
 pub mod directive;
 pub mod graphics;
 pub mod layout;
+pub mod markup;
 pub mod motion;
 pub mod overlay;
 pub mod state;

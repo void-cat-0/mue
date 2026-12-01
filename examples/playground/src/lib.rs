@@ -18,6 +18,7 @@ mod icons;
 #[path = "../../shared/halftone.rs"]
 mod halftone;
 mod layout;
+mod markup;
 mod motion;
 mod overlays;
 mod overview;
@@ -47,7 +48,7 @@ use mue_macroquad::{
 use std::rc::Rc;
 
 /// Every page: its title and the section of the navigation it belongs to.
-const PAGES: [(&str, &str); 17] = [
+const PAGES: [(&str, &str); 18] = [
     ("Overview", "Start"),
     ("Self tests", "Start"),
     ("Components", "Components"),
@@ -63,6 +64,7 @@ const PAGES: [(&str, &str); 17] = [
     ("Theme & media", "App"),
     ("Scenes", "App"),
     ("Style declarations", "App"),
+    ("View markup", "App"),
     ("Performance", "App"),
     ("Font licenses", "App"),
 ];
@@ -145,7 +147,8 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
         12 => theming::page(),
         13 => scenes::page(),
         14 => styles::page(),
-        15 => perf::page(),
+        15 => markup::page(),
+        16 => perf::page(),
         _ => fonts::licenses(),
     };
     let compact = responsive::compact();
