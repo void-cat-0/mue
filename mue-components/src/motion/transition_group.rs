@@ -144,7 +144,9 @@ struct Item {
     phase: Phase,
     /// 0 hidden .. 1 shown.
     progress: Signal<f32>,
-    /// Absolute placement while leaving (relative to the group).
+    /// Where a leaving item stays, in window coordinates: the group can move
+    /// meanwhile (a bottom-anchored stack shrinks upward from its end), and
+    /// the item must not move with it.
     pinned: Signal<Option<Rect>>,
     /// FLIP offset, measured by the item's own layout hook.
     flip: Rc<RefCell<Flip>>,
@@ -156,8 +158,32 @@ struct Flip {
     /// Offset the move started from and its progress (0..1).
     from: Vector,
     time: f32,
-    /// Last layout position relative to the group.
+    /// Last layout position relative to the group's top-left corner.
     last: Option<Rect>,
+    /// The same position's vertical offset from the group's bottom edge.
+    last_from_bottom: f32,
+}
+
+/// The group's rectangle in this frame and the one before, to tell which
+/// edge held still when its height changed.
+#[derive(Clone, Copy, Default)]
+struct GroupFrames {
+    previous: Option<Rect>,
+    current: Option<Rect>,
+}
+
+impl GroupFrames {
+    /// True when the group's top moved but its bottom stayed: it is
+    /// anchored at the bottom (a bottom toast stack), so positions must be
+    /// compared from there.
+    fn bottom_anchored(&self) -> bool {
+        match (self.previous, self.current) {
+            (Some(before), Some(now)) => {
+                (before.bottom() - now.bottom()).abs() < 0.5 && (before.y - now.y).abs() >= 0.5
+            }
+            _ => false,
+        }
+    }
 }
 
 struct State<K> {
@@ -218,11 +244,13 @@ where
             // publishes a parent before its children, so items read it fresh.
             let group_rect: Rc<RefCell<Option<mue_core::signal::ReadSignal<Rect>>>> =
                 Rc::new(RefCell::new(None));
+            let frames: Rc<std::cell::Cell<GroupFrames>> = Rc::default();
 
             // Reconcile the list: create entering items, mark leaving ones.
             {
                 let state = state.clone();
                 let group_rect = group_rect.clone();
+                let frames = frames.clone();
                 watch_effect(move || {
                     let values = list.get_clone();
                     untracked(|| {
@@ -247,6 +275,7 @@ where
                                         animation,
                                         if initial { 1. } else { 0. },
                                         group_rect.clone(),
+                                        frames.clone(),
                                         move_transition,
                                     )
                                 });
@@ -281,8 +310,17 @@ where
                                 };
                                 item.phase = Phase::Leaving(t);
                                 // Pin it where it was so the others can move in.
-                                let last = item.flip.borrow().last;
-                                item.pinned.set(last.or(Some(Rect::default())));
+                                let last = item.flip.borrow().last.unwrap_or_default();
+                                let origin = group_rect
+                                    .borrow()
+                                    .map(|rect| rect.get_untracked())
+                                    .unwrap_or_default();
+                                item.pinned.set(Some(Rect::new(
+                                    last.x + origin.x,
+                                    last.y + origin.y,
+                                    last.w,
+                                    last.h,
+                                )));
                                 if !state.leaving.contains(&key) {
                                     state.leaving.push(key);
                                 }
@@ -296,7 +334,22 @@ where
             }
             set_children(computed(move |_| refs.get_clone()).owned());
             use_container(style);
-            group_rect.replace(Some(mue_macroquad::node::use_rect()));
+            let rect = mue_macroquad::node::use_rect();
+            group_rect.replace(Some(rect));
+            // A parent's layout hook runs before its children's, so items
+            // see this frame's group rectangle and the previous one.
+            style.on_layout.append({
+                let frames = frames.clone();
+                move |_| {
+                    let now = rect.get_untracked();
+                    let mut f = frames.get();
+                    if f.current != Some(now) {
+                        f.previous = f.current;
+                        f.current = Some(now);
+                        frames.set(f);
+                    }
+                }
+            });
 
             // Advance enter, leave, and move animations.
             style.on_update.append({
@@ -377,12 +430,22 @@ fn build_item(
     animation: PresenceAnimation,
     initial: f32,
     group_rect: Rc<RefCell<Option<mue_core::signal::ReadSignal<Rect>>>>,
+    frames: Rc<std::cell::Cell<GroupFrames>>,
     move_transition: Transition,
 ) -> Item {
     let progress = signal(initial);
     let pinned: Signal<Option<Rect>> = signal(None);
     let shift = signal(Vector::ZERO);
     let flip = Rc::new(RefCell::new(Flip::default()));
+    // The pinned window position, relative to the group as it is now.
+    let placed = {
+        let group_rect = group_rect.clone();
+        computed(move |_| {
+            let pinned = pinned.get()?;
+            let origin = group_rect.borrow().map(|rect| rect.get()).unwrap_or_default();
+            Some(Rect::new(pinned.x - origin.x, pinned.y - origin.y, pinned.w, pinned.h))
+        })
+    };
     // A column so the item fills the wrapper's width, as it would unwrapped.
     let mut wrapper = flexbox()
         .flex_column()
@@ -393,9 +456,9 @@ fn build_item(
                 Position::Relative
             }
         }))
-        .inset_left(pinned.map(|pinned| pinned.map_or(Size::Auto, |rect| Size::Px(rect.x))))
-        .inset_top(pinned.map(|pinned| pinned.map_or(Size::Auto, |rect| Size::Px(rect.y))))
-        .width(pinned.map(|pinned| pinned.map_or(Size::Auto, |rect| Size::Px(rect.w))))
+        .inset_left(placed.map(|placed| placed.map_or(Size::Auto, |rect| Size::Px(rect.x))))
+        .inset_top(placed.map(|placed| placed.map_or(Size::Auto, |rect| Size::Px(rect.y))))
+        .width(placed.map(|placed| placed.map_or(Size::Auto, |rect| Size::Px(rect.w))))
         .transform(computed(move |_| {
             let p = progress.get().clamp(0., 1.);
             let hidden = 1. - p;
@@ -428,18 +491,25 @@ fn build_item(
                 return;
             };
             let relative = Rect::new(rect.x - origin.x, rect.y - origin.y, rect.w, rect.h);
+            let from_bottom = rect.y - origin.bottom();
             let mut flip = flip.borrow_mut();
-            if let Some(last) = flip.last
-                && (last.x != relative.x || last.y != relative.y)
-                && move_transition.duration() > 0.
-            {
-                // Start from where it is drawn now (mid-move included).
-                flip.from = Vector::new(last.x - relative.x, last.y - relative.y)
-                    + shift.get_untracked();
-                flip.time = 0.;
-                shift.set(flip.from);
+            if let Some(last) = flip.last {
+                let dx = last.x - relative.x;
+                // Compare from the edge that held still.
+                let dy = if frames.get().bottom_anchored() {
+                    flip.last_from_bottom - from_bottom
+                } else {
+                    last.y - relative.y
+                };
+                if (dx != 0. || dy != 0.) && move_transition.duration() > 0. {
+                    // Start from where it is drawn now (mid-move included).
+                    flip.from = Vector::new(dx, dy) + shift.get_untracked();
+                    flip.time = 0.;
+                    shift.set(flip.from);
+                }
             }
             flip.last = Some(relative);
+            flip.last_from_bottom = from_bottom;
         }
     };
     // FLIP: this hook runs once the item's new place is published and before
