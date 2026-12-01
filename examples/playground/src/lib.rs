@@ -21,12 +21,14 @@ mod layout;
 mod motion;
 mod overlays;
 mod overview;
+mod perf;
 mod pointer;
 #[path = "../../shared/responsive.rs"]
 mod responsive;
 mod scenes;
 mod scrolling;
 mod selftest;
+mod stress;
 mod styles;
 mod text_input;
 mod theming;
@@ -45,7 +47,7 @@ use mue_macroquad::{
 use std::rc::Rc;
 
 /// Every page: its title and the section of the navigation it belongs to.
-const PAGES: [(&str, &str); 16] = [
+const PAGES: [(&str, &str); 17] = [
     ("Overview", "Start"),
     ("Self tests", "Start"),
     ("Components", "Components"),
@@ -61,6 +63,7 @@ const PAGES: [(&str, &str); 16] = [
     ("Theme & media", "App"),
     ("Scenes", "App"),
     ("Style declarations", "App"),
+    ("Performance", "App"),
     ("Font licenses", "App"),
 ];
 
@@ -68,6 +71,14 @@ thread_local! {
     static FPS: Signal<u32> = Scope::null().run(|| signal(0));
     static SELECTED: Signal<usize> = Scope::null().run(|| signal(0));
     static FROSTED: Signal<bool> = Scope::null().run(|| signal(true));
+    /// Each page's scroll area, for the benchmark.
+    static SCROLLERS: Vec<ScrollAreaHandle> = (0..PAGES.len()).map(|_| ScrollAreaHandle::new()).collect();
+}
+
+/// Scroll page `index` by `delta` logical pixels, or to the top with
+/// `None`. Returns whether it can keep scrolling that way.
+pub fn scroll_page(index: usize, delta: Option<f32>) -> bool {
+    SCROLLERS.with(|scrollers| perf::scroll(&scrollers[index], delta))
 }
 
 /// Whether the header blurs the page under it. The blur renders the whole
@@ -121,11 +132,13 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
         12 => theming::page(),
         13 => scenes::page(),
         14 => styles::page(),
+        15 => perf::page(),
         _ => fonts::licenses(),
     };
     let compact = responsive::compact();
     let side = computed(move |_| Size::Px(responsive::scale() * if compact.get() { 16. } else { 24. }));
     scroll_area()
+        .handle(SCROLLERS.with(|scrollers| scrollers[index].clone()))
         .style(mue_macroquad::style! { width: 100%; height: 100%; })
         .options(ScrollOptions {
             touch: true,
@@ -202,7 +215,15 @@ pub async fn run() {
                 // The playground is one Scene; the Scenes page pushes others.
                 // Toasts live in the App's overlay, above every Scene.
                 let mut app = App::with_scene(scenes::UiScene::new(build_ui()));
-                app.set_overlay(themed_root(|| toaster().into_node()));
+                app.set_overlay(themed_root(|| {
+                    stack()
+                        .style(mue_macroquad::style! { width: 100%; height: 100%; gap: 0px; })
+                        .children((toaster(), perf::hud()))
+                        .into_node()
+                }));
+                if std::env::var_os("MUE_BENCH").is_some() {
+                    perf::start_bench(true);
+                }
                 real_app = Some(app);
                 loading_app = None;
                 font_db = None;
@@ -214,6 +235,9 @@ pub async fn run() {
             app.frame();
         }
         next_frame().await;
+        if real_app.is_some() {
+            perf::tick();
+        }
         frames += 1;
         let now = get_time();
         let elapsed = now - sampled_at;
@@ -493,13 +517,18 @@ fn top_bar(selected: Signal<usize>, compact: ReadSignal<bool>) -> Node {
                         .show_if(wide),
                 )),
             flexbox().style(mue_macroquad::style! { flex: 1; min-width: 0px; }),
-            text(fps().map(|fps| Rc::<str>::from(format!("{fps} fps")))).style(mue_macroquad::style! {
-                flex: none;
-                font-size: {f(12.)}; line-height: {u(16.)};
-                font-family: monospace;
-                color: {muted()};
-                text-wrap: {false};
-            }),
+            // Tapping the readout toggles the frame-cost HUD.
+            text(fps().map(|fps| Rc::<str>::from(format!("{fps} fps"))))
+                .style(mue_macroquad::style! {
+                    flex: none;
+                    font-size: {f(12.)}; line-height: {u(16.)};
+                    font-family: monospace;
+                    color: {muted()};
+                    text-wrap: {false};
+                    min-hit-size: 44px;
+                    cursor: pointer;
+                })
+                .on_activate(|| perf::hud_visible().update(|on| *on = !*on)),
             // Narrow windows navigate with the tabs and back.
             hstack()
                 .style(mue_macroquad::style! { flex: none; gap: {u(2.)}; align-items: center; })
