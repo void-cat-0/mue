@@ -13,21 +13,21 @@ const PAGE: &str = "Scrolling";
 
 fn stripe(n: usize, wide: bool) -> Node {
     center()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: none;
-            height: {u(48.)};
+            height: 3rem;
             border-radius: {mue_components::system::radius::MD};
             border-width: 1px;
             border-color: {border()};
             background: {if n.is_multiple_of(2) { raised() } else { panel_brush() }};
         })
         .style(if wide {
-            mue_macroquad::style! { width: {u(900.)}; }
+            style! { width: 56.25rem; }
         } else {
-            mue_macroquad::style! { width: 100%; }
+            style! { width: 100%; }
         })
-        .children(text(format!("Row {}", n + 1)).style(mue_macroquad::style! {
-            font-size: {f(15.)}; line-height: {u(22.)};
+        .children(text(format!("Row {}", n + 1)).style(style! {
+            font-size: 0.9375rem; line-height: 1.375rem;
             color: {foreground()};
         }))
         .into_node()
@@ -82,13 +82,13 @@ fn options_card() -> Node {
                 chain,
                 ..Default::default()
             })
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%;
-                height: {u(240.)};
+                height: 15rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {raised()};
             })
-            .content_style(mue_macroquad::style! { gap: {u(8.)}; padding: {(u(12.),)}; })
+            .content_style(style! { gap: 0.5rem; padding: 0.75rem; })
             .children((0..20).map(|n| stripe(n, wide)).collect::<Vec<_>>())
             .into_node()
     });
@@ -130,14 +130,14 @@ fn handle_card() -> Node {
             if n == 29 {
                 center()
                     .node_handle(target)
-                    .style(mue_macroquad::style! {
+                    .style(style! {
                         width: 100%; flex: none;
-                        height: {u(48.)};
+                        height: 3rem;
                         border-radius: {mue_components::system::radius::MD};
                         background: {nav_selected().0};
                     })
-                    .children(text("Row 30, the target").style(mue_macroquad::style! {
-                        font-size: {f(15.)}; line-height: {u(22.)};
+                    .children(text("Row 30, the target").style(style! {
+                        font-size: 0.9375rem; line-height: 1.375rem;
                         color: {nav_selected().1};
                     }))
                     .into_node()
@@ -158,13 +158,13 @@ fn handle_card() -> Node {
             )),
             scroll_area()
                 .handle(list)
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    height: {u(220.)};
+                    height: 13.75rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                 })
-                .content_style(mue_macroquad::style! { gap: {u(8.)}; padding: {(u(12.),)}; })
+                .content_style(style! { gap: 0.5rem; padding: 0.75rem; })
                 .children(rows),
         ),
     )
@@ -197,17 +197,17 @@ fn feed_card() -> Node {
         };
         swipe_actions(
             stack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    padding: {(u(14.), u(10.))};
-                    gap: {u(2.)};
+                    padding: 0.875rem 0.625rem;
+                    gap: 0.125rem;
                     background: {panel_brush()};
                     border-bottom-width: 1px;
                     border-color: {border()};
                 })
                 .children((
-                    text(format!("Message {id}")).style(mue_macroquad::style! {
-                        font-size: {f(15.)}; line-height: {u(21.)};
+                    text(format!("Message {id}")).style(style! {
+                        font-size: 0.9375rem; line-height: 1.3125rem;
                         color: {foreground()};
                     }),
                     hint("Swipe left to delete, right to archive"),
@@ -215,12 +215,12 @@ fn feed_card() -> Node {
         )
         .leading(
             button("Archive")
-                .style(mue_macroquad::style! { border-radius: 0px; min-width: {u(88.)}; background: #2d6cdf; })
+                .style(style! { border-radius: 0px; min-width: 5.5rem; background: #2d6cdf; })
                 .on_activate(move || log_event(format!("message {id} archived"))),
         )
         .trailing(
             button("Delete")
-                .style(mue_macroquad::style! { border-radius: 0px; min-width: {u(88.)}; background: #c0392b; })
+                .style(style! { border-radius: 0px; min-width: 5.5rem; background: #c0392b; })
                 .on_activate(remove),
         )
         .on_full_swipe_trailing(remove)
@@ -264,9 +264,9 @@ fn feed_card() -> Node {
                         status.set(format!("{} messages", mails.get_clone_untracked().len()));
                     });
                 })
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    height: {u(320.)};
+                    height: 20rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                 })
@@ -278,18 +278,18 @@ fn feed_card() -> Node {
 fn nested_card() -> Node {
     let card_view = |n: usize| {
         center()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 flex: none;
-                width: {u(150.)};
-                height: {u(100.)};
+                width: 9.375rem;
+                height: 6.25rem;
                 border-radius: {mue_components::system::radius::MD};
                 border-width: 1px;
                 border-color: {border()};
                 background: {raised()};
             })
             .children(
-                text(format!("Card {}", n + 1)).style(mue_macroquad::style! {
-                    font-size: {f(15.)}; line-height: {u(22.)};
+                text(format!("Card {}", n + 1)).style(style! {
+                    font-size: 0.9375rem; line-height: 1.375rem;
                     color: {foreground()};
                 }),
             )
@@ -305,8 +305,8 @@ fn nested_card() -> Node {
                 scrollbars: false,
                 ..Default::default()
             })
-            .style(mue_macroquad::style! { width: 100%; height: {u(116.)}; })
-            .content_style(mue_macroquad::style! { gap: {u(10.)}; padding: {(u(0.), u(8.))}; })
+            .style(style! { width: 100%; height: 7.25rem; })
+            .content_style(style! { gap: 0.625rem; padding: 0px 0.5rem; })
             .children((0..12).map(card_view).collect::<Vec<_>>()),
     )
 }

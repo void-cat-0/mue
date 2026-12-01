@@ -47,10 +47,10 @@ fn transitions_card() -> Node {
             row((big_control, round_control, warm_control, faded_control)),
             row((moved_control, turned_control, tilted_control)),
             center()
-                .style(mue_macroquad::style! { width: 100%; height: {u(240.)}; })
+                .style(style! { width: 100%; height: 15rem; })
                 .children(
                     center()
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             width: {super::responsive::ui(big.select(220., 140.))};
                             height: {super::responsive::ui(big.select(150., 96.))};
                             border-radius: {round.select(60., 10.)};
@@ -59,8 +59,8 @@ fn transitions_card() -> Node {
                             transform: {transform};
                             transition: {curve};
                         })
-                        .children(text("mue").style(mue_macroquad::style! {
-                            font-size: {f(22.)}; line-height: {u(30.)};
+                        .children(text("mue").style(style! {
+                            font-size: 1.375rem; line-height: 1.875rem;
                             font-weight: 700;
                             color: #131720;
                         })),
@@ -83,17 +83,17 @@ fn presence_card() -> Node {
     let panel = keyed(animation, move |animation| {
         presence(shown, || {
             center()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    height: {u(72.)};
-                    padding: {(u(12.),)};
+                    height: 4.5rem;
+                    padding: 0.75rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {BLUE};
                 })
                 .children(
                     text("Mounted while shown, unmounted after the exit animation").style(
-                        mue_macroquad::style! {
-                            font-size: {f(14.)}; line-height: {u(20.)};
+                        style! {
+                            font-size: 0.875rem; line-height: 1.25rem;
                             color: #131720;
                             text-align: center;
                         },
@@ -101,7 +101,7 @@ fn presence_card() -> Node {
                 )
         })
         .animation(*animation)
-        .style(mue_macroquad::style! { width: 100%; })
+        .style(style! { width: 100%; })
         .into_node()
     });
     card(
@@ -114,7 +114,7 @@ fn presence_card() -> Node {
                     .on_activate(move || shown.toggle()),
             )),
             flexbox()
-                .style(mue_macroquad::style! { width: 100%; min-height: {u(72.)}; })
+                .style(style! { width: 100%; min-height: 4.5rem; })
                 .children(panel),
         ),
     )
@@ -184,29 +184,29 @@ fn list_card() -> Node {
         |item: &Item| {
             let tone = item.hue;
             hstack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    padding: {(u(12.), u(8.))};
-                    gap: {u(10.)};
+                    padding: 0.75rem 0.5rem;
+                    gap: 0.625rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                     align-items: center;
                 })
                 .children((
-                    flexbox().style(mue_macroquad::style! {
-                        width: {u(14.)}; height: {u(14.)};
+                    flexbox().style(style! {
+                        width: 0.875rem; height: 0.875rem;
                         border-radius: 9999px;
                         background: {mue_macroquad::paint::color::Color::from_rgba(120 + tone / 2, 140, 255 - tone / 2, 255)};
                     }),
-                    text(format!("Item #{}", item.id)).style(mue_macroquad::style! {
-                        font-size: {f(14.)}; line-height: {u(20.)};
+                    text(format!("Item #{}", item.id)).style(style! {
+                        font-size: 0.875rem; line-height: 1.25rem;
                         color: {foreground()};
                     }),
                 ))
         },
     )
     .animation(PresenceAnimation::fade().slide(-16., 0.))
-    .style(mue_macroquad::style! { width: 100%; gap: {u(6.)}; flex-direction: column; });
+    .style(style! { width: 100%; gap: 0.375rem; flex-direction: column; });
     card(
         "Animated list",
         (
@@ -237,14 +237,14 @@ fn springs_card() -> Node {
             // The ball's left edge as a fraction of the free track width.
             let progress = animated::<f32>(right.map(|right| if right { 1_f32 } else { 0. }), curve);
             stack()
-                .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(4.)}; })
+                .style(style! { width: 100%; min-width: 0px; gap: 0.25rem; })
                 .children((
                     hint(label),
                     flexbox()
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             position: relative;
                             width: 100%;
-                            height: {u(28.)};
+                            height: 1.75rem;
                             border-radius: 9999px;
                             background: {raised()};
                         })
@@ -254,8 +254,8 @@ fn springs_card() -> Node {
                                 .inset_top(Size::Px(0.))
                                 // Percent insets resolve against the track width.
                                 .inset_left(progress.map(|p| Size::Percent(p * 100.)))
-                                .style(mue_macroquad::style! {
-                                    width: {u(28.)}; height: {u(28.)};
+                                .style(style! {
+                                    width: 1.75rem; height: 1.75rem;
                                     border-radius: 9999px;
                                     background: {color};
                                 })
@@ -275,7 +275,7 @@ fn springs_card() -> Node {
                 .primary(true)
                 .on_activate(move || right.toggle()),)),
             stack()
-                .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(10.)}; })
+                .style(style! { width: 100%; min-width: 0px; gap: 0.625rem; })
                 .children(lanes),
         ),
     )
@@ -311,8 +311,8 @@ fn stagger_card() -> Node {
             let hue = index as f32 / COUNT as f32;
             let color = ACCENT_A.lerp(CORAL, hue);
             flexbox()
-                .style(mue_macroquad::style! {
-                    height: {u(36.)};
+                .style(style! {
+                    height: 2.25rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {color};
                 })
@@ -333,9 +333,9 @@ fn stagger_card() -> Node {
             step_control,
             row((button("Play").primary(true).on_activate(play),)),
             grid()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    gap: {u(8.)};
+                    gap: 0.5rem;
                     grid-template-columns: repeat(8, 1fr);
                 })
                 .children(tiles),
@@ -368,9 +368,9 @@ fn clock_card() -> Node {
                 .absolute()
                 .inset_left(Size::Percent(50.))
                 .inset_top(Size::Percent(50.))
-                .style(mue_macroquad::style! {
-                    width: {u(14.)}; height: {u(14.)};
-                    margin-left: {u(-7.)}; margin-top: {u(-7.)};
+                .style(style! {
+                    width: 0.875rem; height: 0.875rem;
+                    margin-left: -0.4375rem; margin-top: -0.4375rem;
                     border-radius: 9999px;
                     background: {color};
                 })
@@ -389,7 +389,7 @@ fn clock_card() -> Node {
     let bars = (0..16)
         .map(|index| {
             flexbox()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     flex: 1;
                     border-radius: 9999px;
                 })
@@ -407,21 +407,21 @@ fn clock_card() -> Node {
             running_control,
             row((
                 flexbox()
-                    .style(mue_macroquad::style! {
+                    .style(style! {
                         position: relative;
                         flex: none;
-                        width: {u(150.)}; height: {u(150.)};
+                        width: 9.375rem; height: 9.375rem;
                         border-radius: {mue_components::system::radius::LG};
                         background: {raised()};
                     })
                     .children(dots),
                 hstack()
-                    .style(mue_macroquad::style! {
+                    .style(style! {
                         flex: 1;
-                        min-width: {u(180.)};
-                        height: {u(150.)};
-                        padding: {(u(14.),)};
-                        gap: {u(5.)};
+                        min-width: 11.25rem;
+                        height: 9.375rem;
+                        padding: 0.875rem;
+                        gap: 0.3125rem;
                         align-items: flex-end;
                         border-radius: {mue_components::system::radius::LG};
                         background: {raised()};
@@ -437,14 +437,14 @@ fn layout_motion_card() -> Node {
     let lines = signal(2usize);
     let growing = auto_height(stack().children(keyed(*lines, |count| {
         stack()
-            .style(mue_macroquad::style! { width: 100%; gap: {u(6.)}; padding: {(u(10.),)}; })
+            .style(style! { width: 100%; gap: 0.375rem; padding: 0.625rem; })
             .children(
                 (0..*count)
                     .map(|i| text(Rc::<str>::from(format!("Line {}", i + 1))).into_node())
                     .collect::<Vec<_>>(),
             )
     })))
-    .style(mue_macroquad::style! {
+    .style(style! {
         width: 100%;
         border-radius: {mue_components::system::radius::MD};
         background: {raised()};
@@ -455,10 +455,10 @@ fn layout_motion_card() -> Node {
     let counter = |kept: bool| {
         let count = signal(0u32);
         stack()
-            .style(mue_macroquad::style! { gap: {u(6.)}; padding: {(u(10.),)}; border-radius: {mue_components::system::radius::MD}; background: {raised()}; })
+            .style(style! { gap: 0.375rem; padding: 0.625rem; border-radius: {mue_components::system::radius::MD}; background: {raised()}; })
             .children((
                 text(if kept { "keep_mounted(true)" } else { "rebuilt when shown" })
-                    .style(mue_macroquad::style! { font-size: {f(12.)}; color: {muted()}; }),
+                    .style(style! { font-size: 0.75rem; color: {muted()}; }),
                 button(count.map(|n| Rc::<str>::from(format!("Count {n}"))))
                     .size(mue_components::system::ControlSize::Sm)
                     .on_activate(move || count.update(|n| *n += 1)),

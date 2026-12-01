@@ -80,10 +80,10 @@ fn layout_card() -> Node {
             row((bold_control, italic_control, underline_control)),
             row((strike_control, spacing_control, paragraph_control)),
             text(SAMPLE)
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%; min-width: 0px;
-                    height: {u(190.)};
-                    padding: {(u(12.),)};
+                    height: 11.875rem;
+                    padding: 0.75rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                     color: {foreground()};
@@ -109,31 +109,31 @@ fn layout_card() -> Node {
 fn scripts_card() -> Node {
     let sample = |label: &'static str, content: &'static str, rtl: bool| {
         hstack()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%; min-width: 0px;
-                gap: {u(12.)};
-                padding: {(u(10.), u(6.))};
+                gap: 0.75rem;
+                padding: 0.625rem 0.375rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {raised()};
                 align-items: center;
             })
             .children((
-                text(label).style(mue_macroquad::style! {
-                    flex: none; width: {u(84.)};
-                    font-size: {f(12.)}; line-height: {u(18.)};
+                text(label).style(style! {
+                    flex: none; width: 5.25rem;
+                    font-size: 0.75rem; line-height: 1.125rem;
                     color: {muted()};
                 }),
                 text(content).style(if rtl {
-                    mue_macroquad::style! {
+                    style! {
                         flex: 1; min-width: 0px;
-                        font-size: {f(18.)}; line-height: {u(28.)};
+                        font-size: 1.125rem; line-height: 1.75rem;
                         text-align: right;
                         color: {foreground()};
                     }
                 } else {
-                    mue_macroquad::style! {
+                    style! {
                         flex: 1; min-width: 0px;
-                        font-size: {f(18.)}; line-height: {u(28.)};
+                        font-size: 1.125rem; line-height: 1.75rem;
                         color: {foreground()};
                     }
                 }),
@@ -143,7 +143,7 @@ fn scripts_card() -> Node {
     card(
         "Scripts and font fallback",
         stack()
-            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(6.)}; })
+            .style(style! { width: 100%; min-width: 0px; gap: 0.375rem; })
             .children((
                 sample(
                     "Latin",
@@ -171,7 +171,7 @@ fn scripts_card() -> Node {
 
 fn headings_card() -> Node {
     let level = |level: HeadingLevel, name: &'static str, size: f32| {
-        heading(name).level(level).style(mue_macroquad::style! {
+        heading(name).level(level).style(style! {
             font-size: {f(size)};
             line-height: {u(size * 1.3)};
             color: {foreground()};
@@ -180,7 +180,7 @@ fn headings_card() -> Node {
     card(
         "Headings",
         stack()
-            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(4.)}; })
+            .style(style! { width: 100%; min-width: 0px; gap: 0.25rem; })
             .children((
                 level(HeadingLevel::H1, "Heading 1", 32.),
                 level(HeadingLevel::H2, "Heading 2", 26.),
@@ -203,8 +203,8 @@ fn rich_card() -> Node {
     );
     let (tabs, tabs_control) = segmented("Tab width", vec![("4", 4u16), ("2", 2), ("8", 8)]);
     let body = || {
-        mue_macroquad::style! {
-            font-size: {f(15.)}; line-height: {u(22.)};
+        style! {
+            font-size: 0.9375rem; line-height: 1.375rem;
             color: {foreground()};
         }
     };
@@ -212,34 +212,34 @@ fn rich_card() -> Node {
         "Rich text",
         (
             row((
-                code("let answer = 42;").style(mue_macroquad::style! {
-                    font-size: {f(14.)}; line-height: {u(22.)};
-                    padding: {(u(6.), u(2.))};
-                    border-radius: {u(4.)};
+                code("let answer = 42;").style(style! {
+                    font-size: 0.875rem; line-height: 1.375rem;
+                    padding: 0.375rem 0.125rem;
+                    border-radius: 0.25rem;
                 }),
                 em("Emphasis").style(body()),
                 link("A link").style(body()).on_activate(|| log_event("link activated")),
             )),
             blockquote("Somewhere, something incredible is waiting to be known.").style(
-                mue_macroquad::style! {
-                    font-size: {f(16.)}; line-height: {u(24.)};
-                    padding-left: {u(14.)};
+                style! {
+                    font-size: 1rem; line-height: 1.5rem;
+                    padding-left: 0.875rem;
                     color: {foreground()};
                 },
             ),
             tabs_control,
             code_block("fn main() {\n\tlet greeting = \"hello\";\n\tprintln!(\"{greeting}\");\n}")
                 .tab_width(tabs)
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    font-size: {f(14.)}; line-height: {u(21.)};
-                    padding: {(u(12.),)};
-                    border-radius: {u(6.)};
+                    font-size: 0.875rem; line-height: 1.3125rem;
+                    padding: 0.75rem;
+                    border-radius: 0.375rem;
                 }),
             marker_control,
-            list().marker(marker).style(mue_macroquad::style! {
-                gap: {u(4.)};
-                font-size: {f(15.)}; line-height: {u(22.)};
+            list().marker(marker).style(style! {
+                gap: 0.25rem;
+                font-size: 0.9375rem; line-height: 1.375rem;
             }).children((
                 text("First item").style(body()),
                 text("Second item").style(body()),

@@ -111,10 +111,10 @@ pub fn licenses() -> Node {
             .map(|(notice, title)| {
                 card(
                     title,
-                    text(*notice).style(mue_macroquad::style! {
+                    text(*notice).style(style! {
                         width: 100%;
-                        font-size: {f(12.)};
-                        line-height: {u(18.)};
+                        font-size: 0.75rem;
+                        line-height: 1.125rem;
                         font-family: monospace;
                         color: {muted()};
                     }),

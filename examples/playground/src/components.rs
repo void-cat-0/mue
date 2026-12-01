@@ -43,8 +43,8 @@ fn show<T: Clone + 'static>(
 /// A small caption above a group of examples.
 fn caption(label: &'static str) -> Node {
     text(label)
-        .style(mue_macroquad::style! {
-            font-size: {f(12.)}; line-height: {u(16.)};
+        .style(style! {
+            font-size: 0.75rem; line-height: 1rem;
             font-weight: 600;
             color: {muted()};
         })
@@ -54,7 +54,7 @@ fn caption(label: &'static str) -> Node {
 /// A column of captioned groups.
 fn groups(children: impl IntoChildren) -> Node {
     stack()
-        .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(12.)}; })
+        .style(style! { width: 100%; min-width: 0px; gap: 0.75rem; })
         .children(children)
         .into_node()
 }
@@ -118,7 +118,7 @@ fn buttons_card() -> Node {
             )),
             button("Full width").full_width(true).variant(ButtonVariant::Subtle).palette(Palette::Purple).on_activate(press("Full width")),
             caption("Groups"),
-            stack().style(mue_macroquad::style! { gap: {u(10.)}; align-items: flex-start; }).children((
+            stack().style(style! { gap: 0.625rem; align-items: flex-start; }).children((
                 button_group(vec![
                     button("Day").on_activate(press("Day")),
                     button("Week").on_activate(press("Week")),
@@ -153,7 +153,7 @@ fn inputs_card() -> Node {
                 .iter()
                 .map(|(label, size)| {
                     flexbox()
-                        .style(mue_macroquad::style! { flex: 1; min-width: {u(140.)}; })
+                        .style(style! { flex: 1; min-width: 8.75rem; })
                         .children(
                             input()
                                 .model(name)
@@ -259,7 +259,7 @@ fn choices_card() -> Node {
                     }
                 }),
             stack()
-                .style(mue_macroquad::style! { padding-left: {u(24.)}; gap: {u(6.)}; })
+                .style(style! { padding-left: 1.5rem; gap: 0.375rem; })
                 .children(
                     items
                         .iter()
@@ -327,8 +327,8 @@ fn slider_card() -> Node {
                 mono(show(*opacity, |v| format!("opacity {v:.2}"))),
             )),
             flexbox()
-                .style(mue_macroquad::style! {
-                    width: 100%; height: {u(28.)};
+                .style(style! {
+                    width: 100%; height: 1.75rem;
                     border-radius: {mue_components::system::radius::MD};
                     opacity: {opacity};
                 })
@@ -431,7 +431,7 @@ fn badges_card() -> Node {
     )
     .animation(PresenceAnimation::fade().scale(0.6))
     // In a row, the group's item wrappers collapse to a sliver; stack the tags.
-    .style(mue_macroquad::style! { width: 100%; flex-direction: column; gap: {u(6.)}; align-items: flex-start; });
+    .style(style! { width: 100%; flex-direction: column; gap: 0.375rem; align-items: flex-start; });
     card(
         "Badges and tags",
         groups((
@@ -601,7 +601,7 @@ fn alerts_card() -> Node {
             })
             .animation(PresenceAnimation::fade().slide(16., 0.))
             .collapse(true)
-            .style(mue_macroquad::style! { width: 100%; }),
+            .style(style! { width: 100%; }),
             row((button("Restore alert")
                 .size(ControlSize::Sm)
                 .disabled(dismissed.map(|gone| !gone))
@@ -730,14 +730,14 @@ fn people_card() -> Node {
             caption("Skeleton"),
             switch().checked(loaded).label("Loaded").size(ControlSize::Sm),
             hstack()
-                .style(mue_macroquad::style! { width: 100%; gap: {u(14.)}; align-items: flex-start; })
+                .style(style! { width: 100%; gap: 0.875rem; align-items: flex-start; })
                 .children((
                     skeleton_circle(AvatarSize::Lg.rem()).loaded(loaded).children(avatar().name("Grace Hopper").size(AvatarSize::Lg)),
                     stack()
-                        .style(mue_macroquad::style! { flex: 1; min-width: 0px; gap: {u(8.)}; })
+                        .style(style! { flex: 1; min-width: 0px; gap: 0.5rem; })
                         .children((
-                            skeleton().loaded(loaded).children(text("Grace Hopper").style(mue_macroquad::style! {
-                                font-size: {f(16.)}; line-height: {u(22.)}; font-weight: 700; color: {foreground()};
+                            skeleton().loaded(loaded).children(text("Grace Hopper").style(style! {
+                                font-size: 1rem; line-height: 1.375rem; font-weight: 700; color: {foreground()};
                             })),
                             skeleton_text().lines(3).loaded(loaded).children(hint(
                                 "Computer scientist and United States Navy rear admiral. She wrote the first compiler and helped design COBOL.",
@@ -756,32 +756,32 @@ fn dialog_card() -> Node {
     let dialog = overlay_host(
         open,
         stack()
-            .style(mue_macroquad::style! {
-                width: {u(360.)};
+            .style(style! {
+                width: 22.5rem;
                 max-width: 92vw;
-                padding: {(u(22.),)};
-                gap: {u(14.)};
+                padding: 1.375rem;
+                gap: 0.875rem;
                 border-radius: {mue_components::system::radius::LG};
                 border-width: 1px;
                 border-color: {border()};
                 background: {panel_brush()};
-                font-size: {f(15.)};
+                font-size: 0.9375rem;
             })
             .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
             .children((
                 hstack()
-                    .style(mue_macroquad::style! { width: 100%; gap: {u(10.)}; align-items: center; })
+                    .style(style! { width: 100%; gap: 0.625rem; align-items: center; })
                     .children((
                         avatar().name(name.map(|name| Rc::<str>::from(name.as_str()))).size(AvatarSize::Md),
-                        heading("Profile").level(HeadingLevel::H4).style(mue_macroquad::style! {
-                            flex: 1; font-size: {f(18.)}; line-height: {u(24.)}; color: {foreground()};
+                        heading("Profile").level(HeadingLevel::H4).style(style! {
+                            flex: 1; font-size: 1.125rem; line-height: 1.5rem; color: {foreground()};
                         }),
                         icon_button(ico("close")).size(ControlSize::Sm).on_activate(move || open.set(false)),
                     )),
                 input().model(name).placeholder("Your name"),
                 checkbox().checked(newsletter).label("Send me the newsletter"),
                 hstack()
-                    .style(mue_macroquad::style! { width: 100%; gap: {u(8.)}; justify-content: flex-end; })
+                    .style(style! { width: 100%; gap: 0.5rem; justify-content: flex-end; })
                     .children((
                         button("Cancel").variant(ButtonVariant::Ghost).on_activate(move || open.set(false)),
                         button("Save profile")
@@ -856,18 +856,18 @@ fn disclosure_card() -> Node {
             row((
                 select([("Vanilla", "vanilla"), ("Chocolate", "chocolate"), ("Strawberry", "strawberry"), ("Pistachio", "pistachio")])
                     .value(flavor)
-                    .style(mue_macroquad::style! { width: {u(200.)}; }),
+                    .style(style! { width: 12.5rem; }),
                 number_input(quantity).min(0.).max(10.)
-                    .style(mue_macroquad::style! { width: {u(120.)}; }),
+                    .style(style! { width: 7.5rem; }),
                 number_input(price).min(0.).step(0.25).precision(2)
-                    .style(mue_macroquad::style! { width: {u(140.)}; }),
+                    .style(style! { width: 8.75rem; }),
             )),
             caption("Popover"),
             row((
                 popover(button("Details").variant(ButtonVariant::Outline))
                     .has_arrow(true)
                     .children((
-                        text("Shipping").style(mue_macroquad::style! { font-weight: 600; }),
+                        text("Shipping").style(style! { font-weight: 600; }),
                         text("Arrives Tuesday. Press outside, Escape, or the button again to close."),
                         button("Track parcel").size(ControlSize::Sm).primary(true),
                     )),
@@ -892,9 +892,9 @@ fn disclosure_card() -> Node {
                 let placement = *placement;
                 drawer(
                     drawer_open,
-                    stack().style(mue_macroquad::style! { gap: {u(12.)}; }).children((
-                        heading("Filters").level(HeadingLevel::H4).style(mue_macroquad::style! {
-                            font-size: {f(18.)}; line-height: {u(24.)};
+                    stack().style(style! { gap: 0.75rem; }).children((
+                        heading("Filters").level(HeadingLevel::H4).style(style! {
+                            font-size: 1.125rem; line-height: 1.5rem;
                         }),
                         checkbox().label("In stock only"),
                         checkbox().label("Free shipping"),
@@ -908,10 +908,10 @@ fn disclosure_card() -> Node {
             caption("Stat and kbd"),
             row((
                 stat("Sales", "£ 340.20").help("Feb 12 – Feb 28").change(StatChange::Increase, "23.4%"),
-                separator().orientation(Orientation::Vertical).style(mue_macroquad::style! { height: {u(56.)}; }),
+                separator().orientation(Orientation::Vertical).style(style! { height: 3.5rem; }),
                 stat("Returns", "12").change(StatChange::Decrease, "4.1%"),
                 hstack()
-                    .style(mue_macroquad::style! { gap: {u(4.)}; align-items: center; })
+                    .style(style! { gap: 0.25rem; align-items: center; })
                     .children((kbd("Ctrl"), text("+"), kbd("Shift"), text("+"), kbd("K"))),
             )),
             mono(summary),

@@ -131,13 +131,13 @@ fn touch_card() -> Node {
                 .absolute()
                 .inset_left(position.map(|p| Size::Px(p.x - 28.)))
                 .inset_top(position.map(|p| Size::Px(p.y - 28.)))
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 56px; height: 56px;
                     border-radius: 28px;
                     background: {index.map(|i| mue_macroquad::paint::shader::Brush::Solid(if i % 2 == 0 { BLUE } else { CORAL }))};
                 })
                 .children(text(index.map(|i| Rc::<str>::from(format!("{}", i + 1)))).style(
-                    mue_macroquad::style! { font-size: 18px; line-height: 24px; color: #131720; },
+                    style! { font-size: 18px; line-height: 24px; color: #131720; },
                 ))
         },
     );
@@ -163,10 +163,10 @@ fn touch_card() -> Node {
                 peak,
                 style: Style::new(),
             }
-            .style(mue_macroquad::style! {
+            .style(style! {
                 position: relative;
                 width: 100%;
-                height: {u(260.)};
+                height: 16.25rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {raised()};
                 overflow: hidden;
@@ -175,8 +175,8 @@ fn touch_card() -> Node {
             })
             .children((
                 text("Touch with several fingers")
-                    .style(mue_macroquad::style! {
-                        font-size: {f(13.)}; line-height: {u(19.)};
+                    .style(style! {
+                        font-size: 0.8125rem; line-height: 1.1875rem;
                         color: {muted()};
                     })
                     .show_if(touches.map(|list| list.is_empty())),
@@ -197,10 +197,10 @@ fn press_card() -> Node {
     card(
         "Tap, long press, hover, and press state",
         link_overlay()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%; min-width: 0px;
-                padding: {(u(16.),)};
-                gap: {u(6.)};
+                padding: 1rem;
+                gap: 0.375rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {raised()};
             })
@@ -214,7 +214,7 @@ fn press_card() -> Node {
                 log_event("panel long press");
             })
             .with_hovered(move |view, hover| {
-                view.style(mue_macroquad::style! {
+                view.style(style! {
                     border-width: 2px;
                     border-color: {hover.map(|on| mue_macroquad::paint::shader::Brush::Solid(if on { BLUE } else { mue_macroquad::paint::color::Color::TRANSPARENT }))};
                 })
@@ -229,7 +229,7 @@ fn press_card() -> Node {
                         ))
                     })),
                     link(child.map(|n| Rc::<str>::from(format!("Nested link ({n}×)"))))
-                        .style(mue_macroquad::style! { font-size: {f(14.)}; line-height: {u(20.)}; })
+                        .style(style! { font-size: 0.875rem; line-height: 1.25rem; })
                         .on_activate(move || {
                             child.update(|n| *n += 1);
                             log_event("nested link tap");
@@ -246,15 +246,15 @@ fn gestures_card() -> Node {
     let pan = signal(Vector::ZERO);
     let pad = |label: &'static str| {
         center()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 flex: 1;
-                min-width: {u(150.)};
-                height: {u(120.)};
+                min-width: 9.375rem;
+                height: 7.5rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {raised()};
             })
-            .children(text(label).style(mue_macroquad::style! {
-                font-size: {f(15.)}; line-height: {u(22.)};
+            .children(text(label).style(style! {
+                font-size: 0.9375rem; line-height: 1.375rem;
                 color: {muted()};
             }))
     };
@@ -305,9 +305,9 @@ fn map_card() -> Node {
         "Map-style transform",
         (
             scroll_area()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    height: {u(300.)};
+                    height: 18.75rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                 })
@@ -318,7 +318,7 @@ fn map_card() -> Node {
                     chain: false,
                     ..Default::default()
                 })
-                .content_style(mue_macroquad::style! {
+                .content_style(style! {
                     width: 100%; height: 100%;
                     align-items: center; justify-content: center;
                 })
@@ -341,7 +341,7 @@ fn map_card() -> Node {
                 .children(
                     image(deer)
                         .object_contain()
-                        .style(mue_macroquad::style! { width: 70%; height: 70%; flex: none; })
+                        .style(style! { width: 70%; height: 70%; flex: none; })
                         .transform_list(transform),
                 ),
             row((
@@ -385,15 +385,15 @@ fn cursor_card() -> Node {
         .into_iter()
         .map(|(label, cursor)| {
             surface()
-                .style(mue_macroquad::style! { padding: {(u(10.), u(8.))}; align-items: center; })
+                .style(style! { padding: 0.625rem 0.5rem; align-items: center; })
                 .cursor(cursor)
-                .children(text(label).style(mue_macroquad::style! { font-size: {f(12.)}; color: {muted()}; }))
+                .children(text(label).style(style! { font-size: 0.75rem; color: {muted()}; }))
         })
         .collect::<Vec<_>>();
     // Wheel: the box takes vertical scrolling for itself, the rest goes on.
     let wheel = signal(Vector::ZERO);
     let wheel_box = surface()
-        .style(mue_macroquad::style! { width: 100%; height: {u(70.)}; justify-content: center; align-items: center; })
+        .style(style! { width: 100%; height: 4.375rem; justify-content: center; align-items: center; })
         .on_wheel_event(move |event| {
             wheel.update(|total| *total += event.delta);
             event.consume_delta(Vector::new(0., event.delta.y));
@@ -404,7 +404,7 @@ fn cursor_card() -> Node {
     // A 10-pixel dot with a 16-pixel hit slop on every side.
     let taps = signal(0u32);
     let dot = flexbox()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 10px; height: 10px; border-radius: 9999px; background: {accent_brush()};
         })
         .hit_slop(16.)
@@ -415,31 +415,31 @@ fn cursor_card() -> Node {
     let layered = |index: usize, x: f32, color: mue_macroquad::paint::color::Color| {
         flexbox()
             .absolute()
-            .style(mue_macroquad::style! {
-                top: {u(x * 0.4)}; left: {u(x)}; width: {u(110.)}; height: {u(60.)};
+            .style(style! {
+                top: {u(x * 0.4)}; left: {u(x)}; width: 6.875rem; height: 3.75rem;
                 border-radius: {mue_components::system::radius::MD};
-                padding: {(u(8.),)};
+                padding: 0.5rem;
             })
             .background(mue_macroquad::paint::shader::Brush::Solid(color))
             .z_index(front.map(move |front| if front == index { 1 } else { 0 }))
             .on_tap(move |_| front.set(index))
             .children(text(if index == 0 { "A: tap to raise" } else { "B: tap to raise" }).style(
-                mue_macroquad::style! { font-size: {f(12.)}; color: #ffffff; },
+                style! { font-size: 0.75rem; color: #ffffff; },
             ))
     };
     let stacked = flexbox()
-        .style(mue_macroquad::style! { position: relative; width: {u(200.)}; height: {u(100.)}; })
+        .style(style! { position: relative; width: 12.5rem; height: 6.25rem; })
         .children((layered(0, 0., BLUE), layered(1, 60., CORAL)));
     // Rotation around different origins on hover.
     let pivot = |label: &'static str, origin: TransformOrigin| {
         surface()
-            .style(mue_macroquad::style! { width: {u(70.)}; height: {u(44.)}; justify-content: center; align-items: center; })
+            .style(style! { width: 4.375rem; height: 2.75rem; justify-content: center; align-items: center; })
             .transform_origin(origin)
             .with_hovered(|view, hovered| {
                 view.transform(hovered.map(|on| Transform(vec![TransformOp::Rotate(if on { 0.35 } else { 0. })])))
                     .transition(mue_macroquad::motion::transition::Transition::spring(0.4, 0.3))
             })
-            .children(text(label).style(mue_macroquad::style! { font-size: {f(12.)}; color: {muted()}; }))
+            .children(text(label).style(style! { font-size: 0.75rem; color: {muted()}; }))
     };
     card(
         "Cursors, wheel, hit areas, and stacking",

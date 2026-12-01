@@ -108,7 +108,7 @@ fn directives_card() -> Node {
     let outside = signal(0u32);
     let stepper = |label: &'static str, delta: i32| {
         button(label)
-            .style(mue_macroquad::style! { min-width: {u(48.)}; })
+            .style(style! { min-width: 3rem; })
             .directive(LongPressRepeat::new(move || {
                 count.update(|n| *n = (*n + delta).clamp(-99, 99))
             }))
@@ -117,7 +117,7 @@ fn directives_card() -> Node {
     card(
         "Directives",
         stack()
-            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(14.)}; })
+            .style(style! { width: 100%; min-width: 0px; gap: 0.875rem; })
             .children((
                 field(
                     "LongPressRepeat",
@@ -135,16 +135,16 @@ fn directives_card() -> Node {
                             .directive(Sound::new(SoundCue::Click))
                             .directive(Haptic::new(HapticStyle::Light)),
                         flexbox()
-                            .style(mue_macroquad::style! {
-                                padding: {(u(12.), u(8.))};
+                            .style(style! {
+                                padding: 0.75rem 0.5rem;
                                 border-radius: {mue_components::system::radius::MD};
                                 background: {raised()};
                             })
                             .directive(Haptic::on(FeedbackTrigger::LongPress, HapticStyle::Heavy))
                             .directive(Sound::on(FeedbackTrigger::LongPress, SoundCue::ClickLarge))
                             .on_long_press(|_| {})
-                            .children(text("Long-press").style(mue_macroquad::style! {
-                                font-size: {f(14.)}; line-height: {u(20.)};
+                            .children(text("Long-press").style(style! {
+                                font-size: 0.875rem; line-height: 1.25rem;
                                 color: {foreground()};
                             })),
                     )),
@@ -158,8 +158,8 @@ fn directives_card() -> Node {
                             saves.update(|n| *n += 1);
                             log_event(format!("hotkey {SAVE_KEYS}"));
                         }))
-                        .style(mue_macroquad::style! {
-                            padding: {(u(12.), u(8.))};
+                        .style(style! {
+                            padding: 0.75rem 0.5rem;
                             border-radius: {mue_components::system::radius::MD};
                             background: {raised()};
                         })
@@ -167,8 +167,8 @@ fn directives_card() -> Node {
                             text(saves.map(|n| {
                                 Rc::<str>::from(format!("Click here, then press {SAVE_KEYS} ({n} saved)"))
                             }))
-                            .style(mue_macroquad::style! {
-                                font-size: {f(14.)}; line-height: {u(20.)};
+                            .style(style! {
+                                font-size: 0.875rem; line-height: 1.25rem;
                                 color: {foreground()};
                             }),
                         ),
@@ -177,8 +177,8 @@ fn directives_card() -> Node {
                     "ClickOutside",
                     flexbox()
                         .directive(ClickOutside::new(move || outside.update(|n| *n += 1)))
-                        .style(mue_macroquad::style! {
-                            padding: {(u(12.), u(8.))};
+                        .style(style! {
+                            padding: 0.75rem 0.5rem;
                             border-radius: {mue_components::system::radius::MD};
                             border-width: 1px;
                             border-color: {border()};
@@ -187,8 +187,8 @@ fn directives_card() -> Node {
                             text(outside.map(|n| {
                                 Rc::<str>::from(format!("{n} presses outside this box"))
                             }))
-                            .style(mue_macroquad::style! {
-                                font-size: {f(14.)}; line-height: {u(20.)};
+                            .style(style! {
+                                font-size: 0.875rem; line-height: 1.25rem;
                                 color: {foreground()};
                             }),
                         ),

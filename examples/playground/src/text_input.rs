@@ -24,16 +24,16 @@ fn show<T: Clone + 'static>(
 
 fn labeled(label: &str, field: impl IntoNode + 'static, readout: Option<Prop<Rc<str>>>) -> Node {
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: 1;
-            min-width: {u(220.)};
-            gap: {u(4.)};
+            min-width: 13.75rem;
+            gap: 0.25rem;
         })
         .children({
             let mut children = vec![
                 text(Rc::<str>::from(label))
-                    .style(mue_macroquad::style! {
-                        font-size: {f(12.)}; line-height: {u(16.)};
+                    .style(style! {
+                        font-size: 0.75rem; line-height: 1rem;
                         color: {muted()};
                     })
                     .into_node(),
@@ -155,7 +155,7 @@ fn states_card() -> Node {
     let fields = keyed(variant, move |variant| {
         let variant = *variant;
         stack()
-            .style(mue_macroquad::style! { width: 100%; gap: {u(8.)}; })
+            .style(style! { width: 100%; gap: 0.5rem; })
             .children((
                 input()
                     .variant(variant)
@@ -247,7 +247,7 @@ fn groups_card() -> Node {
     card(
         "Input groups",
         stack()
-            .style(mue_macroquad::style! { width: 100%; gap: {u(8.)}; })
+            .style(style! { width: 100%; gap: 0.5rem; })
             .children((
                 input_group(input().placeholder("example.com"))
                     .left_addon(text("https://"))
@@ -327,12 +327,12 @@ fn inspector_card() -> Node {
                 .editing_value(editing)
                 .handle(field_handle)
                 .placeholder("Compose here")
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    padding: {(u(12.), u(10.))};
+                    padding: 0.75rem 0.625rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
-                    font-size: {f(18.)}; line-height: {u(26.)};
+                    font-size: 1.125rem; line-height: 1.625rem;
                     color: {foreground()};
                 }),
             mono(state),
@@ -356,12 +356,12 @@ fn cosmetics_card() -> Node {
     use mue_macroquad::input::text_input::TextCapitalization;
     use mue_macroquad::paint::{color::Color, shader::Brush};
     let field = || {
-        text_edit().style(mue_macroquad::style! {
+        text_edit().style(style! {
             width: 100%;
-            padding: {(u(12.), u(10.))};
+            padding: 0.75rem 0.625rem;
             border-radius: {mue_components::system::radius::MD};
             background: {raised()};
-            font-size: {f(16.)}; line-height: {u(24.)};
+            font-size: 1rem; line-height: 1.5rem;
             color: {foreground()};
         })
     };

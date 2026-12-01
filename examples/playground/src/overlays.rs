@@ -25,11 +25,11 @@ fn dialog_card() -> Node {
         overlay_host(
             open,
             stack()
-                .style(mue_macroquad::style! {
-                    width: {u(340.)};
-                    font-size: {f(15.)};
-                    padding: {(u(20.),)};
-                    gap: {u(12.)};
+                .style(style! {
+                    width: 21.25rem;
+                    font-size: 0.9375rem;
+                    padding: 1.25rem;
+                    gap: 0.75rem;
                     border-radius: {mue_components::system::radius::LG};
                     border-width: 1px;
                     border-color: {border()};
@@ -39,8 +39,8 @@ fn dialog_card() -> Node {
                 .children((
                     heading("Dialog")
                         .level(HeadingLevel::H4)
-                        .style(mue_macroquad::style! {
-                            font-size: {f(18.)}; line-height: {u(24.)};
+                        .style(style! {
+                            font-size: 1.125rem; line-height: 1.5rem;
                             color: {foreground()};
                         }),
                     input().model(name).placeholder("Type something"),
@@ -78,21 +78,21 @@ fn menu_item(label: &'static str, open: Signal<bool>) -> Node {
         .cursor(Cursor::Pointer)
         .with_hovered(|view, hovered| {
             let tint = hover_tint();
-            view.style(mue_macroquad::style! {
+            view.style(style! {
                 background: {computed(move |_| if hovered.get() { tint.get_clone() } else { Brush::Solid(Color::TRANSPARENT) })};
             })
         })
         .focus_ring(2., mue_components::system::Palette::Blue.shade(400), -2.)
-        .style(mue_macroquad::style! {
-            padding: {(u(12.), u(8.))};
-            border-radius: {u(6.)};
+        .style(style! {
+            padding: 0.75rem 0.5rem;
+            border-radius: 0.375rem;
         })
         .on_activate(move || {
             log_event(format!("menu {label}"));
             open.set(false);
         })
-        .children(text(label).style(mue_macroquad::style! {
-            font-size: {f(14.)}; line-height: {u(20.)};
+        .children(text(label).style(style! {
+            font-size: 0.875rem; line-height: 1.25rem;
             color: {foreground()};
         }))
         .into_node()
@@ -122,15 +122,15 @@ fn popover_card() -> Node {
                     .on_activate(move || open.set(true)),
                 flexbox()
                     .node_handle(tip_trigger)
-                    .style(mue_macroquad::style! {
-                        padding: {(u(12.), u(8.))};
+                    .style(style! {
+                        padding: 0.75rem 0.5rem;
                         border-radius: {mue_components::system::radius::MD};
                         background: {raised()};
                     })
                     .with_hovered(move |view, hovered| {
                         watch(hovered, move |hovered| tip_visible.set(hovered.get()));
-                        view.children(text("Hover here").style(mue_macroquad::style! {
-                            font-size: {f(14.)}; line-height: {u(20.)};
+                        view.children(text("Hover here").style(style! {
+                            font-size: 0.875rem; line-height: 1.25rem;
                             color: {foreground()};
                         }))
                     }),
@@ -142,9 +142,9 @@ fn popover_card() -> Node {
                         .placement(placement)
                         .offset(6.)
                         .directive(ClickOutside::new(move || open.set(false)).enabled(open))
-                        .style(mue_macroquad::style! {
-                            padding: {(u(6.),)};
-                            min-width: {u(180.)};
+                        .style(style! {
+                            padding: 0.375rem;
+                            min-width: 11.25rem;
                             flex-direction: column;
                             border-radius: {mue_components::system::radius::MD};
                             border-width: 1px;
@@ -165,14 +165,14 @@ fn popover_card() -> Node {
                     anchored(tip_trigger)
                         .placement(Placement::Top)
                         .offset(6.)
-                        .style(mue_macroquad::style! {
-                            padding: {(u(10.), u(6.))};
-                            border-radius: {u(6.)};
+                        .style(style! {
+                            padding: 0.625rem 0.375rem;
+                            border-radius: 0.375rem;
                             background: #000000;
                         })
                         .children(
-                            text("A tooltip above its anchor").style(mue_macroquad::style! {
-                                font-size: {f(12.)}; line-height: {u(16.)};
+                            text("A tooltip above its anchor").style(style! {
+                                font-size: 0.75rem; line-height: 1rem;
                                 color: #ffffff;
                             }),
                         )
@@ -237,13 +237,13 @@ fn back_card() -> Node {
             mono(status),
             back_swipe()
                 .mouse(true)
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    height: {u(80.)};
+                    height: 5rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                     justify-content: center;
-                    padding-left: {u(16.)};
+                    padding-left: 1rem;
                 })
                 .children(hint("Swipe right from the left edge")),
         ),
@@ -258,10 +258,10 @@ fn keyboard_card() -> Node {
     let has_focus = signal(false);
     let visible = mue_macroquad::input::focus::focus_visible();
     let pad = stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
-            padding: {(u(14.),)};
-            gap: {u(4.)};
+            padding: 0.875rem;
+            gap: 0.25rem;
             border-radius: {mue_components::system::radius::MD};
             border-width: 1px;
             border-color: {border()};
@@ -295,7 +295,7 @@ fn keyboard_card() -> Node {
                     "click or Tab here, then type"
                 })
             }))
-            .style(mue_macroquad::style! { font-size: {f(13.)}; color: {muted()}; }),
+            .style(style! { font-size: 0.8125rem; color: {muted()}; }),
             mono(computed(move |_| {
                 Rc::<str>::from(format!("down {} · up {}", last_down.get_clone(), last_up.get_clone()))
             })),
@@ -306,14 +306,14 @@ fn keyboard_card() -> Node {
     let point = menu_at.map(|at| at.unwrap_or_default());
     let shown = menu_at.map(|at| at.is_some());
     let target = surface()
-        .style(mue_macroquad::style! { width: 100%; height: {u(90.)}; justify-content: center; align-items: center; })
+        .style(style! { width: 100%; height: 5.625rem; justify-content: center; align-items: center; })
         .on_pointer_event(move |event| {
             if event.action() == mue_macroquad::input::pointer::PointerAction::Up {
                 menu_at.set(Some(event.position()));
             }
         })
-        .children(text("Tap anywhere here: a menu opens at that point").style(mue_macroquad::style! {
-            font-size: {f(13.)}; color: {muted()};
+        .children(text("Tap anywhere here: a menu opens at that point").style(style! {
+            font-size: 0.8125rem; color: {muted()};
         }));
     mue_macroquad::input::back::use_back_handler(shown, move || menu_at.set(None));
     // A press outside the open menu closes it.
@@ -334,10 +334,10 @@ fn keyboard_card() -> Node {
                 .children(
                     stack()
                         .node_handle(panel)
-                        .style(mue_macroquad::style! {
-                            min-width: {u(160.)};
-                            padding: {(u(6.),)};
-                            gap: {u(2.)};
+                        .style(style! {
+                            min-width: 10rem;
+                            padding: 0.375rem;
+                            gap: 0.125rem;
                             border-radius: {mue_components::system::radius::MD};
                             border-width: 1px;
                             border-color: {border()};
@@ -351,7 +351,7 @@ fn keyboard_card() -> Node {
                                     button(label)
                                         .variant(ButtonVariant::Ghost)
                                         .size(mue_components::system::ControlSize::Sm)
-                                        .style(mue_macroquad::style! { justify-content: flex-start; })
+                                        .style(style! { justify-content: flex-start; })
                                         .on_activate(move || {
                                             log_event(format!("context menu {label}"));
                                             menu_at.set(None);

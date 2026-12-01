@@ -148,7 +148,7 @@ fn results() -> Node {
     card(
         "Check results",
         stack()
-            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(6.)}; })
+            .style(style! { width: 100%; min-width: 0px; gap: 0.375rem; })
             .children((
                 para(totals),
                 rows,
@@ -160,28 +160,28 @@ fn results() -> Node {
 /// One numbered step of the test procedure.
 fn step(number: u32, label: &'static str) -> Node {
     hstack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
-            gap: {u(10.)};
+            gap: 0.625rem;
             align-items: center;
         })
         .children((
             center()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     flex: none;
-                    width: {u(22.)}; height: {u(22.)};
+                    width: 1.375rem; height: 1.375rem;
                     border-radius: 9999px;
                     border-width: 1px;
                     border-color: {border()};
                 })
-                .children(text(Rc::<str>::from(number.to_string())).style(mue_macroquad::style! {
-                    font-size: {f(12.)}; line-height: {u(16.)};
+                .children(text(Rc::<str>::from(number.to_string())).style(style! {
+                    font-size: 0.75rem; line-height: 1rem;
                     font-weight: 600;
                     color: {muted()};
                 })),
-            text(label).style(mue_macroquad::style! {
+            text(label).style(style! {
                 flex: 1; min-width: 0px;
-                font-size: {f(14.)}; line-height: {u(20.)};
+                font-size: 0.875rem; line-height: 1.25rem;
                 color: {foreground()};
             }),
         ))
@@ -192,7 +192,7 @@ fn procedure() -> Node {
     card(
         "Test a new platform",
         stack()
-            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(8.)}; })
+            .style(style! { width: 100%; min-width: 0px; gap: 0.5rem; })
             .children((
                 step(1, "Pass every self test"),
                 step(2, "Try Components in light and dark mode, at several zoom levels"),

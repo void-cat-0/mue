@@ -118,9 +118,9 @@ fn header_inset(header: ReadSignal<f32>) -> Prop<Size> {
 
 fn destination(index: usize, header: ReadSignal<f32>) -> Node {
     let title = PAGES[index].0;
-    let page_header = heading(title).style(mue_macroquad::style! {
-        font-size: {f(24.)};
-        line-height: {u(32.)};
+    let page_header = heading(title).style(style! {
+        font-size: 1.5rem;
+        line-height: 2rem;
         font-weight: 600;
         color: {foreground()};
     });
@@ -147,24 +147,24 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
     let side = computed(move |_| Size::Px(responsive::scale() * if compact.get() { 16. } else { 24. }));
     scroll_area()
         .handle(SCROLLERS.with(|scrollers| scrollers[index].clone()))
-        .style(mue_macroquad::style! { width: 100%; height: 100%; })
+        .style(style! { width: 100%; height: 100%; })
         .options(ScrollOptions {
             touch: true,
             ..Default::default()
         })
         .children(
             container()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    max-width: {u(960.)};
+                    max-width: 60rem;
                     min-width: 0px;
                     padding-left: {side};
                     padding-right: {side};
                     padding-top: {header_inset(header)};
-                    padding-bottom: {u(48.)};
-                    gap: {u(16.)};
+                    padding-bottom: 3rem;
+                    gap: 1rem;
                     // Components without their own size (buttons, inputs) inherit this.
-                    font-size: {f(14.)};
+                    font-size: 0.875rem;
                 })
                 .children((page_header, content)),
         )
@@ -225,7 +225,7 @@ pub async fn run() {
                 let mut app = App::with_scene(scenes::UiScene::new(build_ui()));
                 app.set_overlay(themed_root(|| {
                     stack()
-                        .style(mue_macroquad::style! { width: 100%; height: 100%; gap: 0px; })
+                        .style(style! { width: 100%; height: 100%; gap: 0px; })
                         .children((toaster(), perf::hud()))
                         .into_node()
                 }));
@@ -273,23 +273,23 @@ fn nav_item(index: usize, selected: Signal<usize>, handle: NodeHandle, compact: 
     });
     link_overlay()
         .node_handle(handle)
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: none;
             padding: {(system::space(3.), system::space(1.5))};
-            min-height: {u(32.)};
+            min-height: 2rem;
             border-radius: {system::radius::MD};
             align-items: center;
             flex-direction: row;
             transition: 150ms ease-out;
         })
         .style(if compact {
-            mue_macroquad::style! {}
+            style! {}
         } else {
-            mue_macroquad::style! { width: 100%; }
+            style! { width: 100%; }
         })
         .with_hovered(move |view, hovered| {
             let tint = hover_tint();
-            view.style(mue_macroquad::style! {
+            view.style(style! {
                 background: {computed(move |_| {
                     if hovered.get() && !active.get() {
                         tint.get_clone()
@@ -300,9 +300,9 @@ fn nav_item(index: usize, selected: Signal<usize>, handle: NodeHandle, compact: 
             })
         })
         .on_activate(move || selected.set(index))
-        .children(text(PAGES[index].0).style(mue_macroquad::style! {
-            font-size: {f(14.)};
-            line-height: {u(20.)};
+        .children(text(PAGES[index].0).style(style! {
+            font-size: 0.875rem;
+            line-height: 1.25rem;
             font-weight: {active.select(cosmic_text::Weight::SEMIBOLD, cosmic_text::Weight::NORMAL)};
             color: {label};
             text-wrap: {false};
@@ -337,14 +337,14 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
         .absolute()
         .background(accent_brush())
         .style(if horizontal {
-            mue_macroquad::style! {
-                left: {u(12.)}; right: {u(12.)}; bottom: 0px;
+            style! {
+                left: 0.75rem; right: 0.75rem; bottom: 0px;
                 height: 2px;
                 border-radius: 1px;
             }
         } else {
-            mue_macroquad::style! {
-                left: 0px; top: {u(8.)}; bottom: {u(8.)};
+            style! {
+                left: 0px; top: 0.5rem; bottom: 0.5rem;
                 width: 3px;
                 border-radius: 2px;
             }
@@ -363,9 +363,9 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
             }
         })
         .style(if horizontal {
-            mue_macroquad::style! {}
+            style! {}
         } else {
-            mue_macroquad::style! {
+            style! {
                 border-radius: {system::radius::MD};
                 background: {fill};
             }
@@ -378,17 +378,17 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
             section = group;
             // A section of one page needs no heading of the same name.
             if *group == PAGES[index].0 {
-                children.push(flexbox().style(mue_macroquad::style! { height: {u(14.)}; }).into_node());
+                children.push(flexbox().style(style! { height: 0.875rem; }).into_node());
                 children.push(nav_item(index, selected, handles[index], horizontal));
                 continue;
             }
             children.push(
                 text(*group)
-                    .style(mue_macroquad::style! {
+                    .style(style! {
                         padding: {(system::space(3.), system::space(1.))};
                         margin-top: {u(if index == 0 { 0. } else { 14. })};
-                        font-size: {f(12.)};
-                        line-height: {u(16.)};
+                        font-size: 0.75rem;
+                        line-height: 1rem;
                         font-weight: 600;
                         color: {muted()};
                     })
@@ -399,14 +399,14 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
     }
     let node = flexbox()
         .node_handle(list)
-        .style(mue_macroquad::style! {
+        .style(style! {
             position: relative;
-            gap: {u(1.)};
+            gap: 0.0625rem;
         })
         .style(if horizontal {
-            mue_macroquad::style! { height: 100%; flex-direction: row; align-items: center; }
+            style! { height: 100%; flex-direction: row; align-items: center; }
         } else {
-            mue_macroquad::style! { width: 100%; flex-direction: column; }
+            style! { width: 100%; flex-direction: column; }
         })
         .children(children)
         .into_node();
@@ -417,15 +417,15 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
 fn sidebar(selected: Signal<usize>, header: ReadSignal<f32>) -> Node {
     let (list, _) = nav_list(selected, false);
     scroll_area()
-        .style(mue_macroquad::style! {
-            width: {u(220.)};
+        .style(style! {
+            width: 13.75rem;
             height: 100%;
             flex: none;
             background: {chrome()};
             border-right-width: 1px;
             border-color: {border()};
         })
-        .content_style(mue_macroquad::style! {
+        .content_style(style! {
             padding: {(system::space(3.), system::space(3.))};
             padding-top: {computed(move |_| Size::Px(header.get() + 12. * responsive::scale()))};
         })
@@ -449,9 +449,9 @@ fn tab_strip(selected: Signal<usize>) -> Node {
     scroll_area()
         .axis(ScrollAxis::Horizontal)
         .handle(strip)
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
-            height: {u(44.)};
+            height: 2.75rem;
             flex: none;
         })
         .options(ScrollOptions {
@@ -459,7 +459,7 @@ fn tab_strip(selected: Signal<usize>) -> Node {
             axis: ScrollAxis::Horizontal,
             ..Default::default()
         })
-        .content_style(mue_macroquad::style! {
+        .content_style(style! {
             height: 100%;
             padding: {(system::space(2.), u(0.))};
             align-items: stretch;
@@ -471,14 +471,14 @@ fn tab_strip(selected: Signal<usize>) -> Node {
 /// The app's mark: a small tile in the text color.
 fn logo() -> Node {
     center()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: none;
-            width: {u(24.)}; height: {u(24.)};
+            width: 1.5rem; height: 1.5rem;
             border-radius: {system::radius::MD};
             background: {foreground()};
         })
-        .children(text("m").style(mue_macroquad::style! {
-            font-size: {f(14.)}; line-height: {u(18.)};
+        .children(text("m").style(style! {
+            font-size: 0.875rem; line-height: 1.125rem;
             font-weight: 700;
             color: {background()};
         }))
@@ -498,10 +498,10 @@ fn top_bar(selected: Signal<usize>, compact: ReadSignal<bool>) -> Node {
         }
     });
     hstack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
             flex: none;
-            min-height: {u(52.)};
+            min-height: 3.25rem;
             padding: {(system::space(4.), system::space(2.))};
             gap: {system::space(2.)};
             align-items: center;
@@ -509,28 +509,28 @@ fn top_bar(selected: Signal<usize>, compact: ReadSignal<bool>) -> Node {
         .children((
             logo(),
             hstack()
-                .style(mue_macroquad::style! { flex: none; gap: {u(6.)}; align-items: baseline; })
+                .style(style! { flex: none; gap: 0.375rem; align-items: baseline; })
                 .children((
-                    text("mue").style(mue_macroquad::style! {
-                        font-size: {f(15.)};
-                        line-height: {u(20.)};
+                    text("mue").style(style! {
+                        font-size: 0.9375rem;
+                        line-height: 1.25rem;
                         font-weight: 600;
                         color: {foreground()};
                     }),
                     text("playground")
-                        .style(mue_macroquad::style! {
-                            font-size: {f(15.)};
-                            line-height: {u(20.)};
+                        .style(style! {
+                            font-size: 0.9375rem;
+                            line-height: 1.25rem;
                             color: {muted()};
                         })
                         .show_if(wide),
                 )),
-            flexbox().style(mue_macroquad::style! { flex: 1; min-width: 0px; }),
+            flexbox().style(style! { flex: 1; min-width: 0px; }),
             // Tapping the readout toggles the frame-cost HUD.
             text(fps().map(|fps| Rc::<str>::from(format!("{fps} fps"))))
-                .style(mue_macroquad::style! {
+                .style(style! {
                     flex: none;
-                    font-size: {f(12.)}; line-height: {u(16.)};
+                    font-size: 0.75rem; line-height: 1rem;
                     font-family: monospace;
                     color: {muted()};
                     text-wrap: {false};
@@ -540,7 +540,7 @@ fn top_bar(selected: Signal<usize>, compact: ReadSignal<bool>) -> Node {
                 .on_activate(|| perf::hud_visible().update(|on| *on = !*on)),
             // Narrow windows navigate with the tabs and back.
             hstack()
-                .style(mue_macroquad::style! { flex: none; gap: {u(2.)}; align-items: center; })
+                .style(style! { flex: none; gap: 0.125rem; align-items: center; })
                 .children((
                     tooltip(
                         "Previous page",
@@ -598,7 +598,7 @@ pub fn themed_root(view: impl FnOnce() -> Node + 'static) -> Node {
     mue_macroquad::inherit::provide_foreground(foreground(), || {
         Theme::install(&theme());
         flexbox()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%; height: 100%;
                 font-size: {responsive::root_font()};
             })
@@ -649,7 +649,7 @@ fn app_shell() -> Node {
         selected.update(|index| *index = index.saturating_sub(1))
     });
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             position: relative;
             width: 100%; height: 100%;
             gap: 0px;
@@ -657,7 +657,7 @@ fn app_shell() -> Node {
         })
         .children((
             hstack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
                     height: 100%;
                     min-width: 0px;
@@ -668,7 +668,7 @@ fn app_shell() -> Node {
                 .children((
                     sidebar(selected, header_height).show_if(compact.map(|compact| !compact)),
                     flexbox()
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             flex: 1;
                             min-width: 0px;
                             min-height: 0px;
@@ -678,7 +678,7 @@ fn app_shell() -> Node {
                 )),
             stack()
                 .node_handle(header)
-                .style(mue_macroquad::style! {
+                .style(style! {
                     position: absolute;
                     left: 0px; top: 0px;
                     width: 100%;
@@ -710,7 +710,7 @@ fn header_fill() -> Prop<Brush> {
 
 fn loading_screen() -> Node {
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; height: 100%;
             background: {background()};
         })

@@ -127,14 +127,14 @@ fn flex_layout() -> Outcome {
         let left = NodeHandle::new();
         let right = NodeHandle::new();
         let root = hstack()
-            .style(mue_macroquad::style! { width: 200px; height: 40px; gap: 0px; padding: 0px; })
+            .style(style! { width: 200px; height: 40px; gap: 0px; padding: 0px; })
             .children((
                 flexbox()
                     .node_handle(left)
-                    .style(mue_macroquad::style! { flex: 1; }),
+                    .style(style! { flex: 1; }),
                 flexbox()
                     .node_handle(right)
-                    .style(mue_macroquad::style! { flex: 3; }),
+                    .style(style! { flex: 3; }),
             ))
             .into_node();
         root.prepare_layout(Vector::new(200., 40.));
@@ -157,13 +157,13 @@ fn hit_testing() -> Outcome {
     owner.run(|| {
         let target = NodeHandle::new();
         let root = flexbox()
-            .style(mue_macroquad::style! { width: 200px; height: 100px; padding: 40px; })
+            .style(style! { width: 200px; height: 100px; padding: 40px; })
             .children(
                 flexbox()
                     .node_handle(target)
                     .on_pointer_event(|_| {})
                     .style(
-                        mue_macroquad::style! { width: 20px; height: 20px; min-hit-size: 44px; },
+                        style! { width: 20px; height: 20px; min-hit-size: 44px; },
                     ),
             )
             .into_node();
@@ -189,7 +189,7 @@ fn shaping() -> Outcome {
         let samples = ["Latin", "你好世界", "مرحبا", "😀🎉"];
         let handles: Vec<NodeHandle> = samples.iter().map(|_| NodeHandle::new()).collect();
         let root = stack()
-            .style(mue_macroquad::style! { width: 400px; align-items: flex-start; })
+            .style(style! { width: 400px; align-items: flex-start; })
             .children(
                 samples
                     .iter()
@@ -197,7 +197,7 @@ fn shaping() -> Outcome {
                     .map(|(sample, handle)| {
                         text(*sample)
                             .node_handle(*handle)
-                            .style(mue_macroquad::style! { font-size: 20px; line-height: 28px; })
+                            .style(style! { font-size: 20px; line-height: 28px; })
                             .into_node()
                     })
                     .collect::<Vec<_>>(),
@@ -282,10 +282,10 @@ fn click_outside() -> Outcome {
         let outside = Rc::new(Cell::new(0));
         let count = outside.clone();
         let root = flexbox()
-            .style(mue_macroquad::style! { width: 200px; height: 100px; })
+            .style(style! { width: 200px; height: 100px; })
             .children(
                 flexbox()
-                    .style(mue_macroquad::style! { width: 100px; height: 100px; })
+                    .style(style! { width: 100px; height: 100px; })
                     .directive(ClickOutside::new(move || count.set(count.get() + 1))),
             )
             .into_node();
@@ -346,24 +346,24 @@ fn result_row(name: &'static str, status: ReadSignal<Status>) -> Node {
         Status::Pass(detail) | Status::Fail(detail) => Rc::<str>::from(detail.as_str()),
     });
     hstack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
-            gap: {u(10.)};
-            padding: {(u(4.), u(4.))};
+            gap: 0.625rem;
+            padding: 0.25rem 0.25rem;
             align-items: flex-start;
         })
         .children((
-            text(mark).style(mue_macroquad::style! {
-                flex: none; width: {u(18.)};
-                font-size: {f(15.)}; line-height: {u(20.)};
+            text(mark).style(style! {
+                flex: none; width: 1.125rem;
+                font-size: 0.9375rem; line-height: 1.25rem;
                 font-family: monospace;
                 color: {tint};
             }),
             stack()
-                .style(mue_macroquad::style! { flex: 1; min-width: 0px; gap: 0px; })
+                .style(style! { flex: 1; min-width: 0px; gap: 0px; })
                 .children((
-                    text(name).style(mue_macroquad::style! {
-                        font-size: {f(14.)}; line-height: {u(20.)};
+                    text(name).style(style! {
+                        font-size: 0.875rem; line-height: 1.25rem;
                         color: {foreground()};
                     }),
                     hint(detail),
@@ -457,21 +457,21 @@ pub fn page() -> Node {
             card(
                 "Automated checks",
                 stack()
-                    .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(2.)}; })
+                    .style(style! { width: 100%; min-width: 0px; gap: 0.125rem; })
                     .children((
                         row((
                             button("Run checks").primary(true).size(ControlSize::Sm).on_activate(run_all),
                             para(summary),
                         )),
                         stack()
-                            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 0px; })
+                            .style(style! { width: 100%; min-width: 0px; gap: 0px; })
                             .children(rows),
                     )),
             ),
             card(
                 "Clipboard round trip",
                 stack()
-                    .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: {u(4.)}; })
+                    .style(style! { width: 100%; min-width: 0px; gap: 0.25rem; })
                     .children((
                         hint("Replaces what is on your clipboard"),
                         row((button("Copy and read back").variant(ButtonVariant::Outline).size(ControlSize::Sm).on_activate(clipboard_test),)),

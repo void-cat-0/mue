@@ -51,7 +51,7 @@ fn rows(count: usize) -> Node {
     let rows = (0..count)
         .map(|i| {
             hstack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%; min-width: 0px;
                     gap: 10px;
                     padding: 6px 4px;
@@ -60,14 +60,14 @@ fn rows(count: usize) -> Node {
                     border-color: {border()};
                 })
                 .children((
-                    flexbox().style(mue_macroquad::style! {
+                    flexbox().style(style! {
                         flex: none; width: 10px; height: 10px; border-radius: 5px;
                         background: {swatch(i)};
                     }),
-                    text(Rc::<str>::from(format!("Row {i}"))).style(mue_macroquad::style! {
+                    text(Rc::<str>::from(format!("Row {i}"))).style(style! {
                         flex: none; width: 72px; color: {foreground()};
                     }),
-                    text("Some secondary text that may be cut off").style(mue_macroquad::style! {
+                    text("Some secondary text that may be cut off").style(style! {
                         flex: 1; min-width: 0px; color: {muted()}; text-wrap: {false};
                     }),
                     badge(Rc::<str>::from(format!("{}", i % 97))),
@@ -76,7 +76,7 @@ fn rows(count: usize) -> Node {
         })
         .collect::<Vec<_>>();
     stack()
-        .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 0px; })
+        .style(style! { width: 100%; min-width: 0px; gap: 0px; })
         .children(rows)
         .into_node()
 }
@@ -88,7 +88,7 @@ fn spinners(count: usize) -> Node {
         .map(|i| {
             let phase = i as f32 * 0.37;
             flexbox()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     flex: none; width: 22px; height: 22px;
                     border-radius: 4px;
                     background: {swatch(i)};
@@ -98,7 +98,7 @@ fn spinners(count: usize) -> Node {
         })
         .collect::<Vec<_>>();
     wrap()
-        .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 8px; })
+        .style(style! { width: 100%; min-width: 0px; gap: 8px; })
         .on_update(move |dt: &f32| angle.update(|angle| *angle += *dt * 2.))
         .children(boxes)
         .into_node()
@@ -109,7 +109,7 @@ fn shadows(count: usize) -> Node {
     let cards = (0..count)
         .map(|i| {
             flexbox()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     flex: none; width: 96px; height: 64px;
                     border-radius: 10px;
                     border-width: 1px;
@@ -118,14 +118,14 @@ fn shadows(count: usize) -> Node {
                     align-items: center; justify-content: center;
                 })
                 .box_shadow(BoxShadows::elevation((i % 4) as f32 * 4. + 2.))
-                .children(text(Rc::<str>::from(format!("{i}"))).style(mue_macroquad::style! {
+                .children(text(Rc::<str>::from(format!("{i}"))).style(style! {
                     color: {foreground()};
                 }))
                 .into_node()
         })
         .collect::<Vec<_>>();
     wrap()
-        .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 14px; padding: 8px; })
+        .style(style! { width: 100%; min-width: 0px; gap: 14px; padding: 8px; })
         .children(cards)
         .into_node()
 }
@@ -137,7 +137,7 @@ fn fanout(count: usize) -> Node {
     let labels = (0..count)
         .map(|i| {
             text(tick.map(move |tick| Rc::<str>::from(format!("{:>4}", (tick as usize + i) % 1000))))
-                .style(mue_macroquad::style! {
+                .style(style! {
                     flex: none; width: 40px;
                     font-family: monospace;
                     color: {foreground()};
@@ -146,7 +146,7 @@ fn fanout(count: usize) -> Node {
         })
         .collect::<Vec<_>>();
     wrap()
-        .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 4px; })
+        .style(style! { width: 100%; min-width: 0px; gap: 4px; })
         .on_update(move |_: &f32| tick.update(|tick| *tick = tick.wrapping_add(1)))
         .children(labels)
         .into_node()
@@ -166,12 +166,12 @@ fn paragraphs(count: usize, breathe: bool) -> Node {
     let paragraphs = (0..count)
         .map(|_| {
             text(PARAGRAPH)
-                .style(mue_macroquad::style! { width: 100%; min-width: 0px; color: {foreground()}; })
+                .style(style! { width: 100%; min-width: 0px; color: {foreground()}; })
                 .into_node()
         })
         .collect::<Vec<_>>();
     stack()
-        .style(mue_macroquad::style! { width: {width}; min-width: 0px; gap: 10px; })
+        .style(style! { width: {width}; min-width: 0px; gap: 10px; })
         .on_update(move |dt: &f32| {
             if breathe {
                 time.update(|t| *t += *dt)
@@ -229,7 +229,7 @@ pub fn cards() -> Node {
                  on and scroll.",
             ),
             stack()
-                .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 0px; })
+                .style(style! { width: 100%; min-width: 0px; gap: 0px; })
                 .children(content),
         ),
     )

@@ -25,16 +25,16 @@ const CLOCK: &str = r##"<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 /// A demo with its caption underneath.
 fn swatch(label: impl Into<Prop<Rc<str>>>, content: impl IntoNode + 'static) -> Node {
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: none;
             align-items: center;
-            gap: {u(6.)};
-            padding: {(u(8.),)};
+            gap: 0.375rem;
+            padding: 0.5rem;
         })
         .children((
             content.into_node(),
-            text(label).style(mue_macroquad::style! {
-                font-size: {f(12.)}; line-height: {u(16.)};
+            text(label).style(style! {
+                font-size: 0.75rem; line-height: 1rem;
                 color: {muted()};
             }),
         ))
@@ -71,9 +71,9 @@ fn image_card() -> Node {
             position_control,
             row((crop_control, tint_control, round_control)),
             image(photo)
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%;
-                    height: {u(220.)};
+                    height: 13.75rem;
                     border-width: 1px;
                     border-color: {border()};
                     border-radius: {round.select(24., 0.)};
@@ -82,7 +82,7 @@ fn image_card() -> Node {
                 .object_fit(fit)
                 .object_position(position)
                 .region(crop.map(|on| on.then_some(Rect::new(100., 100., 400., 300.))))
-                .style(mue_macroquad::style! {
+                .style(style! {
                     color: {tint.select(solid(CORAL), solid(Color::WHITE))};
                 }),
         ),
@@ -99,42 +99,42 @@ fn paint_card() -> Node {
         ],
     );
     let box_style = || {
-        mue_macroquad::style! {
-            width: {u(96.)}; height: {u(64.)};
+        style! {
+            width: 6rem; height: 4rem;
             background: {raised()};
         }
     };
     card(
         "Backgrounds, borders, and outlines",
         row((
-            swatch("solid", flexbox().style(box_style()).style(mue_macroquad::style! { background: {BLUE}; border-radius: 10px; })),
+            swatch("solid", flexbox().style(box_style()).style(style! { background: {BLUE}; border-radius: 10px; })),
             swatch(
                 "linear",
-                flexbox().style(box_style()).style(mue_macroquad::style! { border-radius: 10px; }).background(gradient.clone()),
+                flexbox().style(box_style()).style(style! { border-radius: 10px; }).background(gradient.clone()),
             ),
             swatch(
                 "radial",
                 flexbox()
                     .style(box_style())
-                    .style(mue_macroquad::style! { border-radius: 32px; })
+                    .style(style! { border-radius: 32px; })
                     .background(radial_gradient(
                         (0.5, 0.5),
                         0.7,
                         [ColorStop::new(0., CORAL), ColorStop::new(1., Color::from_rgba(40, 50, 90, 255))],
                     )),
             ),
-            swatch("border", flexbox().style(box_style()).style(mue_macroquad::style! { border: 3px solid #6fa8ff; border-radius: 12px; })),
+            swatch("border", flexbox().style(box_style()).style(style! { border: 3px solid #6fa8ff; border-radius: 12px; })),
             swatch(
                 "per side",
-                flexbox().style(box_style()).style(mue_macroquad::style! { border-width: 1px 6px 1px 6px; border-color: #f2b45c; }),
+                flexbox().style(box_style()).style(style! { border-width: 1px 6px 1px 6px; border-color: #f2b45c; }),
             ),
             swatch(
                 "corners",
-                flexbox().style(box_style()).style(mue_macroquad::style! { background: #8a6fd6; border-radius: 28px 4px 28px 4px; }),
+                flexbox().style(box_style()).style(style! { background: #8a6fd6; border-radius: 28px 4px 28px 4px; }),
             ),
             swatch(
                 "outline",
-                flexbox().style(box_style()).style(mue_macroquad::style! { border-radius: 10px; outline: 2px #7fd1a8; outline-offset: 4px; }),
+                flexbox().style(box_style()).style(style! { border-radius: 10px; outline: 2px #7fd1a8; outline-offset: 4px; }),
             ),
             swatch(
                 "gradient border",
@@ -175,18 +175,18 @@ fn shadow_card() -> Node {
             shadow_control,
             radius_control,
             center()
-                .style(mue_macroquad::style! { width: 100%; height: {u(200.)}; })
+                .style(style! { width: 100%; height: 12.5rem; })
                 .children(
                     center()
-                        .style(mue_macroquad::style! {
-                            width: {u(180.)}; height: {u(100.)};
+                        .style(style! {
+                            width: 11.25rem; height: 6.25rem;
                             background: {panel_brush()};
                             border-radius: {radius.map(mue_macroquad::style::Size::Px)};
                             transition: 200ms ease-out;
                         })
                         .box_shadow(shadow)
-                        .children(text("box-shadow").style(mue_macroquad::style! {
-                            font-size: {f(14.)}; line-height: {u(20.)}; color: {muted()};
+                        .children(text("box-shadow").style(style! {
+                            font-size: 0.875rem; line-height: 1.25rem; color: {muted()};
                         })),
                 ),
         ),
@@ -214,8 +214,8 @@ fn corner_card() -> Node {
                     swatch(
                         label,
                         flexbox()
-                            .style(mue_macroquad::style! {
-                                width: {u(110.)}; height: {u(80.)};
+                            .style(style! {
+                                width: 6.875rem; height: 5rem;
                                 background: {BLUE};
                                 border: 2px solid #ffffff;
                                 outline: 2px #7fd1a8; outline-offset: 3px;
@@ -242,7 +242,7 @@ fn vector_card() -> Node {
         Vector::new(angle.cos(), angle.sin()) * radius
     }));
     let doc = SvgDocument::parse(CLOCK).expect("valid icon");
-    let size = || mue_macroquad::style! { width: {u(56.)}; height: {u(56.)}; };
+    let size = || style! { width: 3.5rem; height: 3.5rem; };
     card(
         "Vector paths, SVG, and icons",
         (
@@ -251,20 +251,20 @@ fn vector_card() -> Node {
                     "circle",
                     path(PathData::circle(Vector::ZERO, 1.))
                         .style(size())
-                        .style(mue_macroquad::style! { color: #ef925a; }),
+                        .style(style! { color: #ef925a; }),
                 ),
                 swatch(
                     "star",
                     path(star)
                         .style(size())
-                        .style(mue_macroquad::style! { color: #ffd36e; }),
+                        .style(style! { color: #ffd36e; }),
                 ),
                 swatch(
                     "stroke",
                     path(PathData::rect(Rect::new(0., 0., 3., 2.)))
                         .stroke(BLUE)
                         .stroke_width(0.08)
-                        .style(mue_macroquad::style! { width: {u(84.)}; height: {u(56.)}; }),
+                        .style(style! { width: 5.25rem; height: 3.5rem; }),
                 ),
                 swatch(
                     "path data",
@@ -273,29 +273,29 @@ fn vector_card() -> Node {
                         .stroke_current_color()
                         .stroke_style(StrokeStyle::round(2.5))
                         .style(size())
-                        .style(mue_macroquad::style! { color: #7fd1a8; }),
+                        .style(style! { color: #7fd1a8; }),
                 ),
                 swatch(
                     "svg",
                     svg(doc.clone())
                         .style(size())
-                        .style(mue_macroquad::style! { color: {foreground()}; }),
+                        .style(style! { color: {foreground()}; }),
                 ),
                 swatch(
                     "svg on a badge",
-                    svg(doc).style(size()).style(mue_macroquad::style! {
-                        color: #ffffff; padding: {(u(12.),)};
+                    svg(doc).style(size()).style(style! {
+                        color: #ffffff; padding: 0.75rem;
                         background: #3b6fd6; border-radius: 9999px;
                     }),
                 ),
             )),
             row((
                 icon_named("clock")
-                    .style(mue_macroquad::style! { font-size: {f(16.)}; color: {foreground()}; }),
+                    .style(style! { font-size: 1rem; color: {foreground()}; }),
                 icon_named("clock")
-                    .style(mue_macroquad::style! { font-size: {f(24.)}; color: {foreground()}; }),
+                    .style(style! { font-size: 1.5rem; color: {foreground()}; }),
                 icon_named("check-path")
-                    .style(mue_macroquad::style! { font-size: {f(32.)}; color: #7fd1a8; }),
+                    .style(style! { font-size: 2rem; color: #7fd1a8; }),
             )),
         ),
     )
@@ -323,23 +323,23 @@ fn effects_card() -> Node {
     let (density, density_control) =
         segmented("Halftone density", vec![("Fine", 0.3), ("Coarse", 0.08)]);
     let (moving, moving_control) = option_switch("Animate shader", true);
-    let shader_view = halftone::halftone(density, moving).style(mue_macroquad::style! {
+    let shader_view = halftone::halftone(density, moving).style(style! {
         width: 100%;
-        height: {u(120.)};
+        height: 7.5rem;
         flex: none;
     });
     let glass = flexbox().relative().width(220.).height(96.).children((
         flexbox().absolute().inset_left(0.).inset_top(0.).width(80.).height(80.).radius(40.).background(CORAL),
         flexbox().absolute().inset_left(120.).inset_top(16.).width(90.).height(70.).radius(12.).background(BLUE),
-        text("GLASS").style(mue_macroquad::style! { position: absolute; left: 60px; top: 30px; font-size: 26px; line-height: 30px; color: #ffd36e; }),
+        text("GLASS").style(style! { position: absolute; left: 60px; top: 30px; font-size: 26px; line-height: 30px; color: #ffd36e; }),
         center()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 position: absolute; left: 36px; top: 20px; width: 150px; height: 56px;
                 border-radius: 14px; background: rgba(255, 255, 255, 0.14);
                 border: 1px solid rgba(255, 255, 255, 0.35);
             })
             .backdrop_blur(10.)
-            .children(text("backdrop blur").style(mue_macroquad::style! { font-size: 14px; line-height: 18px; color: #ffffff; })),
+            .children(text("backdrop blur").style(style! { font-size: 14px; line-height: 18px; color: #ffffff; })),
     ));
     card(
         "Layer effects and shaders",
@@ -393,17 +393,17 @@ fn stripes_card() -> Node {
         field(
             label,
             hstack()
-                .style(mue_macroquad::style! { width: 100%; gap: {u(12.)}; align-items: center; })
+                .style(style! { width: 100%; gap: 0.75rem; align-items: center; })
                 .children((
                     flexbox()
-                        .style(mue_macroquad::style! { flex: 1; min-width: 0px; })
+                        .style(style! { flex: 1; min-width: 0px; })
                         .children(slider().range(min, max).step(step).value(value).palette(Palette::Purple)),
                     text(value.map(move |value| {
                         Rc::<str>::from(if step < 1. { format!("{value:.2}{unit}") } else { format!("{value:.0}{unit}") })
                     }))
-                    .style(mue_macroquad::style! {
-                        flex: none; width: {u(64.)};
-                        font-size: {f(13.)}; line-height: {u(18.)};
+                    .style(style! {
+                        flex: none; width: 4rem;
+                        font-size: 0.8125rem; line-height: 1.125rem;
                         font-family: monospace;
                         text-align: right;
                         color: {foreground()};
@@ -426,10 +426,10 @@ fn stripes_card() -> Node {
         "Stripes",
         (
             stack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     position: relative;
                     width: 100%;
-                    height: {u(220.)};
+                    height: 13.75rem;
                     border-radius: {mue_components::system::radius::LG};
                     overflow: hidden;
                     align-items: center;
@@ -451,12 +451,12 @@ fn stripes_card() -> Node {
                         .duty(duty)
                         .speed(speed)
                         .color(color)
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             position: absolute;
                             left: 0px; top: 0px; width: 100%; height: 100%;
                         }),
-                    text("PHIRA").style(mue_macroquad::style! {
-                        font-size: {f(40.)}; line-height: {u(48.)};
+                    text("PHIRA").style(style! {
+                        font-size: 2.5rem; line-height: 3rem;
                         font-weight: 800;
                         color: #ffffff;
                     }),
@@ -479,10 +479,10 @@ fn stripes_card() -> Node {
                 ),
             ),
             row((button("Restore defaults").size(ControlSize::Sm).on_activate(reset),)),
-            code_block(code).style(mue_macroquad::style! {
+            code_block(code).style(style! {
                 width: 100%; min-width: 0px;
-                font-size: {f(13.)}; line-height: {u(19.)};
-                padding: {(u(12.),)};
+                font-size: 0.8125rem; line-height: 1.1875rem;
+                padding: 0.75rem;
                 border-radius: {mue_components::system::radius::MD};
             }),
         ),
@@ -514,7 +514,7 @@ fn shapes_card() -> Node {
     let teal = || Palette::Teal.shade(400);
     let orange = || Palette::Orange.shade(300);
     let purple = || Palette::Purple.shade(400);
-    let size = || mue_macroquad::style! { width: {u(64.)}; height: {u(64.)}; };
+    let size = || style! { width: 4rem; height: 4rem; };
     let label = |value: ReadSignal<String>| -> Prop<Rc<str>> { value.map(|text| Rc::<str>::from(text.as_str())).into() };
     let stroke = |width: f32| StrokeStyle::round(width);
     let slider_field = |name: &'static str, value: Signal<f32>, min: f32, max: f32, step: f32| {
@@ -528,7 +528,7 @@ fn shapes_card() -> Node {
             slider_field("Inner ratio", ratio, 0.1, 0.9, 0.05),
             slider_field("Sweep", sweep, 0., 360., 5.),
             row((
-                swatch("ellipse", ellipse().fill(blue()).style(mue_macroquad::style! { width: {u(96.)}; height: {u(64.)}; })),
+                swatch("ellipse", ellipse().fill(blue()).style(style! { width: 6rem; height: 4rem; })),
                 swatch("circle", circle().fill(teal()).style(size())),
                 swatch("rectangle(12)", rectangle(12.).fill(orange()).style(size())),
                 swatch(
@@ -556,14 +556,14 @@ fn shapes_card() -> Node {
                 ),
                 swatch(
                     "line",
-                    line((0.1, 0.9), (0.9, 0.1)).stroke_style(stroke(3.)).style(size()).style(mue_macroquad::style! { color: {foreground()}; }),
+                    line((0.1, 0.9), (0.9, 0.1)).stroke_style(stroke(3.)).style(size()).style(style! { color: {foreground()}; }),
                 ),
                 swatch(
                     "polyline",
                     polyline([(0., 0.8), (0.25, 0.3), (0.5, 0.6), (0.75, 0.15), (1., 0.5)])
                         .stroke_style(stroke(3.))
                         .style(size())
-                        .style(mue_macroquad::style! { color: {foreground()}; }),
+                        .style(style! { color: {foreground()}; }),
                 ),
                 swatch(
                     "polygon",
@@ -608,7 +608,7 @@ fn shapes_card() -> Node {
                     .stroke(purple())
                     .stroke_style(stroke(3.))
                     .trim(0., drawn)
-                    .style(mue_macroquad::style! { width: {u(120.)}; height: {u(64.)}; }),
+                    .style(style! { width: 7.5rem; height: 4rem; }),
                 ),
             )),
         ),
@@ -639,7 +639,7 @@ fn clips_card() -> Node {
     let rounded = flexbox()
         .width(size)
         .height(size)
-        .style(mue_macroquad::style! { overflow: hidden; })
+        .style(style! { overflow: hidden; })
         .clip_radius(mue_macroquad::style::Size::Px(28.))
         .children(
             flexbox()

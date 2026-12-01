@@ -12,15 +12,15 @@ const PAGE: &str = "Layout";
 
 fn tile(n: usize) -> Node {
     center()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: none;
-            width: {u(64.)};
-            height: {u(44.)};
+            width: 4rem;
+            height: 2.75rem;
             border-radius: {mue_components::system::radius::MD};
             background: {if n.is_multiple_of(2) { BLUE } else { CORAL }};
         })
-        .children(text(format!("{}", n + 1)).style(mue_macroquad::style! {
-            font-size: {f(16.)}; line-height: {u(22.)};
+        .children(text(format!("{}", n + 1)).style(style! {
+            font-size: 1rem; line-height: 1.375rem;
             color: #131720;
         }))
         .into_node()
@@ -81,10 +81,10 @@ fn flex_card() -> Node {
             count_control,
             gap_control,
             flexbox()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%; min-width: 0px;
-                    height: {u(220.)};
-                    padding: {(u(12.),)};
+                    height: 13.75rem;
+                    padding: 0.75rem;
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                     flex-direction: {direction};
@@ -118,36 +118,36 @@ fn grid_card() -> Node {
             foreground()
         };
         center()
-            .style(mue_macroquad::style! {
-                min-height: {u(44.)};
-                padding: {(u(6.),)};
+            .style(style! {
+                min-height: 2.75rem;
+                padding: 0.375rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {fill};
             })
-            .children(text(label).style(mue_macroquad::style! {
-                font-size: {f(13.)}; line-height: {u(18.)};
+            .children(text(label).style(style! {
+                font-size: 0.8125rem; line-height: 1.125rem;
                 color: {ink};
                 text-align: center;
             }))
     };
     let grid_view = keyed(columns, move |columns| {
         let template = match *columns {
-            2 => mue_macroquad::style! { grid-template-columns: repeat(2, 1fr); },
-            4 => mue_macroquad::style! { grid-template-columns: repeat(4, 1fr); },
+            2 => style! { grid-template-columns: repeat(2, 1fr); },
+            4 => style! { grid-template-columns: repeat(4, 1fr); },
             _ => {
-                mue_macroquad::style! { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+                style! { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
             }
         };
         grid()
-            .style(mue_macroquad::style! { width: 100%; gap: 8px; grid-auto-rows: minmax(44px, auto); })
+            .style(style! { width: 100%; gap: 8px; grid-auto-rows: minmax(44px, auto); })
             .style(template)
             .children((
-                cell("grid-column: 1 / -1", true).style(mue_macroquad::style! { grid-column: 1 / -1; }),
-                cell("span 2", false).style(mue_macroquad::style! { grid-column: span 2; }),
+                cell("grid-column: 1 / -1", true).style(style! { grid-column: 1 / -1; }),
+                cell("span 2", false).style(style! { grid-column: span 2; }),
                 cell("auto", false),
                 cell("auto", false),
                 cell("auto", false),
-                cell("span 2 rows", false).style(mue_macroquad::style! { grid-row: span 2; }),
+                cell("span 2 rows", false).style(style! { grid-row: span 2; }),
                 cell("auto", false),
                 cell("auto", false),
             ))
@@ -185,34 +185,34 @@ fn ratio_card() -> Node {
             ratio_control,
             placement_control,
             flexbox()
-                .style(mue_macroquad::style! { width: 100%; padding: {(u(16.),)}; })
+                .style(style! { width: 100%; padding: 1rem; })
                 .children(
                     aspect_ratio()
                         .ratio(ratio)
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             width: 70%;
                             border-radius: {mue_components::system::radius::MD};
                             background: {raised()};
                         })
                         .children((
                             center()
-                                .style(mue_macroquad::style! { width: 100%; height: 100%; })
+                                .style(style! { width: 100%; height: 100%; })
                                 .children(
                                     text(ratio.map(|r| Rc::<str>::from(format!("ratio {r:.2}"))))
-                                        .style(mue_macroquad::style! {
-                                            font-size: {f(16.)}; line-height: {u(22.)};
+                                        .style(style! {
+                                            font-size: 1rem; line-height: 1.375rem;
                                             color: {muted()};
                                         }),
                                 ),
                             float().placement(placement).children(
                                 center()
-                                    .style(mue_macroquad::style! {
-                                        width: {u(28.)}; height: {u(28.)};
+                                    .style(style! {
+                                        width: 1.75rem; height: 1.75rem;
                                         border-radius: 9999px;
                                         background: {CORAL};
                                     })
-                                    .children(text("3").style(mue_macroquad::style! {
-                                        font-size: {f(12.)}; line-height: {u(16.)};
+                                    .children(text("3").style(style! {
+                                        font-size: 0.75rem; line-height: 1rem;
                                         color: #131720;
                                     })),
                             ),
@@ -235,12 +235,12 @@ fn touch_target_card() -> Node {
     let target = keyed(slop, move |slop: &f32| {
         let slop = *slop;
         center()
-            .style(mue_macroquad::style! {
-                width: {u(120.)}; height: {u(120.)};
+            .style(style! {
+                width: 7.5rem; height: 7.5rem;
             })
             .children((
                 // The outline shows the hit area; the dot is what is drawn.
-                flexbox().style(mue_macroquad::style! {
+                flexbox().style(style! {
                     position: absolute;
                     width: {mue_macroquad::style::Size::Px(slop.max(16.))};
                     height: {mue_macroquad::style::Size::Px(slop.max(16.))};
@@ -249,7 +249,7 @@ fn touch_target_card() -> Node {
                     border-color: {CORAL};
                 }),
                 link_overlay()
-                    .style(mue_macroquad::style! {
+                    .style(style! {
                         width: 16px; height: 16px;
                         border-radius: 8px;
                         background: {BLUE};
@@ -273,26 +273,26 @@ fn touch_target_card() -> Node {
 
 fn stacks_card() -> Node {
     let label = |name: &'static str| {
-        code(name).style(mue_macroquad::style! {
-            font-size: {f(13.)}; line-height: {u(20.)};
-            padding: {(u(6.), u(2.))};
-            border-radius: {u(4.)};
+        code(name).style(style! {
+            font-size: 0.8125rem; line-height: 1.25rem;
+            padding: 0.375rem 0.125rem;
+            border-radius: 0.25rem;
         })
     };
     card(
         "Stacks, wrap, and blocks",
         row((
             surface()
-                .style(mue_macroquad::style! { width: auto; flex: 1; min-width: {u(140.)}; padding: {(u(8.),)}; })
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
                 .children(vstack().children((label("vstack"), label("a"), label("b")))),
             surface()
-                .style(mue_macroquad::style! { width: auto; flex: 1; min-width: {u(140.)}; padding: {(u(8.),)}; })
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
                 .children(hstack().children((label("hstack"), label("a"), label("b")))),
             surface()
-                .style(mue_macroquad::style! { width: auto; flex: 1; min-width: {u(140.)}; padding: {(u(8.),)}; })
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
                 .children(wrap().children((label("wrap"), label("one"), label("two"), label("three"), label("four")))),
             surface()
-                .style(mue_macroquad::style! { width: auto; flex: 1; min-width: {u(140.)}; padding: {(u(8.),)}; })
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
                 .children(div().children((para("div block A"), para("div block B")))),
         )),
     )

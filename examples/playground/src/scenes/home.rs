@@ -93,7 +93,7 @@ fn view() -> Node {
     use_back_handler(true, || request(|ctx| pop(ctx, None)));
     let white = |alpha: f32| Brush::Solid(Color::new(1., 1., 1., alpha));
     let label = |content: &'static str, size: f32, weight: u16| {
-        text(content).style(mue_macroquad::style! {
+        text(content).style(style! {
             font-size: {f(size)};
             line-height: {u(size * 1.3)};
             font-weight: {cosmic_text::Weight(weight)};
@@ -101,9 +101,9 @@ fn view() -> Node {
         })
     };
     let top_bar = hstack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
-            gap: {u(12.)};
+            gap: 0.75rem;
             align-items: center;
         })
         .children((
@@ -112,28 +112,28 @@ fn view() -> Node {
                 .on_activate(|| request(|ctx| pop(ctx, None))),
             avatar().name("Nova Reyes").size(AvatarSize::Sm),
             stack()
-                .style(mue_macroquad::style! { gap: 0px; })
+                .style(style! { gap: 0px; })
                 .children((
                     label("Nova Reyes", 15., 600),
                     text(offset().map(|ms| Rc::<str>::from(format!("Rating 14.82 · offset {ms:+.0} ms"))))
-                        .style(mue_macroquad::style! {
-                            font-size: {f(12.)}; line-height: {u(16.)}; color: {white(0.6)};
+                        .style(style! {
+                            font-size: 0.75rem; line-height: 1rem; color: {white(0.6)};
                         }),
                 )),
-            flexbox().style(mue_macroquad::style! { flex: 1; }),
+            flexbox().style(style! { flex: 1; }),
             badge("Season 3").palette(Palette::Purple).variant(BadgeVariant::Solid),
             icon_button(ico("settings"))
                 .variant(ButtonVariant::Ghost)
                 .on_activate(move || settings_open.set(true)),
         ));
     let play = link_overlay()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: 3;
-            min-width: {u(260.)};
-            min-height: {u(200.)};
-            padding: {(u(24.),)};
-            gap: {u(8.)};
-            border-radius: {u(20.)};
+            min-width: 16.25rem;
+            min-height: 12.5rem;
+            padding: 1.5rem;
+            gap: 0.5rem;
+            border-radius: 1.25rem;
             justify-content: flex-end;
             transition: 150ms ease-out;
         })
@@ -146,7 +146,7 @@ fn view() -> Node {
             ],
         ))
         .with_hovered(|view, hovered| {
-            view.style(mue_macroquad::style! {
+            view.style(style! {
                 transform: {hovered.map(|on| mue_macroquad::style::Transform(vec![
                     mue_macroquad::style::TransformOp::Scale(if on { 1.02 } else { 1. }, if on { 1.02 } else { 1. }),
                 ]))};
@@ -159,49 +159,49 @@ fn view() -> Node {
                 .show();
         })
         .children((
-            ico("play").style(mue_macroquad::style! { font-size: {f(44.)}; color: {white(0.95)}; }),
+            ico("play").style(style! { font-size: 2.75rem; color: {white(0.95)}; }),
             label("Play", 40., 700),
-            text("Chapter 3 · Night Drive").style(mue_macroquad::style! {
-                font-size: {f(14.)}; line-height: {u(20.)}; color: {white(0.75)};
+            text("Chapter 3 · Night Drive").style(style! {
+                font-size: 0.875rem; line-height: 1.25rem; color: {white(0.75)};
             }),
         ));
     let tile = |title: &'static str, detail: &'static str, icon: &'static str, action: Rc<dyn Fn()>| {
         link_overlay()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%;
-                padding: {(u(12.), u(16.))};
-                gap: {u(14.)};
+                padding: 0.75rem 1rem;
+                gap: 0.875rem;
                 flex-direction: row;
                 align-items: center;
-                border-radius: {u(16.)};
+                border-radius: 1rem;
                 border-width: 1px;
                 border-color: {white(0.12)};
                 transition: 150ms ease-out;
             })
             .with_hovered(move |view, hovered| {
-                view.style(mue_macroquad::style! {
+                view.style(style! {
                     background: {hovered.map(move |on| Brush::Solid(Color::new(1., 1., 1., if on { 0.14 } else { 0.07 })))};
                 })
             })
             .on_activate(move || action())
             .children((
-                ico(icon).style(mue_macroquad::style! { font-size: {f(22.)}; color: {white(0.9)}; }),
+                ico(icon).style(style! { font-size: 1.375rem; color: {white(0.9)}; }),
                 stack()
-                    .style(mue_macroquad::style! { flex: 1; gap: {u(2.)}; min-width: 0px; })
+                    .style(style! { flex: 1; gap: 0.125rem; min-width: 0px; })
                     .children((
                         label(title, 16., 600),
-                        text(detail).style(mue_macroquad::style! {
-                            font-size: {f(12.)}; line-height: {u(16.)}; color: {white(0.6)};
+                        text(detail).style(style! {
+                            font-size: 0.75rem; line-height: 1rem; color: {white(0.6)};
                         }),
                     )),
-                ico("chevron-right").style(mue_macroquad::style! { font-size: {f(16.)}; color: {white(0.5)}; }),
+                ico("chevron-right").style(style! { font-size: 1rem; color: {white(0.5)}; }),
             ))
     };
     let side = stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: 2;
-            min-width: {u(240.)};
-            gap: {u(10.)};
+            min-width: 15rem;
+            gap: 0.625rem;
         })
         .children((
             tile(
@@ -237,56 +237,56 @@ fn view() -> Node {
     let dialog = overlay_host(
         settings_open,
         stack()
-            .style(mue_macroquad::style! {
-                width: {u(340.)};
+            .style(style! {
+                width: 21.25rem;
                 max-width: 92vw;
-                padding: {(u(22.),)};
-                gap: {u(14.)};
+                padding: 1.375rem;
+                gap: 0.875rem;
                 border-radius: {mue_components::system::radius::LG};
                 background: {panel_brush()};
-                font-size: {f(15.)};
+                font-size: 0.9375rem;
             })
             .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
             .children((
-                heading("Settings").level(HeadingLevel::H4).style(mue_macroquad::style! {
-                    font-size: {f(18.)}; line-height: {u(24.)}; color: {foreground()};
+                heading("Settings").level(HeadingLevel::H4).style(style! {
+                    font-size: 1.125rem; line-height: 1.5rem; color: {foreground()};
                 }),
                 switch().label("Hit sounds").checked(signal(true)).size(ControlSize::Sm),
                 switch().label("Show combo").checked(signal(true)).size(ControlSize::Sm),
                 slider().value(signal(70.)).size(ControlSize::Sm),
                 hstack()
-                    .style(mue_macroquad::style! { width: 100%; justify-content: flex-end; })
+                    .style(style! { width: 100%; justify-content: flex-end; })
                     .children(button("Done").primary(true).on_activate(move || settings_open.set(false))),
             )),
     )
     .dismissible(true)
     .on_dismiss(move || settings_open.set(false));
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
             height: 100%;
-            padding: {(u(20.), u(24.))};
-            gap: {u(20.)};
+            padding: 1.25rem 1.5rem;
+            gap: 1.25rem;
         })
         .children((
             top_bar,
             // Scrolls when the window is too short for both columns.
             scroll_area()
-                .style(mue_macroquad::style! { flex: 1; min-height: 0px; width: 100%; })
+                .style(style! { flex: 1; min-height: 0px; width: 100%; })
                 .options(ScrollOptions { touch: true, ..Default::default() })
                 .children(
                     flexbox()
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             width: 100%;
-                            gap: {u(16.)};
+                            gap: 1rem;
                             flex-direction: row;
                             flex-wrap: wrap;
                             align-items: stretch;
                         })
                         .children((play, side)),
                 ),
-            text("Esc or Back returns to the playground").style(mue_macroquad::style! {
-                font-size: {f(12.)}; line-height: {u(16.)}; color: {white(0.45)};
+            text("Esc or Back returns to the playground").style(style! {
+                font-size: 0.75rem; line-height: 1rem; color: {white(0.45)};
             }),
             dialog,
         ))

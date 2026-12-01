@@ -20,8 +20,8 @@ fn tile(caption: Rc<str>, #[default] accent: bool, #[default] selected: bool) ->
     center()
         .style(style! {
             flex: 1;
-            min-width: {u(120.)};
-            height: {u(64.)};
+            min-width: 7.5rem;
+            height: 4rem;
             border-radius: {mue_components::system::radius::MD};
             background: {accent.pick(token!("tile.accent"), token!("tile.panel"))};
             transform: {scale.map(|scale| Transform(vec![TransformOp::Scale(scale, scale)]))};
@@ -39,8 +39,8 @@ fn tile(caption: Rc<str>, #[default] accent: bool, #[default] selected: bool) ->
             }))
         })
         .children(text(caption).style(style! {
-            font-size: {f(14.)};
-            line-height: {u(20.)};
+            font-size: 0.875rem;
+            line-height: 1.25rem;
             color: {foreground()};
         }))
 }
@@ -128,7 +128,7 @@ fn locale_card() -> Node {
         "Locale (mue-i18n)",
         (
             field("Language", picker(vec![("English", false), ("中文", true)], chinese)),
-            text(demo.text("greeting")).style(style! { font-size: {f(18.)}; color: {foreground()}; }),
+            text(demo.text("greeting")).style(style! { font-size: 1.125rem; color: {foreground()}; }),
             text(tl!(demo, "items", "count" => count.get())).style(style! { color: {foreground()}; }),
             text(demo.text("only-english")).style(style! { color: {muted()}; }),
             row((
@@ -156,12 +156,12 @@ fn tokens_card() -> Node {
             code_block(
                 "background: {accent.pick(token!(\"tile.accent\"), token!(\"tile.panel\"))};\n// Switching a theme writes new values into the same signals.\ntheme.apply(&dark_palette);",
             )
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%; min-width: 0px;
                 text-wrap: {true};
-                font-size: {f(13.)}; line-height: {u(19.)};
-                padding: {(u(12.),)};
-                border-radius: {u(6.)};
+                font-size: 0.8125rem; line-height: 1.1875rem;
+                padding: 0.75rem;
+                border-radius: 0.375rem;
             }),
         ),
     )
@@ -186,17 +186,17 @@ fn media_card() -> Node {
         .map(|query| {
             let matches = use_media_query(query);
             hstack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%; min-width: 0px;
-                    gap: {u(10.)};
-                    padding: {(u(8.), u(4.))};
+                    gap: 0.625rem;
+                    padding: 0.5rem 0.25rem;
                     align-items: center;
                 })
                 .children((
                     text(matches.map(|on| Rc::<str>::from(if on { "✓" } else { "·" }))).style(
-                        mue_macroquad::style! {
-                            flex: none; width: {u(16.)};
-                            font-size: {f(15.)}; line-height: {u(20.)};
+                        style! {
+                            flex: none; width: 1rem;
+                            font-size: 0.9375rem; line-height: 1.25rem;
                             font-family: monospace;
                             color: {matches.map(|on| Brush::Solid(if on { GREEN } else { mue_macroquad::paint::color::Color::from_rgba(146, 157, 178, 255) }))};
                         },
@@ -210,7 +210,7 @@ fn media_card() -> Node {
         "Media queries",
         (
             stack()
-                .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 0px; })
+                .style(style! { width: 100%; min-width: 0px; gap: 0px; })
                 .children(rows),
             switch()
                 .checked(reduced)

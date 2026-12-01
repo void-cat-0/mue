@@ -156,7 +156,7 @@ fn budget_bar(sample: ReadSignal<FrameStats>) -> Node {
     let segments = (0..PHASES.len())
         .map(|phase| {
             flexbox()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     height: 100%;
                     background: {Brush::Solid(PHASES[phase].1)};
                     width: {sample.map(move |stats| {
@@ -167,7 +167,7 @@ fn budget_bar(sample: ReadSignal<FrameStats>) -> Node {
         })
         .collect::<Vec<_>>();
     hstack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; height: 6px;
             gap: 0px;
             border-radius: 3px;
@@ -203,7 +203,7 @@ pub fn hud() -> mue_macroquad::node::ChildrenPlan {
     use_interval(0.25, sample);
     let sample = SAMPLE.with(|sample| **sample);
     flexbox()
-        .style(mue_macroquad::style! {
+        .style(style! {
             position: absolute;
             left: 8px; bottom: 8px;
             width: 300px;
@@ -215,7 +215,7 @@ pub fn hud() -> mue_macroquad::node::ChildrenPlan {
             color: {Brush::Solid(Color::from_rgba(226, 232, 240, 255))};
         })
         .children((
-            text(sample.map(hud_lines)).style(mue_macroquad::style! {
+            text(sample.map(hud_lines)).style(style! {
                 font-size: 11px; line-height: 15px;
                 font-family: monospace;
             }),
@@ -408,7 +408,7 @@ fn bench_card() -> Node {
                  forth. Takes about a minute; leave the device alone meanwhile. The table is also \
                  printed to the log.",
             ),
-            text(report).style(mue_macroquad::style! {
+            text(report).style(style! {
                 min-width: 0px;
                 font-size: 11px; line-height: 15px;
                 font-family: monospace;

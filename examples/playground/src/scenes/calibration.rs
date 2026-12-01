@@ -224,19 +224,19 @@ impl CalibrationScene {
 /// separate root without input.
 fn hud(beat: Signal<i32>) -> Node {
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
             height: 100%;
-            padding: {(u(20.), u(24.))};
+            padding: 1.25rem 1.5rem;
             align-items: flex-end;
         })
         .children((
-            text(beat.map(|beat| Rc::<str>::from(beat.to_string()))).style(mue_macroquad::style! {
-                font-size: {f(44.)}; line-height: {u(52.)}; font-weight: 700;
+            text(beat.map(|beat| Rc::<str>::from(beat.to_string()))).style(style! {
+                font-size: 2.75rem; line-height: 3.25rem; font-weight: 700;
                 color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.25))};
             }),
-            text("beat").style(mue_macroquad::style! {
-                font-size: {f(12.)}; line-height: {u(16.)};
+            text("beat").style(style! {
+                font-size: 0.75rem; line-height: 1rem;
                 color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.35))};
             }),
         ))
@@ -259,49 +259,49 @@ fn view(taps: Signal<Vec<f32>>, chrome: [NodeHandle; 2]) -> Node {
     });
     let previous = offset().get_untracked();
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%;
             height: 100%;
-            padding: {(u(20.), u(24.))};
-            gap: {u(8.)};
+            padding: 1.25rem 1.5rem;
+            gap: 0.5rem;
         })
         .children((
             hstack()
                 .node_handle(chrome[0])
-                .style(mue_macroquad::style! { gap: {u(12.)}; align-items: center; })
+                .style(style! { gap: 0.75rem; align-items: center; })
                 .children((
                     icon_button(ico("chevron-left"))
                         .variant(ButtonVariant::Ghost)
                         .on_activate(|| request(|ctx| pop(ctx, None))),
-                    stack().style(mue_macroquad::style! { gap: 0px; }).children((
-                        text("Offset calibration").style(mue_macroquad::style! {
-                            font-size: {f(18.)}; line-height: {u(24.)}; font-weight: 600; color: #ffffff;
+                    stack().style(style! { gap: 0px; }).children((
+                        text("Offset calibration").style(style! {
+                            font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; color: #ffffff;
                         }),
                         text(Rc::<str>::from(format!(
                             "Tap, click, or press Space as each note reaches the line · saved {previous:+.0} ms"
                         )))
-                        .style(mue_macroquad::style! {
-                            font-size: {f(12.)}; line-height: {u(16.)}; color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.6))};
+                        .style(style! {
+                            font-size: 0.75rem; line-height: 1rem; color: {mue_macroquad::paint::shader::Brush::Solid(mue_macroquad::paint::color::Color::new(1., 1., 1., 0.6))};
                         }),
                     )),
                 )),
-            flexbox().style(mue_macroquad::style! { flex: 1; }),
+            flexbox().style(style! { flex: 1; }),
             stack()
                 .node_handle(chrome[1])
-                .style(mue_macroquad::style! {
+                .style(style! {
                     align-self: center;
                     align-items: center;
-                    gap: {u(12.)};
-                    padding: {(u(16.), u(20.))};
-                    border-radius: {u(16.)};
+                    gap: 0.75rem;
+                    padding: 1rem 1.25rem;
+                    border-radius: 1rem;
                     background: {panel_brush()};
                 })
                 .children((
-                    text(readout).style(mue_macroquad::style! {
-                        font-size: {f(16.)}; line-height: {u(22.)}; font-weight: 600; color: {foreground()};
+                    text(readout).style(style! {
+                        font-size: 1rem; line-height: 1.375rem; font-weight: 600; color: {foreground()};
                         font-family: monospace;
                     }),
-                    hstack().style(mue_macroquad::style! { gap: {u(8.)}; }).children((
+                    hstack().style(style! { gap: 0.5rem; }).children((
                         button("Reset")
                             .variant(ButtonVariant::Ghost)
                             .on_activate(move || taps.set(Vec::new())),

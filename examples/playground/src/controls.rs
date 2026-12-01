@@ -228,9 +228,9 @@ pub fn f(value: f32) -> Prop<FontSize> {
 /// Body text.
 pub fn para(content: impl Into<Prop<Rc<str>>>) -> Node {
     text(content)
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
-            font-size: {f(14.)}; line-height: {u(21.)};
+            font-size: 0.875rem; line-height: 1.3125rem;
             color: {foreground()};
         })
         .into_node()
@@ -239,9 +239,9 @@ pub fn para(content: impl Into<Prop<Rc<str>>>) -> Node {
 /// Secondary text: captions and hints.
 pub fn hint(content: impl Into<Prop<Rc<str>>>) -> Node {
     text(content)
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
-            font-size: {f(13.)}; line-height: {u(19.)};
+            font-size: 0.8125rem; line-height: 1.1875rem;
             color: {muted()};
         })
         .into_node()
@@ -250,9 +250,9 @@ pub fn hint(content: impl Into<Prop<Rc<str>>>) -> Node {
 /// Monospace readout text.
 pub fn mono(content: impl Into<Prop<Rc<str>>>) -> Node {
     text(content)
-        .style(mue_macroquad::style! {
+        .style(style! {
             min-width: 0px;
-            font-size: {f(13.)}; line-height: {u(19.)};
+            font-size: 0.8125rem; line-height: 1.1875rem;
             font-family: monospace;
             color: {foreground()};
         })
@@ -262,7 +262,7 @@ pub fn mono(content: impl Into<Prop<Rc<str>>>) -> Node {
 /// A page: its cards, one below the other.
 pub fn page_body(cards: impl IntoChildren) -> Node {
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
             gap: {system::space(4.)};
         })
@@ -274,7 +274,7 @@ pub fn page_body(cards: impl IntoChildren) -> Node {
 pub fn card(title: &str, content: impl IntoChildren) -> Node {
     let compact = responsive::compact();
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
             padding: {(Prop::from(compact.map(|compact| system::space(if compact { 4. } else { 5. }))),)};
             gap: {system::space(4.)};
@@ -284,8 +284,8 @@ pub fn card(title: &str, content: impl IntoChildren) -> Node {
             background: {panel_brush()};
         })
         .children((
-            text(Rc::<str>::from(title)).style(mue_macroquad::style! {
-                font-size: {f(15.)}; line-height: {u(22.)};
+            text(Rc::<str>::from(title)).style(style! {
+                font-size: 0.9375rem; line-height: 1.375rem;
                 font-weight: 600;
                 color: {foreground()};
             }),
@@ -297,9 +297,9 @@ pub fn card(title: &str, content: impl IntoChildren) -> Node {
 /// A horizontal row of controls that wraps on narrow windows.
 pub fn row(children: impl IntoChildren) -> Node {
     wrap()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
-            gap: {u(8.)};
+            gap: 0.5rem;
             align-items: center;
         })
         .children(children)
@@ -311,21 +311,21 @@ pub fn row(children: impl IntoChildren) -> Node {
 pub fn field(label: &str, control: impl IntoNode + 'static) -> Node {
     let compact = responsive::compact();
     flexbox()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
             flex-direction: {compact.map(|compact| if compact { FlexDirection::Column } else { FlexDirection::Row })};
             gap: {compact.map(|compact| Size::Px(if compact { 4. } else { 12. }))};
             align-items: {compact.map(|compact| Some(if compact { AlignItems::Stretch } else { AlignItems::Center }))};
         })
         .children((
-            text(Rc::<str>::from(label)).style(mue_macroquad::style! {
+            text(Rc::<str>::from(label)).style(style! {
                 flex: none;
                 width: {compact.map(|compact| if compact { Size::Auto } else { Size::Rem(7.) })};
-                font-size: {f(13.)}; line-height: {u(18.)};
+                font-size: 0.8125rem; line-height: 1.125rem;
                 color: {muted()};
             }),
             flexbox()
-                .style(mue_macroquad::style! { flex: 1; min-width: 0px; })
+                .style(style! { flex: 1; min-width: 0px; })
                 .children(control.into_node()),
         ))
         .into_node()
@@ -361,7 +361,7 @@ pub fn picker<T: Clone + PartialEq + 'static>(
         .size(ControlSize::Sm)
         .palette(Palette::Gray)
         .on_change(move |at: &usize| model.set(options[*at].1.clone()))
-        .children(tab_list().style(mue_macroquad::style! { flex-wrap: wrap; }).children(labels))
+        .children(tab_list().style(style! { flex-wrap: wrap; }).children(labels))
         .into_node()
 }
 
@@ -389,23 +389,23 @@ pub fn option_switch(label: &str, initial: bool) -> (Signal<bool>, Node) {
 /// A small labeled value tile.
 pub fn stat_tile(label: &str, value: impl Into<Prop<Rc<str>>>) -> Node {
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             flex: none;
-            min-width: {u(128.)};
+            min-width: 8rem;
             padding: {(system::space(3.), system::space(2.))};
-            gap: {u(2.)};
+            gap: 0.125rem;
             border-radius: {system::radius::MD};
             border-width: 1px;
             border-color: {border()};
             background: {raised()};
         })
         .children((
-            text(Rc::<str>::from(label)).style(mue_macroquad::style! {
-                font-size: {f(12.)}; line-height: {u(16.)};
+            text(Rc::<str>::from(label)).style(style! {
+                font-size: 0.75rem; line-height: 1rem;
                 color: {muted()};
             }),
-            text(value).style(mue_macroquad::style! {
-                font-size: {f(14.)}; line-height: {u(20.)};
+            text(value).style(style! {
+                font-size: 0.875rem; line-height: 1.25rem;
                 font-family: monospace;
                 color: {foreground()};
             }),
@@ -415,7 +415,7 @@ pub fn stat_tile(label: &str, value: impl Into<Prop<Rc<str>>>) -> Node {
 
 /// A rectangular demo surface.
 pub fn surface() -> FlexboxBuilder {
-    flexbox().style(mue_macroquad::style! {
+    flexbox().style(style! {
         width: 100%; min-width: 0px;
         border-radius: {system::radius::MD};
         border-width: 1px;
@@ -452,11 +452,11 @@ pub fn log_event(line: impl Into<String>) {
 pub fn event_log() -> Node {
     let log = LOG.with(|log| *log);
     stack()
-        .style(mue_macroquad::style! {
+        .style(style! {
             width: 100%; min-width: 0px;
-            min-height: {u(60.)};
+            min-height: 3.75rem;
             padding: {(system::space(3.), system::space(2.))};
-            gap: {u(2.)};
+            gap: 0.125rem;
             border-radius: {system::radius::MD};
             border-width: 1px;
             border-color: {border()};
@@ -466,8 +466,8 @@ pub fn event_log() -> Node {
             text(log.map(|lines| {
                 Rc::<str>::from(if lines.is_empty() { "No events yet" } else { "Newest first" })
             }))
-            .style(mue_macroquad::style! {
-                font-size: {f(12.)}; line-height: {u(16.)};
+            .style(style! {
+                font-size: 0.75rem; line-height: 1rem;
                 color: {muted()};
             }),
             map_keyed(log, |entry| entry.0, |entry| mono(entry.1.clone())),
@@ -575,7 +575,7 @@ pub fn checklist(page: &'static str, labels: &[&'static str]) -> Node {
                 Check::Fail => Brush::Solid(RED),
             });
             link_overlay()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%; min-width: 0px;
                     padding: {(system::space(2.), system::space(1.5))};
                     gap: {system::space(2.5)};
@@ -585,7 +585,7 @@ pub fn checklist(page: &'static str, labels: &[&'static str]) -> Node {
                 })
                 .with_hovered(move |view, hovered| {
                     let tint = hover_tint();
-                    view.style(mue_macroquad::style! {
+                    view.style(style! {
                         background: {computed(move |_| {
                             if hovered.get() { tint.get_clone() } else { Brush::Solid(Color::TRANSPARENT) }
                         })};
@@ -602,16 +602,16 @@ pub fn checklist(page: &'static str, labels: &[&'static str]) -> Node {
                     })
                 })
                 .children((
-                    text(mark).style(mue_macroquad::style! {
+                    text(mark).style(style! {
                         flex: none;
-                        width: {u(18.)};
-                        font-size: {f(15.)}; line-height: {u(20.)};
+                        width: 1.125rem;
+                        font-size: 0.9375rem; line-height: 1.25rem;
                         font-family: monospace;
                         color: {tint};
                     }),
-                    text(*label).style(mue_macroquad::style! {
+                    text(*label).style(style! {
                         flex: 1; min-width: 0px;
-                        font-size: {f(14.)}; line-height: {u(20.)};
+                        font-size: 0.875rem; line-height: 1.25rem;
                         color: {foreground()};
                     }),
                 ))
@@ -621,7 +621,7 @@ pub fn checklist(page: &'static str, labels: &[&'static str]) -> Node {
     card(
         "Checks",
         stack()
-            .style(mue_macroquad::style! { width: 100%; min-width: 0px; gap: 0px; })
+            .style(style! { width: 100%; min-width: 0px; gap: 0px; })
             .children((hint("Tap a line to mark it passed or failed"), rows)),
     )
 }

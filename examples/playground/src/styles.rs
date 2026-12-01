@@ -28,19 +28,19 @@ pub fn animation_time() -> ReadSignal<f32> {
 fn lengths_card() -> Node {
     let tile = |label: &'static str, style: mue_macroquad::style::Style| {
         center()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 flex-basis: 30%;
                 flex-grow: 1;
-                min-width: {u(140.)};
-                min-height: {u(80.)};
+                min-width: 8.75rem;
+                min-height: 5rem;
                 border-radius: {mue_components::system::radius::MD};
                 border-width: 1px;
                 border-color: {border()};
                 background: {raised()};
             })
             .style(style)
-            .children(text(label).style(mue_macroquad::style! {
-                font-size: {f(13.)}; line-height: {u(19.)};
+            .children(text(label).style(style! {
+                font-size: 0.8125rem; line-height: 1.1875rem;
                 font-family: monospace;
                 text-align: center;
                 color: {foreground()};
@@ -50,10 +50,10 @@ fn lengths_card() -> Node {
     card(
         "Lengths",
         row((
-            tile("padding: 12px 20px;", mue_macroquad::style! { padding: 12px 20px; }),
-            tile("width: 45%;", mue_macroquad::style! { width: 45%; flex-grow: 0; }),
-            tile("padding: {(u(24.),)};", mue_macroquad::style! { padding: {(u(24.),)}; }),
-            tile("height: 4rem;", mue_macroquad::style! { height: 4rem; min-height: 0px; }),
+            tile("padding: 12px 20px;", style! { padding: 12px 20px; }),
+            tile("width: 45%;", style! { width: 45%; flex-grow: 0; }),
+            tile("padding: 1.5rem;", style! { padding: 1.5rem; }),
+            tile("height: 4rem;", style! { height: 4rem; min-height: 0px; }),
         )),
     )
 }
@@ -61,23 +61,23 @@ fn lengths_card() -> Node {
 fn paint_card() -> Node {
     let swatch = |code: &'static str, style: mue_macroquad::style::Style| {
         stack()
-            .style(mue_macroquad::style! {
+            .style(style! {
                 flex-basis: 30%;
                 flex-grow: 1;
-                min-width: {u(180.)};
-                gap: {u(10.)};
+                min-width: 11.25rem;
+                gap: 0.625rem;
                 align-items: center;
             })
             .children((
                 flexbox()
-                    .style(mue_macroquad::style! {
-                        width: {u(120.)}; height: {u(72.)};
+                    .style(style! {
+                        width: 7.5rem; height: 4.5rem;
                         background: {ACCENT_B};
                     })
                     .style(style),
-                text(code).style(mue_macroquad::style! {
+                text(code).style(style! {
                     width: 100%;
-                    font-size: {f(12.)}; line-height: {u(17.)};
+                    font-size: 0.75rem; line-height: 1.0625rem;
                     font-family: monospace;
                     text-align: center;
                     color: {muted()};
@@ -90,27 +90,27 @@ fn paint_card() -> Node {
         row((
             swatch(
                 "border: 3px solid #ffd36e;\nborder-radius: 18px 4px;",
-                mue_macroquad::style! { border: 3px solid #ffd36e; border-radius: 18px 4px; },
+                style! { border: 3px solid #ffd36e; border-radius: 18px 4px; },
             ),
             swatch(
                 "border-radius: 24px;\ncorner-shape: squircle;",
-                mue_macroquad::style! { border-radius: 24px; corner-shape: squircle; },
+                style! { border-radius: 24px; corner-shape: squircle; },
             ),
             swatch(
                 "outline: 2px #7fd1a8;\noutline-offset: 4px;",
-                mue_macroquad::style! { border-radius: 12px; outline: 2px #7fd1a8; outline-offset: 4px; },
+                style! { border-radius: 12px; outline: 2px #7fd1a8; outline-offset: 4px; },
             ),
             swatch(
                 "box-shadow: 0 10px 24px\n  rgba(0, 0, 0, 0.45);",
-                mue_macroquad::style! { border-radius: 12px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); },
+                style! { border-radius: 12px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); },
             ),
             swatch(
                 "box-shadow: 0 0 22px 2px\n  rgba(124, 92, 255, 0.9);",
-                mue_macroquad::style! { border-radius: 12px; box-shadow: 0 0 22px 2px rgba(124, 92, 255, 0.9); },
+                style! { border-radius: 12px; box-shadow: 0 0 22px 2px rgba(124, 92, 255, 0.9); },
             ),
             swatch(
                 "opacity: 40%;\ntransform: rotate(-6deg);",
-                mue_macroquad::style! { border-radius: 12px; opacity: 40%; transform: rotate(-6deg); },
+                style! { border-radius: 12px; opacity: 40%; transform: rotate(-6deg); },
             ),
         )),
     )
@@ -123,10 +123,10 @@ fn reactive_card() -> Node {
         (
             control,
             stack()
-                .style(mue_macroquad::style! {
+                .style(style! {
                     width: 100%; min-width: 0px;
-                    padding: {(u(24.), u(20.))};
-                    gap: {u(8.)};
+                    padding: 1.5rem 1.25rem;
+                    gap: 0.5rem;
                     border-radius: {super::responsive::ui(active.select(28., 14.))};
                     background: {active.map(|on| Brush::Solid(if on { CORAL } else { ACCENT_B }))};
                     transform: {computed(move |_| Transform(vec![TransformOp::Rotate(
@@ -136,14 +136,14 @@ fn reactive_card() -> Node {
                 })
                 .children((
                     heading(active.select("Reactive styles", "Static structure")).style(
-                        mue_macroquad::style! {
-                            font-size: {f(22.)}; line-height: {u(30.)};
+                        style! {
+                            font-size: 1.375rem; line-height: 1.875rem;
                             color: #131720;
                         },
                     ),
                     text("background: {active.map(..)};\ntransform: {computed(..)};\ntransition: 420ms spring 0.35;")
-                        .style(mue_macroquad::style! {
-                            font-size: {f(13.)}; line-height: {u(19.)};
+                        .style(style! {
+                            font-size: 0.8125rem; line-height: 1.1875rem;
                             font-family: monospace;
                             color: #131720;
                         }),
@@ -156,13 +156,13 @@ fn text_card() -> Node {
     card(
         "Text declarations",
         text("font-weight: 600; font-family: monospace;\ntext-decoration: underline; line-height: 1.5;")
-            .style(mue_macroquad::style! {
+            .style(style! {
                 width: 100%;
-                padding: {(u(20.), u(16.))};
+                padding: 1.25rem 1rem;
                 border-radius: {mue_components::system::radius::MD};
                 background: {raised()};
                 color: {CORAL};
-                font-size: {f(15.)};
+                font-size: 0.9375rem;
                 font-weight: 600;
                 font-family: monospace;
                 text-decoration: underline;
@@ -179,12 +179,12 @@ fn transform_card() -> Node {
         (
             control,
             center()
-                .style(mue_macroquad::style! { width: 100%; height: {u(220.)}; })
+                .style(style! { width: 100%; height: 13.75rem; })
                 .children(
                     center()
-                        .style(mue_macroquad::style! {
+                        .style(style! {
                             width: 60%;
-                            height: {u(140.)};
+                            height: 8.75rem;
                             border-radius: {mue_components::system::radius::LG};
                             transform: {computed(move |_| {
                                 let t = if spin.get() { time.get() } else { 0. };
@@ -200,8 +200,8 @@ fn transform_card() -> Node {
                         .background(accent_gradient())
                         .box_shadow(mue_macroquad::BoxShadow::new(0., 12., 32., Color::new(0., 0., 0., 0.3)))
                         .children(text("perspective(900px) rotateX rotateY").style(
-                            mue_macroquad::style! {
-                                font-size: {f(15.)}; line-height: {u(22.)};
+                            style! {
+                                font-size: 0.9375rem; line-height: 1.375rem;
                                 color: #ffffff;
                             },
                         )),
