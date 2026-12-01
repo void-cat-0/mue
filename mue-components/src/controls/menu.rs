@@ -60,7 +60,7 @@ use mue_macroquad::{
         shader::Brush,
         use_paint,
     },
-    style::{BoxShadows, Size, Style, Styleable, StyleableExt, root_font_size},
+    style::{BoxShadows, Size, Style, Styleable, StyleableExt},
 };
 
 use crate::{
@@ -418,7 +418,6 @@ impl BuildNode for MenuListBuilder {
     fn build(self, ctx: NodeContext) -> Node {
         let menu = MenuContext::get("menu_list");
         let open = menu.open;
-        let offset = root_font_size().get_untracked() * 0.25;
         let mut panel = Some(self.style);
         teleport(Layer::Popover, move || {
             let mut panel = panel.take();
@@ -428,7 +427,7 @@ impl BuildNode for MenuListBuilder {
                 let keys = menu.clone();
                 anchored(menu.trigger)
                     .placement(menu.placement)
-                    .offset(offset)
+                    .offset(Size::Rem(0.25))
                     .children(ChildrenPlan::new(move || {
                         // Grows out of the side facing the button.
                         let (transform, origin) = floating_motion(0.95);

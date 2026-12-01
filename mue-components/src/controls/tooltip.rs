@@ -181,9 +181,14 @@ impl BuildNode for TooltipBuilder {
         let dark = system::is_dark();
         let background = system::mode(Palette::Gray.shade(700), Palette::Gray.shade(300));
         let foreground = system::mode(white_alpha(0.92), Palette::Gray.shade(900));
-        let rem = root_font_size().get_untracked();
-        let offset = rem * 0.5;
-        let arrow_size = rem * 0.5;
+        // In `rem`: the bubble sits 0.5 from the child, or its arrow's tip
+        // 0.25 from it.
+        let arrow_size = 0.5;
+        let offset = if has_arrow {
+            0.25 + arrow_size * std::f32::consts::FRAC_1_SQRT_2
+        } else {
+            0.5
+        };
 
         let mut parts = Some((style, label));
         let layer = teleport(Layer::Tooltip, move || {
@@ -202,7 +207,7 @@ impl BuildNode for TooltipBuilder {
                 let background = background.clone();
                 anchored(trigger)
                     .placement(placement)
-                    .offset(offset + if has_arrow { arrow_size / 2. } else { 0. })
+                    .offset(Size::Rem(offset))
                     .children(ChildrenPlan::new(move || {
                         // Grows out of the side facing the child.
                         let (transform, origin) = floating_motion(0.9);
@@ -282,11 +287,13 @@ impl BuildNode for TooltipBuilder {
 
 /// The tooltip's bubble: a flex container that fills a rounded rectangle
 /// in `color`, with an arrow of `arrow` (the side of the square it is cut
-/// from) on the side facing the anchor. Body and arrow are one outline.
+/// from, in `rem`) on the side facing the anchor. Body and arrow are one
+/// outline.
 pub(crate) struct Bubble {
     pub(crate) color: Prop<Brush>,
     /// A 1-pixel outline around body and arrow (popovers have one).
     pub(crate) border: Option<Prop<Brush>>,
+    /// The arrow's square side in `rem`.
     pub(crate) arrow: Option<f32>,
     /// Corner radius in `rem`.
     pub(crate) radius: f32,
@@ -322,9 +329,10 @@ impl BuildNode for Bubble {
                 if rect.w <= 0. || rect.h <= 0. {
                     return;
                 }
-                let radius = (radius * rem.get_untracked()).min(rect.w / 2.).min(rect.h / 2.);
+                let rem = rem.get_untracked();
+                let radius = (radius * rem).min(rect.w / 2.).min(rect.h / 2.);
                 let notch = arrow.zip(anchor).map(|(size, anchor)| {
-                    (anchor.placement.get_untracked(), anchor.arrow.get_untracked(), size)
+                    (anchor.placement.get_untracked(), anchor.arrow.get_untracked(), size * rem)
                 });
                 let outline = bubble_outline(rect, radius, notch);
                 let brush = color.get_clone_untracked();
@@ -361,8 +369,13 @@ pub(crate) fn bubble_outline(rect: Rect, radius: f32, notch: Option<(Placement, 
             Placement::Left | Placement::LeftStart | Placement::LeftEnd => 1,
             Placement::Right | Placement::RightStart | Placement::RightEnd => 3,
         };
-        (side, along, size * std::f32::consts::FRAC_1_SQRT_2)
-    });
+        // Half the arrow's base; a short side gets a smaller arrow, never
+        // one that runs into the corners.
+        let length = if side % 2 == 0 { rect.w } else { rect.h };
+        let half = (size * std::f32::consts::FRAC_1_SQRT_2).min(length / 2. - radius);
+        (side, along, half)
+    })
+    .filter(|&(_, _, half)| half >= 0.5);
     let mut points = Vec::with_capacity(4 * (ARC + 1) + 3);
     for (side, (center, start)) in corners.into_iter().enumerate() {
         for step in 0..=ARC {

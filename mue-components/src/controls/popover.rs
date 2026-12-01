@@ -24,7 +24,7 @@ use mue_macroquad::{
     motion::transition::Transition,
     node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox},
     overlay::layer::{Layer, teleport},
-    style::{BoxShadows, Size, Style, Styleable, StyleableExt, root_font_size},
+    style::{BoxShadows, Size, Style, Styleable, StyleableExt},
 };
 
 use crate::{
@@ -107,9 +107,9 @@ impl BuildNode for PopoverBuilder {
                 open.set(false);
             }
         });
-        let rem = root_font_size().get_untracked();
-        let arrow = has_arrow.then_some(rem * 0.75);
-        let offset = rem * 0.25 + arrow.map_or(0., |size| size * std::f32::consts::FRAC_1_SQRT_2);
+        // In `rem`: the panel, or its arrow's tip, sits 0.25 from the anchor.
+        let arrow = has_arrow.then_some(0.75);
+        let offset = 0.25 + arrow.map_or(0., |size| size * std::f32::consts::FRAC_1_SQRT_2);
         let mut style = Some(style);
         let layer = teleport(Layer::Popover, move || {
             let mut style = style.take();
@@ -117,7 +117,7 @@ impl BuildNode for PopoverBuilder {
                 let style = style.take().unwrap_or_default();
                 anchored(anchor)
                     .placement(placement)
-                    .offset(offset)
+                    .offset(Size::Rem(offset))
                     .children(ChildrenPlan::new(move || {
                         let (transform, origin) = floating_motion(0.95);
                         Bubble {

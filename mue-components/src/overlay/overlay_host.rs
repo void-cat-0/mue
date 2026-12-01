@@ -130,10 +130,7 @@ impl BuildNode for OverlayHostBuilder {
                     let hidden = 1. - p;
                     let scale = animation.scale + (1. - animation.scale) * p;
                     Transform(vec![
-                        TransformOp::Translate(
-                            Size::Px(animation.offset.0 * hidden),
-                            Size::Px(animation.offset.1 * hidden),
-                        ),
+                        animation.translate(hidden),
                         TransformOp::Scale(scale, scale),
                     ])
                 }));

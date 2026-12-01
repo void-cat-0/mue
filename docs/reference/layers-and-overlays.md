@@ -75,7 +75,7 @@ next to `target`:
 | Setter | Default | Meaning |
 | --- | --- | --- |
 | `placement(Placement)` | `Bottom` | `Top`, `Bottom`, `Left`, `Right`, each with `Start` or `End` alignment variants |
-| `offset(px)` | 0 | Gap from the anchor |
+| `offset(px or Size)` | 0 | Gap between anchor and content; a `Size::Rem` gap is resolved at every layout, so it follows the root font size |
 | `flip(bool)` | true | Use the opposite side when the preferred side overflows and the opposite overflows less |
 | `shift(bool)` | true | Slide along the side to stay inside the boundary |
 | `boundary(Rect)` | host rect | Bounds to stay inside; defaults to the nearest layer host, then the window |
@@ -130,7 +130,9 @@ shown: the container eases its height to the content's new height (0.25 s by
 default, `.transition(..)`), clipped while it moves and `auto` at rest.
 
 `PresenceAnimation` applies wrapper effects from progress: `fade()`,
-`.scale(from)`, `.slide(dx, dy)`, or `none()`. `transition(Transition)` sets
+`.scale(from)`, `.slide(dx, dy)` in pixels, `.slide_by(dx, dy)` in any
+`Size` (a percentage is of the content's own size, so `drawer` enters from
+one whole panel width outside the edge), or `none()`. `transition(Transition)` sets
 the curve and duration for both directions (default `ease_out(0.2)`). Content
 reads `use_presence()` for `present` and `progress` to drive custom effects.
 Animations advance once per App frame; `Transition::Instant` switches

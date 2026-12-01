@@ -24,7 +24,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     motion::transition::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
-    style::{BoxShadows, Size, Style, Styleable, StyleableExt, root_font_size},
+    style::{BoxShadows, Size, Style, Styleable, StyleableExt},
 };
 
 use crate::{
@@ -112,14 +112,12 @@ impl BuildNode for DrawerBuilder {
             on_dismiss,
             style,
         } = self;
-        let rem = root_font_size().get_untracked();
-        // Slide from just outside the window edge.
-        let travel = size * rem + 24.;
+        // Slide in from one whole panel size outside the window edge.
         let (offset, horizontal) = match placement {
-            DrawerPlacement::Left => ((-travel, 0.), true),
-            DrawerPlacement::Right => ((travel, 0.), true),
-            DrawerPlacement::Top => ((0., -travel), false),
-            DrawerPlacement::Bottom => ((0., travel), false),
+            DrawerPlacement::Left => ((Size::Percent(-100.), Size::Px(0.)), true),
+            DrawerPlacement::Right => ((Size::Percent(100.), Size::Px(0.)), true),
+            DrawerPlacement::Top => ((Size::Px(0.), Size::Percent(-100.)), false),
+            DrawerPlacement::Bottom => ((Size::Px(0.), Size::Percent(100.)), false),
         };
         let mut panel = flexbox()
             .flex_column()
@@ -137,7 +135,7 @@ impl BuildNode for DrawerBuilder {
         let panel = panel.style(style).children(content);
         let mut host = overlay_host(open, panel)
             .dismissible(dismissible)
-            .content_animation(PresenceAnimation::none().slide(offset.0, offset.1))
+            .content_animation(PresenceAnimation::none().slide_by(offset.0, offset.1))
             .transition(Transition::ease_out(0.3));
         if let Some(action) = on_dismiss {
             host = host.on_dismiss(action);

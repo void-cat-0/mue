@@ -400,10 +400,10 @@ fn build_item(
             let p = progress.get().clamp(0., 1.);
             let hidden = 1. - p;
             let shift = shift.get();
-            let mut ops = vec![TransformOp::Translate(
-                Size::Px(shift.x + animation.offset.0 * hidden),
-                Size::Px(shift.y + animation.offset.1 * hidden),
-            )];
+            let mut ops = vec![
+                TransformOp::Translate(Size::Px(shift.x), Size::Px(shift.y)),
+                animation.translate(hidden),
+            ];
             if animation.scale != 1. {
                 let scale = animation.scale + (1. - animation.scale) * p;
                 ops.push(TransformOp::Scale(scale, scale));

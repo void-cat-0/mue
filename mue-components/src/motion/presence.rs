@@ -47,8 +47,9 @@ pub struct PresenceAnimation {
     pub fade: bool,
     /// Scale from this factor to 1 (1 disables scaling).
     pub scale: f32,
-    /// Translate from this offset (logical pixels) to zero.
-    pub offset: (f32, f32),
+    /// Translate from this offset to zero. A percentage is of the content's
+    /// own width or height.
+    pub offset: (Size, Size),
 }
 impl PropValue for PresenceAnimation {}
 
@@ -64,7 +65,7 @@ impl PresenceAnimation {
         Self {
             fade: false,
             scale: 1.,
-            offset: (0., 0.),
+            offset: (Size::Px(0.), Size::Px(0.)),
         }
     }
 
@@ -81,10 +82,36 @@ impl PresenceAnimation {
         self
     }
 
-    /// Also slide from `(dx, dy)`; `slide(0., 16.)` rises from below.
+    /// Also slide from `(dx, dy)` logical pixels; `slide(0., 16.)` rises
+    /// from below.
     pub const fn slide(mut self, dx: f32, dy: f32) -> Self {
+        self.offset = (Size::Px(dx), Size::Px(dy));
+        self
+    }
+
+    /// Also slide from an offset in any unit; `slide_by(Size::Percent(100.),
+    /// Size::Px(0.))` enters from one whole width to the right, whatever the
+    /// content's size.
+    pub const fn slide_by(mut self, dx: Size, dy: Size) -> Self {
         self.offset = (dx, dy);
         self
+    }
+
+    fn slides(&self) -> bool {
+        !matches!(self.offset, (Size::Px(x), Size::Px(y)) if x == 0. && y == 0.)
+    }
+
+    /// The translation while `hidden` (0 shown, 1 hidden) of the way out.
+    pub(crate) fn translate(&self, hidden: f32) -> TransformOp {
+        let part = |size: Size| match size {
+            Size::Px(v) => Size::Px(v * hidden),
+            Size::Percent(v) => Size::Percent(v * hidden),
+            Size::Rem(v) => Size::Rem(v * hidden),
+            Size::Vw(v) => Size::Vw(v * hidden),
+            Size::Vh(v) => Size::Vh(v * hidden),
+            Size::Auto => Size::Px(0.),
+        };
+        TransformOp::Translate(part(self.offset.0), part(self.offset.1))
     }
 }
 
@@ -234,16 +261,13 @@ where
         if animation.fade {
             defaults = defaults.opacity(computed(move |_| progress.get().clamp(0., 1.)));
         }
-        if animation.scale != 1. || animation.offset != (0., 0.) {
+        if animation.scale != 1. || animation.slides() {
             defaults = defaults.transform(computed(move |_| {
                 let p = progress.get().clamp(0., 1.);
                 let hidden = 1. - p;
                 let mut ops = Vec::new();
-                if animation.offset != (0., 0.) {
-                    ops.push(TransformOp::Translate(
-                        mue_macroquad::style::Size::Px(animation.offset.0 * hidden),
-                        mue_macroquad::style::Size::Px(animation.offset.1 * hidden),
-                    ));
+                if animation.slides() {
+                    ops.push(animation.translate(hidden));
                 }
                 if animation.scale != 1. {
                     let s = animation.scale + (1. - animation.scale) * p;

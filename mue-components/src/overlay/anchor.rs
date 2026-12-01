@@ -32,7 +32,7 @@
 //! ```
 
 use mue_core::{
-    effect::computed,
+    effect::{computed, untracked},
     prop::{Prop, PropValue},
     scope::{inject, provide},
     signal::{Access, ReadSignal, Signal, signal},
@@ -43,7 +43,7 @@ use mue_macroquad::{
     math::{Rect, Vector, vec2},
     node::{BuildNode, Node, NodeContext, NodeHandle, NodeRef},
     paint::use_background,
-    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin},
+    style::{Size, SizeExt, Style, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin},
 };
 
 /// The anchor side and alignment of floating content.
@@ -247,7 +247,7 @@ pub fn floating_motion(from: f32) -> (Prop<Transform>, Prop<TransformOrigin>) {
 pub struct AnchoredBuilder {
     target: AnchorTarget,
     placement: Prop<Placement>,
-    offset: f32,
+    offset: Size,
     flip: bool,
     shift: bool,
     padding: f32,
@@ -261,7 +261,7 @@ pub fn anchored(target: impl Into<AnchorTarget>) -> AnchoredBuilder {
     AnchoredBuilder {
         target: target.into(),
         placement: Prop::Static(Placement::Bottom),
-        offset: 0.,
+        offset: Size::Px(0.),
         flip: true,
         shift: true,
         padding: 8.,
@@ -277,9 +277,11 @@ impl AnchoredBuilder {
         self
     }
 
-    /// Gap between the anchor and the content.
-    pub fn offset(mut self, offset: f32) -> Self {
-        self.offset = offset;
+    /// Gap between the anchor and the content: pixels, or a [`Size`] such
+    /// as `Size::Rem(0.25)`, resolved at every layout (so it follows the
+    /// root font size).
+    pub fn offset(mut self, offset: impl Into<Size>) -> Self {
+        self.offset = offset.into();
         self
     }
 
@@ -442,6 +444,7 @@ impl BuildNode for AnchoredBuilder {
                         Rect::new(0., 0., viewport.width, viewport.height)
                     })
                     .outset(-padding);
+                let offset = untracked(|| offset.resolve("anchored offset"));
                 let (resolved, position) = resolve(
                     anchor,
                     own.size(),
