@@ -87,9 +87,12 @@ impl NodeRef {
             snapshot.published.clear();
             let changes = mue_core::runtime::change_count();
             let mut complete = false;
+            // Saved and restored: a nested pass's writes are not this pass's.
+            let outer = OWN_CHANGES.replace(0);
             batch(|| {
                 complete = self.publish_geometry(None, bounds.min(), &mut snapshot.published, None)
             });
+            let own = OWN_CHANGES.replace(outer);
             if !self.is_live() {
                 return false;
             }
@@ -99,7 +102,13 @@ impl NodeRef {
             // Publishing changed no signal (geometry as before, no layout
             // hook reacted): fonts, published values, and roots are as they
             // were when this pass began.
-            if mue_core::runtime::change_count() == changes && layout_is_clean(&layout_roots) {
+            // Publishing changed no signal but the geometry it published
+            // (no layout hook or effect reacted, as on most scroll frames):
+            // fonts, published values, and roots are as they were when this
+            // pass began.
+            if mue_core::runtime::change_count() == changes.wrapping_add(own)
+                && layout_is_clean(&layout_roots)
+            {
                 snapshot.layout_roots = layout_roots;
                 return true;
             }
@@ -257,12 +266,18 @@ impl NodeRef {
             return false;
         }
         let rect = state.geometry.map(|Geometry { rect: (signal, rect), border, padding }| {
-            signal.set(rect);
+            let mut own = 0;
+            if signal.get_untracked() != rect {
+                signal.set(rect);
+                own += 1;
+            }
             for (signal, value) in [border, padding] {
                 if !signal.is_null() && signal.get_untracked() != value {
                     signal.set(value);
+                    own += 1;
                 }
             }
+            OWN_CHANGES.set(OWN_CHANGES.get() + own);
             rect
         });
         if state.layout_hook {
@@ -376,4 +391,9 @@ impl PublishedGeometry {
             && offset.map_or(Vector::ZERO, snapped_offset) == self.offset
             && child_list(children) == self.children
     }
+}
+
+thread_local! {
+    /// Signal changes made by the running geometry publication itself.
+    static OWN_CHANGES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
