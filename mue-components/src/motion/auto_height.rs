@@ -21,10 +21,10 @@ use mue_macroquad::{
     math::Rect,
     motion::transition::Transition,
     node::{
-        BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeRef, flexbox::use_container,
-        set_clip, use_rect,
+        BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox,
+        flexbox::use_container, set_clip, use_rect,
     },
-    style::{Size, Style, Styleable, values::Display},
+    style::{Size, Style, Styleable, StyleableExt, values::Display},
 };
 
 /// Builder returned by [`auto_height`].
@@ -78,15 +78,51 @@ impl BuildNode for AutoHeightBuilder {
         } = self;
         // The height while it animates; `None` at rest (auto).
         let height: Signal<Option<f32>> = signal(None);
-        let inner: NodeRef = *content;
+        // The content sits in a column that never shrinks: it keeps its own
+        // height (so it can be measured while the container is shorter) and
+        // fills the width, at rest and in motion alike.
+        let natural: Rc<Cell<Option<f32>>> = Rc::default();
+        let motion: Rc<Cell<Option<Motion>>> = Rc::default();
+        let measured_by = NodeHandle::new();
+        let mut wrapper = flexbox()
+            .node_handle(measured_by)
+            .flex_column()
+            .flex_shrink(0.);
+        // Measured in the content's own layout hook: a parent's hook runs
+        // before its children publish, so it would see last frame's height
+        // and start the motion one frame late, after drawing the new one.
+        wrapper.style_mut().on_layout.append({
+            let natural = natural.clone();
+            let motion = motion.clone();
+            move |_| {
+                let Some(measured) = measured_by.rect().map(|rect| rect.h) else {
+                    return;
+                };
+                let previous = natural.replace(Some(measured));
+                let Some(previous) = previous else {
+                    return;
+                };
+                if (previous - measured).abs() < 0.5 || transition.duration() <= 0. {
+                    return;
+                }
+                // Start (or redirect) from the height shown now.
+                let from = height.get_untracked().unwrap_or(previous);
+                motion.set(Some(Motion {
+                    from,
+                    to: measured,
+                    elapsed: 0.,
+                }));
+                height.set(Some(from));
+            }
+        });
+        let wrapper = wrapper.children(content.into_children()).into_node();
         ctx.push_style(style);
-        // Block layout: the content keeps its own height whatever the
-        // container's is, so it can be measured during the animation.
         let defaults = Style::new()
-            .display(Display::Block)
+            .display(Display::Flex)
+            .flex_column()
             .height(height.map(|height| height.map_or(Size::Auto, Size::Px)));
         ctx.finish(defaults, move |style| {
-            mue_macroquad::node::set_children(content.into_children());
+            mue_macroquad::node::set_children(wrapper.into_children());
             use_container(style);
             let rect = use_rect();
             // Clip only while moving; at rest the content draws freely.
@@ -97,37 +133,6 @@ impl BuildNode for AutoHeightBuilder {
                     Rect::new(-1e7, -1e7, 2e7, 2e7)
                 }
             }));
-            let natural: Rc<Cell<Option<f32>>> = Rc::default();
-            let motion: Rc<Cell<Option<Motion>>> = Rc::default();
-            // The content's height, published before anything draws.
-            style.on_layout.append({
-                let natural = natural.clone();
-                let motion = motion.clone();
-                move |_| {
-                    let Some(measured) = inner
-                        .rect()
-                        .and_then(|rect| rect.try_get_untracked())
-                        .map(|rect| rect.h)
-                    else {
-                        return;
-                    };
-                    let previous = natural.replace(Some(measured));
-                    let Some(previous) = previous else {
-                        return;
-                    };
-                    if (previous - measured).abs() < 0.5 || transition.duration() <= 0. {
-                        return;
-                    }
-                    // Start (or redirect) from the height shown now.
-                    let from = height.get_untracked().unwrap_or(previous);
-                    motion.set(Some(Motion {
-                        from,
-                        to: measured,
-                        elapsed: 0.,
-                    }));
-                    height.set(Some(from));
-                }
-            });
             style.on_update.append(move |dt: &f32| {
                 let Some(mut current) = motion.get() else {
                     return;
