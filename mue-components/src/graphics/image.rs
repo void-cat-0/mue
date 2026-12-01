@@ -54,6 +54,17 @@ pub fn image(
                 (rect.h - border.top - border.bottom).max(0.),
             )
         });
+        // The same box relative to the node, for geometry drawn at its position.
+        let local_inner = mue_core::effect::computed(move |_| {
+            let rect = rect.get();
+            let border = border.get();
+            Rect::new(
+                border.left,
+                border.top,
+                (rect.w - border.left - border.right).max(0.),
+                (rect.h - border.top - border.bottom).max(0.),
+            )
+        });
         let color = style.take_color();
 
         layout.set_measure_fn({
@@ -99,7 +110,7 @@ pub fn image(
             let (draw_rect, adjusted_uv) = calculate_draw_rect_and_uv(
                 object_fit.get(),
                 object_position.get(),
-                inner.get(),
+                local_inner.get(),
                 region.w,
                 region.h,
                 uv_region,
@@ -109,7 +120,7 @@ pub fn image(
                 draw_rect,
                 texture,
                 adjusted_uv,
-                color.get_clone().shader(inner.get()),
+                color.get_clone().shader(local_inner.get()),
             );
         });
 
@@ -121,10 +132,11 @@ pub fn image(
             let radius = radii.get_untracked().fit(outer).top_left
                 - border.left.max(border.top);
             let shapes = shapes.get_clone();
+            let origin = outer.min();
             if radius > 0. {
-                mue_macroquad::paint::clip::with_clip_radius(inner, radius, || shapes.draw());
+                mue_macroquad::paint::clip::with_clip_radius(inner, radius, || shapes.draw_at(origin));
             } else {
-                shapes.draw();
+                shapes.draw_at(origin);
             }
         });
     })

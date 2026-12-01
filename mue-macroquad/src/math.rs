@@ -34,6 +34,12 @@ impl Rect {
         vec2(self.x, self.y)
     }
 
+    /// The same size with its origin at zero: a node's box in its own
+    /// coordinates, for geometry that is drawn at the node's position.
+    pub fn local(self) -> Self {
+        Self::new(0., 0., self.w, self.h)
+    }
+
     pub fn max(&self) -> Vector {
         vec2(self.x + self.w, self.y + self.h)
     }

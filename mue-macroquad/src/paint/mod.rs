@@ -419,8 +419,17 @@ impl Shapes {
     }
 
     pub fn draw(&self) {
+        self.draw_at(Vector::ZERO);
+    }
+
+    /// Draw geometry built in local coordinates with its origin at `origin`.
+    ///
+    /// Building shapes relative to their node and placing them here keeps a
+    /// cache valid while the node moves (scrolling, sliding pages): only the
+    /// translation changes, not the tessellation.
+    pub fn draw_at(&self, origin: Vector) {
         for shape in &self.shapes {
-            shape.draw();
+            shape.draw(origin);
         }
     }
 
@@ -458,10 +467,15 @@ impl Default for Shape {
     }
 }
 
+thread_local! {
+    /// Reused for vertices that are moved or faded on their way to the batch.
+    static MOVED_VERTICES: RefCell<Vec<Vertex>> = const { RefCell::new(Vec::new()) };
+}
+
 impl Shape {
-    fn draw(&self) {
+    fn draw(&self, origin: Vector) {
         let alpha = render_alpha();
-        if alpha <= 0. {
+        if alpha <= 0. || self.buffers.indices.is_empty() {
             return;
         }
         let gl = unsafe { get_internal_gl() }.quad_gl;
@@ -475,22 +489,34 @@ impl Shape {
             },
         }
         gl.draw_mode(DrawMode::Triangles);
-        if alpha >= 1. {
+        if alpha >= 1. && origin == Vector::ZERO {
             gl.geometry(&self.buffers.vertices, &self.buffers.indices);
-        } else {
-            // A fading subtree: scale the cached vertices' alpha on the way.
-            let vertices: Vec<Vertex> = self
-                .buffers
-                .vertices
-                .iter()
-                .map(|vertex| {
-                    let mut vertex = *vertex;
-                    vertex.color[3] = (vertex.color[3] as f32 * alpha).round() as u8;
-                    vertex
-                })
-                .collect();
-            gl.geometry(&vertices, &self.buffers.indices);
+            return;
         }
+        // Move the cached vertices to `origin` and scale their alpha for a
+        // fading subtree on the way. This is done here rather than with a
+        // model matrix, which would split batches under a clip material.
+        MOVED_VERTICES.with_borrow_mut(|moved| {
+            moved.clear();
+            let offset = macroquad::math::vec3(origin.x, origin.y, 0.);
+            if alpha >= 1. {
+                moved.extend(self.buffers.vertices.iter().map(|vertex| Vertex {
+                    position: vertex.position + offset,
+                    ..*vertex
+                }));
+            } else {
+                moved.extend(self.buffers.vertices.iter().map(|vertex| {
+                    let mut color = vertex.color;
+                    color[3] = (color[3] as f32 * alpha).round() as u8;
+                    Vertex {
+                        position: vertex.position + offset,
+                        color,
+                        ..*vertex
+                    }
+                }));
+            }
+            gl.geometry(moved, &self.buffers.indices);
+        });
     }
 }
 
@@ -1432,12 +1458,15 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
     let mut shadow_masks: Vec<crate::paint::shadow::ShadowMaskState> = Vec::new();
     let paint = use_paint(style);
     let border = crate::node::NodeInner::with_mut(|node| *node.layout.border);
+    // Geometry is built at the origin and drawn at the node's position, so
+    // moving the node (scrolling, sliding) keeps the tessellation.
+    let local = rect.map(Rect::local);
     // Default transparent containers need no cache, even during inherited opacity changes.
     let shapes = if is_transparent(&background) && is_transparent(&border_color) {
         None
     } else {
         Some(paint.build(move |p| {
-            let rect = rect.get();
+            let rect = local.get();
             if rect.w <= 0. || rect.h <= 0. {
                 return;
             }
@@ -1496,7 +1525,7 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
         None
     } else {
         Some(paint.build(move |p| {
-            let rect = rect.get();
+            let rect = local.get();
             let width = outline_width.get();
             if rect.w <= 0. || rect.h <= 0. || width <= 0. {
                 return;
@@ -1514,7 +1543,7 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
         }))
     };
     if let Some(outline) = outline {
-        crate::node::on_after_clip(move |_| outline.get_clone().draw());
+        crate::node::on_after_clip(move |_| outline.get_clone().draw_at(rect.get().min()));
     }
     style.on_render.append(move |_| {
         let rect = rect.get();
@@ -1559,7 +1588,7 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
         }
         // Keep submission on the immediate path so neighboring backgrounds can batch.
         if let Some(shapes) = shapes {
-            shapes.get_clone().draw();
+            shapes.get_clone().draw_at(rect.min());
         }
     });
 }

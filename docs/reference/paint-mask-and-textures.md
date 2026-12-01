@@ -14,24 +14,25 @@
 | Entry point | Use |
 | --- | --- |
 | `use_background(style, rect)` | Install the built-in shadow, background, border, and outline consumers on a terminal node. |
-| `use_paint(style).build(...)` | Build CPU geometry from tracked dependencies. Draw the resulting shapes in a render hook. |
+| `use_paint(style).build(...)` | Build CPU geometry from tracked dependencies. Draw the resulting shapes in a render hook with `draw_at(rect.min())`. |
 | `use_paint(style).draw(...)` | Build and submit transient geometry in the current render callback. |
 | `Shapes::build(...)` | Own geometry independently of a node's style bindings. |
 
-A node's tree rendering applies its transform to the subtree. Build geometry in the supplied layout coordinates and let `use_paint` handle effective opacity: the renderer multiplies each node's `opacity` into `render_alpha()` around its subtree as it draws the tree, so content fades with its parent however and whenever it was built, cached shapes keep their geometry while the alpha animates, and fully transparent subtrees are skipped. `ShapesBuilder` tessellates [`PathData`](#vector-paths-and-svg) with `fill(path, rule, shader)` and `stroke(path, stroke_style, shader)`, and draws textured quads with `draw_texture`. The following node caches a rounded track and invalidates it when its layout rect changes.
+A node's tree rendering applies its transform to the subtree. Build geometry in the supplied layout coordinates and let `use_paint` handle effective opacity: the renderer multiplies each node's `opacity` into `render_alpha()` around its subtree as it draws the tree, so content fades with its parent however and whenever it was built, cached shapes keep their geometry while the alpha animates, and fully transparent subtrees are skipped. `ShapesBuilder` tessellates [`PathData`](#vector-paths-and-svg) with `fill(path, rule, shader)` and `stroke(path, stroke_style, shader)`, and draws textured quads with `draw_texture`. Build cached geometry in the node's own coordinates (its box at the origin, `rect.map(Rect::local)`) and draw it with `Shapes::draw_at(rect.get().min())`: when the node only moves, as every node in a scrolling list does, the size is unchanged, the cache is kept, and drawing only offsets the vertices. The following node caches a rounded track and rebuilds it only when its size changes.
 
 ```rust,no_run
-use mue::{prelude::*, renderer::{paint::color::Color, layout::use_layout, paint::use_paint, paint::path::FillRule}};
+use mue::{prelude::*, renderer::{math::Rect, paint::color::Color, layout::use_layout, paint::use_paint, paint::path::FillRule}};
 
 #[node]
 fn meter_track(ctx: NodeContext) -> Node {
     ctx.finish(style! { width: 100%; height: 6px; }, |style| {
         let rect = use_layout(style).rect;
+        let local = rect.map(Rect::local);
         let geometry = use_paint(style).build(move |shapes| {
-            let track = PathData::rounded_rect(rect.get(), 3.);
+            let track = PathData::rounded_rect(local.get(), 3.);
             shapes.fill(&track, FillRule::NonZero, Color::from_rgba(60, 97, 145, 255));
         });
-        style.on_render.append(move |_| geometry.get_clone().draw());
+        style.on_render.append(move |_| geometry.get_clone().draw_at(rect.get().min()));
     })
 }
 ```
@@ -40,8 +41,9 @@ fn meter_track(ctx: NodeContext) -> Node {
 
 ## Background paint and shadows
 
-`use_background` caches CPU `Shapes` through `Paint::build`, rebuilding when its
-tracked rect, brush, corner radii, border widths, or paint state changes. The
+`use_background` caches CPU `Shapes` through `Paint::build` in local
+coordinates, rebuilding when the node's size, brush, corner radii, border
+widths, or paint state changes (not when it moves). The
 drop shadow, background, and border draw before the node's own render hooks; the
 outline is a separate cache drawn after its children and outside the node's own
 clip (`clip_radius`, scroll clips), so focus rings stay visible. Cached geometry still uses

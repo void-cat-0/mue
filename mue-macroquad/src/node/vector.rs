@@ -354,8 +354,10 @@ impl BuildNode for PathBuilder {
                 (None, false) => Some(color.clone()),
             };
             let stroke = if stroke_current { Some(color) } else { stroke };
+            // Built at the origin and drawn at the node's position.
+            let local = rect.map(Rect::local);
             let shapes = paint.build(move |p| {
-                let content = rect.get().deflate(border.get()).deflate(padding.get());
+                let content = local.get().deflate(border.get()).deflate(padding.get());
                 if content.w <= 0. || content.h <= 0. {
                     return;
                 }
@@ -388,7 +390,7 @@ impl BuildNode for PathBuilder {
                         .map(|stroke| (stroke.get_clone(), stroke_style.get())),
                 );
             });
-            style.on_render.append(move |_| shapes.get_clone().draw());
+            style.on_render.append(move |_| shapes.get_clone().draw_at(rect.get().min()));
         })
     }
 }
@@ -446,15 +448,16 @@ impl BuildNode for SvgBuilder {
                     natural_size(size)(known, available)
                 });
             }
+            let local = rect.map(Rect::local);
             let shapes = paint.build(move |p| {
-                let content = rect.get().deflate(border.get()).deflate(padding.get());
+                let content = local.get().deflate(border.get()).deflate(padding.get());
                 if content.w <= 0. || content.h <= 0. {
                     return;
                 }
                 let doc = document.get_clone();
                 paint_svg(p, &doc, content, fit.get(), &color.get_clone());
             });
-            style.on_render.append(move |_| shapes.get_clone().draw());
+            style.on_render.append(move |_| shapes.get_clone().draw_at(rect.get().min()));
         })
     }
 }
