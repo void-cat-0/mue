@@ -292,6 +292,10 @@ fn region(position: ToastPosition) -> Node {
     )
     .animation(PresenceAnimation::fade().slide(0., rise).scale(0.96))
     .transition(Transition::ease_out(0.2))
+    // Nothing follows a toast stack, and the height animation's clip would
+    // cut a leaving toast off (the last one at once): the others glide into
+    // place by themselves.
+    .animate_height(false)
     .gap(Size::Rem(0.5));
     let edge = Size::Rem(1.);
     // The stack shrinks to its cards; this full-width area aligns it and
