@@ -42,7 +42,7 @@ fn swatch(label: impl Into<Prop<Rc<str>>>, content: impl IntoNode + 'static) -> 
 }
 
 fn image_card() -> Node {
-    let photo = assets::background_texture(include_bytes!("../../color/assets/photo.png"));
+    let photo = assets::background_texture(include_bytes!("../../shared/assets/photo.png"));
     let (fit, fit_control) = segmented(
         "Object fit",
         vec![

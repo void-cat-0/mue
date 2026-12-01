@@ -31,73 +31,13 @@ taffy = "0.9.2"
 thiserror = "2.0"
 
 [[example]]
-name = "animation"
-path = "animation/src/main.rs"
-doc = false
-
-[[example]]
 name = "atlas"
 path = "atlas/src/main.rs"
 doc = false
 
 [[example]]
-name = "basics"
-path = "basics/src/main.rs"
-doc = false
-
-[[example]]
-name = "color"
-path = "color/src/main.rs"
-doc = false
-
-[[example]]
-name = "document"
-path = "document/src/main.rs"
-doc = false
-
-[[example]]
-name = "events"
-path = "events/src/main.rs"
-doc = false
-
-[[example]]
-name = "gestures"
-path = "gestures/src/main.rs"
-doc = false
-
-[[example]]
-name = "input-router"
-path = "input-router/src/main.rs"
-doc = false
-
-[[example]]
 name = "input-timing"
 path = "input-timing/src/main.rs"
-doc = false
-
-[[example]]
-name = "map"
-path = "map/src/main.rs"
-doc = false
-
-[[example]]
-name = "material-probe"
-path = "material-probe/src/main.rs"
-doc = false
-
-[[example]]
-name = "nodes"
-path = "nodes/src/main.rs"
-doc = false
-
-[[example]]
-name = "pages"
-path = "pages/src/main.rs"
-doc = false
-
-[[example]]
-name = "pass-probe"
-path = "pass-probe/src/main.rs"
 doc = false
 
 [[example]]
@@ -136,11 +76,6 @@ path = "style/src/main.rs"
 doc = false
 
 [[example]]
-name = "tab"
-path = "tab/src/main.rs"
-doc = false
-
-[[example]]
 name = "theme"
 path = "theme/src/main.rs"
 doc = false
@@ -154,20 +89,6 @@ doc = false
 [[example]]
 name = "atlas-android"
 path = "atlas/src/lib.rs"
-crate-type = ["cdylib"]
-doc = false
-test = false
-
-[[example]]
-name = "events-android"
-path = "events/src/lib.rs"
-crate-type = ["cdylib"]
-doc = false
-test = false
-
-[[example]]
-name = "map-android"
-path = "map/src/lib.rs"
 crate-type = ["cdylib"]
 doc = false
 test = false
@@ -194,14 +115,4 @@ doc = false
 [[example]]
 name = "guide"
 path = "guide/src/main.rs"
-doc = false
-
-[[example]]
-name = "text-input"
-path = "text-input/src/main.rs"
-doc = false
-
-[[example]]
-name = "mobile"
-path = "mobile/src/main.rs"
 doc = false

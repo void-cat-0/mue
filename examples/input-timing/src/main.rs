@@ -296,7 +296,7 @@ fn conf() -> Conf {
 async fn main() {
     let options = Options::parse();
     let font = load_ttf_font_from_bytes(include_bytes!(
-        "../../basics/assets/fonts/SpaceMono-Regular.ttf"
+        "../../shared/assets/fonts/SpaceMono-Regular.ttf"
     ))
     .expect("experiment font");
     let owner = OwnedScope::new();

@@ -326,7 +326,7 @@ fn ui(
 }
 
 pub async fn run() {
-    let font_bytes = include_bytes!("../../basics/assets/fonts/SpaceMono-Regular.ttf");
+    let font_bytes = include_bytes!("../../shared/assets/fonts/SpaceMono-Regular.ttf");
     let font = load_font(font_bytes.to_vec()).remove(0);
     // The channel draws its own text, so it needs macroquad's font stack too.
     // This is a separate loader from mue's cosmic-text font system.
