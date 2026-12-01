@@ -546,8 +546,10 @@ impl BuildNode for ButtonGroupBuilder {
                     let mut join = Style::new();
                     if index > 0 {
                         join = join.radius_left(Size::Px(0.));
+                        // Share one divider: overlapping the borders would
+                        // draw a translucent border twice, brighter.
                         if button.variant == ButtonVariant::Outline {
-                            join = join.margin_left(Size::Px(-1.));
+                            join = join.border_left(Size::Px(0.));
                         }
                     }
                     if index + 1 < count {
