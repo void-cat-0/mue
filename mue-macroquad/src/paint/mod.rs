@@ -1452,6 +1452,20 @@ fn is_transparent(brush: &Prop<Brush>) -> bool {
 /// The drop shadow, background, and border draw before the node's content
 /// hooks; the outline draws after its children. Border widths come from the
 /// node's layout (`border` widths); `border_color` paints them.
+/// The radii of a contour `widths` inside one with `radii`. A convex corner
+/// shrinks; a concave one (scoop, notch) keeps its size, since its cut moves
+/// inward with the edges (exactly for a notch, within half a pixel for a
+/// scoop).
+fn inset_radii(radii: CornerRadii, widths: Edges, shape: CornerShape) -> CornerRadii {
+    if shape.exponent() < 1. { radii } else { radii.inset(widths) }
+}
+
+/// The radii of a contour `amount` outside one with `radii`; see
+/// [`inset_radii`].
+fn outset_radii(radii: CornerRadii, amount: f32, shape: CornerShape) -> CornerRadii {
+    if shape.exponent() < 1. { radii } else { radii.outset(amount) }
+}
+
 pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
     let background = style.take_background();
     // Small shadows under an opaque background take the batched fast path.
@@ -1505,7 +1519,7 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
                     && widths.top >= 1.
                     && matches!(&border_brush, Brush::Solid(color) if color.a >= 1.);
                 let (area, area_radii) = if covered {
-                    (rect.deflate(widths), radii.inset(widths))
+                    (rect.deflate(widths), inset_radii(radii, widths, shape))
                 } else {
                     (rect, radii)
                 };
@@ -1538,7 +1552,7 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
                 let inner = rect.deflate(widths);
                 p.fill_shaped_ring(
                     (rect, radii),
-                    (inner, radii.inset(widths)),
+                    (inner, inset_radii(radii, widths, shape)),
                     shape,
                     border_brush.shader(rect),
                 );
@@ -1560,10 +1574,11 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
             let radii = radii.get().fit(rect);
             let inner = rect.outset(offset);
             let outer = inner.outset(width);
+            let shape = corner_shape.get();
             p.fill_shaped_ring(
-                (outer, radii.outset(offset + width)),
-                (inner, radii.outset(offset)),
-                corner_shape.get(),
+                (outer, outset_radii(radii, offset + width, shape)),
+                (inner, outset_radii(radii, offset, shape)),
+                shape,
                 outline_color.get_clone().shader(outer),
             );
         }))
