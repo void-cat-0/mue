@@ -127,6 +127,7 @@ fn play_card() -> Node {
                     (1., 0.5),
                     [ColorStop::new(0., Color::new(0., 0., 0., 0.7)), ColorStop::new(1., Color::new(0., 0., 0., 0.))],
                 )),
+            shimmer().color(Color::new(1., 1., 1., 0.08)),
             label("Play", 1.).style(style! { position: absolute; }).inset_left(u(0.04)).inset_top(u(0.03)),
             flexbox()
                 .style(style! { position: absolute; })
@@ -156,7 +157,7 @@ fn board_caption(state: Board) -> Node {
 
 /// Event and Respack: a label and a big icon cut off by the bottom edge.
 fn text_and_icon(x: f32, w: f32, title: &'static str, icon: &mue_macroquad::paint::shader::SharedTexture) -> Node {
-    pressable()
+    super::widgets::card()
         .style(style! {
             position: absolute; overflow: hidden;
             border-radius: {u(0.005)};
@@ -180,7 +181,7 @@ fn text_and_icon(x: f32, w: f32, title: &'static str, icon: &mue_macroquad::pain
 }
 
 fn square(y: f32, icon: &mue_macroquad::paint::shader::SharedTexture, side: f32, dot: bool, action: impl Fn() + 'static) -> Node {
-    pressable()
+    super::widgets::card()
         .style(style! {
             position: absolute; align-items: center; justify-content: center;
             border-radius: {u(0.008)};
@@ -207,31 +208,58 @@ fn square(y: f32, icon: &mue_macroquad::paint::shader::SharedTexture, side: f32,
 }
 
 fn user() -> Node {
-    flexbox()
-        .style(style! { position: absolute; flex-direction: row; align-items: center; gap: {u(0.02)}; })
-        .style(style! { right: {u(0.03)}; top: {u(0.03)}; })
+    let s = shell();
+    super::widgets::card()
+        .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
+        .style(style! { right: {u(0.03)}; top: {u(0.03)}; gap: {u(0.02)}; padding: {(u(0.024), u(0.008), u(0.008), u(0.008))}; })
+        .on_activate(move || s.push(Page::Profile))
         .children((
             mue_components::vstack()
                 .style(style! { gap: 0px; align-items: flex-end; })
-                .children((label("Nova", 0.6), label("RKS 15.27", 0.4).color(white(0.6)))),
-            pressable().on_activate(soon).children(super::avatar_circle(0.05)),
+                .children((
+                    label("Nova", 0.6),
+                    label(Rc::<str>::from(format!("RKS {:.2}", super::data::rks())), 0.4).color(white(0.6)),
+                )),
+            super::avatar_circle(0.05),
         ))
         .into_node()
 }
 
 /// An addition to Phira's home: the last chart played, in the empty left
-/// half (the open-source build draws no character there).
+/// half (the open-source build draws no character there). Tapping it
+/// opens the chart's song screen.
 fn recent() -> Node {
-    let chart = &CHARTS[0];
-    let (score, accuracy, _) = chart.score.unwrap();
-    flexbox()
-        .style(style! { position: absolute; flex-direction: column; gap: {u(0.006)}; })
-        .inset_left(u(0.06))
-        .style(style! { bottom: {u(0.06)}; })
+    let index = CHARTS.iter().position(|c| c.best.is_some()).unwrap_or(0);
+    let chart = &CHARTS[index];
+    let best = chart.best.unwrap();
+    let grade = super::data::Grade::of(best.score, best.full_combo);
+    let handle = NodeHandle::new();
+    super::widgets::card()
+        .node_handle(handle)
+        .style(style! { position: absolute; flex-direction: row; align-items: center; overflow: hidden; })
+        .style(style! { left: {u(0.06)}; bottom: {u(0.06)}; gap: {u(0.024)}; padding: {(u(0.016),)}; border-radius: {u(0.012)}; background: {black(0.4)}; })
+        .on_activate(move || {
+            if let Some(rect) = handle.rect() {
+                super::song::open(index, rect);
+            }
+        })
         .children((
-            label("LAST PLAYED", 0.36).color(white(0.55)).letter_spacing(u(0.006)),
-            label(chart.name, 0.8),
-            label(rstr!("{} · {:07} · {:.2}%", level_text(chart), score, accuracy), 0.42).color(white(0.75)),
+            flexbox()
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
+                .width(u(0.2))
+                .height(u(0.12))
+                .background(illustration(index))
+                .children(illustration_art(index)),
+            flexbox().style(style! { flex-direction: column; gap: {u(0.006)}; }).children((
+                label("CONTINUE", 0.34).color(white(0.55)).letter_spacing(u(0.006)),
+                super::bold(chart.name, 0.7),
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: {u(0.012)}; }).children((
+                    super::widgets::level_pill(chart, 0.36, false),
+                    super::widgets::grade_badge(grade, 0.04),
+                    super::digits(Rc::<str>::from(format!("{:07}", best.score)), 0.42),
+                    label(Rc::<str>::from(format!("{:.2}%", best.accuracy)), 0.38).color(white(0.65)),
+                )),
+            )),
         ))
         .into_node()
 }

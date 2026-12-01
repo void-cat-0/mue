@@ -22,6 +22,7 @@ fn row(title: &'static str, subtitle: Option<&'static str>, control: impl IntoNo
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .height(u(0.15))
         .style(style! { padding-left: {u(0.06)}; padding-right: {u(0.04)}; })
+        .style(style! { border-width: {(Size::Px(0.), Size::Px(0.), Size::Px(1.), Size::Px(0.))}; border-color: {white(0.06)}; })
         .children((
             flexbox()
                 .style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: {u(0.01)}; })
@@ -127,11 +128,20 @@ fn slider_control(value: Signal<f32>, (min, max, step): (f32, f32, f32), decimal
         .into_node()
 }
 
+/// A group heading between rows (an addition: Phira's lists are flat).
+fn heading(title: &'static str) -> Node {
+    label(title, 0.34)
+        .letter_spacing(u(0.004))
+        .color(white(0.45))
+        .style(style! { flex-shrink: 0; })
+        .style(style! { padding: {(u(0.06), u(0.03), u(0.008), u(0.06))}; })
+        .into_node()
+}
+
 fn list(rows: impl IntoChildren) -> Node {
-    scroll_area()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
-        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(u(0.01), Size::Px(0.))}; }).children(rows))
+    super::widgets::fade_scroll()
+        .style(style! { position: absolute; inset: 0px; })
+        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(0.), u(0.01))}; }).children(rows))
         .into_node()
 }
 
@@ -139,6 +149,7 @@ fn general() -> Node {
     let language = signal(0usize);
     let languages = ["English", "简体中文", "日本語", "한국어", "Русский"];
     list((
+        heading("INTERFACE"),
         row(
             "Language",
             None,
@@ -147,9 +158,11 @@ fn general() -> Node {
                 .height(u(0.1))
                 .on_activate(move || language.update(|i| *i = (*i + 1) % languages.len())),
         ),
+        heading("NETWORK"),
         row("Offline Mode", Some("Disable all online functionality."), switch_pill(signal(false))),
         row("Server Status", Some("Open the server status page in your browser."), action("Open", "Opens status.phira.cn")),
         row("Multiplayer", Some("Enable multiplayer functionality."), switch_pill(signal(true))),
+        heading("PERFORMANCE"),
         row("Prefer Reduced Motion", Some("Reduce animations and visual effects"), switch_pill(signal(false))),
         row("Low Resolution Mode", Some("Lower the quality of the UI, increasing performance."), switch_pill(signal(false))),
         row("Clear Cache", Some("Cache size: 48.2 MB"), action("Clear", "Cache cleared")),
@@ -159,7 +172,9 @@ fn general() -> Node {
 
 fn audio() -> Node {
     list((
+        heading("TIMING"),
         row("Automatic Time Adjustment", Some("Adjust the audio and chart offset dynamically."), switch_pill(signal(true))),
+        heading("VOLUME"),
         row("Music Volume", None, slider_control(signal(1.), (0., 2., 0.05), 2)),
         row("SFX Volume", None, slider_control(signal(0.8), (0., 2., 0.05), 2)),
         row("BGM Volume", None, slider_control(signal(0.6), (0., 2., 0.05), 2)),
@@ -169,9 +184,11 @@ fn audio() -> Node {
 
 fn chart() -> Node {
     list((
+        heading("DISPLAY"),
         row("Real-Time Accuracy", None, switch_pill(signal(true))),
         row("AP/FC Indicator", Some("Use line color to indicate AP/FC status."), switch_pill(signal(true))),
         row("Show AVG FPS", Some("Display the average FPS on the results screen."), switch_pill(signal(false))),
+        heading("GAMEPLAY"),
         row("Double-Tap to Pause", None, switch_pill(signal(true))),
         row("Simultaneous Hint", Some("Highlight notes that are meant to be hit at the same time."), switch_pill(signal(true))),
         row("Chart Optimization", Some("Significantly increase performance while playing."), switch_pill(signal(true))),
@@ -194,7 +211,7 @@ fn about() -> Node {
         .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
         .children(
             flexbox()
-                .style(style! { flex-direction: column; align-items: center; width: 100%; padding: {(u(0.05), u(0.04))}; gap: {u(0.03)}; })
+                .style(style! { flex-direction: column; align-items: center; width: 100%; padding: {(u(0.04), u(0.05))}; gap: {u(0.03)}; })
                 .children((
                     image(icons().icon.clone())
                         .object_cover()

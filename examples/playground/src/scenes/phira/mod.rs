@@ -17,10 +17,15 @@
 //!
 //! Charts are made-up demo data with drawn covers; gameplay is not part of
 //! the demo.
+mod data;
 mod home;
 mod library;
+mod profile;
 mod settings;
 mod song;
+mod widgets;
+
+pub use data::{CHARTS, level_text};
 
 use super::super::themed_root;
 use super::{apply_requests, clear, pop, request};
@@ -112,9 +117,7 @@ pub struct Icons {
     pub plus: SharedTexture,
     pub star: SharedTexture,
     pub star_outline: SharedTexture,
-    pub menu: SharedTexture,
     pub info: SharedTexture,
-    pub edit: SharedTexture,
     pub r#mod: SharedTexture,
     pub leaderboard: SharedTexture,
     pub language: SharedTexture,
@@ -148,9 +151,7 @@ thread_local! {
         plus: asset!("plus.png"),
         star: asset!("star.png"),
         star_outline: asset!("star_outline.png"),
-        menu: asset!("menu.png"),
         info: asset!("info.png"),
-        edit: asset!("edit.png"),
         r#mod: asset!("mod.png"),
         leaderboard: asset!("leaderboard.png"),
         language: asset!("language.png"),
@@ -278,6 +279,7 @@ pub enum Page {
     Home,
     Library,
     Settings,
+    Profile,
 }
 
 impl Page {
@@ -286,6 +288,7 @@ impl Page {
             Self::Home => "PHIRA",
             Self::Library => "LIBRARY",
             Self::Settings => "SETTINGS",
+            Self::Profile => "PROFILE",
         }
     }
 }
@@ -405,57 +408,7 @@ fn page_shown(page: Page) -> ReadSignal<bool> {
     })
 }
 
-// Chart data.
-
-/// One chart in the demo library.
-pub struct Chart {
-    pub name: &'static str,
-    pub composer: &'static str,
-    pub charter: &'static str,
-    /// Difficulty name and constant.
-    pub level: (&'static str, f32),
-    pub hue: f32,
-    pub score: Option<(u32, f32, bool)>,
-}
-
-pub const CHARTS: [Chart; 16] = [
-    Chart { name: "Aurora Line", composer: "Kaori Lune", charter: "fennel", level: ("IN", 13.4), hue: 200., score: Some((986_412, 99.12, true)) },
-    Chart { name: "Paper Satellites", composer: "Odd Meridian", charter: "tamsin", level: ("HD", 10.8), hue: 30., score: Some((1_000_000, 100., true)) },
-    Chart { name: "Glasswing", composer: "Sora & the Static", charter: "q.e.d.", level: ("AT", 15.9), hue: 285., score: Some((912_004, 96.40, false)) },
-    Chart { name: "Midnight Arcade", composer: "VECTORLINE", charter: "gale", level: ("IN", 14.2), hue: 320., score: Some((958_330, 98.02, true)) },
-    Chart { name: "Hollow Lanterns", composer: "Mirei Aster", charter: "tamsin", level: ("EZ", 4.5), hue: 45., score: None },
-    Chart { name: "Crimson Overdrive", composer: "Hexfall", charter: "gale", level: ("IN", 15.1), hue: 352., score: Some((874_120, 93.75, false)) },
-    Chart { name: "Saltwater Hymn", composer: "Juniper Coast", charter: "fennel", level: ("HD", 11.6), hue: 178., score: Some((993_870, 99.60, true)) },
-    Chart { name: "Lattice", composer: "t.n.r.", charter: "q.e.d.", level: ("IN", 13.9), hue: 140., score: Some((940_210, 97.44, false)) },
-    Chart { name: "Starboard", composer: "Quiet Harbor", charter: "fennel", level: ("HD", 9.7), hue: 220., score: Some((968_500, 98.81, true)) },
-    Chart { name: "Afterimage", composer: "Kaori Lune", charter: "tamsin", level: ("AT", 16.4), hue: 260., score: None },
-    Chart { name: "Copper Bloom", composer: "Field Notes", charter: "gale", level: ("EZ", 5.2), hue: 18., score: Some((1_000_000, 100., true)) },
-    Chart { name: "Event Horizon Waltz", composer: "Celeste Ito", charter: "q.e.d.", level: ("IN", 15.6), hue: 240., score: Some((902_765, 95.10, false)) },
-    Chart { name: "Ribbon Theory", composer: "Odd Meridian", charter: "fennel", level: ("HD", 12.1), hue: 300., score: Some((976_001, 98.95, true)) },
-    Chart { name: "Kitefall", composer: "Ume Ando", charter: "tamsin", level: ("IN", 13.0), hue: 160., score: Some((949_990, 97.80, true)) },
-    Chart { name: "Neon Postcard", composer: "VECTORLINE", charter: "gale", level: ("HD", 11.2), hue: 330., score: None },
-    Chart { name: "Quiet Engine", composer: "Field Notes", charter: "q.e.d.", level: ("IN", 14.8), hue: 100., score: Some((931_448, 96.98, false)) },
-];
-
-/// "IN Lv.13" style badge text.
-pub fn level_text(chart: &Chart) -> Rc<str> {
-    Rc::from(format!("{} Lv.{}", chart.level.0, chart.level.1 as u32))
-}
-
-/// The rank badge index for a score (F, C, B, A, S, V, FC, φ).
-pub fn rank(score: Option<(u32, f32, bool)>) -> usize {
-    match score {
-        None => 0,
-        Some((1_000_000, _, _)) => 7,
-        Some((s, _, _)) if s < 700_000 => 0,
-        Some((s, _, _)) if s < 820_000 => 1,
-        Some((s, _, _)) if s < 880_000 => 2,
-        Some((s, _, _)) if s < 920_000 => 3,
-        Some((s, _, _)) if s < 960_000 => 4,
-        Some((_, _, true)) => 6,
-        Some(_) => 5,
-    }
-}
+// Chart data lives in `data`.
 
 /// A color from hue (degrees), saturation, and lightness.
 pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
@@ -477,16 +430,8 @@ pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
 /// A chart's illustration: a drawn cover from its hue (the demo has no
 /// image files).
 pub fn illustration(chart: usize) -> Brush {
-    let hue = CHARTS[chart].hue;
-    linear_gradient(
-        (0.1, 0.),
-        (0.9, 1.),
-        [
-            ColorStop::new(0., hsl(hue, 0.65, 0.62, 1.)),
-            ColorStop::new(0.5, hsl(hue + 30., 0.55, 0.38, 1.)),
-            ColorStop::new(1., hsl(hue + 65., 0.5, 0.16, 1.)),
-        ],
-    )
+    let [a, b, c] = data::cover_stops(chart);
+    linear_gradient((0.1, 0.), (0.9, 1.), [ColorStop::new(0., a), ColorStop::new(0.5, b), ColorStop::new(1., c)])
 }
 
 /// Decorative shapes over an illustration, so covers differ by more than
@@ -765,7 +710,7 @@ fn background() -> Node {
 /// while the old one rolls out (0.44 s, cubic out).
 fn title_band() -> Node {
     let s = shell();
-    let titles = [Page::Home, Page::Library, Page::Settings].map(|page| {
+    let titles = [Page::Home, Page::Library, Page::Settings, Page::Profile].map(|page| {
         let offset = computed(move |_| {
             let (start, back) = s.transition.get();
             let stack = s.stack.get_clone();
@@ -874,6 +819,7 @@ fn view() -> Node {
             page(Page::Home, home::view),
             page(Page::Library, library::view),
             page(Page::Settings, settings::view),
+            page(Page::Profile, profile::view),
             title_band(),
             back_button(),
             song::view(),
