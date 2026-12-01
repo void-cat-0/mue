@@ -155,9 +155,16 @@ fn bind_layout(style: ReadSignal<taffy::Style>) -> Layout {
         node.layout_id = Some(layout_id);
         watch_effect(move || {
             let style = style.get_clone();
-            Runtime::with_taffy_mut(|taffy| {
-                taffy.set_style(layout_id, style).unwrap();
+            // Setting a style marks the node and its ancestors for layout:
+            // skip a recomputed style that came out the same.
+            let same = Runtime::with(|rt| {
+                rt.taffy.borrow().style(layout_id).is_ok_and(|current| *current == style)
             });
+            if !same {
+                Runtime::with_taffy_mut(|taffy| {
+                    taffy.set_style(layout_id, style).unwrap();
+                });
+            }
         });
 
         node.layout = OwnedLayout {

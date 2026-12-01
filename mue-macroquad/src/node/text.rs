@@ -995,8 +995,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
         let mut buffer = buffer.borrow_mut();
         Runtime::with_fonts_mut(|fonts| {
             let outer_bounds = rect.get();
-            // Read-only: a mutable borrow would count as a Taffy edit and
-            // make the next frame lay out again.
+            // Read-only: drawing must not edit the layout tree.
             let bounds = Runtime::with(|rt| {
                 let taffy = rt.taffy.borrow();
                 let layout = taffy.layout(layout_id).unwrap();

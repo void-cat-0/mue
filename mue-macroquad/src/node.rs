@@ -1,5 +1,5 @@
 pub(crate) mod build;
-mod frame;
+pub(crate) mod frame;
 pub(crate) use build::HoverOwner;
 pub use build::{BuildNode, NodeContext};
 pub(crate) use frame::GeometrySnapshot;
@@ -106,6 +106,8 @@ pub(crate) struct NodeInner {
     /// This node's own opacity; the renderer multiplies it into the render
     /// alpha around the subtree.
     pub(crate) opacity: Prop<f32>,
+    /// What the last geometry publication saw, and whether it is stale.
+    pub(crate) geometry: frame::NodeGeometry,
 
     pub(crate) children: Owned<Children>,
 }
@@ -201,6 +203,7 @@ impl NodeInner {
             computed_font_size: Signal::null(),
             ink_bounds: None,
             opacity: Prop::Static(1.),
+            geometry: frame::NodeGeometry::default(),
 
             children,
         }
@@ -562,7 +565,9 @@ pub fn use_font_size() -> ReadSignal<f32> {
 }
 
 impl NodeRef {
-    pub(crate) fn resolve_font_sizes(&self) {
+    /// Resolve `node`'s subtree: `parent` is the parent's computed size and
+    /// `root` the `rem` size (`None` when `node` is the tree root).
+    pub(crate) fn resolve_font_subtree(node: NodeRef, parent: f32, root: Option<f32>) -> bool {
         fn visit(node: NodeRef, parent: f32, root: Option<f32>) -> bool {
             let state = Runtime::with(|rt| {
                 let nodes = rt.nodes.borrow();
@@ -613,11 +618,17 @@ impl NodeRef {
             }
             changed
         }
+        visit(node, parent, root)
+    }
+
+    pub(crate) fn resolve_font_sizes(&self) {
         // Font subscribers can mount children when the batch flushes. Resolve
         // those additions before measurement rather than one frame later.
         for _ in 0..64 {
             let mut changed = false;
-            mue_core::batch(|| changed = visit(*self, FontSize::DEFAULT_PX, None));
+            mue_core::batch(|| {
+                changed = Self::resolve_font_subtree(*self, FontSize::DEFAULT_PX, None)
+            });
             if !changed {
                 return;
             }

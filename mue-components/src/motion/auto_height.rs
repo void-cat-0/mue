@@ -88,9 +88,9 @@ impl BuildNode for AutoHeightBuilder {
             .node_handle(measured_by)
             .flex_column()
             .flex_shrink(0.);
-        // Measured in the content's own layout hook: a parent's hook runs
-        // before its children publish, so it would see last frame's height
-        // and start the motion one frame late, after drawing the new one.
+        // Measured in the content's own layout hook, which runs whenever the
+        // content is laid out again, so the motion starts on the frame the
+        // new height is published, before it is drawn.
         wrapper.style_mut().on_layout.append({
             let natural = natural.clone();
             let motion = motion.clone();

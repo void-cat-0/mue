@@ -166,14 +166,14 @@ impl From<Vector> for AnchorTarget {
 }
 
 impl AnchorTarget {
+    /// The target's rectangle. Tracked, so a layout hook reading it runs
+    /// again when the target moves.
     fn rect(&self) -> Option<Rect> {
         match self {
-            Self::Node(handle) => handle.rect(),
-            Self::NodeRef(node) => node.rect()?.try_get_untracked(),
-            Self::Rect(rect) => rect.try_get_untracked(),
-            Self::Point(point) => point
-                .try_get_untracked()
-                .map(|p| Rect::new(p.x, p.y, 0., 0.)),
+            Self::Node(handle) => handle.get_untracked()?.rect()?.try_get(),
+            Self::NodeRef(node) => node.rect()?.try_get(),
+            Self::Rect(rect) => rect.try_get(),
+            Self::Point(point) => point.try_get().map(|p| Rect::new(p.x, p.y, 0., 0.)),
         }
     }
 }
@@ -428,7 +428,10 @@ impl BuildNode for AnchoredBuilder {
             let viewport = mue_macroquad::app::viewport::use_viewport();
             let host = mue_macroquad::overlay::layer::LayerHost::current();
             // Layout hooks may update layout inputs; preparation repeats until
-            // the position is stable.
+            // the position is stable. The anchor, boundary, viewport, and
+            // placement are read tracked: the hook runs again when one of
+            // them changes (the anchor scrolls, say), even if this node did
+            // not move.
             style.on_layout.append(move |_| {
                 let Some(anchor) = target.rect() else {
                     return;
@@ -436,11 +439,13 @@ impl BuildNode for AnchoredBuilder {
                 let own = rect.get_untracked();
                 let bounds = boundary
                     .as_ref()
-                    .and_then(|bounds| bounds.try_get_untracked())
+                    .and_then(|bounds| bounds.try_get())
+                    // The host spans the window: it changes only with the
+                    // viewport, which is read below.
                     .or_else(|| host.as_ref().and_then(|host| host.rect()))
                     .filter(|bounds| bounds.w > 0. && bounds.h > 0.)
                     .unwrap_or_else(|| {
-                        let viewport = viewport.get_untracked();
+                        let viewport = viewport.get();
                         Rect::new(0., 0., viewport.width, viewport.height)
                     })
                     .outset(-padding);
@@ -448,7 +453,7 @@ impl BuildNode for AnchoredBuilder {
                 let (resolved, position) = resolve(
                     anchor,
                     own.size(),
-                    placement.get_untracked(),
+                    placement.get(),
                     offset,
                     flip,
                     shift,

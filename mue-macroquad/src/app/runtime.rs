@@ -21,14 +21,6 @@ use crate::{
 
 thread_local! {
     static RUNTIME: Runtime = Runtime::new();
-    static TAFFY_EDITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// Counts mutable accesses to the Taffy tree (style, children, and dirty
-/// marks, and layout computation). Unchanged between two readings means the
-/// tree was not touched in between.
-pub(crate) fn taffy_edits() -> u64 {
-    TAFFY_EDITS.get()
 }
 
 pub(crate) struct TimeoutKey {
@@ -121,7 +113,6 @@ impl Runtime {
     }
 
     pub(crate) fn taffy_mut(&self) -> RefMut<'_, TaffyTree<Box<dyn MeasureFn>>> {
-        TAFFY_EDITS.set(TAFFY_EDITS.get().wrapping_add(1));
         self.taffy
             .try_borrow_mut()
             .expect("cannot mutate a borrowed Taffy tree; MeasureFn must only read sizing inputs")

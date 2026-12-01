@@ -121,11 +121,13 @@ A measurement installed with `Layout::set_measure_fn` and its reactive subscript
 
 It runs in the Taffy solver: read sizing inputs (or `Layout::rect.get_untracked()` for previously published geometry), but do not mutate reactive/layout state or call `with_taffy` from it.
 
-Use `style.on_layout.append(...)` for geometry correction after the node's rect is published and before its children are visited. It may run repeatedly while layout stabilizes; do not advance time there.
+Use `style.on_layout.append(...)` for geometry correction. It runs once the pass has published every rect it changed, so it sees its own and its children's new rects; parents run before children. It runs when the node is laid out again, moves, or when anything it read tracked changes, and may run repeatedly while layout stabilizes. Read other nodes' rects tracked (`rect.get()`) so the hook runs again when they move, and do not advance time there.
 
 Use `style.on_update.append(...)` for frame state such as momentum or elapsed time, and keep `on_render` / `on_after_children` limited to drawing and render caches. App snapshots the active node list for updates: deleted nodes are skipped, and nodes mounted during an update start updating next frame.
 
 A retained `Node` exposes `prepare_layout(available_size: Vector)` and `render()` through its `NodeRef`. Preparation uses logical pixels and a zero root origin, publishes rects/scroll clips without drawing, and may be repeated without advancing time.
+
+Preparation is incremental. Each node remembers the inputs its last publication read (its children, scroll offset, font size, transform, and what its layout hooks read); a change marks that node, and Taffy marks restyled or re-measured ones. An unmarked tree is not walked at all, so animating color, opacity, or anything else that does not affect geometry costs no layout. Otherwise only marked subtrees, subtrees Taffy laid out again, and subtrees that moved are published again. Scrolling republishes the scrolled content, since rects are absolute.
 
 Call it outside an enclosing reactive `batch` so geometry observers can settle, and after input routing for the displayed frame. `render()` consumes the prepared geometry, brackets the UI text-atlas pass, and may be repeated without running node updates.
 

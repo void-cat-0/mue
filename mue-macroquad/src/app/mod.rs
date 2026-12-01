@@ -954,25 +954,29 @@ struct SceneLayout {
     forest: SceneForest,
     /// What the last successful preparation saw; see [`Settled`].
     settled: Option<Settled>,
+    /// The structure epoch and roots the forest was last validated for.
+    validated: Option<(u64, Vec<NodeRef>)>,
     /// Whether the last [`SceneLayout::prepare`] laid out again.
     relaid: bool,
 }
 
-/// Geometry depends only on signals, the Taffy tree, and the roots. When
-/// none of them changed since geometry was last prepared, it is still
-/// current and preparing again would only walk the tree to confirm it.
+/// Geometry depends only on the inputs each node's publication read, the
+/// Taffy trees of the roots, and the roots themselves. When none of them
+/// changed since geometry was last prepared (other signals, such as colors
+/// or opacity, may have, and so may Taffy nodes outside these trees), it is
+/// still current and preparing again would only confirm it.
 #[derive(PartialEq)]
 struct Settled {
-    changes: u64,
-    taffy_edits: u64,
+    geometry: u64,
+    structure: u64,
     roots: Vec<(NodeRef, Rect)>,
 }
 
 impl Settled {
     fn now(roots: &[SceneRoot]) -> Self {
         Self {
-            changes: mue_core::runtime::change_count(),
-            taffy_edits: runtime::taffy_edits(),
+            geometry: crate::node::frame::geometry_epoch(),
+            structure: crate::node::frame::structure_epoch(),
             roots: roots.iter().map(|root| (root.node, root.bounds)).collect(),
         }
     }
@@ -1006,7 +1010,12 @@ impl SceneLayout {
 
     fn prepare(&mut self) -> std::result::Result<(), SceneError> {
         let now = Settled::now(&self.roots);
-        if self.settled.as_ref() == Some(&now) {
+        // Taffy marks every ancestor of a changed node, so a change inside
+        // these trees shows at their roots; one outside them (a kept-alive
+        // page that is not shown) does not.
+        if self.settled.as_ref() == Some(&now)
+            && self.snapshots.iter().all(GeometrySnapshot::layout_clean)
+        {
             return Ok(());
         }
         self.settled = None;
@@ -1020,9 +1029,13 @@ impl SceneLayout {
         self.snapshots
             .resize_with(self.roots.len(), GeometrySnapshot::default);
         let snapshots = &mut self.snapshots;
+        let roots: Vec<NodeRef> = self.roots.iter().map(|root| root.node).collect();
         for _ in 0..64 {
             // Check tree structure before recursively preparing any root.
-            self.forest.visit(&self.roots)?;
+            let structure = crate::node::frame::structure_epoch();
+            if self.validated.as_ref() != Some(&(structure, roots.clone())) {
+                self.forest.visit(&self.roots)?;
+            }
             // The change count after the first root was prepared.
             let mut after_first = None;
             for (root, snapshot) in self.roots.iter().zip(snapshots.iter_mut()) {
@@ -1034,20 +1047,22 @@ impl SceneLayout {
             // A later root can invalidate an earlier root's font or geometry,
             // but only by changing a signal. Each root already checked its own
             // publication before returning.
-            if self.roots.len() > 1 && after_first != Some(mue_core::runtime::change_count()) {
-                for root in &self.roots {
-                    root.node.resolve_font_sizes();
-                }
-                if !self
+            if self.roots.len() > 1
+                && after_first != Some(mue_core::runtime::change_count())
+                && !self
                     .roots
                     .iter()
                     .zip(snapshots.iter())
                     .all(|(root, snapshot)| snapshot.is_current(root.node))
-                {
-                    continue;
-                }
+            {
+                continue;
+            }
+            let structure = crate::node::frame::structure_epoch();
+            if self.validated.as_ref() == Some(&(structure, roots.clone())) {
+                return Ok(());
             }
             if self.forest.use_snapshots(&self.roots, snapshots)? {
+                self.validated = Some((structure, roots));
                 return Ok(());
             }
         }
