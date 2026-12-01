@@ -433,11 +433,27 @@ struct Field {
     transform: Cell<crate::math::Matrix>,
     /// A selection handle being dragged.
     drag: Cell<Option<handles::Drag>>,
-    /// The layer drawing the handles; dropped with the field.
+    /// The layer drawing the handles, built the first time they show and
+    /// dropped when the field loses focus: fields that are never touched
+    /// add no nodes.
     handle_layer: RefCell<Option<Node>>,
+    handle_color: Prop<Brush>,
+    /// Where the field was built: its layer host and context.
+    build_scope: mue_core::scope::Scope,
 }
 
 impl Field {
+    /// Show touch selection handles, building their layer if needed.
+    fn show_handles(self: &Rc<Self>, handles: Handles) {
+        self.state.borrow_mut().handles = handles;
+        if self.handle_layer.borrow().is_none() {
+            let layer = self
+                .build_scope
+                .run(|| handles::layer(Rc::downgrade(self), self.handle_color.clone()));
+            *self.handle_layer.borrow_mut() = Some(layer);
+        }
+    }
+
     /// A window position in the field's layout coordinates.
     fn window_to_field(&self, position: Vector) -> Vector {
         let transform = self.transform.get();
@@ -951,14 +967,11 @@ impl BuildNode for TextEditBuilder {
                 transform: Cell::new(crate::math::Matrix::IDENTITY),
                 drag: Cell::new(None),
                 handle_layer: RefCell::new(None),
+                handle_color: handle_color
+                    .or_else(|| caret_color.clone())
+                    .unwrap_or_else(|| color.clone()),
+                build_scope: mue_core::scope::current_scope(),
             });
-            *field.handle_layer.borrow_mut() =
-                Some(handles::layer(
-                    Rc::downgrade(&field),
-                    handle_color
-                        .or_else(|| caret_color.clone())
-                        .unwrap_or_else(|| color.clone()),
-                ));
             if let Some(handle) = &handle {
                 *handle.0.borrow_mut() = Rc::downgrade(&field);
             }
@@ -1468,6 +1481,10 @@ fn focus_changed(field: &Rc<Field>, focused: bool, select_all: bool) {
     if was == focused {
         return;
     }
+    if !focused {
+        field.state.borrow_mut().handles = Handles::Hidden;
+        drop(field.handle_layer.borrow_mut().take());
+    }
     if focused {
         let value = field.state.borrow().value.clone();
         let sink = {
@@ -1879,17 +1896,17 @@ fn pointer(field: &Rc<Field>, event: &PointerEvent) {
                 let text = field.state.borrow().value.text.clone();
                 let range = select_granular(&text, offset, press.granularity, field.multiline);
                 field.set_selection(TextSelection::new(range.start, range.end));
-                field.state.borrow_mut().handles = if range.is_empty() {
+                field.show_handles(if range.is_empty() {
                     Handles::Caret { since: miniquad::date::now() }
                 } else {
                     Handles::Selection
-                };
+                });
                 if press.granularity != Granularity::Grapheme {
                     field.request_text_menu();
                 }
             } else if press.long_pressed && !field.state.borrow().value.selection.is_collapsed() {
                 // A long press (and the drag after it) selected text.
-                field.state.borrow_mut().handles = Handles::Selection;
+                field.show_handles(Handles::Selection);
             }
         }
         PointerAction::Cancel => {
@@ -1925,7 +1942,7 @@ fn long_press_tick(field: &Rc<Field>) {
             press.anchor = range.clone();
         }
         field.set_selection(TextSelection::new(range.start, range.end));
-        field.state.borrow_mut().handles = Handles::Selection;
+        field.show_handles(Handles::Selection);
         field.request_text_menu();
     }
 }
