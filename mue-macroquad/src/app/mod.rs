@@ -486,7 +486,7 @@ impl App {
                         .layout
                         .snapshots
                         .iter()
-                        .flat_map(GeometrySnapshot::nodes)
+                        .flat_map(|snapshot| snapshot.updating().iter().copied())
                     {
                         rt.invoke_hook(node.id, |hooks| &mut hooks.update, &frame.dt);
                     }
@@ -502,7 +502,7 @@ impl App {
                 stats::add(stats::Phase::Layout, since);
             }
         }
-        let nodes = self.layout.snapshots.iter().map(|snapshot| snapshot.nodes().count()).sum();
+        let nodes = self.layout.snapshots.iter().map(|snapshot| snapshot.node_count()).sum();
         stats::record_layout(self.layout.relaid, nodes);
         Ok(())
     }

@@ -81,6 +81,17 @@ work.
   tapped field), the innermost scroll area scrolls it into view, above the
   soft keyboard.
 
+A one-axis scroll area is a relayout boundary, as scroll containers are in
+browsers: its content is laid out on its own against the viewport, so a
+change outside it never lays the content out again, and a change inside it
+stops at the area. Without a fixed size along the scroll axis the area still
+grows with its content, up to its max size. While scrolling, content far out
+of view (beyond the viewport by the drawing margin) is not published: its
+rects stay where they were until it comes back into view or changes, like
+`content-visibility: auto`. A long list in order down the axis is drawn and
+published by binary search over its rows, so a list of 20,000 rows scrolls
+as cheaply as one of 20.
+
 `transition_group(list, key, view)` (Vue's `<TransitionGroup>`) animates
 keyed list changes: added items enter and removed items leave with a
 `PresenceAnimation`, and the remaining items slide to their new positions.

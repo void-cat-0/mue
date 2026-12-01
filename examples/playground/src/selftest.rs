@@ -147,6 +147,48 @@ fn flex_layout() -> Outcome {
     })
 }
 
+/// A scroll area's content is laid out on its own (a relayout boundary):
+/// without a fixed height the area still takes its content's height, up to
+/// its max-height, and the content starts at its padding.
+fn scroll_sizing() -> Outcome {
+    let owner = OwnedScope::new();
+    owner.run(|| {
+        let short = NodeHandle::new();
+        let long = NodeHandle::new();
+        let first = NodeHandle::new();
+        let rows = |count: usize| {
+            (0..count)
+                .map(|_| flexbox().style(style! { height: 20px; flex-shrink: 0; }).into_node())
+                .collect::<Vec<_>>()
+        };
+        let root = stack()
+            .style(style! { width: 200px; gap: 0px; align-items: stretch; })
+            .children((
+                scroll_area()
+                    .node_handle(short)
+                    .style(style! { max-height: 100px; padding: 10px; })
+                    .children(stack().style(style! { gap: 0px; }).children((
+                        flexbox().node_handle(first).style(style! { height: 20px; flex-shrink: 0; }),
+                        rows(2),
+                    ))),
+                scroll_area()
+                    .node_handle(long)
+                    .style(style! { max-height: 100px; })
+                    .children(stack().style(style! { gap: 0px; }).children(rows(20))),
+            ))
+            .into_node();
+        root.prepare_layout(Vector::new(200., 400.));
+        let short = short.rect().ok_or("short area not laid out")?;
+        let long = long.rect().ok_or("long area not laid out")?;
+        let first = first.rect().ok_or("first row not laid out")?;
+        expect("short area height", short.h.round(), 80.)?;
+        expect("long area height", long.h.round(), 100.)?;
+        expect("content at padding", (first.x - short.x, first.y - short.y), (10., 10.))?;
+        expect("content width", first.w.round(), 180.)?;
+        Ok("scroll areas size to content up to max-height".into())
+    })
+}
+
 fn hit_testing() -> Outcome {
     expect(
         "min-hit-size 44",
@@ -311,6 +353,7 @@ const SYNC_TESTS: &[Test] = &[
     ("Input formatters", formatters),
     ("Undo history", undo),
     ("Flex layout", flex_layout),
+    ("Scroll area sizing", scroll_sizing),
     ("Hit testing and touch targets", hit_testing),
     ("Text shaping and font fallback", shaping),
     ("Signals and effects", reactivity),

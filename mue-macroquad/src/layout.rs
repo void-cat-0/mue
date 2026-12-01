@@ -80,6 +80,7 @@ impl Layout {
     }
 }
 
+
 struct MeasureRegistration<F> {
     // Release the reaction before dropping the callback's captures.
     _scope: OwnedScope,
@@ -121,6 +122,15 @@ pub(crate) fn take_measure(
     let value = mem::replace(taffy.get_node_context_mut(id)?, Box::new(|_, _| Size::ZERO));
     taffy.set_node_context(id, None).unwrap();
     Some(value)
+}
+
+/// Which sides of a relayout boundary's space are fixed by its parent: see
+/// [`crate::node::NodeRef::set_layout_boundary`]. A fixed side is the
+/// parent's content box size; the other grows with the content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutBoundary {
+    pub fixed_width: bool,
+    pub fixed_height: bool,
 }
 
 pub(crate) struct OwnedLayout {
@@ -178,13 +188,23 @@ fn bind_layout(style: ReadSignal<taffy::Style>) -> Layout {
             watch_effect(move || {
                 Runtime::with(|rt| {
                     let children = children.try_get_rc().unwrap_or_default();
+                    // Relayout boundaries are laid out on their own.
+                    let ids: Vec<_> = children
+                        .iter()
+                        .filter_map(|node| {
+                            let node = rt.node(node.id);
+                            node.layout_id.filter(|_| node.layout_boundary.is_none())
+                        })
+                        .collect();
+                    // Re-adding the same children would mark the node for
+                    // layout for nothing.
+                    if rt.taffy.borrow().children(layout_id).is_ok_and(|current| current == ids) {
+                        return;
+                    }
                     let mut taffy = rt.taffy_mut();
                     taffy.remove_children_range(layout_id, ..).unwrap();
-                    for child_layout_id in children
-                        .iter()
-                        .filter_map(|node| rt.node(node.id).layout_id)
-                    {
-                        taffy.add_child(layout_id, child_layout_id).unwrap();
+                    for id in ids {
+                        taffy.add_child(layout_id, id).unwrap();
                     }
                 });
             });
@@ -198,6 +218,15 @@ fn bind_layout(style: ReadSignal<taffy::Style>) -> Layout {
             scope: node.scope,
         }
     })
+}
+
+/// Mark a layout node (and its ancestors) for layout, as
+/// [`Layout::mark_dirty`] does, from where only its id is at hand (a layout
+/// sync callback). Do not call it from a [`MeasureFn`].
+pub fn mark_dirty(layout_id: taffy::NodeId) {
+    Runtime::with_taffy_mut(|taffy| {
+        taffy.mark_dirty(layout_id).unwrap();
+    });
 }
 
 /// Inspect computed layout from a component without exposing the host runtime.

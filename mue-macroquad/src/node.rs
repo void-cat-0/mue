@@ -93,6 +93,8 @@ pub(crate) struct NodeInner {
     node_handles: Vec<NodeHandle>,
     pub(crate) child_offset: Option<ReadSignal<Vector>>,
     pub(crate) center_on_layout_origin: bool,
+    /// Laid out as its own Taffy root inside the parent's content box.
+    pub(crate) layout_boundary: Option<crate::layout::LayoutBoundary>,
     pub(crate) matrix_transform: Prop<Matrix>,
     transform_list: Prop<Transform>,
     transform_origin: Prop<TransformOrigin>,
@@ -196,6 +198,7 @@ impl NodeInner {
             node_handles: Vec::new(),
             child_offset: None,
             center_on_layout_origin: false,
+            layout_boundary: None,
             matrix_transform: Prop::Static(Matrix::IDENTITY),
             transform_list: Prop::default(),
             transform_origin: Prop::default(),
@@ -261,33 +264,6 @@ impl NodeRef {
 
     pub(crate) fn null() -> Self {
         Self::from_id(NodeId::null())
-    }
-
-    pub(crate) fn sync_layout(&self) -> bool {
-        let state = Runtime::with(|rt| {
-            let nodes = rt.nodes.borrow();
-            let node = nodes.get(self.id)?;
-            let size = node.layout_sync.as_ref().and(node.layout_id).map(|id| {
-                let size = rt.taffy.borrow().layout(id).unwrap().size;
-                Vector::new(size.width, size.height)
-            });
-            Some((node.layout_sync.clone(), size))
-        });
-        let Some((sync, size)) = state else {
-            return false;
-        };
-        let mut changed = match (sync, size) {
-            (Some(sync), Some(size)) => sync(size),
-            _ => false,
-        };
-        let children =
-            Runtime::with(|rt| rt.nodes.borrow().get(self.id).map(|node| *node.children));
-        if let Some(children) = children.and_then(|children| children.try_get_rc_untracked()) {
-            for child in children.iter() {
-                changed |= child.sync_layout();
-            }
-        }
-        changed
     }
 
     /// Draw a prepared tree without computing layout or advancing frame state.
@@ -403,11 +379,25 @@ impl NodeRef {
     }
 
     fn render_children(&self) {
-        let children =
-            Runtime::with(|rt| rt.nodes.borrow().get(self.id).map(|node| *node.children));
-        if let Some(children) = children.filter(|children| !children.is_null()) {
-            for child in paint_order(children.try_get_rc().unwrap_or_default()).iter() {
-                child.render_inner();
+        let state = Runtime::with(|rt| {
+            rt.nodes.borrow().get(self.id).map(|node| (*node.children, node.geometry.order()))
+        });
+        if let Some((children, (ordered, lag))) = state.filter(|(children, _)| !children.is_null()) {
+            let children = children.try_get_rc().unwrap_or_default();
+            // A long run in order: draw only the part in the clip, found
+            // by binary search, instead of testing every child.
+            if let Some(vertical) = ordered
+                && children.len() >= 32
+                && let Some(view) = local_clip()
+            {
+                let (start, end) = frame::visible_run(&children, lag, vertical, view, Vector::ZERO);
+                for child in &children[start..end] {
+                    child.render_inner();
+                }
+            } else {
+                for child in paint_order(children).iter() {
+                    child.render_inner();
+                }
             }
         }
         Runtime::with(|rt| rt.invoke_hook(self.id, |hooks| &mut hooks.after_children, &()));
@@ -442,11 +432,32 @@ fn clip_overflow(overflow: [Option<Prop<taffy::Overflow>>; 2], radii: Prop<crate
 
 /// How far painting may reach outside a subtree's layout bounds: shadows,
 /// outlines, focus rings, and glyph overhang.
-const INK_MARGIN: f32 = 96.;
+pub(crate) const INK_MARGIN: f32 = 96.;
 
 /// Whether a subtree with these ink bounds (in the current drawing space)
 /// lies entirely outside the active clip, so drawing it would produce
 /// nothing. Long scrolled pages draw only what is near the viewport.
+/// The clip in layout space, grown by the ink margin, when the current
+/// transform only translates and scales.
+fn local_clip() -> Option<Rect> {
+    let clip = crate::paint::current_clip_logical()?;
+    let transform = crate::paint::current_transform();
+    if transform.row(2) != glam::Vec3::Z || transform.x_axis.y != 0. || transform.y_axis.x != 0. {
+        return None;
+    }
+    let inverse = transform.inverse();
+    if !inverse.is_finite() || transform.x_axis.x <= 0. || transform.y_axis.y <= 0. {
+        return None;
+    }
+    let rect = crate::paint::transform_rect(inverse, clip);
+    Some(Rect::new(
+        rect.x - INK_MARGIN,
+        rect.y - INK_MARGIN,
+        rect.w + 2. * INK_MARGIN,
+        rect.h + 2. * INK_MARGIN,
+    ))
+}
+
 fn outside_clip(ink: Rect) -> bool {
     let Some(clip) = crate::paint::current_clip_logical() else {
         return false;
@@ -990,6 +1001,22 @@ impl NodeRef {
     /// Whether the node is still alive.
     pub fn is_live(&self) -> bool {
         Runtime::try_with(|rt| rt.nodes.borrow().contains_key(self.id)).unwrap_or(false)
+    }
+
+    /// Make this node a relayout boundary, as browsers do for scroll
+    /// containers: its subtree is laid out as a Taffy root of its own,
+    /// inside its parent's content box (the sides `boundary` fixes take that
+    /// box's size; the others grow with the content), and is placed at the
+    /// parent's padding edge. Changes outside it no longer lay it out again,
+    /// and changes inside it stop at it. The parent no longer sizes to it
+    /// through Taffy; a parent that should (an auto-sized scroll area)
+    /// measures it itself. Call before the parent creates its layout.
+    pub fn set_layout_boundary(&self, boundary: crate::layout::LayoutBoundary) {
+        Runtime::with(|rt| {
+            if let Some(node) = rt.nodes.borrow_mut().get_mut(self.id) {
+                node.layout_boundary = Some(boundary);
+            }
+        });
     }
 
     /// The node's absolute logical-pixel bounds, published by layout preparation.

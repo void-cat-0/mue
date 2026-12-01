@@ -14,7 +14,7 @@ use mue_core::prelude::*;
 use taffy::Overflow;
 
 use mue_macroquad::{
-    layout::use_layout,
+    layout::{LayoutBoundary, use_layout},
     math::{Edges, Rect, Vector},
     node::{BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef},
     paint::{use_background, use_paint},
@@ -373,6 +373,18 @@ impl BuildNode for ScrollAreaBuilder {
             content.style_mut().provide_defaults(content_style);
             let content = content.into_node();
             let content_id = content.layout_id().unwrap();
+            // Scrolled content is a relayout boundary, as in browsers: it is
+            // laid out on its own against the viewport, so a change outside
+            // never lays out thousands of rows again, and one inside stops
+            // here. Two-axis content stays in the outer layout.
+            let boundary = match options.axis {
+                ScrollAxis::Vertical => Some(LayoutBoundary { fixed_width: true, fixed_height: false }),
+                ScrollAxis::Horizontal => Some(LayoutBoundary { fixed_width: false, fixed_height: true }),
+                ScrollAxis::Both => None,
+            };
+            if let Some(boundary) = boundary {
+                content.set_layout_boundary(boundary);
+            }
             mue_macroquad::node::set_children(content.into_children());
             mue_macroquad::node::set_clip(*clip_rect);
             let max_offset = signal(Vector::ZERO);
@@ -396,6 +408,34 @@ impl BuildNode for ScrollAreaBuilder {
             let layout = use_layout(style);
             let rect = layout.rect;
             let layout_id = layout.layout_id;
+            if boundary.is_some() {
+                // The area sizes to its content where its style does not fix
+                // it: measure from the content's last layout, and lay out
+                // again when that changes.
+                let content_size = Rc::new(std::cell::Cell::new(Vector::ZERO));
+                layout.set_measure_fn({
+                    let content_size = content_size.clone();
+                    move |known: taffy::Size<Option<f32>>, _: taffy::Size<taffy::AvailableSpace>| {
+                        let size = content_size.get();
+                        taffy::Size {
+                            width: known.width.unwrap_or(size.x),
+                            height: known.height.unwrap_or(size.y),
+                        }
+                    }
+                });
+                mue_macroquad::node::set_layout_sync(move |_| {
+                    let size = mue_macroquad::layout::with_taffy(|taffy| {
+                        taffy.layout(content_id).map(|layout| Vector::new(layout.size.width, layout.size.height))
+                    });
+                    let Ok(size) = size else { return false };
+                    if (size - content_size.get()).abs().max_element() < 0.01 {
+                        return false;
+                    }
+                    content_size.set(size);
+                    mue_macroquad::layout::mark_dirty(layout_id);
+                    true
+                });
+            }
             use_background(style, rect);
             style.on_layout.append({
                 let state = state.clone();
