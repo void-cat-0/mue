@@ -430,7 +430,8 @@ fn badges_card() -> Node {
         },
     )
     .animation(PresenceAnimation::fade().scale(0.6))
-    // In a row, the group's item wrappers collapse to a sliver; stack the tags.
+    // In a row, the group's item wrappers are measured too narrow for text
+    // content (an open layout issue); stack the tags.
     .style(style! { width: 100%; flex-direction: column; gap: 0.375rem; align-items: flex-start; });
     card(
         "Badges and tags",

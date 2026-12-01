@@ -476,8 +476,9 @@ fn layout_motion_card() -> Node {
             growing,
             mue_components::switch().checked(shown).label("Show counters").size(mue_components::system::ControlSize::Sm),
             row((
-                presence(shown, move || counter(true)).keep_mounted(true).animation(PresenceAnimation::fade()),
-                presence(shown, move || counter(false)).animation(PresenceAnimation::fade()),
+                // Collapsing, so the card's height follows instead of jumping.
+                presence(shown, move || counter(true)).keep_mounted(true).animation(PresenceAnimation::fade()).collapse(true),
+                presence(shown, move || counter(false)).animation(PresenceAnimation::fade()).collapse(true),
             )),
             hint("Count both, hide, and show again: only the kept counter remembers."),
         ),

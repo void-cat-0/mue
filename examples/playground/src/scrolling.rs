@@ -270,7 +270,12 @@ fn feed_card() -> Node {
                     border-radius: {mue_components::system::radius::MD};
                     background: {raised()};
                 })
-                .children(map_keyed(mails, |mail| mail.id, row_view)),
+                .children(
+                    // Deleted rows slide away and the rest close the gap.
+                    transition_group(mails, |mail| mail.id, row_view)
+                        .animation(PresenceAnimation::fade().slide(-48., 0.))
+                        .style(style! { width: 100%; }),
+                ),
         ),
     )
 }
