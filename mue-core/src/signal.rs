@@ -1,8 +1,11 @@
-use std::{any::Any, collections::HashSet, marker::PhantomData, ops::Deref, rc::Rc};
+use std::{any::Any, marker::PhantomData, ops::Deref, rc::Rc};
 
 use slotmap::new_key_type;
 
-use crate::{Disposable, effect::EffectId, prop::Prop, runtime::Runtime, scope::CURRENT_SCOPE};
+use crate::{
+    Disposable, effect::EffectId, prop::Prop, runtime::Runtime, scope::CURRENT_SCOPE,
+    subscribers::Subscribers,
+};
 
 new_key_type! {
     pub(crate) struct SignalId;
@@ -15,7 +18,7 @@ pub type Comparator = fn(&dyn Any, &dyn Any) -> bool;
 pub(crate) struct SignalInner {
     pub value: Option<Value>,
     pub effect: Option<EffectId>,
-    pub subscribers: HashSet<EffectId>,
+    pub subscribers: Subscribers,
     pub comparator: Option<Comparator>,
     pub revision: u64,
     #[cfg(debug_assertions)]
@@ -32,7 +35,7 @@ impl SignalInner {
         Self {
             value,
             effect: None,
-            subscribers: HashSet::new(),
+            subscribers: Subscribers::default(),
             comparator,
             revision: 0,
             #[cfg(debug_assertions)]
@@ -222,22 +225,25 @@ impl<'a> SignalValue<'a> {
         let changed = self
             .comparator
             .is_none_or(|compare| !compare(self.value.as_deref().unwrap(), &value));
-        let (old, unused) = {
+        // The value to drop: the old one if this write changed it, else the
+        // new one. Dropped after the arena is released (destructors may
+        // reenter the runtime).
+        let dropped = {
             let mut signals = rt.signals.borrow_mut();
             let Some(signal) = signals.get_mut(id).filter(|signal| signal.value.is_none()) else {
                 return Err(value);
             };
-            // Publish or restore the value before running either destructor.
-            if changed {
-                signal.value = Some(Box::new(value));
-                (self.value.take(), None)
+            let mut boxed = self.value.take();
+            let dropped = if changed {
+                // Write into the existing box: setting a value does not allocate.
+                std::mem::replace(boxed.as_mut().unwrap().downcast_mut::<T>().unwrap(), value)
             } else {
-                signal.value = self.value.take();
-                (None, Some(value))
-            }
+                value
+            };
+            signal.value = boxed;
+            dropped
         };
-        drop(old);
-        drop(unused);
+        drop(dropped);
         if changed && notify && rt.signals.borrow().contains_key(id) {
             rt.on_update(id);
         }
@@ -1005,7 +1011,7 @@ mod test {
         Runtime::with(|rt| {
             let signals = rt.signals.borrow();
             let signal = signals.get(count.id).unwrap();
-            assert!(signal.subscribers.is_empty());
+            assert_eq!(signal.subscribers.len(), 0);
         });
     }
 

@@ -49,8 +49,9 @@ outline is a separate cache drawn after its children and outside the node's own
 clip (`clip_radius`, scroll clips), so focus rings stay visible. Cached geometry still uses
 immediate submission and batching; no per-background GPU buffers are created.
 Permanently transparent solid backgrounds do not create a cache, but may still
-draw shadows. The reactive cache is eager: changing dependencies can rebuild
-hidden retained nodes too. Paint-building callbacks and their property producers
+draw shadows. The cache is a computed value, so it is rebuilt when it is next
+drawn after a dependency changed: hidden or culled nodes do not rebuild until
+they show again. Paint-building callbacks and their property producers
 should be pure geometry/value computations, not recursively draw or build nodes
 while the shared tessellator is borrowed.
 

@@ -12,6 +12,7 @@ impl-cosmic-text = ["cosmic-text"]
 
 [dependencies]
 async-task = "4.7.1"
+indexmap = "2.13.0"
 rustc-hash = "2.1.3"
 slotmap = { workspace = true }
 smallvec = { workspace = true }

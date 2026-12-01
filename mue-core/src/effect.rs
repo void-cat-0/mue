@@ -314,14 +314,17 @@ pub fn computed<T: PartialEq + 'static>(
 ) -> ReadSignal<T> {
     create_computed(Box::new(move |value| {
         let new_value = f(value.as_mut().and_then(|v| v.downcast_ref::<T>()));
-        if value
-            .as_ref()
-            .is_some_and(|value| value.downcast_ref::<T>() == Some(&new_value))
-        {
-            false
-        } else {
-            *value = Some(Box::new(new_value));
-            true
+        match value.as_mut().and_then(|v| v.downcast_mut::<T>()) {
+            Some(old) if *old == new_value => false,
+            // Write into the existing box: recomputing does not allocate.
+            Some(old) => {
+                *old = new_value;
+                true
+            }
+            None => {
+                *value = Some(Box::new(new_value));
+                true
+            }
         }
     }))
 }
@@ -331,7 +334,10 @@ pub fn computed<T: PartialEq + 'static>(
 pub fn computed_always<T: 'static>(mut f: impl FnMut(Option<&T>) -> T + 'static) -> ReadSignal<T> {
     create_computed(Box::new(move |value| {
         let new_value = f(value.as_mut().and_then(|v| v.downcast_ref::<T>()));
-        *value = Some(Box::new(new_value));
+        match value.as_mut().and_then(|v| v.downcast_mut::<T>()) {
+            Some(old) => *old = new_value,
+            None => *value = Some(Box::new(new_value)),
+        }
         true
     }))
 }
@@ -815,5 +821,38 @@ mod test {
         });
         count.set(3);
         assert_eq!(*reaction_runs.borrow(), 2);
+    }
+
+    #[test]
+    fn computed_recomputes_only_when_read() {
+        let source = signal(1);
+        let runs = Rc::new(Cell::new(0));
+        let derived = computed({
+            let runs = runs.clone();
+            move |_| {
+                runs.set(runs.get() + 1);
+                source.get() * 2
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        source.set(2);
+        source.set(3);
+        source.set(4);
+        // Nobody read it: no work.
+        assert_eq!(runs.get(), 1);
+        assert_eq!(derived.get(), 8);
+        assert_eq!(runs.get(), 2);
+    }
+
+    #[test]
+    fn subscribers_run_in_subscription_order() {
+        let source = signal(0);
+        let order = Rc::new(RefCell::new(Vec::new()));
+        for index in 0..20 {
+            let order = order.clone();
+            watch(*source, move |_| order.borrow_mut().push(index));
+        }
+        source.set(1);
+        assert_eq!(*order.borrow(), (0..20).collect::<Vec<_>>());
     }
 }

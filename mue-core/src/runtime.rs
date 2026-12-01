@@ -123,6 +123,8 @@ pub(crate) struct Runtime {
 
     batch_depth: Cell<usize>,
     pending_updates: RefCell<Vec<EffectId>>,
+    /// The pending list being flushed, kept to reuse its allocation.
+    flushing: RefCell<Vec<EffectId>>,
 }
 
 /// The runtime is dropped when its thread exits. Dropping effects and scopes
@@ -160,6 +162,7 @@ impl Runtime {
 
             batch_depth: Cell::new(0),
             pending_updates: RefCell::default(),
+            flushing: RefCell::default(),
         }
     }
 
@@ -234,7 +237,7 @@ impl Runtime {
         signal.revision = signal.revision.wrapping_add(1);
         let mut subscribers = mem::take(&mut signal.subscribers);
         drop(signal);
-        for effect_id in &subscribers {
+        for effect_id in subscribers.iter() {
             self.mark_stale(*effect_id, EffectState::Dirty);
         }
         let mut signal = self.signal_mut(signal_id);
@@ -396,17 +399,21 @@ impl Runtime {
         }
 
         let old_state = mem::replace(&mut effect.state, state);
-        if old_state == EffectState::Clean {
+        if old_state != EffectState::Clean {
+            return;
+        }
+        let signal = effect.signal;
+        drop(effect);
+        // Only effects run on their own. A computed value is brought up to
+        // date when it is read (by an effect, a render, or a getter), so a
+        // derived value nobody reads costs nothing when its inputs change.
+        if signal == self.null_signal {
             self.pending_updates.borrow_mut().push(effect_id);
-        } else {
             return;
         }
 
-        let signal = effect.signal;
-        drop(effect);
-
         let subscribers = mem::take(&mut self.signal_mut(signal).subscribers);
-        for subscriber in &subscribers {
+        for subscriber in subscribers.iter() {
             self.mark_stale(*subscriber, EffectState::Check);
         }
         self.signal_mut(signal).subscribers = subscribers;
@@ -414,13 +421,18 @@ impl Runtime {
 
     fn flush_updates(&self) {
         loop {
-            let pending = mem::take(&mut *self.pending_updates.borrow_mut());
+            // Swap the queue with the reused list instead of allocating one.
+            let mut pending = mem::take(&mut *self.flushing.borrow_mut());
+            mem::swap(&mut pending, &mut *self.pending_updates.borrow_mut());
             if pending.is_empty() {
+                *self.flushing.borrow_mut() = pending;
                 break;
             }
-            for effect_id in pending {
+            for &effect_id in &pending {
                 self.update_effect_if_necessary(effect_id);
             }
+            pending.clear();
+            *self.flushing.borrow_mut() = pending;
         }
     }
 
@@ -524,7 +536,7 @@ impl Runtime {
 
         // Remove this signal from all effects that depend on it
         let subscribers = mem::take(&mut signal.subscribers);
-        for effect_id in subscribers {
+        for &effect_id in subscribers.iter() {
             if let Some(effect) = self.effects.borrow_mut().get_mut(effect_id) {
                 // Remove signal from effect's dependencies
                 if let Dependencies::Dynamic(deps) = &mut effect.dependencies {
