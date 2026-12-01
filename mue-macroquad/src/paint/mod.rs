@@ -651,7 +651,22 @@ fn push_fringe(
     contours: &Contours,
 ) {
     let width = 1. / device_scale(transform);
-    for (points, &hole) in contours.points.iter().zip(&contours.holes) {
+    // Points closer than a sixteenth of a pixel would turn on edges too
+    // short to have a reliable direction: a rounded corner's last point a
+    // float's error away from a straight edge's first one spiked here.
+    let close = (width / 16.) * (width / 16.);
+    let mut kept: Vec<Vector> = Vec::new();
+    for (contour, &hole) in contours.points.iter().zip(&contours.holes) {
+        kept.clear();
+        for &point in contour {
+            if kept.last().is_none_or(|last| last.distance_squared(point) > close) {
+                kept.push(point);
+            }
+        }
+        while kept.len() > 1 && kept[0].distance_squared(*kept.last().unwrap()) <= close {
+            kept.pop();
+        }
+        let points = &kept;
         let n = points.len();
         if n < 3 {
             continue;
