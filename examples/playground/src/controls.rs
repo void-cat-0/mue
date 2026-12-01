@@ -581,7 +581,9 @@ pub fn checklist(page: &'static str, labels: &[&'static str]) -> Node {
                     gap: {system::space(2.5)};
                     border-radius: {system::radius::MD};
                     flex-direction: row;
-                    align-items: center;
+                    // Mark and label share a line height: the mark sits on
+                    // the first line of a label that wraps.
+                    align-items: flex-start;
                 })
                 .style(style! {
                     transition: 120ms ease-out;
