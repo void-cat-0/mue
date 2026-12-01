@@ -15,7 +15,7 @@ use taffy::Overflow;
 
 use mue_macroquad::{
     layout::use_layout,
-    math::{Rect, Vector},
+    math::{Edges, Rect, Vector},
     node::{BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef},
     paint::{use_background, use_paint},
     style::{Style, Styleable, StyleableExt},
@@ -123,6 +123,7 @@ pub fn scroll_area() -> ScrollAreaBuilder {
         offset: None,
         refresh: None,
         reach_end: None,
+        bar_insets: Prop::Static(Edges::ZERO),
     }
 }
 
@@ -219,6 +220,7 @@ pub struct ScrollAreaBuilder {
     offset: Option<Signal<Vector>>,
     refresh: Option<Refresh>,
     reach_end: Option<(f32, Action)>,
+    bar_insets: Prop<Edges>,
 }
 
 pub type ScrollArea = ScrollAreaBuilder;
@@ -243,6 +245,14 @@ impl ScrollAreaBuilder {
 
     pub fn content_style(mut self, style: Style) -> Self {
         self.content_style = style;
+        self
+    }
+
+    /// Keep the scrollbars this far inside the viewport's edges, as iOS's
+    /// scroll indicator insets: for content that scrolls under a
+    /// translucent header, inset the top by the header's height.
+    pub fn scrollbar_insets(mut self, insets: impl Into<Prop<Edges>>) -> Self {
+        self.bar_insets = insets.into();
         self
     }
 
@@ -293,6 +303,7 @@ impl BuildNode for ScrollAreaBuilder {
             offset,
             refresh,
             reach_end,
+            bar_insets,
         } = self;
         assert!(options.wheel_speed.is_finite() && options.wheel_speed >= 0.);
         assert!(options.drag_threshold.is_finite() && options.drag_threshold >= 0.);
@@ -339,6 +350,7 @@ impl BuildNode for ScrollAreaBuilder {
                 }),
                 animation: None,
                 bars: Scrollbars::default(),
+                bar_insets,
             }));
             if let Some(handle) = &handle {
                 *handle.0.borrow_mut() = Rc::downgrade(&state);

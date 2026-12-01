@@ -70,6 +70,9 @@ work.
 - `.handle(ScrollAreaHandle)`: scroll from code with `scroll_to`,
   `scroll_by`, `scroll_to_top`, `scroll_to_end`, and `scroll_into_view`,
   each optionally animated.
+- `.scrollbar_insets(Edges)`: keep the overlay scrollbars inside the
+  viewport's edges, as iOS's scroll indicator insets; inset the top by the
+  height of a translucent header that the content scrolls under.
 - Focus reveal: when focus moves to a node inside the area (by Tab or a
   tapped field), the innermost scroll area scrolls it into view, above the
   soft keyboard.

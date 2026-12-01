@@ -152,6 +152,8 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
             touch: true,
             ..Default::default()
         })
+        // The page scrolls under the header; its scrollbar starts below it.
+        .scrollbar_insets(header.map(|height| mue_macroquad::math::Edges { top: height, ..Default::default() }))
         .children(
             container()
                 .style(style! {

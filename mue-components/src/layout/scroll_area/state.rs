@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use mue_core::prelude::*;
-use mue_macroquad::math::{Rect, Vector};
+use mue_macroquad::math::{Edges, Rect, Vector};
 
 use super::{
     ScrollOptions,
@@ -47,6 +47,7 @@ pub(super) struct ScrollState {
     /// A programmatic scroll in progress: from, to, elapsed fraction.
     pub(super) animation: Option<(Vector, Vector, f32)>,
     pub(super) bars: Scrollbars,
+    pub(super) bar_insets: Prop<Edges>,
 }
 
 impl ScrollState {
@@ -174,7 +175,7 @@ impl ScrollState {
     /// Where the scrollbars are this frame.
     pub(super) fn bar_layout(&self) -> BarLayout {
         BarLayout {
-            viewport: self.viewport,
+            viewport: self.viewport.deflate(self.bar_insets.get_untracked()),
             max: self.max,
             offset: self.offset.get_untracked(),
         }
