@@ -7,7 +7,8 @@
 //! Start it from the Performance page, or launch the desktop playground
 //! with `MUE_BENCH=1` to run it once, print the table, and quit. With
 //! `MUE_SHOTS=<folder>` as well, it saves a screenshot of each page when it
-//! has settled, for comparing rendering before and after a change.
+//! has settled, for comparing rendering before and after a change, and
+//! `MUE_BENCH_PAGES=2,5` limits it to those pages.
 
 use super::controls::*;
 use mue_components::*;
@@ -248,6 +249,8 @@ struct PageResult {
 }
 
 struct Bench {
+    /// Pages still to visit after the current one.
+    queue: std::collections::VecDeque<usize>,
     page: usize,
     stage: Stage,
     elapsed: f32,
@@ -261,9 +264,16 @@ struct Bench {
 
 impl Bench {
     fn new(quit_when_done: bool) -> Self {
-        super::open_page(0);
+        let mut queue: std::collections::VecDeque<usize> = std::env::var("MUE_BENCH_PAGES")
+            .ok()
+            .map(|pages| pages.split(',').filter_map(|page| page.trim().parse().ok()).collect())
+            .unwrap_or_else(|| (0..super::PAGES.len()).collect());
+        queue.retain(|&page| page < super::PAGES.len());
+        let page = queue.pop_front().unwrap_or(0);
+        super::open_page(page);
         Self {
-            page: 0,
+            queue,
+            page,
             stage: Stage::Settle,
             elapsed: 0.,
             sum: Sum::default(),
@@ -309,10 +319,10 @@ impl Bench {
                         scroll: self.sum.mean(),
                         scroll_relayout: self.sum.relayout_share(),
                     });
-                    self.page += 1;
-                    if self.page >= super::PAGES.len() {
+                    let Some(page) = self.queue.pop_front() else {
                         return true;
-                    }
+                    };
+                    self.page = page;
                     super::open_page(self.page);
                     self.next(Stage::Settle);
                 }
