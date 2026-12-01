@@ -5,7 +5,9 @@
 //! idle and while scrolling at a steady speed, and reports the averages, so
 //! a change can be compared before and after on the device that matters.
 //! Start it from the Performance page, or launch the desktop playground
-//! with `MUE_BENCH=1` to run it once, print the table, and quit.
+//! with `MUE_BENCH=1` to run it once, print the table, and quit. With
+//! `MUE_SHOTS=<folder>` as well, it saves a screenshot of each page when it
+//! has settled, for comparing rendering before and after a change.
 
 use super::controls::*;
 use mue_components::*;
@@ -80,6 +82,23 @@ impl Sum {
 
 thread_local! {
     static RUNNING: RefCell<Sum> = RefCell::new(Sum::default());
+    /// A page whose screenshot is due after the next frame is drawn.
+    static SHOT_DUE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Call after the App frame is drawn, before `next_frame`: saves a due
+/// screenshot.
+pub fn after_draw() {
+    let Some(page) = SHOT_DUE.with(|due| due.take()) else {
+        return;
+    };
+    let Some(folder) = std::env::var_os("MUE_SHOTS") else {
+        return;
+    };
+    let path = std::path::Path::new(&folder).join(format!("{page:02}.png"));
+    // Draws still batched would be missing from the capture.
+    unsafe { macroquad::window::get_internal_gl() }.flush();
+    macroquad::texture::get_screen_data().export_png(&path.to_string_lossy());
 }
 
 /// Call once per frame from the host loop, after the App frame.
@@ -263,6 +282,7 @@ impl Bench {
             Stage::Settle => {
                 if self.elapsed >= SETTLE {
                     super::scroll_page(self.page, None);
+                    SHOT_DUE.with(|due| due.set(Some(self.page)));
                     self.next(Stage::Idle);
                 }
             }

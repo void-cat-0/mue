@@ -239,6 +239,7 @@ pub async fn run() {
         }
         if let Some(app) = real_app.as_mut() {
             app.frame();
+            perf::after_draw();
         } else if let Some(app) = loading_app.as_mut() {
             app.frame();
         }
