@@ -342,7 +342,7 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
         computed(move |_| {
             let own = list.get()?.rect()?.get();
             let entry = handles.get(selected.get())?.get()?.rect()?.get();
-            (entry.w > 0.).then(|| (entry.x - own.x, entry.y - own.y, entry.w, entry.h))
+            (entry.w > 0.).then_some((entry.x - own.x, entry.y - own.y, entry.w, entry.h))
         })
     };
     let part = move |pick: fn((f32, f32, f32, f32)) -> f32| {

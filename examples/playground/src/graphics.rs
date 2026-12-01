@@ -580,7 +580,7 @@ fn shapes_card() -> Node {
                     star(points_n, ratio)
                         .stroke(blue())
                         .stroke_style(stroke(3.))
-                        .trim(0., drawn.clone())
+                        .trim(0., drawn)
                         .style(size()),
                 ),
                 swatch(
@@ -588,7 +588,7 @@ fn shapes_card() -> Node {
                     regular_polygon(sides_n)
                         .stroke(teal())
                         .stroke_style(stroke(3.))
-                        .trim(0., drawn.clone())
+                        .trim(0., drawn)
                         .style(size()),
                 ),
                 swatch(
@@ -596,7 +596,7 @@ fn shapes_card() -> Node {
                     circle()
                         .stroke(orange())
                         .stroke_style(stroke(3.))
-                        .trim(0., drawn.clone())
+                        .trim(0., drawn)
                         .style(size()),
                 ),
                 swatch(

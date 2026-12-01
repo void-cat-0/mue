@@ -387,8 +387,11 @@ fn accent(palette: Palette) -> Prop<mue_macroquad::paint::shader::Brush> {
     mue_components::system::accent(palette)
 }
 
+/// A closable tag: id, label, and palette.
+type Tag = (u32, &'static str, Palette);
+
 fn badges_card() -> Node {
-    let tags: Signal<Rc<[(u32, &'static str, Palette)]>> = signal(Rc::from(vec![
+    let tags: Signal<Rc<[Tag]>> = signal(Rc::from(vec![
         (0, "Rust", Palette::Orange),
         (1, "UI", Palette::Blue),
         (2, "Android", Palette::Green),
