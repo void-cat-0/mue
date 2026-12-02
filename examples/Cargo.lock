@@ -1076,6 +1076,7 @@ dependencies = [
 [[package]]
 name = "macroquad"
 version = "0.4.16"
+source = "git+https://github.com/void-cat-0/macroquad?branch=text-input#c9a398202fdebcef574b9815d37a338dca19b3ca"
 dependencies = [
  "fontdue",
  "glam 0.27.0",
@@ -1088,6 +1089,7 @@ dependencies = [
 [[package]]
 name = "macroquad_macro"
 version = "0.1.8"
+source = "git+https://github.com/void-cat-0/macroquad?branch=text-input#c9a398202fdebcef574b9815d37a338dca19b3ca"
 
 [[package]]
 name = "malloc_buf"
@@ -1116,6 +1118,7 @@ dependencies = [
 [[package]]
 name = "miniquad"
 version = "0.4.10"
+source = "git+https://github.com/void-cat-0/miniquad?branch=text-input#4e83a91b29c1ecc5d38227f21c2b45e4442f6aa1"
 dependencies = [
  "hms-opengtx-binding",
  "jni",
