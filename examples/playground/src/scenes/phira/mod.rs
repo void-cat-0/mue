@@ -32,6 +32,7 @@ mod report;
 mod settings;
 mod song;
 mod studio;
+mod theme;
 mod widgets;
 
 use super::super::themed_root;
@@ -64,8 +65,20 @@ pub fn label(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::nod
     text(content)
         .font_size(FontSize::Vw(4. * size / 1.362))
         .line_height(Size::Vw(4. * size))
-        .color(white(1.))
+        .color(text_color())
         .text_wrap(false)
+}
+
+/// The color text takes unless told otherwise: the theme's ink on the page,
+/// white inside [`on_art`].
+pub fn text_color() -> Prop<Brush> {
+    mue_macroquad::inherit::inherited_foreground().unwrap_or_else(|| ink(1.).into())
+}
+
+/// Build `view` as content on artwork (a cover, the song screen): its text
+/// is white by default, in either theme.
+pub fn on_art<T: IntoNode>(view: impl FnOnce() -> T) -> Node {
+    mue_macroquad::inherit::provide_foreground(paper(1.), view).into_node()
 }
 
 /// Text in Onest Bold, Phira's title face.
@@ -75,7 +88,7 @@ pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node
         .font_family(FamilyOwned::Name("Onest".into()))
         .font_size(FontSize::Vw(4. * size / 1.275))
         .line_height(Size::Vw(4. * size))
-        .color(white(1.))
+        .color(text_color())
         .text_wrap(false)
 }
 
@@ -85,24 +98,74 @@ pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::no
         .font_family(FamilyOwned::Name("Untitled2".into()))
         .font_size(FontSize::Vw(4. * size))
         .line_height(Size::Vw(4. * size))
-        .color(white(1.))
+        .color(text_color())
         .text_wrap(false)
 }
 
-pub fn white(alpha: f32) -> Brush {
+/// A theme token as a brush, its alpha scaled by `alpha`. Tracked inside
+/// a computed value; elsewhere it is read once, and switching the theme
+/// rebuilds the screens (see [`view`]).
+fn token(key: &'static str, alpha: f32) -> Brush {
+    let c = theme::color(key).get();
+    Brush::Solid(Color { a: c.a * alpha, ..c })
+}
+
+/// Text and icons on the page (see [`theme`]).
+pub fn ink(alpha: f32) -> Brush {
+    token("ink", alpha)
+}
+
+/// What recesses into the page: pills, wells, grooves.
+pub fn shade(alpha: f32) -> Brush {
+    token("shade", alpha)
+}
+
+/// Dialogs, menus, and toasts above the page.
+pub fn surface(alpha: f32) -> Brush {
+    token("surface", alpha)
+}
+
+/// The outline of a surface.
+pub fn line() -> Brush {
+    token("line", 1.)
+}
+
+/// The page dimmed under a dialog, at `p` of its full strength.
+pub fn scrim(p: f32) -> Brush {
+    token("scrim", p)
+}
+
+/// The chosen pill and the primary button.
+pub fn accent(alpha: f32) -> Brush {
+    token("accent", alpha)
+}
+
+/// Text on [`accent`].
+pub fn on_accent() -> Brush {
+    token("on-accent", 1.)
+}
+
+/// The home page's glass tiles (white text on them in either theme).
+pub fn tile() -> Brush {
+    token("tile", 1.)
+}
+
+/// White on artwork, in either theme.
+pub fn paper(alpha: f32) -> Brush {
     Brush::Solid(Color::new(1., 1., 1., alpha))
 }
 
-pub fn black(alpha: f32) -> Brush {
+/// Black over artwork, in either theme.
+pub fn dim(alpha: f32) -> Brush {
     Brush::Solid(Color::new(0., 0., 0., alpha))
 }
 
-/// Phira's dialog and popup surface, `#2a323c`.
+/// Phira's dialog surface over artwork, `#2a323c`.
 pub fn slate(alpha: f32) -> Brush {
     Brush::Solid(Color::new(42. / 255., 50. / 255., 60. / 255., alpha))
 }
 
-/// The gray of text on a white ("chosen") surface.
+/// The gray of text on a white ("chosen") pill over artwork.
 pub fn chosen_text() -> Brush {
     Brush::Solid(Color::new(0.3, 0.3, 0.3, 1.))
 }
@@ -202,7 +265,7 @@ pub fn icons() -> Rc<Icons> {
 }
 
 /// An icon square of `side` units, tinted `tint`.
-pub fn glyph(texture: &SharedTexture, side: f32, tint: Brush) -> Node {
+pub fn glyph(texture: &SharedTexture, side: f32, tint: impl Into<Prop<Brush>>) -> Node {
     image(texture.clone())
         .object_fill()
         .style(style! { flex-shrink: 0; })
@@ -481,9 +544,9 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
             align-items: center;
             justify-content: center;
             border-radius: {u(0.005)};
-            background: {chosen.map(|on| if on { white(1.) } else { black(0.4) })};
+            background: {chosen.map(|on| if on { ink(1.) } else { shade(0.4) })};
         })
-        .children(label(content, size).color(chosen.map(|on| if on { chosen_text() } else { white(1.) })))
+        .children(label(content, size).color(chosen.map(|on| if on { on_accent() } else { ink(1.) })))
 }
 
 /// Phira's tab column and content panel (Library, Settings): dark cells,
@@ -523,7 +586,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: i
         .enumerate()
         .map(|(index, name)| {
             flexbox()
-                .style(style! { align-items: center; justify-content: center; background: {black(0.4)}; })
+                .style(style! { align-items: center; justify-content: center; background: {shade(0.4)}; })
                 .width(u(0.2))
                 .height(u(0.125))
                 .on_activate(move || selected.set(index))
@@ -540,7 +603,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: i
                 .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
                 .width(u(0.2))
                 .height(u(0.125))
-                .children(label(name.clone(), 0.5).color(black(1.)))
+                .children(label(name.clone(), 0.5).color(on_accent()))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -551,7 +614,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: i
             position: absolute;
             overflow: hidden;
             border-radius: {u(0.008)};
-            background: {white(1.)};
+            background: {accent(1.)};
             box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.5);
         })
         .inset_left(u(-0.007))
@@ -604,7 +667,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: i
             position: absolute;
             overflow: hidden;
             border-radius: {u(0.005)};
-            background: {black(0.4)};
+            background: {shade(0.4)};
         })
         .style(style! { left: {u(0.3)}; top: {u(0.15)}; width: {u(1.67)}; bottom: {u(0.03)}; })
         .children(panels);
@@ -684,26 +747,31 @@ uniform vec4 u_rect;
 uniform float u_dpi;
 uniform float u_period;
 uniform float u_offset;
+uniform vec3 u_a;
+uniform vec3 u_b;
+uniform vec3 u_c;
+uniform vec3 u_glow;
+uniform vec4 u_stripe;
 void main() {
     vec2 uv = (v_pos - u_rect.xy) / max(u_rect.zw, vec2(1.0));
     // Gradient from the top left to the bottom right.
     float t = clamp((uv.x + uv.y) * 0.5, 0.0, 1.0);
-    vec3 a = vec3(58.0, 74.0, 104.0) / 255.0;
-    vec3 b = vec3(33.0, 41.0, 60.0) / 255.0;
-    vec3 c = vec3(20.0, 22.0, 34.0) / 255.0;
+    vec3 a = u_a;
+    vec3 b = u_b;
+    vec3 c = u_c;
     vec3 color = t < 0.55 ? mix(a, b, t / 0.55) : mix(b, c, (t - 0.55) / 0.45);
     // The glow: an ellipse 70 % wide and 120 % tall around (90 %, 30 %).
     vec2 radius = u_rect.zw * vec2(0.35, 0.6);
     vec2 q = (v_pos - (u_rect.xy + u_rect.zw * vec2(0.9, 0.3))) / radius;
     float edge = (1.0 - length(q)) * min(radius.x, radius.y) * u_dpi;
-    color = mix(color, vec3(120.0, 150.0, 220.0) / 255.0, clamp(edge + 0.5, 0.0, 1.0) * 40.0 / 255.0);
+    color = mix(color, u_glow, clamp(edge + 0.5, 0.0, 1.0) * 40.0 / 255.0);
     // The blinds at 0.66 rad, 60 % filled, white at 7 %.
     vec2 dir = vec2(cos(0.66), sin(0.66));
     float d = dot(v_pos - (u_rect.xy + u_rect.zw * 0.5), dir) - u_offset;
     float half_width = u_period * 0.3;
     float s = abs(mod(d - half_width + u_period * 0.5, u_period) - u_period * 0.5);
     float band = clamp((half_width - s) * u_dpi + 0.5, 0.0, 1.0);
-    color = mix(color, vec3(1.0), 0.07 * band);
+    color = mix(color, u_stripe.rgb, u_stripe.a * band);
     gl_FragColor = vec4(color, 1.0);
 }
 "#;
@@ -715,7 +783,15 @@ fn background() -> Node {
     let material = Rc::new(
         UiMaterial::new(
             BACKGROUND,
-            vec![UniformDesc::new("u_period", UniformType::Float1), UniformDesc::new("u_offset", UniformType::Float1)],
+            vec![
+                UniformDesc::new("u_period", UniformType::Float1),
+                UniformDesc::new("u_offset", UniformType::Float1),
+                UniformDesc::new("u_a", UniformType::Float3),
+                UniformDesc::new("u_b", UniformType::Float3),
+                UniformDesc::new("u_c", UniformType::Float3),
+                UniformDesc::new("u_glow", UniformType::Float3),
+                UniformDesc::new("u_stripe", UniformType::Float4),
+            ],
             Vec::new(),
         )
         .expect("the background shader compiles"),
@@ -732,6 +808,17 @@ fn background() -> Node {
         shader.set_uniform("u_offset", offset);
     };
     upload(0.);
+    // The colors from the theme's tokens.
+    let rgb = |key: &str| {
+        let c = theme::color(key).get_untracked();
+        macroquad::math::vec3(c.r, c.g, c.b)
+    };
+    for key in ["a", "b", "c"] {
+        material.set_uniform(&format!("u_{key}"), rgb(&format!("bg-{key}")));
+    }
+    material.set_uniform("u_glow", rgb("glow"));
+    let stripe = theme::color("stripe").get_untracked();
+    material.set_uniform("u_stripe", macroquad::math::vec4(stripe.r, stripe.g, stripe.b, stripe.a));
     let mut node = mue_macroquad::node::shader_box(material)
         .style(style! { position: absolute; inset: 0px; pointer-events: none; });
     node.style_mut().on_update.append(move |dt| upload(*dt));
@@ -767,7 +854,7 @@ fn title_band() -> Node {
         // Per-letter tracking, as Phira draws the title glyph by glyph.
         let mut row = vec![bold(page.title(), 1.2).letter_spacing(u(0.012)).into_node()];
         if page == Page::Home {
-            row.push(bold("v0.6.7", 0.5).color(white(0.4)).style(style! { margin-left: {u(0.01)}; margin-bottom: {u(0.012)}; }).into_node());
+            row.push(bold("v0.6.7", 0.5).color(ink(0.4)).style(style! { margin-left: {u(0.01)}; margin-bottom: {u(0.012)}; }).into_node());
         }
         flexbox()
             .style(style! {
@@ -817,12 +904,23 @@ fn back_button() -> Node {
                 .style(style! {
                     transform: {hidden.map(|h| Transform(vec![TransformOp::Translate(Size::Px(0.), u(h * 0.08))]))};
                 })
-                .children(glyph(&icons().back, 0.08, white(1.))),
+                .children(glyph(&icons().back, 0.08, ink(1.))),
         )
         .into_node()
 }
 
+/// The screens, built again when the theme changes (colors read once at
+/// build time follow it too).
 fn view() -> Node {
+    flexbox()
+        .style(style! { width: 100%; height: 100%; })
+        .children(keyed(computed(|_| theme::mode()), |_| {
+            mue_macroquad::inherit::provide_foreground(ink(1.), screens).into_node()
+        }))
+        .into_node()
+}
+
+fn screens() -> Node {
     let s = shell();
     use_back_handler(true, move || {
         if report::close() || login::close() || play::back() {
@@ -878,8 +976,8 @@ fn view() -> Node {
                     ))
                     .into_node(),
             ),
-            hidden_under(playing, song::view()),
-            play::view(),
+            hidden_under(playing, on_art(song::view)),
+            on_art(play::view),
             report::view(),
             login::view(),
         ))

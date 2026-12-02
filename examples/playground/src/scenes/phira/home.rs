@@ -7,7 +7,7 @@
 //! finger while it is pressed.
 use super::data::{self, local_charts};
 use super::widgets::{avatar, card, cover};
-use super::{Anim, Page, animate_for, black, block, cubic_out, glyph, icons, label, now, progress, shell, u, white};
+use super::{Anim, Page, animate_for, block, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, shell, u, tile};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -121,7 +121,7 @@ fn play_card() -> Node {
         .style(style! {
             position: absolute; inset: 0px; overflow: hidden;
             border-radius: {u(0.005)};
-            background: {black(0.4)};
+            background: {tile()};
             box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.7);
         })
         .on_pointer_event(move |event| {
@@ -156,7 +156,7 @@ fn play_card() -> Node {
                 .style(style! { position: absolute; })
                 .inset_left(u(0.02))
                 .inset_top(u(0.45 - 0.18))
-                .children(glyph(&icons().play, 0.17, white(0.6))),
+                .children(glyph(&icons().play, 0.17, paper(0.6))),
         ));
     plane(rect, anchor, 0.08, surface).into_node()
 }
@@ -167,7 +167,7 @@ fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture) -> 
         .style(style! {
             position: absolute; overflow: hidden;
             border-radius: {u(0.005)};
-            background: {black(0.4)};
+            background: {tile()};
             box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
         .inset_left(u(x))
@@ -181,7 +181,7 @@ fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture) -> 
                 .style(style! { position: absolute; })
                 .inset_left(u(0.02))
                 .inset_top(u(0.23 - 0.08))
-                .children(glyph(icon, 0.14, white(0.4))),
+                .children(glyph(icon, 0.14, paper(0.4))),
         ))
         .into_node()
 }
@@ -191,7 +191,7 @@ fn square(y: f32, icon: &SharedTexture, side: f32, dot: bool, action: impl Fn() 
         .style(style! {
             position: absolute; align-items: center; justify-content: center;
             border-radius: {u(0.008)};
-            background: {black(0.4)};
+            background: {tile()};
             box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
         .inset_left(u(0.71))
@@ -200,7 +200,7 @@ fn square(y: f32, icon: &SharedTexture, side: f32, dot: bool, action: impl Fn() 
         .height(u(0.11))
         .on_activate(action)
         .children((
-            glyph(icon, side, white(1.)),
+            glyph(icon, side, paper(1.)),
             mue_macroquad::node::when(dot, || {
                 flexbox()
                     .style(style! { position: absolute; border-radius: 999px; background: #e62938; })
@@ -252,9 +252,9 @@ fn user() -> Node {
                 ),
                 None => (super::i18n::t("home", "not-logged-in"), None, None),
             };
-            let mut lines = vec![label(name, 0.55).color(white(0.85)).into_node()];
+            let mut lines = vec![label(name, 0.55).color(ink(0.85)).into_node()];
             if let Some(rks) = rks {
-                lines.push(label(rks, 0.38).color(white(0.6)).into_node());
+                lines.push(label(rks, 0.38).color(ink(0.6)).into_node());
             }
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
@@ -283,7 +283,7 @@ fn recent() -> Node {
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
                 .style(style! { gap: {u(0.024)}; padding: {(u(0.016), u(0.016), u(0.016), u(0.016))}; border-radius: {u(0.012)}; })
                 .width(u(0.74))
-                .background(black(0.4))
+                .background(tile())
                 .on_activate(move || {
                     if let Some(rect) = handle.rect() {
                         super::song::open(open_chart.clone(), rect);
@@ -302,7 +302,7 @@ fn recent() -> Node {
                             super::widgets::level_pill(&chart, 0.36, false),
                             super::widgets::rank_badge(record.grade(), 0.04),
                             super::digits(Rc::<str>::from(format!("{:07}", record.score)), 0.42),
-                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.38).color(white(0.65)),
+                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.38).color(paper(0.65)),
                         )),
                     )),
                 ))
@@ -320,9 +320,9 @@ fn exit() -> Node {
                 .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
                 .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
                 .height(u(0.064))
-                .background(black(0.4))
+                .background(shade(0.4))
                 .on_activate(|| super::super::request(|ctx| super::super::pop(ctx, None)))
-                .children((super::widgets::icon("log-out", 0.028, white(0.85)), label(super::i18n::d("exit"), 0.42).color(white(0.85)))),
+                .children((super::widgets::icon("log-out", 0.028, ink(0.85)), label(super::i18n::d("exit"), 0.42).color(ink(0.85)))),
         )
         .into_node()
 }
@@ -338,10 +338,10 @@ pub fn view() -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Home, 1, centered(play_card())),
-            block(Page::Home, 2, centered(tiles())),
+            block(Page::Home, 1, centered(super::on_art(play_card))),
+            block(Page::Home, 2, centered(super::on_art(tiles))),
             block(Page::Home, 4, user()),
-            block(Page::Home, 0, recent()),
+            block(Page::Home, 0, super::on_art(recent)),
             block(Page::Home, 5, exit()),
         ))
         .into_node()

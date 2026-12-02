@@ -10,7 +10,7 @@ use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Ve
 use super::net::{self, Load};
 use super::widgets::{card, caption, cover, fade_scroll, icon, notice, panel, skeleton, stat};
 use super::i18n::{d, t};
-use super::{Page, black, block, bold, label, u, white};
+use super::{Page, block, bold, ink, label, shade, u};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
@@ -131,7 +131,7 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.012), u(0.012))}; })
-        .background(on.map(|on| if on { Brush::Solid(Color::new(1., 1., 1., 0.1)) } else { black(0.) }))
+        .background(on.map(|on| if on { Brush::Solid(Color::new(1., 1., 1., 0.1)) } else { shade(0.) }))
         .on_activate(move || chosen.set(Some(id)))
         .children((
             flexbox()
@@ -143,7 +143,7 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
                 bold(entry.chart.name.clone(), 0.48).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     pill(state, palette),
-                    label(Rc::<str>::from(format!("▶ {}", data::compact(entry.plays))), 0.34).color(white(0.55)),
+                    label(Rc::<str>::from(format!("▶ {}", data::compact(entry.plays))), 0.34).color(ink(0.55)),
                 )),
             )),
         ))
@@ -152,7 +152,7 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
 
 /// The history of a chart: versions and review votes, newest first.
 fn history(entry: &Entry) -> Node {
-    let line = |t: TimelineBuilder| t.palette(Palette::Gray).line_color(white(0.14)).style(style! { color: #ffffff; });
+    let line = |t: TimelineBuilder| t.palette(Palette::Gray).line_color(ink(0.14)).style(style! { color: #ffffff; });
     if entry.sample {
         let chart = &entry.chart;
         let mut items = vec![timeline_item("Version 1 uploaded").description("2026-09-02").indicator(ico("upload"))];
@@ -168,7 +168,7 @@ fn history(entry: &Entry) -> Node {
                             .description("2026-10-14")
                             .indicator(ico("close"))
                             .palette(Palette::Red)
-                            .body(label(entry.deny_reason.clone().unwrap_or_default(), 0.42).text_wrap(true).color(white(0.8))),
+                            .body(label(entry.deny_reason.clone().unwrap_or_default(), 0.42).text_wrap(true).color(ink(0.8))),
                     );
                 } else {
                     items.push(timeline_item("Edit in review").description("1 of 3 votes").indicator(ico("clock")).palette(Palette::Blue));
@@ -228,7 +228,7 @@ fn history(entry: &Entry) -> Node {
                     };
                     let mut item = timeline_item(Rc::<str>::from(title)).description(data::day(&vote.time)).indicator(ico(name)).palette(palette);
                     if let Some(comment) = vote.comment.as_deref().filter(|c| !c.trim().is_empty()) {
-                        item = item.body(label(comment.trim(), 0.42).text_wrap(true).color(white(0.8)));
+                        item = item.body(label(comment.trim(), 0.42).text_wrap(true).color(ink(0.8)));
                     }
                     events.push((vote.time.clone(), item));
                 }
@@ -251,7 +251,7 @@ fn detail(entry: Entry) -> Node {
             .height(u(0.24))
             .children((
                 cover(&chart, true),
-                flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.45)}; }),
+                flexbox().style(style! { position: absolute; inset: 0px; background: {shade(0.45)}; }),
                 flexbox()
                     .style(style! { position: absolute; flex-direction: column; })
                     .style(style! { left: {u(0.024)}; bottom: {u(0.02)}; right: {u(0.024)}; gap: {u(0.008)}; })
@@ -280,7 +280,7 @@ fn detail(entry: Entry) -> Node {
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
                 .gap(u(0.01))
-                .children((icon("close", 0.026, white(0.6)), label(d("hidden"), 0.42).color(white(0.65))))
+                .children((icon("close", 0.026, ink(0.6)), label(d("hidden"), 0.42).color(ink(0.65))))
                 .into_node(),
         );
     }
@@ -315,9 +315,9 @@ fn screen(entries: Rc<[Entry]>, signed_in: bool) -> Node {
                     .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
                     .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
                     .height(u(0.055))
-                    .background(white(1.))
+                    .background(ink(1.))
                     .on_activate(super::login::open)
-                    .children(label(t("login", "login"), 0.4).color(super::chosen_text())),
+                    .children(label(t("login", "login"), 0.4).color(super::on_accent())),
             ))
             .into_node()
     };

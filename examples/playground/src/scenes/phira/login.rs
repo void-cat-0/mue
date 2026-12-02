@@ -65,7 +65,7 @@ fn sheet() -> Node {
         .style(style! { flex-direction: column; })
         .gap(u(0.02))
         .children((
-            label(t("login", "login-sub"), 0.4).text_wrap(true).color(super::white(0.6)),
+            label(t("login", "login-sub"), 0.4).text_wrap(true).color(super::ink(0.6)),
             field(email, t("login", "email"), TextInputKind::Email),
             field(password, t("login", "password"), TextInputKind::Password),
             keyed(error, |error| match error {

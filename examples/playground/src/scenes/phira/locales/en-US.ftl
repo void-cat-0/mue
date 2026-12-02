@@ -74,3 +74,6 @@ state-coauthors = Waiting for co-authors
 state-edit-review = Edit in review
 state-edit-rejected = Edit rejected
 state-published = Published
+theme = Theme
+theme-dark = Dark
+theme-light = Light

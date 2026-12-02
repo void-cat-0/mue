@@ -4,7 +4,7 @@
 use super::data::{Chart, User};
 use super::i18n::{d, t};
 use super::widgets::{avatar, card, caption, cover, field, icon, modal, primary};
-use super::{bold, chosen_text, label, u, white};
+use super::{bold, ink, label, on_accent, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -120,9 +120,9 @@ fn sheet(target: Target) -> Node {
                         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
                         .style(style! { padding: {(u(0.018), Size::Px(0.))}; })
                         .height(u(0.056))
-                        .background(on.map(|on| if on { white(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
+                        .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                         .on_activate(move || category.set(Some(k)))
-                        .children(label(d(key), 0.4).color(on.map(|on| if on { chosen_text() } else { white(0.85) })))
+                        .children(label(d(key), 0.4).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
                         .into_node()
                 })
                 .collect::<Vec<_>>();
@@ -137,7 +137,7 @@ fn sheet(target: Target) -> Node {
                         .style(style! { flex-direction: column; border-radius: {u(0.01)}; })
                         .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
                         .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
-                        .outline(Size::Px(1.), white(0.12), Size::Px(-1.))
+                        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
                         .children((
                             textarea()
                                 .model(story)
@@ -148,7 +148,7 @@ fn sheet(target: Target) -> Node {
                                 .style(style! { width: 100%; color: #ffffff; })
                                 .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.46 / 1.362)}; }),
                             label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 0.32)
-                                .color(white(0.45))
+                                .color(ink(0.45))
                                 .style(style! { align-self: flex-end; }),
                         )),
                     field(email, t("login", "email"), TextInputKind::Email),
@@ -168,8 +168,8 @@ fn sheet(target: Target) -> Node {
                     bold(d("report-ready"), 0.6),
                 )),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
-                    icon("upload", 0.026, white(0.55)),
-                    label(d("not-sent"), 0.4).color(white(0.65)),
+                    icon("upload", 0.026, ink(0.55)),
+                    label(d("not-sent"), 0.4).color(ink(0.65)),
                 )),
                 flexbox()
                     .style(style! { border-radius: {u(0.01)}; })
@@ -179,7 +179,7 @@ fn sheet(target: Target) -> Node {
                         text(body.clone())
                             .font_family(mue_macroquad::font::FamilyOwned::Monospace)
                             .font_size(mue_macroquad::style::FontSize::Vw(1.1))
-                            .color(white(0.8)),
+                            .color(ink(0.8)),
                     ),
                 primary(t("common", "confirm"), computed(|_| true), computed(|_| false), || {
                     close();

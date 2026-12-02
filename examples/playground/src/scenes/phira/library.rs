@@ -15,7 +15,7 @@ use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
-use super::{Page, animate_for, black, block, bold, cubic_out, glyph, icons, label, now, progress, slate, song, tabs_view, u, white};
+use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -265,6 +265,10 @@ fn online_page(library: Library, tab: usize) -> Signal<ChartPage> {
 
 /// One chart card.
 fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> Node {
+    super::on_art(move || chart_card_body(library, tab, chart, order))
+}
+
+fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> Node {
     let handle = NodeHandle::new();
     let show = library.show;
     // Rises 0.06 units and fades in, 40 ms after the card before it.
@@ -324,7 +328,7 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
                     .style(style! { left: {u(0.018)}; right: {u(0.012)}; bottom: {u(0.01)}; })
                     .children((
                         label(chart.composer.clone(), 0.34)
-                            .color(white(0.72))
+                            .color(paper(0.72))
                             .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
                         bold(chart.name.clone(), 0.52).style(style! { text-overflow: ellipsis; }),
                         flexbox()
@@ -333,7 +337,7 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
                             .children((
                                 flexbox().style(style! { display: {visible(show.rating)}; }).children(rating(&chart, 0.34, false)),
                                 label(Rc::<str>::from(format!("by {}", chart.charter)), 0.34)
-                                    .color(white(0.6))
+                                    .color(paper(0.6))
                                     .style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })
                                     .opacity(show.charter.map(|on| if on { 1. } else { 0. })),
                                 keyed(mine, |mine| match mine {
@@ -342,7 +346,7 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
                                         .gap(u(0.004))
                                         .children((
                                             rank_badge(best.grade(), 0.034),
-                                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 0.34).color(white(0.85)),
+                                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 0.34).color(paper(0.85)),
                                         ))
                                         .into_node(),
                                     None => flexbox().into_node(),
@@ -409,9 +413,9 @@ fn pager(library: Library, tab: usize, size: f32) -> Node {
             .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
             .width(u(size))
             .height(u(size))
-            .background(enabled.map(|on| if on { black(0.4) } else { black(0.15) }))
+            .background(enabled.map(|on| if on { shade(0.4) } else { shade(0.15) }))
             .on_activate(action)
-            .children(icon(name, size * 0.45, enabled.map(|on| white(if on { 0.95 } else { 0.3 }))))
+            .children(icon(name, size * 0.45, enabled.map(|on| ink(if on { 0.95 } else { 0.3 }))))
             .into_node()
     };
     flexbox()
@@ -420,7 +424,7 @@ fn pager(library: Library, tab: usize, size: f32) -> Node {
         .children((
             arrow("chevron-left", page.map(|p| p > 0), Box::new(step(-1))),
             label(computed(move |_| Rc::<str>::from(format!("{} / {}", page.get() + 1, pages.get()))), size * 6.)
-                .color(white(0.8))
+                .color(ink(0.8))
                 .style(style! { text-align: center; })
                 .width(u(size * 1.8)),
             arrow("chevron-right", computed(move |_| page.get() + 1 < pages.get()), Box::new(step(1))),
@@ -456,7 +460,7 @@ fn filter_row(library: Library, tab: usize, count: ReadSignal<Option<u64>>) -> N
                 }),
                 0.4,
             )
-            .color(white(0.6))
+            .color(ink(0.6))
             .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
             when(count.map(move |c| tab != 0 && c.is_some_and(|c| c > PER_PAGE)), move || pager(library, tab, 0.056)),
         ))
@@ -565,7 +569,7 @@ fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Pro
         .style(style! {
             align-items: center; justify-content: center; flex-shrink: 0;
             border-radius: {u(0.008)};
-            background: {on.map(|on| if on { white(1.) } else { black(0.4) })};
+            background: {on.map(|on| if on { ink(1.) } else { shade(0.4) })};
         })
         .width(u(0.09))
         .height(u(0.09))
@@ -575,7 +579,7 @@ fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Pro
                 .object_fill()
                 .width(u(0.065))
                 .height(u(0.065))
-                .color(on.map(|on| if on { super::chosen_text() } else { white(1.) })),
+                .color(on.map(|on| if on { super::on_accent() } else { ink(1.) })),
             when(badge.map(|n| n > 0), move || {
                 flexbox()
                     .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
@@ -626,7 +630,7 @@ fn filter_panel(library: Library) -> Node {
                             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
                             .style(style! { gap: {u(0.006)}; padding: {(u(0.018), Size::Px(0.))}; })
                             .height(u(0.055))
-                            .background(current.map(|on| if on { white(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
+                            .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
                             .on_activate(move || {
                                 if library.order[side].get_untracked() == order {
                                     reversed.toggle();
@@ -639,9 +643,9 @@ fn filter_panel(library: Library) -> Node {
                                 }
                             })
                             .children((
-                                label(order.text(), 0.42).color(current.map(|on| if on { super::chosen_text() } else { white(0.85) })),
+                                label(order.text(), 0.42).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
                                 keyed(computed(move |_| current.get().then(|| library.descending(side))), |state| match state {
-                                    Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 0.024, super::chosen_text()),
+                                    Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 0.024, super::on_accent()),
                                     None => flexbox().into_node(),
                                 }),
                             ))
@@ -664,8 +668,8 @@ fn filter_panel(library: Library) -> Node {
             .style(style! { position: absolute; flex-direction: column; border-radius: {u(0.014)}; })
             .style(style! { right: {u(0.03 + 0.11 * 2.)}; top: {u(0.14)}; padding: {(u(0.026), u(0.024))}; gap: {u(0.022)}; })
             .width(u(0.62))
-            .background(slate(1.))
-            .outline(Size::Px(1.), white(0.08), Size::Px(-1.))
+            .background(surface(1.))
+            .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
             .box_shadow(mue_macroquad::BoxShadows::elevation(14.))
             .children((
                 section(d("sort"), orders),
@@ -697,7 +701,7 @@ fn filter_panel(library: Library) -> Node {
                         .height(u(0.055))
                         .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
                         .on_activate(move || library.clear_filters())
-                        .children((icon("close", 0.022, white(0.85)), label(d("clear-filters"), 0.4))),
+                        .children((icon("close", 0.022, ink(0.85)), label(d("clear-filters"), 0.4))),
                 ),
             ))
     })
@@ -714,13 +718,13 @@ fn toolbar(library: Library) -> Node {
         .style(style! {
             flex-direction: row; align-items: center;
             border-radius: {u(0.008)};
-            background: {black(0.4)};
+            background: {shade(0.4)};
         })
         .style(style! { gap: {u(0.012)}; padding: {(u(0.016), Size::Px(0.))}; })
         .width(u(0.6))
         .height(u(0.09))
         .children((
-            glyph(&icons.search, 0.055, white(0.8)),
+            glyph(&icons.search, 0.055, ink(0.8)),
             input()
                 .model(library.query)
                 .placeholder(d("search"))
@@ -730,7 +734,7 @@ fn toolbar(library: Library) -> Node {
             when(library.query.map(|q| !q.is_empty()), move || {
                 card()
                     .on_activate(move || library.query.set(String::new()))
-                    .children(glyph(&super::icons().close, 0.05, white(0.8)))
+                    .children(glyph(&super::icons().close, 0.05, ink(0.8)))
             }),
         ));
     // Online tabs search once typing pauses for half a second.

@@ -4,7 +4,7 @@
 //! units (`u`, half the window width) and Phira text sizes.
 use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, cover_stops, difficulty_color};
 use super::net::Load;
-use super::{black, bold, chosen_text, glyph, icons, label, net, u, white};
+use super::{bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade, u};
 use super::super::super::icons::ico;
 use mue_components::{system::ControlSize, *};
 use mue_core::prelude::*;
@@ -21,7 +21,7 @@ use std::rc::Rc;
 /// Black or white text, whichever reads on `background`.
 fn on(background: Color) -> Brush {
     let luma = 0.299 * background.r + 0.587 * background.g + 0.114 * background.b;
-    if luma > 0.55 { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { white(1.) }
+    if luma > 0.55 { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { paper(1.) }
 }
 
 /// A drawn cover: a gradient from the hue with shapes over it.
@@ -32,16 +32,16 @@ fn drawn(hue: f32, art: u8) -> Node {
         .background(linear_gradient((0.1, 0.), (0.9, 1.), [ColorStop::new(0., a), ColorStop::new(0.5, b), ColorStop::new(1., c)]));
     match art % 3 {
         0 => layer.children((
-            circle().fill(white(0.2)).style(style! { position: absolute; left: 52%; top: 8%; width: 40%; height: 56%; }),
-            circle().fill(white(0.1)).style(style! { position: absolute; left: 8%; top: 50%; width: 22%; height: 31%; }),
+            circle().fill(paper(0.2)).style(style! { position: absolute; left: 52%; top: 8%; width: 40%; height: 56%; }),
+            circle().fill(paper(0.1)).style(style! { position: absolute; left: 8%; top: 50%; width: 22%; height: 31%; }),
         )),
         1 => layer.children((
-            regular_polygon(6).fill(white(0.14)).style(style! { position: absolute; left: 10%; top: 20%; width: 34%; height: 48%; }),
-            regular_polygon(6).stroke(white(0.3)).stroke_width(2.).style(style! { position: absolute; left: 55%; top: 35%; width: 26%; height: 37%; }),
+            regular_polygon(6).fill(paper(0.14)).style(style! { position: absolute; left: 10%; top: 20%; width: 34%; height: 48%; }),
+            regular_polygon(6).stroke(paper(0.3)).stroke_width(2.).style(style! { position: absolute; left: 55%; top: 35%; width: 26%; height: 37%; }),
         )),
         _ => layer.children((
-            circle().stroke(white(0.18)).stroke_width(8.).style(style! { position: absolute; left: 25%; top: 5%; width: 50%; height: 70%; }),
-            circle().fill(white(0.35)).style(style! { position: absolute; left: 44%; top: 30%; width: 12%; height: 17%; }),
+            circle().stroke(paper(0.18)).stroke_width(8.).style(style! { position: absolute; left: 25%; top: 5%; width: 50%; height: 70%; }),
+            circle().fill(paper(0.35)).style(style! { position: absolute; left: 44%; top: 30%; width: 12%; height: 17%; }),
         )),
     }
     .into_node()
@@ -103,8 +103,8 @@ pub fn avatar(picture: Option<Rc<str>>, radius: f32) -> Node {
         .width(u(radius * 2.))
         .height(u(radius * 2.))
         .background(Brush::Solid(Color::from_rgba(58, 66, 80, 255)))
-        .outline(Size::Px(1.), white(0.18), Size::Px(-1.));
-    let fallback = move || glyph(&icons().user, radius * 1.1, white(0.75));
+        .outline(Size::Px(1.), paper(0.18), Size::Px(-1.));
+    let fallback = move || glyph(&icons().user, radius * 1.1, paper(0.75));
     match picture {
         Some(url) => frame
             .children(keyed(net::image(&url, 256), move |texture| match texture {
@@ -175,10 +175,10 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
 /// A chart's review state: Ranked in the chosen style, the others outlined.
 pub fn state_badge(state: State, size: f32) -> Node {
     let (background, foreground, outline) = match state {
-        State::Ranked => (white(1.), chosen_text(), None),
-        State::Special => (black(0.35), white(1.), Some(Color::from_rgba(0xB4, 0x6C, 0xF0, 255))),
-        State::Unstable => (black(0.35), white(0.8), Some(Color::new(1., 1., 1., 0.55))),
-        State::Unreviewed => (black(0.35), white(0.6), Some(Color::new(1., 1., 1., 0.3))),
+        State::Ranked => (paper(1.), chosen_text(), None),
+        State::Special => (dim(0.35), paper(1.), Some(Color::from_rgba(0xB4, 0x6C, 0xF0, 255))),
+        State::Unstable => (dim(0.35), paper(0.8), Some(Color::new(1., 1., 1., 0.55))),
+        State::Unreviewed => (dim(0.35), paper(0.6), Some(Color::new(1., 1., 1., 0.3))),
     };
     let mut badge = flexbox()
         .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
@@ -195,7 +195,8 @@ pub fn state_badge(state: State, size: f32) -> Node {
 
 /// Phira's rank badge for a grade, `side` units square.
 pub fn rank_badge(grade: Grade, side: f32) -> Node {
-    glyph(&icons().ranks[grade.badge()], side, white(1.))
+    // White on a card's art, the theme's ink in a list on the page.
+    glyph(&icons().ranks[grade.badge()], side, super::text_color())
 }
 
 /// A star icon, centered on the line, and the rating out of 5; with
@@ -208,11 +209,11 @@ pub fn rating(chart: &Chart, size: f32, votes: bool) -> Node {
             Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.1}"))),
             size,
         )
-        .color(white(0.85))
+        .color(paper(0.85))
         .into_node(),
     ];
     if votes && chart.votes > 0 {
-        row.push(label(data::compact(chart.votes as u64), size).color(white(0.5)).into_node());
+        row.push(label(data::compact(chart.votes as u64), size).color(paper(0.5)).into_node());
     }
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
@@ -237,14 +238,14 @@ pub fn panel() -> FlexboxBuilder {
     flexbox().style(style! {
         flex-direction: column;
         border-radius: {u(0.01)};
-        background: {black(0.4)};
+        background: {shade(0.4)};
     })
 }
 
 /// A pressable surface that ripples and shrinks a little, as Phira's
 /// buttons do.
 pub fn card() -> RippleSurface {
-    ripple_surface().ripple_color(white(1.)).style(style! {
+    ripple_surface().ripple_color(ink(1.)).style(style! {
         transition: 160ms ease-out;
         pressed { transform: scale(0.97); }
     })
@@ -261,16 +262,16 @@ pub fn icon_button(name: &str, side: f32, action: impl Fn() + 'static) -> Node {
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
         .width(u(side))
         .height(u(side))
-        .background(black(0.4))
+        .background(shade(0.4))
         .on_activate(action)
-        .children(icon(name, side * 0.5, white(0.95)))
+        .children(icon(name, side * 0.5, ink(0.95)))
         .into_node()
 }
 
 /// A switch: a short track with a knob, quiet while off and white while on.
 pub fn switch(on: Signal<bool>) -> Node {
-    let track = on.map(|on| if on { white(0.92) } else { white(0.16) });
-    let knob = on.map(|on| if on { Brush::Solid(Color::from_rgba(42, 50, 60, 255)) } else { white(0.7) });
+    let track = on.map(|on| if on { ink(0.92) } else { ink(0.16) });
+    let knob = on.map(|on| if on { Brush::Solid(Color::from_rgba(42, 50, 60, 255)) } else { ink(0.7) });
     card()
         .style(style! {
             flex-shrink: 0; border-radius: 999px;
@@ -305,12 +306,12 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
                 .into_node(),
         );
     }
-    row.push(label(text, 0.42).color(on.map(|on| if on { chosen_text() } else { white(0.78) })).into_node());
+    row.push(label(text, 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.78) })).into_node());
     card()
         .style(style! {
             flex-direction: row; align-items: center; flex-shrink: 0;
             border-radius: 999px;
-            background: {on.map(|on| if on { white(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) })};
+            background: {on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) })};
         })
         .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
         .height(u(0.055))
@@ -334,9 +335,9 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
                         .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
                         .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
                         .height(u(size * 0.11))
-                        .background(on.map(|on| if on { white(1.) } else { black(0.) }))
+                        .background(on.map(|on| if on { ink(1.) } else { shade(0.) }))
                         .on_activate(move || value.set(option))
-                        .children(label(name, size).color(on.map(|on| if on { chosen_text() } else { white(0.8) })))
+                        .children(label(name, size).color(on.map(|on| if on { on_accent() } else { ink(0.8) })))
                         .into_node()
                 })
                 .collect::<Vec<_>>(),
@@ -376,7 +377,7 @@ pub fn fade_scroll() -> ScrollAreaBuilder {
 
 /// A small uppercase caption.
 pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
-    label(text, 0.32).letter_spacing(u(0.003)).color(white(0.5))
+    label(text, 0.32).letter_spacing(u(0.003)).color(ink(0.5))
 }
 
 /// A muted caption over a value in Phira's score digits.
@@ -393,7 +394,7 @@ pub fn notice(icon_name: &str, text: impl Into<Prop<Rc<str>>>) -> Node {
     flexbox()
         .style(style! { flex-direction: column; align-items: center; justify-content: center; width: 100%; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.04),)}; })
-        .children((icon(icon_name, 0.06, white(0.5)), label(text, 0.45).color(white(0.6)).text_wrap(true).style(style! { text-align: center; })))
+        .children((icon(icon_name, 0.06, ink(0.5)), label(text, 0.45).color(ink(0.6)).text_wrap(true).style(style! { text-align: center; })))
         .into_node()
 }
 
@@ -434,13 +435,13 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
                 .style(style! { position: absolute; left: 0px; right: 0px; border-radius: 999px; })
                 .inset_top(u(0.021))
                 .height(u(0.008))
-                .background(white(0.16)),
+                .background(ink(0.16)),
             flexbox()
                 .style(style! { position: absolute; left: 0px; border-radius: 999px; })
                 .inset_top(u(0.021))
                 .height(u(0.008))
                 .width(fraction.map(|f| Size::Percent(f * 100.)))
-                .background(white(0.85)),
+                .background(ink(0.85)),
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.6); })
                 .style(style! { margin-left: {u(-0.014)}; })
@@ -448,7 +449,7 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
                 .inset_top(u(0.011))
                 .width(u(0.028))
                 .height(u(0.028))
-                .background(white(1.)),
+                .background(ink(1.)),
         ))
         .into_node()
 }
@@ -499,13 +500,13 @@ pub fn modal(
                             .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
                             .width(u(0.064))
                             .height(u(0.064))
-                            .background(white(0.07))
-                            .outline(Size::Px(1.), white(0.08), Size::Px(-1.))
-                            .children(icon(icon_name, 0.032, white(0.95))),
+                            .background(ink(0.07))
+                            .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
+                            .children(icon(icon_name, 0.032, ink(0.95))),
                         bold(title.clone(), 0.72).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
                         icon_button("close", 0.064, move || close()),
                     )),
-                flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(white(0.08)),
+                flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(ink(0.08)),
                 content(),
             ))
             .into_node()
@@ -515,7 +516,7 @@ pub fn modal(
         .children((
             flexbox()
                 .style(style! { position: absolute; inset: 0px; })
-                .background(p.map(|p| black(0.5 * p)))
+                .background(p.map(|p| super::scrim(p)))
                 .on_activate(move || dismiss()),
             flexbox()
                 .style(style! { flex-direction: column; border-radius: {u(0.022)}; max-height: 92%; overflow: hidden; })
@@ -523,8 +524,8 @@ pub fn modal(
                 .width(u(width))
                 // Neutral frosted glass: the page shows through, blurred.
                 .style(style! { backdrop-filter: blur(28px); })
-                .background(Brush::Solid(Color::new(0.07, 0.075, 0.085, 0.8)))
-                .outline(Size::Px(1.), white(0.09), Size::Px(-1.))
+                .background(super::surface(1.))
+                .outline(Size::Px(1.), super::line(), Size::Px(-1.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
                 .opacity(p)
                 .transform_list(p.map(|p| {
@@ -545,8 +546,8 @@ pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind:
         .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
         .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
         .height(u(0.085))
-        .background(black(0.35))
-        .outline(Size::Px(1.), white(0.12), Size::Px(-1.))
+        .background(shade(0.35))
+        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
         .children(
             input()
                 .model(model)
@@ -566,8 +567,8 @@ pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: 
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
         .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
         .height(u(0.085))
-        .background(enabled.map(|on| if on { white(1.) } else { white(0.1) }))
-        .outline(Size::Px(1.), enabled.map(|on| if on { white(0.) } else { white(0.12) }), Size::Px(-1.))
+        .background(enabled.map(|on| if on { ink(1.) } else { ink(0.1) }))
+        .outline(Size::Px(1.), enabled.map(|on| if on { ink(0.) } else { ink(0.12) }), Size::Px(-1.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
         .on_activate(move || {
             if enabled.get_untracked() && !busy.get_untracked() {
@@ -576,7 +577,7 @@ pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: 
         })
         .children((
             mue_macroquad::node::when(busy, || spinner().size(ControlSize::Sm).style(style! { color: #444444; })),
-            bold(text, 0.5).color(enabled.map(|on| if on { chosen_text() } else { white(0.4) })),
+            bold(text, 0.5).color(enabled.map(|on| if on { on_accent() } else { ink(0.4) })),
         ))
         .into_node()
 }

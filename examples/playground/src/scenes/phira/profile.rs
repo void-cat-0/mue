@@ -16,7 +16,7 @@ use super::widgets::{
     avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented,
     skeleton, skeleton_circle,
 };
-use super::{Page, block, bold, digits, label, shell, slate, u, white};
+use super::{Page, block, bold, digits, ink, label, shell, surface, u};
 use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -81,7 +81,7 @@ fn follow_button(user: Rc<User>) -> Node {
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
         .style(style! { gap: {u(0.01)}; padding: {(u(0.024), Size::Px(0.))}; })
         .height(u(0.07))
-        .background(following.map(|on| if on { Brush::Solid(Color::new(1., 1., 1., 0.14)) } else { white(1.) }))
+        .background(following.map(|on| if on { Brush::Solid(Color::new(1., 1., 1., 0.14)) } else { ink(1.) }))
         .on_activate(move || {
             let next = !following.get_untracked();
             data::store().following.update(|map| {
@@ -89,7 +89,7 @@ fn follow_button(user: Rc<User>) -> Node {
             });
         })
         .children(keyed(following, move |&on| {
-            let ink = if on { white(1.) } else { super::chosen_text() };
+            let ink = if on { ink(1.) } else { super::on_accent() };
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
                 .gap(u(0.01))
@@ -110,13 +110,17 @@ fn action(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> 
         .height(u(0.07))
         .background(Brush::Solid(Color::new(1., 1., 1., 0.14)))
         .on_activate(run)
-        .children((icon(name, 0.03, white(1.)), label(text, 0.44)))
+        .children((icon(name, 0.03, ink(1.)), label(text, 0.44)))
         .into_node()
 }
 
 /// The banner: art from the best play, the avatar, name, badges, dates,
 /// bio, and the actions.
 fn banner(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
+    super::on_art(move || banner_body(user, art))
+}
+
+fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
     let me = data::store().me;
     let mine = me.get_clone_untracked().is_some_and(|me| me.id == user.id);
     let mut badges: Vec<Node> = user
@@ -166,8 +170,8 @@ fn banner(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
             .gap(u(0.024))
             .children((
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
-                    icon("clock", 0.024, white(0.55)),
-                    label(Rc::<str>::from(format!("{}", data::day(&user.joined))), 0.38).color(white(0.65)),
+                    icon("clock", 0.024, ink(0.55)),
+                    label(Rc::<str>::from(format!("{}", data::day(&user.joined))), 0.38).color(ink(0.65)),
                 )),
                 label(
                     super::i18n::tf("profile", "last-login", {
@@ -180,12 +184,12 @@ fn banner(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
                     }),
                     0.38,
                 )
-                .color(white(0.65)),
+                .color(ink(0.65)),
             ))
             .into_node(),
     ];
     if let Some(bio) = user.bio.as_deref().filter(|b| !b.trim().is_empty()) {
-        lines.push(label(bio.trim(), 0.42).color(white(0.8)).style(style! { text-overflow: ellipsis; }).into_node());
+        lines.push(label(bio.trim(), 0.42).color(ink(0.8)).style(style! { text-overflow: ellipsis; }).into_node());
     }
     flexbox()
         .style(style! { position: absolute; overflow: hidden; border-radius: {u(0.014)}; })
@@ -218,7 +222,7 @@ fn figure(name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>, accent: bool) ->
     panel()
         .style(style! { flex: 1; min-width: 0px; justify-content: center; })
         .style(style! { padding: {(u(0.024), u(0.014))}; gap: {u(0.006)}; })
-        .background(if accent { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.22)) } else { super::black(0.4) })
+        .background(if accent { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.22)) } else { super::shade(0.4) })
         .children((caption(name), digits(value, 0.66)))
         .into_node()
 }
@@ -310,9 +314,9 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
                     .format(|v| format!("{v:.2}"))
                     .labels(6)
                     .dots(points.len() <= 16)
-                    .grid_color(white(0.08))
-                    .label_color(white(0.5))
-                    .tooltip_background(slate(1.)),
+                    .grid_color(ink(0.08))
+                    .label_color(ink(0.5))
+                    .tooltip_background(surface(1.)),
             )
             .into_node()
         }
@@ -333,7 +337,7 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
             let counts = &counts[tail..];
             let data = chart_data(counts.iter().map(|(day, _)| day.clone()))
                 .series(chart_series("Plays", counts.iter().map(|(_, n)| *n)).palette(Palette::Teal));
-            styled(bar_chart(data).ticks(3).grid_color(white(0.08)).label_color(white(0.5)).tooltip_background(slate(1.))).into_node()
+            styled(bar_chart(data).ticks(3).grid_color(ink(0.08)).label_color(ink(0.5)).tooltip_background(surface(1.))).into_node()
         }
         Load::Loading => skeleton(None, 0.12),
         _ => notice("clock", t("common", "list-empty")),
@@ -359,7 +363,7 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
                 let name = if k == 3 { "S and below" } else { grade.label() };
                 data = data.series(chart_series(name, values.collect::<Vec<_>>()).palette(palettes[k]));
             }
-            styled(bar_chart(data).stacked(true).ticks(3).legend(false).grid_color(white(0.08)).label_color(white(0.5)).tooltip_background(slate(1.))).into_node()
+            styled(bar_chart(data).stacked(true).ticks(3).legend(false).grid_color(ink(0.08)).label_color(ink(0.5)).tooltip_background(surface(1.))).into_node()
         }
         Load::Loading => skeleton(None, 0.12),
         _ => notice("leaderboard", t("common", "list-empty")),
@@ -391,7 +395,7 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
             }
         })
         .children((
-            digits(Rc::<str>::from(if best { format!("{}", index + 1) } else { String::new() }), 0.42).color(white(0.5)).width(u(0.045)),
+            digits(Rc::<str>::from(if best { format!("{}", index + 1) } else { String::new() }), 0.42).color(ink(0.5)).width(u(0.045)),
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
                 .width(u(0.13))
@@ -401,14 +405,14 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
                 bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     level_pill(&chart, 0.32, true),
-                    label(data::ago(&record.time), 0.34).color(white(0.5)),
+                    label(data::ago(&record.time), 0.34).color(ink(0.5)),
                 )),
             )),
             rank_badge(record.grade(), 0.05),
             flexbox().style(style! { flex-direction: column; align-items: flex-end; }).gap(u(0.004)).width(u(0.2)).children((
                 digits(Rc::<str>::from(format!("{:07}", record.score)), 0.5),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
-                    label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.34).color(white(0.65)),
+                    label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.34).color(ink(0.65)),
                     super::song::clear_chip(&record, 0.28),
                 )),
             )),

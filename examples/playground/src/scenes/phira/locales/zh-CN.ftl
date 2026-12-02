@@ -71,3 +71,6 @@ state-coauthors = 等待合作者
 state-edit-review = 修改审核中
 state-edit-rejected = 修改被拒
 state-published = 已发布
+theme = 主题
+theme-dark = 深色
+theme-light = 浅色

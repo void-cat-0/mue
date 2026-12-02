@@ -3,7 +3,7 @@
 //! its value, a choice, or an action.
 use super::i18n::{self, d, t};
 use super::widgets::{card, fade_scroll, icon, range_slider, segmented, switch};
-use super::{Page, block, bold, digits, icons, label, tabs_view, u, white};
+use super::{Page, block, bold, digits, icons, ink, label, tabs_view, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -21,13 +21,13 @@ fn s(key: &'static str) -> Prop<Rc<str>> {
 fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
     let mut text: Vec<Node> = vec![label(title, 0.56).into_node()];
     if let Some(note) = note {
-        text.push(label(note, 0.36).color(white(0.55)).into_node());
+        text.push(label(note, 0.36).color(ink(0.55)).into_node());
     }
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .height(u(0.13))
         .style(style! { padding-left: {u(0.06)}; padding-right: {u(0.05)}; gap: {u(0.04)}; })
-        .style(style! { border-width: {(Size::Px(0.), Size::Px(0.), Size::Px(1.), Size::Px(0.))}; border-color: {white(0.06)}; })
+        .style(style! { border-width: {(Size::Px(0.), Size::Px(0.), Size::Px(1.), Size::Px(0.))}; border-color: {ink(0.06)}; })
         .children((
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.006)).children(text),
             control.into_node(),
@@ -47,7 +47,7 @@ fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + '
         .height(u(0.064))
         .background(Brush::Solid(Color::new(1., 1., 1., 0.1)))
         .on_activate(run)
-        .children((icon(name, 0.026, white(0.9)), label(text, 0.42)))
+        .children((icon(name, 0.026, ink(0.9)), label(text, 0.42)))
         .into_node()
 }
 
@@ -68,7 +68,7 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
 fn heading(title: Prop<Rc<str>>) -> Node {
     label(title, 0.34)
         .letter_spacing(u(0.004))
-        .color(white(0.45))
+        .color(ink(0.45))
         .style(style! { flex-shrink: 0; })
         .style(style! { padding: {(u(0.06), u(0.03), u(0.008), u(0.06))}; })
         .into_node()
@@ -102,7 +102,7 @@ fn language() -> Node {
                 })
                 .children((
                     label(*name, 0.44).style(style! { flex: 1; }),
-                    keyed(on, |&on| if on { icon("check", 0.026, white(0.9)) } else { flexbox().into_node() }),
+                    keyed(on, |&on| if on { icon("check", 0.026, ink(0.9)) } else { flexbox().into_node() }),
                 ))
                 .into_node()
         })
@@ -120,15 +120,15 @@ fn language() -> Node {
                 .children((
                     image(icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)),
                     label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.44),
-                    icon("chevron-down", 0.024, white(0.7)),
+                    icon("chevron-down", 0.024, ink(0.7)),
                 )),
             presence(open, move || {
                 flexbox()
                     .style(style! { position: absolute; right: 0px; flex-direction: column; border-radius: {u(0.012)}; })
                     .style(style! { top: {u(0.075)}; padding: {(u(0.008),)}; })
                     .width(u(0.4))
-                    .background(super::slate(1.))
-                    .outline(Size::Px(1.), white(0.08), Size::Px(-1.))
+                    .background(super::surface(1.))
+                    .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
                     .box_shadow(mue_macroquad::BoxShadows::elevation(12.))
                     .children(
                         super::widgets::fade_scroll()
@@ -144,10 +144,19 @@ fn language() -> Node {
         .into_node()
 }
 
+/// Dark or light: the theme's tokens apply to every screen at once.
+fn theme_choice() -> Node {
+    use super::theme::{self, Mode};
+    let mode = signal(untracked(theme::mode));
+    watch(*mode, |mode| theme::set_mode(mode.get()));
+    segmented(vec![(d("theme-dark"), Mode::Dark), (d("theme-light"), Mode::Light)], mode, 0.42)
+}
+
 fn general() -> Node {
     list((
         heading(d("interface")),
         row(s("item-lang"), None, language()),
+        row(d("theme"), None, theme_choice()),
         row(s("item-prefer-reduced-motion"), Some(s("item-prefer-reduced-motion-sub")), toggle(false)),
         row(s("item-lowq"), Some(s("item-lowq-sub")), toggle(false)),
         heading(d("network")),
@@ -230,13 +239,13 @@ fn about() -> Node {
                         .width(u(0.18))
                         .height(u(0.18)),
                     bold("Phira", 0.9),
-                    label("v0.6.7  ·  mue rebuild", 0.44).color(white(0.55)),
+                    label("v0.6.7  ·  mue rebuild", 0.44).color(ink(0.55)),
                     flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children((
                         action("arrow-right", "phira.moe", || super::note("phira.moe")),
                         action("arrow-right", "GitHub", || super::note("github.com/TeamFlos/phira")),
                     )),
                     label("Development · Operations · Documentation · Art · Music · Localization", 0.4)
-                        .color(white(0.45))
+                        .color(ink(0.45))
                         .text_wrap(true)
                         .style(style! { text-align: center; width: 100%; }),
                 )),

@@ -12,7 +12,7 @@
 use super::data::{self, Chart, Grade, Record, judgment_color, play_rks};
 use super::i18n::{d, t};
 use super::widgets::{avatar, blurred_cover, card, cover, icon, icon_button, level_pill, panel, range_slider, rank_badge};
-use super::{animate_for, black, bold, chosen_text, cubic_out, digits, glyph, icons, label, now, progress, u, white};
+use super::{animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -125,7 +125,7 @@ fn loading(p: &Play) -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .children((
             blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.5)}; }),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.5)}; }),
             // The chart's card, rising in.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: flex-end; })
@@ -149,13 +149,13 @@ fn loading(p: &Play) -> Node {
                                         .style(style! { align-items: center; border-radius: 999px; })
                                         .style(style! { padding: {(u(0.016), Size::Px(0.))}; })
                                         .height(u(0.04))
-                                        .background(white(0.16))
+                                        .background(paper(0.16))
                                         .children(label(t("song", "exercise"), 0.4))
                                 }),
                             )),
                             bold(chart.name.clone(), 1.3).style(style! { text-overflow: ellipsis; max-width: 100%; }),
                             label(Rc::<str>::from(format!("{}  ·  {}", chart.composer, chart.charter)), 0.5)
-                                .color(white(0.7))
+                                .color(paper(0.7))
                                 .style(style! { text-overflow: ellipsis; max-width: 100%; }),
                         )),
                 )),
@@ -163,12 +163,12 @@ fn loading(p: &Play) -> Node {
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
                 .style(style! { right: {u(0.05)}; top: {u(0.05)}; gap: {u(0.016)}; padding: {(u(0.03), u(0.01), u(0.01), u(0.01))}; })
-                .background(black(0.45))
+                .background(dim(0.45))
                 .opacity(shown)
                 .children((
                     flexbox().style(style! { flex-direction: column; align-items: flex-end; }).children((
                         label(name, 0.52),
-                        label(Rc::<str>::from(rks.map_or(String::new(), |r| format!("RKS {r:.2}"))), 0.38).color(white(0.6)),
+                        label(Rc::<str>::from(rks.map_or(String::new(), |r| format!("RKS {r:.2}"))), 0.38).color(paper(0.6)),
                     )),
                     avatar(picture, 0.05),
                 )),
@@ -176,7 +176,7 @@ fn loading(p: &Play) -> Node {
                 .style(style! { position: absolute; left: 0px; bottom: 0px; })
                 .height(u(0.006))
                 .width(fill.map(|f| Size::Percent(cubic_out(f) * 100.)))
-                .background(white(0.85)),
+                .background(paper(0.85)),
         ))
         .into_node()
 }
@@ -252,7 +252,7 @@ fn playing(p: &Play) -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .children((
             blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.62)}; }),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.62)}; }),
             // The chart, top left, and Quit.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
@@ -282,7 +282,7 @@ fn playing(p: &Play) -> Node {
                     row(Prop::Static("Good".into()), Some(judgment_color(1)), good, Prop::Static(0.), good_max.into()),
                     row(Prop::Static("Bad".into()), Some(judgment_color(2)), bad, Prop::Static(0.), bad_max.into()),
                     row(Prop::Static("Miss".into()), Some(judgment_color(3)), miss, Prop::Static(0.), miss_max.into()),
-                    flexbox().height(Size::Px(1.)).style(style! { width: 100%; }).background(white(0.08)),
+                    flexbox().height(Size::Px(1.)).style(style! { width: 100%; }).background(paper(0.08)),
                     row(t("ending", "max-combo"), None, combo, combo_min.into(), combo_max.into()),
                     row(t("ending", "error"), None, error, Prop::Static(4.), Prop::Static(80.)),
                 )),
@@ -297,7 +297,7 @@ fn playing(p: &Play) -> Node {
                         .children((
                             rank_badge(r.grade(), 0.2),
                             digits(Rc::<str>::from(format!("{:07}", r.score)), 1.),
-                            label(Rc::<str>::from(format!("{:.2}%", r.accuracy * 100.)), 0.6).color(white(0.8)),
+                            label(Rc::<str>::from(format!("{:.2}%", r.accuracy * 100.)), 0.6).color(paper(0.8)),
                             super::song::clear_chip(r, 0.46),
                         ))
                         .into_node()
@@ -306,7 +306,7 @@ fn playing(p: &Play) -> Node {
             card()
                 .style(style! {
                     position: absolute; flex-direction: row; align-items: center; justify-content: center;
-                    border-radius: 999px; background: {white(1.)};
+                    border-radius: 999px; background: {paper(1.)};
                 })
                 .style(style! { right: {u(0.08)}; bottom: {u(0.08)}; gap: {u(0.014)}; padding: {(u(0.05), Size::Px(0.))}; })
                 .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
@@ -479,10 +479,10 @@ fn results(p: &Play) -> Node {
                 .inset_top(u(name_y))
                 .width(u(2.))
                 .height(u(0.07))
-                .background(black(0.35))
+                .background(dim(0.35))
                 .into_node(),
-            at(slope(name_y, -0.53, 1.2), name_y + 0.012, false, label(chart.name.clone(), 0.56).color(white(0.75))),
-            at(0.97, name_y + 0.012, true, label(chart.level_text(), 0.56).color(white(0.75))),
+            at(slope(name_y, -0.53, 1.2), name_y + 0.012, false, label(chart.name.clone(), 0.56).color(paper(0.75))),
+            at(0.97, name_y + 0.012, true, label(chart.level_text(), 0.56).color(paper(0.75))),
             // The score, digit by digit.
             at(lf, digits_y, false, rolling_score(record.score, start, 1.5)),
             // Accuracy and error.
@@ -491,11 +491,11 @@ fn results(p: &Play) -> Node {
                 digits_y + 0.14,
                 false,
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.02)).children((
-                    bold(t("ending", "accuracy"), 0.5).color(white(0.6)),
-                    bold(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.5).color(white(0.9)),
-                    flexbox().width(Size::Px(1.)).height(u(0.03)).background(white(0.35)),
-                    bold(t("ending", "error"), 0.5).color(white(0.6)),
-                    bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(white(0.9)),
+                    bold(t("ending", "accuracy"), 0.5).color(paper(0.6)),
+                    bold(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.5).color(paper(0.9)),
+                    flexbox().width(Size::Px(1.)).height(u(0.03)).background(paper(0.35)),
+                    bold(t("ending", "error"), 0.5).color(paper(0.6)),
+                    bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(paper(0.9)),
                 )),
             ),
         ];
@@ -512,7 +512,7 @@ fn results(p: &Play) -> Node {
                     .transform_list(fade.map(|p| Transform(vec![TransformOp::Translate(u(0.02 * (1. - cubic_out(p))), Size::Px(0.))])))
                     .children((
                         bold(t("ending", "new-best"), 0.5),
-                        bold(Rc::<str>::from(format!("{improvement:+07}")), 0.5).color(white(0.8)),
+                        bold(Rc::<str>::from(format!("{improvement:+07}")), 0.5).color(paper(0.8)),
                     )),
             ));
         }
@@ -526,9 +526,9 @@ fn results(p: &Play) -> Node {
                     .inset_left(u(-1.06))
                     .inset_top(u(band_y + 0.34 - 0.02))
                     .height(u(0.04))
-                    .background(white(0.95))
+                    .background(paper(0.95))
                     .transform_list(slanted())
-                    .children(bold(tag, 0.48).color(black(0.6)).style(style! { margin-left: {u(0.06)}; }))
+                    .children(bold(tag, 0.48).color(dim(0.6)).style(style! { margin-left: {u(0.06)}; }))
                     .into_node(),
             );
         }
@@ -538,7 +538,7 @@ fn results(p: &Play) -> Node {
         let jy = y;
         let mut x = x0;
         for (title, count) in [("PERFECT", record.perfect), ("GOOD", record.good), ("BAD", record.bad), ("MISS", record.miss)] {
-            nodes.push(at(x, y, true, bold(title, 0.64).color(white(0.6))));
+            nodes.push(at(x, y, true, bold(title, 0.64).color(paper(0.6))));
             nodes.push(at(
                 x + 0.06,
                 y,
@@ -554,7 +554,7 @@ fn results(p: &Play) -> Node {
         // face sets wider, so leave room for a four-digit count.
         let mx = x0 + 0.52;
         let bar_w = 0.4;
-        nodes.push(at(mx, jy, true, bold(t("ending", "max-combo"), 0.64).color(white(0.6))));
+        nodes.push(at(mx, jy, true, bold(t("ending", "max-combo"), 0.64).color(paper(0.6))));
         let fill = combo.map(move |c| c / notes as f32);
         let combo_text = combo.map(move |c| Rc::<str>::from(format!("{} / {notes}", c.round() as u32)));
         nodes.push(
@@ -565,7 +565,7 @@ fn results(p: &Play) -> Node {
                 .width(u(bar_w))
                 .height(u(0.048))
                 .transform_list(slanted())
-                .background(black(0.4))
+                .background(dim(0.4))
                 .children((
                     // White over the track...
                     flexbox()
@@ -575,19 +575,19 @@ fn results(p: &Play) -> Node {
                     flexbox()
                         .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; overflow: hidden; })
                         .width(fill.map(|f| Size::Percent(f * 100.)))
-                        .background(white(1.))
+                        .background(paper(1.))
                         .children(
                             flexbox()
                                 .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; })
                                 .width(u(bar_w))
-                                .children(bold(combo_text, 0.4).color(black(1.))),
+                                .children(bold(combo_text, 0.4).color(dim(1.))),
                         ),
                 ))
                 .into_node(),
         );
         let ry = jy + 0.0812;
         let rx = mx - 0.0812 / 1.9 * 0.4;
-        nodes.push(at(rx, ry, true, bold(t("ending", "rks-delta"), 0.64).color(white(0.6))));
+        nodes.push(at(rx, ry, true, bold(t("ending", "rks-delta"), 0.64).color(paper(0.6))));
         nodes.push(at(rx + 0.03, ry, false, bold(rks_text.clone(), 0.64)));
         center_layer(nodes)
     });
@@ -598,7 +598,7 @@ fn results(p: &Play) -> Node {
         .children((
             // The soft art behind everything.
             blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.45)}; }),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.45)}; }),
             flexbox().style(style! { position: absolute; inset: 0px; }).opacity(uncovered).children(rows),
             // The illustration in its turning sectors: the full sweep, then
             // a narrower one trailing it with the art zoomed out past the
@@ -641,7 +641,7 @@ fn results(p: &Play) -> Node {
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
                 .style(style! { left: {u(0.04)}; top: {u(0.04)}; gap: {u(0.02)}; padding: {(u(0.01), u(0.01), u(0.01), u(0.03))}; })
-                .background(black(0.6))
+                .background(dim(0.6))
                 .opacity(fade)
                 .children((avatar(picture, 0.04), label(name, 0.6))),
             // Retry and Proceed.
@@ -667,7 +667,7 @@ fn result_button(text: Prop<Rc<str>>, color: Color, texture: mue_macroquad::pain
         .height(u(0.1))
         .background(Brush::Solid(color))
         .on_activate(action)
-        .children((glyph(&texture, 0.06, white(1.)), bold(text, 0.44)))
+        .children((glyph(&texture, 0.06, paper(1.)), bold(text, 0.44)))
         .into_node()
 }
 
