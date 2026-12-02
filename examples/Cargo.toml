@@ -29,6 +29,14 @@ mue-macroquad = { path = "../mue-macroquad", features = ["sound"] }
 mue-macros = { path = "../mue-macros" }
 taffy = "0.9.2"
 thiserror = "2.0"
+# The playground's Phira screens read the live Phira API: JSON, and WebP,
+# PNG, or JPEG covers and avatars.
+image = { version = "0.24", default-features = false, features = ["webp", "png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
 
 [[example]]
 name = "atlas"
