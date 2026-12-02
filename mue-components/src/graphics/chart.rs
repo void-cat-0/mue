@@ -1,0 +1,665 @@
+//! A line or area chart: [`line_chart`], like Chakra UI's `Chart` (Recharts'
+//! `LineChart` and `AreaChart`): horizontal grid lines, value ticks on the
+//! left, category labels below, and a tooltip with a crosshair that follows
+//! the pointer (hover, or press and drag on a touch screen).
+//!
+//! ```
+//! use mue_components::prelude::*;
+//! use mue_components::system::Palette;
+//!
+//! # let owner = mue_core::scope::OwnedScope::new();
+//! # owner.run(|| {
+//! let data = chart_data(["Mon", "Tue", "Wed", "Thu", "Fri"])
+//!     .series(chart_series("Visitors", [120., 180., 150., 220., 260.]).area(true))
+//!     .series(chart_series("Sales", [40., 64., 58., 90., 120.]).palette(Palette::Teal));
+//! let _chart = line_chart(data)
+//!     .format(|value| format!("{value:.0}"))
+//!     .style(style! { height: 240px; });
+//! # });
+//! ```
+
+use std::rc::Rc;
+
+use mue_core::prelude::*;
+use mue_macroquad::{
+    input::pointer::PointerAction,
+    node::{BuildNode, IntoNode, Node, NodeContext, NodeHandle, flexbox, keyed, polygon, polyline, text},
+    paint::{
+        color::Color,
+        path::StrokeStyle,
+        shader::{Brush, ColorStop, linear_gradient},
+    },
+    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+};
+
+use crate::style;
+use crate::system::{self, Palette};
+
+/// One line of a chart: a name for the tooltip and legend, one value per
+/// label, and its color.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChartSeries {
+    pub name: Rc<str>,
+    pub values: Rc<[f32]>,
+    /// The palette the line takes its color from (its 500 shade in the light
+    /// mode, 300 in the dark mode). Unset, series take Blue, Teal, Purple,
+    /// Orange, and Pink in turn.
+    pub palette: Option<Palette>,
+    /// An exact color, over the palette.
+    pub color: Option<Color>,
+    /// Fill the area under the line with a fading tint.
+    pub area: bool,
+}
+
+/// A series named `name` with `values`.
+pub fn chart_series(name: impl Into<Rc<str>>, values: impl IntoIterator<Item = f32>) -> ChartSeries {
+    ChartSeries {
+        name: name.into(),
+        values: values.into_iter().collect(),
+        palette: None,
+        color: None,
+        area: false,
+    }
+}
+
+impl ChartSeries {
+    pub fn palette(mut self, palette: Palette) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    pub fn area(mut self, area: bool) -> Self {
+        self.area = area;
+        self
+    }
+}
+
+/// What a chart shows: category labels along the bottom and the series
+/// drawn over them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChartData {
+    pub labels: Rc<[Rc<str>]>,
+    pub series: Vec<ChartSeries>,
+}
+
+impl PropValue for ChartData {}
+
+/// Chart data with these category labels and no series yet.
+pub fn chart_data<L: Into<Rc<str>>>(labels: impl IntoIterator<Item = L>) -> ChartData {
+    ChartData {
+        labels: labels.into_iter().map(Into::into).collect(),
+        series: Vec::new(),
+    }
+}
+
+impl ChartData {
+    pub fn series(mut self, series: ChartSeries) -> Self {
+        self.series.push(series);
+        self
+    }
+
+    fn len(&self) -> usize {
+        self.series
+            .iter()
+            .map(|series| series.values.len())
+            .max()
+            .unwrap_or(0)
+            .max(self.labels.len())
+    }
+}
+
+const ROTATION: [Palette; 5] = [
+    Palette::Blue,
+    Palette::Teal,
+    Palette::Purple,
+    Palette::Orange,
+    Palette::Pink,
+];
+
+/// The color of series `index`. Tracked (follows the color mode).
+fn series_color(series: &ChartSeries, index: usize) -> Color {
+    if let Some(color) = series.color {
+        return color;
+    }
+    let palette = series.palette.unwrap_or(ROTATION[index % ROTATION.len()]);
+    system::pick(palette.shade(500), palette.shade(300))
+}
+
+/// A step of 1, 2, or 5 times a power of ten near `span / count`.
+fn nice_step(span: f32, count: usize) -> f32 {
+    let raw = (span / count.max(1) as f32).max(f32::EPSILON);
+    let power = 10f32.powf(raw.log10().floor());
+    let fraction = raw / power;
+    let nice = if fraction <= 1. {
+        1.
+    } else if fraction <= 2. {
+        2.
+    } else if fraction <= 5. {
+        5.
+    } else {
+        10.
+    };
+    nice * power
+}
+
+/// The value range and its tick values.
+fn scale(data: &ChartData, domain: Option<(f32, f32)>, ticks: usize) -> (f32, f32, Vec<f32>) {
+    let values = data.series.iter().flat_map(|series| series.values.iter().copied());
+    let (low, high) = domain.unwrap_or_else(|| {
+        values
+            .filter(|value| value.is_finite())
+            .fold((f32::MAX, f32::MIN), |(low, high), value| (low.min(value), high.max(value)))
+    });
+    let (low, high) = if low > high {
+        (0., 1.)
+    } else if (high - low).abs() < f32::EPSILON {
+        (low - 1., high + 1.)
+    } else {
+        (low, high)
+    };
+    if domain.is_some() {
+        let step = (high - low) / ticks.max(1) as f32;
+        let marks = (0..=ticks).map(|k| low + step * k as f32).collect();
+        return (low, high, marks);
+    }
+    let step = nice_step(high - low, ticks);
+    let (low, high) = ((low / step).floor() * step, (high / step).ceil() * step);
+    let count = ((high - low) / step).round() as usize;
+    let marks = (0..=count).map(|k| low + step * k as f32).collect();
+    (low, high, marks)
+}
+
+type Format = Rc<dyn Fn(f32) -> String>;
+
+/// Builder returned by [`line_chart`].
+pub struct LineChartBuilder {
+    data: Prop<ChartData>,
+    domain: Option<(f32, f32)>,
+    ticks: usize,
+    labels: usize,
+    grid: bool,
+    tooltip: bool,
+    legend: Option<bool>,
+    dots: bool,
+    reveal: Prop<f32>,
+    format: Format,
+    grid_color: Option<Prop<Brush>>,
+    label_color: Option<Prop<Brush>>,
+    surface: Option<Prop<Brush>>,
+    style: Style,
+}
+
+/// A chart of `data`. It fills its width; give it a height.
+pub fn line_chart(data: impl Into<Prop<ChartData>>) -> LineChartBuilder {
+    LineChartBuilder {
+        data: data.into(),
+        domain: None,
+        ticks: 4,
+        labels: 6,
+        grid: true,
+        tooltip: true,
+        legend: None,
+        dots: false,
+        reveal: Prop::Static(1.),
+        format: Rc::new(|value| {
+            if value.fract().abs() < 1e-4 {
+                format!("{value:.0}")
+            } else {
+                format!("{value:.2}")
+            }
+        }),
+        grid_color: None,
+        label_color: None,
+        surface: None,
+        style: Style::new(),
+    }
+}
+
+impl LineChartBuilder {
+    /// The value range, instead of one rounded out from the data.
+    pub fn domain(mut self, min: f32, max: f32) -> Self {
+        self.domain = Some((min.min(max), max.max(min)));
+        self
+    }
+
+    /// About how many intervals the value axis has (4 by default).
+    pub fn ticks(mut self, ticks: usize) -> Self {
+        self.ticks = ticks.max(1);
+        self
+    }
+
+    /// At most this many category labels along the bottom (6 by default);
+    /// with more categories, every few are labeled.
+    pub fn labels(mut self, labels: usize) -> Self {
+        self.labels = labels.max(2);
+        self
+    }
+
+    pub fn grid(mut self, grid: bool) -> Self {
+        self.grid = grid;
+        self
+    }
+
+    pub fn tooltip(mut self, tooltip: bool) -> Self {
+        self.tooltip = tooltip;
+        self
+    }
+
+    /// Show the series names above the chart. By default only with more than
+    /// one series.
+    pub fn legend(mut self, legend: bool) -> Self {
+        self.legend = Some(legend);
+        self
+    }
+
+    /// Mark every point with a dot.
+    pub fn dots(mut self, dots: bool) -> Self {
+        self.dots = dots;
+        self
+    }
+
+    /// How much of each line is drawn, 0 to 1: animate it to draw the lines
+    /// in from the left.
+    pub fn reveal(mut self, reveal: impl Into<Prop<f32>>) -> Self {
+        self.reveal = reveal.into();
+        self
+    }
+
+    /// How values read on the axis and in the tooltip.
+    pub fn format(mut self, format: impl Fn(f32) -> String + 'static) -> Self {
+        self.format = Rc::new(format);
+        self
+    }
+
+    /// The grid lines' color (the border color by default).
+    pub fn grid_color(mut self, brush: impl Into<Prop<Brush>>) -> Self {
+        self.grid_color = Some(brush.into());
+        self
+    }
+
+    /// The axis labels' color (the muted text color by default).
+    pub fn label_color(mut self, brush: impl Into<Prop<Brush>>) -> Self {
+        self.label_color = Some(brush.into());
+        self
+    }
+
+    /// The tooltip's background (the panel color by default).
+    pub fn tooltip_background(mut self, brush: impl Into<Prop<Brush>>) -> Self {
+        self.surface = Some(brush.into());
+        self
+    }
+}
+
+impl Styleable for LineChartBuilder {
+    fn style_mut(&mut self) -> &mut Style {
+        &mut self.style
+    }
+}
+
+fn caption(content: impl Into<Prop<Rc<str>>>, color: Prop<Brush>) -> mue_macroquad::node::TextBuilder {
+    text(content)
+        .font_size(system::font_size::XS)
+        .line_height(Size::Rem(1.))
+        .color(color)
+        .text_wrap(false)
+}
+
+fn swatch(color: Color) -> Node {
+    flexbox()
+        .style(style! { width: 0.625rem; height: 0.625rem; border-radius: 2px; flex-shrink: 0; })
+        .background(Brush::Solid(color))
+        .into_node()
+}
+
+impl BuildNode for LineChartBuilder {
+    fn build(self, ctx: NodeContext) -> Node {
+        let Self {
+            data,
+            domain,
+            ticks,
+            labels,
+            grid,
+            tooltip,
+            legend,
+            dots,
+            reveal,
+            format,
+            grid_color,
+            label_color,
+            surface,
+            style,
+        } = self;
+        let grid_color = grid_color.unwrap_or_else(system::border);
+        let label_color = label_color.unwrap_or_else(system::fg_muted);
+        let surface = surface.unwrap_or_else(system::bg_panel);
+        let scaled = {
+            let data = data.clone();
+            computed(move |_| {
+                let data = data.get_clone();
+                let (low, high, marks) = scale(&data, domain, ticks);
+                (data, low, high, marks)
+            })
+        };
+        // The category under the pointer.
+        let hover: Signal<Option<usize>> = signal(None);
+        let plot = NodeHandle::new();
+        let pick = move |x: f32| {
+            let Some(rect) = plot.rect() else { return };
+            let count = scaled.get_clone_untracked().0.len();
+            if count == 0 || rect.w <= 0. {
+                return;
+            }
+            let t = ((x - rect.x) / rect.w).clamp(0., 1.);
+            let index = if count == 1 { 0 } else { (t * (count - 1) as f32).round() as usize };
+            hover.set(Some(index));
+        };
+        let x_at = move |index: usize, count: usize| {
+            if count <= 1 { 0.5 } else { index as f32 / (count - 1) as f32 }
+        };
+
+        // Value ticks: labels on the left, grid lines across the plot.
+        let ticks_view = {
+            let format = format.clone();
+            let label_color = label_color.clone();
+            keyed(scaled.map(|(_, low, high, marks)| (low, high, marks)), move |(low, high, marks)| {
+                let span = (high - low).max(f32::EPSILON);
+                let labels = marks
+                    .iter()
+                    .map(|mark| {
+                        let top = (1. - (mark - low) / span) * 100.;
+                        caption(Rc::<str>::from(format(*mark)), label_color.clone())
+                            .style(style! { position: absolute; right: 0px; })
+                            .inset_top(Size::Percent(top))
+                            .transform_list(Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Percent(-50.))]))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>();
+                // The widest label sets the axis width.
+                let widest = marks.iter().map(|mark| format(*mark).chars().count()).max().unwrap_or(1);
+                flexbox()
+                    .style(style! { position: relative; flex: 1; })
+                    .width(Size::Rem(0.45 * widest as f32 + 0.25))
+                    .children(labels)
+                    .into_node()
+            })
+        };
+        let grid_view = {
+            let grid_color = grid_color.clone();
+            keyed(scaled.map(|(_, low, high, marks)| (low, high, marks)), move |(low, high, marks)| {
+                let span = (high - low).max(f32::EPSILON);
+                let lines = marks
+                    .iter()
+                    .map(|mark| {
+                        let top = (1. - (mark - low) / span) * 100.;
+                        flexbox()
+                            .style(style! { position: absolute; left: 0px; right: 0px; height: 1px; pointer-events: none; })
+                            .inset_top(Size::Percent(top))
+                            .background(grid_color.clone())
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>();
+                layer(lines)
+            })
+        };
+        // Lines and areas, rebuilt when the data or the color mode changes.
+        let lines = {
+            let dark = system::is_dark();
+            keyed(computed(move |_| (scaled.get_clone(), dark.get())), move |((data, low, high, _), _)| {
+                let span = (high - low).max(f32::EPSILON);
+                let count = data.len();
+                let mut layers: Vec<Node> = Vec::new();
+                for (index, series) in data.series.iter().enumerate() {
+                    let color = untracked(|| series_color(series, index));
+                    let points: Vec<(f32, f32)> = series
+                        .values
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, value)| value.is_finite())
+                        .map(|(i, value)| (x_at(i, count), 1. - (value - low) / span))
+                        .collect();
+                    if points.is_empty() {
+                        continue;
+                    }
+                    if series.area && points.len() > 1 {
+                        let mut outline = points.clone();
+                        outline.push((points.last().unwrap().0, 1.));
+                        outline.push((points[0].0, 1.));
+                        layers.push(
+                            polygon(outline)
+                                .fill(linear_gradient(
+                                    (0.5, 0.),
+                                    (0.5, 1.),
+                                    [
+                                        ColorStop::new(0., Color { a: 0.35, ..color }),
+                                        ColorStop::new(1., Color { a: 0., ..color }),
+                                    ],
+                                ))
+                                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                                .opacity(reveal)
+                                .into_node(),
+                        );
+                    }
+                    if points.len() > 1 {
+                        layers.push(
+                            polyline(points.clone())
+                                .stroke(Brush::Solid(color))
+                                .stroke_style(StrokeStyle::round(2.))
+                                .trim(0., reveal)
+                                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                                .into_node(),
+                        );
+                    }
+                    if dots || points.len() == 1 {
+                        for &(x, y) in &points {
+                            layers.push(dot(x, y, color));
+                        }
+                    }
+                }
+                layer(layers)
+            })
+        };
+        // The crosshair, the dots under it, and the tooltip.
+        let hover_view = {
+            let format = format.clone();
+            keyed(hover, move |&index| {
+                let Some(index) = index else { return layer(Vec::new()) };
+                let (data, low, high, _) = scaled.get_clone_untracked();
+                let count = data.len();
+                if index >= count {
+                    return layer(Vec::new());
+                }
+                let span = (high - low).max(f32::EPSILON);
+                let x = x_at(index, count);
+                let mut nodes = vec![
+                    flexbox()
+                        .style(style! { position: absolute; top: 0px; bottom: 0px; width: 1px; pointer-events: none; })
+                        .inset_left(Size::Percent(x * 100.))
+                        .background(grid_color.clone())
+                        .into_node(),
+                ];
+                let mut rows: Vec<Node> = Vec::new();
+                for (k, series) in data.series.iter().enumerate() {
+                    let Some(value) = series.values.get(index).copied().filter(|v| v.is_finite()) else { continue };
+                    let color = untracked(|| series_color(series, k));
+                    nodes.push(dot(x, 1. - (value - low) / span, color));
+                    rows.push(
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; gap: 0.5rem; })
+                            .children((
+                                swatch(color),
+                                caption(series.name.clone(), system::fg_muted()).style(style! { flex: 1; }),
+                                caption(Rc::<str>::from(format(value)), system::fg())
+                                    .font_weight(cosmic_text::Weight::MEDIUM)
+                                    .style(style! { margin-left: 0.75rem; }),
+                            ))
+                            .into_node(),
+                    );
+                }
+                if tooltip {
+                    let label = data.labels.get(index).cloned().unwrap_or_default();
+                    let mut panel = flexbox()
+                        .style(style! {
+                            position: absolute; top: 0px; flex-direction: column; gap: 0.25rem;
+                            padding: 0.375rem 0.625rem; border-radius: 0.375rem;
+                            border-width: 1px; pointer-events: none; min-width: 7rem;
+                        })
+                        .background(surface.clone())
+                        .border_color(system::border())
+                        .box_shadow(mue_macroquad::BoxShadows::elevation(6.));
+                    // Beside the crosshair, on the side with more room.
+                    panel = if x <= 0.5 {
+                        panel.inset_left(Size::Percent(x * 100.)).style(style! { margin-left: 0.625rem; })
+                    } else {
+                        panel.inset_right(Size::Percent((1. - x) * 100.)).style(style! { margin-right: 0.625rem; })
+                    };
+                    let mut children = vec![caption(label, system::fg()).font_weight(cosmic_text::Weight::SEMIBOLD).into_node()];
+                    children.extend(rows);
+                    nodes.push(panel.children(children).into_node());
+                }
+                layer(nodes)
+            })
+        };
+        let hovered_plot = flexbox()
+            .node_handle(plot)
+            .style(style! { position: relative; flex: 1; min-width: 0px; })
+            .with_hovered(move |view, hovered| {
+                view.on_update(move |_: &f32| {
+                    if hovered.get_untracked() {
+                        let (x, _) = macroquad::input::mouse_position();
+                        pick(x);
+                    } else if hover.get_untracked().is_some() && !TOUCHING.get() {
+                        hover.set(None);
+                    }
+                })
+            })
+            .on_pointer_event(move |event| match event.action() {
+                PointerAction::Down | PointerAction::Move => {
+                    TOUCHING.set(true);
+                    pick(event.position().x);
+                }
+                PointerAction::Up | PointerAction::Cancel => {
+                    TOUCHING.set(false);
+                    hover.set(None);
+                }
+            })
+            .children((
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: none; display: {if grid { Display::Flex } else { Display::None }}; })
+                    .children(grid_view),
+                flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(lines),
+                flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(hover_view),
+            ));
+        // Category labels, every few when there are many.
+        let x_labels = {
+            let label_color = label_color.clone();
+            keyed(scaled.map(|(data, ..)| data.labels.clone()), move |names| {
+                let count = names.len();
+                let every = count.div_ceil(labels).max(1);
+                let nodes = names
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| i % every == 0 || *i + 1 == count)
+                    .filter(|(i, _)| *i + 1 == count || count - 1 - i >= every / 2 || every == 1)
+                    .map(|(i, name)| {
+                        let x = x_at(i, count);
+                        // The end labels stay inside the plot.
+                        let shift = if count > 1 && i == 0 {
+                            0.
+                        } else if count > 1 && i + 1 == count {
+                            -100.
+                        } else {
+                            -50.
+                        };
+                        caption(name.clone(), label_color.clone())
+                            .style(style! { position: absolute; top: 0px; })
+                            .inset_left(Size::Percent(x * 100.))
+                            .transform_list(Transform(vec![TransformOp::Translate(Size::Percent(shift), Size::Px(0.))]))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>();
+                layer(nodes)
+            })
+        };
+        let show_legend = {
+            let data = data.clone();
+            computed(move |_| legend.unwrap_or_else(|| data.get_clone().series.len() > 1))
+        };
+        let legend_view = {
+            let dark = system::is_dark();
+            keyed(computed(move |_| (data.get_clone(), dark.get())), move |(data, _)| {
+                flexbox()
+                    .style(style! { flex-direction: row; flex-wrap: wrap; gap: 1rem; margin-bottom: 0.75rem; })
+                    .children(
+                        data.series
+                            .iter()
+                            .enumerate()
+                            .map(|(k, series)| {
+                                let color = untracked(|| series_color(series, k));
+                                flexbox()
+                                    .style(style! { flex-direction: row; align-items: center; gap: 0.375rem; })
+                                    .children((swatch(color), caption(series.name.clone(), system::fg())))
+                                    .into_node()
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                    .into_node()
+            })
+        };
+        flexbox()
+            .flex_column()
+            .style(style! { width: 100%; min-height: 8rem; })
+            .style(style)
+            .children((
+                flexbox()
+                    .style(style! { display: {show_legend.map(|on| if on { Display::Flex } else { Display::None })}; })
+                    .children(legend_view),
+                flexbox()
+                    .style(style! { flex-direction: row; flex: 1; min-height: 0px; padding-top: 0.5rem; })
+                    .children((
+                        // Value labels, beside the plot only.
+                        flexbox()
+                            .style(style! { flex-direction: column; flex-shrink: 0; margin-right: 0.5rem; })
+                            .children((flexbox().style(style! { flex: 1; flex-direction: row; }).children(ticks_view), flexbox().height(Size::Rem(1.5)))),
+                        flexbox()
+                            .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
+                            .children((
+                                hovered_plot,
+                                flexbox().style(style! { position: relative; height: 1.5rem; padding-top: 0.375rem; }).children(x_labels),
+                            )),
+                    )),
+            ))
+            .build(ctx)
+    }
+}
+
+thread_local! {
+    /// Whether a touch is pressing a chart, so the tooltip stays put.
+    static TOUCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A full-size layer that lets the pointer through.
+fn layer(children: Vec<Node>) -> Node {
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .children(children)
+        .into_node()
+}
+
+/// A dot at a fraction of the plot, ringed in the surface color.
+fn dot(x: f32, y: f32, color: Color) -> Node {
+    flexbox()
+        .style(style! {
+            position: absolute; width: 8px; height: 8px; margin-left: -4px; margin-top: -4px;
+            border-radius: 999px; border-width: 2px; pointer-events: none;
+        })
+        .inset_left(Size::Percent(x * 100.))
+        .inset_top(Size::Percent(y * 100.))
+        .background(Brush::Solid(color))
+        .border_color(system::bg())
+        .into_node()
+}

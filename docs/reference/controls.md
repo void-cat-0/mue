@@ -97,6 +97,8 @@ and the controls grow with the text.
 | `avatar()` | `name` (initials on a color derived from the name), `src(texture)`, `size(AvatarSize::Xs..Xxl)`, `badge(Palette)` |
 | `stat(label, value)` | A small label over a large figure; `help(text)`, `change(StatChange::Increase \| Decrease, amount)` adds a green or red arrow |
 | `kbd(label)` | A key cap in a bold monospace font, for shortcuts |
+| `line_chart(data)` | Chakra's line and area chart. `data` (reactive) is `chart_data(labels)` with `.series(chart_series(name, values))`; a series takes `palette`, `color`, and `area(true)` (a fading fill under the line). Grid lines, value ticks, and category labels; a tooltip and crosshair follow the pointer (hover, or press and drag). `domain(min, max)`, `ticks`, `labels` (most category labels shown), `dots`, `legend` (on with several series), `format(fn)`, `reveal(0..1)` to draw the lines in, `grid_color`, `label_color`, `tooltip_background`. Fills its width; give it a height |
+| `timeline()` with `.item(timeline_item(title))` | Chakra's timeline: indicators on a connector line, a title, `description`, and any `body` under them; `indicator(node)` (an icon or a number; a dot by default), `palette` and `variant` per item. On the timeline: `variant(TimelineVariant::Subtle \| Solid \| Outline \| Plain)`, `palette`, `size`, `line_color`. Text takes the timeline's color, so `color` in its style recolors it |
 | `accordion()` with `accordion_item(title)` children | Each item's children are its panel, which expands and collapses smoothly; `allow_multiple`, `default_open([..])`, `open(Signal<Vec<usize>>)`; items can be `disabled`; headers open with Enter or Space |
 
 ## Navigation and overlays

@@ -921,6 +921,82 @@ fn disclosure_card() -> Node {
     )
 }
 
+/// A chart and a timeline: Chakra's data display.
+fn data_card() -> Node {
+    let area = signal(true);
+    let second = signal(true);
+    let week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let data = computed(move |_| {
+        let mut data = chart_data(week)
+            .series(chart_series("Visitors", [120., 180., 150., 220., 260., 240., 310.]).area(area.get()));
+        if second.get() {
+            data = data.series(
+                chart_series("Sign-ups", [40., 64., 58., 90., 120., 104., 150.])
+                    .palette(Palette::Teal)
+                    .area(area.get()),
+            );
+        }
+        data
+    });
+    let reveal = signal(1_f32);
+    let started = signal(-10_f64);
+    let replay = move || {
+        started.set(macroquad::time::get_time());
+        reveal.set(0.);
+    };
+    let variant = signal(TimelineVariant::Subtle);
+    card(
+        "Chart and timeline",
+        (
+            line_chart(data)
+                .reveal(reveal)
+                .on_update(move |_: &f32| {
+                    if reveal.get_untracked() < 1. {
+                        let t = ((macroquad::time::get_time() - started.get_untracked()) / 0.9) as f32;
+                        reveal.set(1. - (1. - t.clamp(0., 1.)).powi(3));
+                    }
+                })
+                .style(style! { height: 15rem; }),
+            row((
+                checkbox().label("Area").checked(area),
+                checkbox().label("Second series").checked(second),
+                button("Draw again").variant(ButtonVariant::Outline).size(ControlSize::Sm).on_activate(replay),
+            )),
+            field(
+                "Timeline variant",
+                picker(
+                    vec![
+                        ("Subtle", TimelineVariant::Subtle),
+                        ("Solid", TimelineVariant::Solid),
+                        ("Outline", TimelineVariant::Outline),
+                        ("Plain", TimelineVariant::Plain),
+                    ],
+                    variant,
+                ),
+            ),
+            keyed(variant, |&variant| {
+                timeline()
+                    .variant(variant)
+                    .item(timeline_item("Chart uploaded").description("Mar 3, 09:12").indicator(ico("plus")))
+                    .item(
+                        timeline_item("Review passed")
+                            .description("Mar 4, 16:40")
+                            .indicator(ico("check"))
+                            .palette(Palette::Green),
+                    )
+                    .item(
+                        timeline_item("Changes requested")
+                            .description("Mar 5, 11:02")
+                            .indicator(ico("close"))
+                            .palette(Palette::Red)
+                            .body(para("Offset drifts 20 ms late after the bridge.")),
+                    )
+                    .item(timeline_item("Ranked").description("Mar 9").indicator(ico("star")).palette(Palette::Yellow))
+            }),
+        ),
+    )
+}
+
 pub fn page() -> Node {
     page_body(
         (
@@ -936,6 +1012,7 @@ pub fn page() -> Node {
             alerts_card(),
             toasts_card(),
             people_card(),
+            data_card(),
             dialog_card(),
             checklist(
                 PAGE,
@@ -956,6 +1033,8 @@ pub fn page() -> Node {
                     "Toasts slide in at the chosen position, close by themselves, and the stack closes the gap",
                     "The sticky toast stays until Close sticky; Close all empties every stack",
                     "Slow close lingers a second; Stays open keeps its menu open after a pick",
+                    "The chart's tooltip follows the pointer; Draw again redraws the lines",
+                    "Timeline indicators change with the variant; the last item has no connector",
                     "The dialog keeps focus and closes on Escape, back, and backdrop",
                     "Controls fit at every zoom level and on a phone",
                 ],
