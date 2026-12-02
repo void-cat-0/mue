@@ -92,7 +92,10 @@ pub(crate) fn current_transform() -> Matrix {
 /// Check both the backend and the currently selected material before building
 /// retained geometry. Unmatched custom materials keep the immediate path.
 pub(crate) fn retained_enabled() -> bool {
-    macroquad::retained::is_supported() && crate::paint::material::retained_material_matches()
+    // Retained shaders read clips from uniforms only.
+    crate::paint::clip::vertex_clip().is_none()
+        && macroquad::retained::is_supported()
+        && crate::paint::material::retained_material_matches()
 }
 
 /// Axis-aligned bounds of a rectangle after a canvas transform.
@@ -310,6 +313,10 @@ impl Paint {
             rect.max(),
         ]
         .map(|point| color.new_vertex(&transform, &point, alpha));
+        let mut vertices = vertices;
+        if let Some(clip) = crate::paint::clip::vertex_clip() {
+            vertices.iter_mut().for_each(|vertex| clip.apply(vertex));
+        }
         const INDICES: [u16; 6] = [0, 1, 3, 0, 3, 2];
         let gl = unsafe { get_internal_gl() }.quad_gl;
         gl.texture(texture);
@@ -489,7 +496,8 @@ impl Shape {
             },
         }
         gl.draw_mode(DrawMode::Triangles);
-        if alpha >= 1. && origin == Vector::ZERO {
+        let clip = crate::paint::clip::vertex_clip();
+        if alpha >= 1. && origin == Vector::ZERO && clip.is_none() {
             gl.geometry(&self.buffers.vertices, &self.buffers.indices);
             return;
         }
@@ -514,6 +522,9 @@ impl Shape {
                         ..*vertex
                     }
                 }));
+            }
+            if let Some(clip) = clip {
+                moved.iter_mut().for_each(|vertex| clip.apply(vertex));
             }
             gl.geometry(moved, &self.buffers.indices);
         });

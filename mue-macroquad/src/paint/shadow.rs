@@ -384,7 +384,7 @@ fn draw_shape(paint: &Paint, shape: &ShadowShape, cache: ShadowCache, mask: &mut
     let b = shape.box_rect;
     let material = shadow_material(clip_depth);
     material.with(|| {
-        crate::paint::clip::apply_active_clip_uniforms(&material, None);
+        crate::paint::clip::apply_clip_uniforms(material.material());
         material.set_uniform("rect", vec4(rect.x, rect.y, rect.right(), rect.bottom()));
         material.set_uniform("box", vec4(b.x, b.y, b.right(), b.bottom()));
         material.set_uniform("sigma", shape.sigma);

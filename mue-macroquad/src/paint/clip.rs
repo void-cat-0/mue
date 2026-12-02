@@ -3,16 +3,21 @@
 //! A clip is a material scope: it replaces the current pipeline with an alpha
 //! mask while the subtree draws. Retained geometry is used only while the current
 //! material has a matching retained shader; otherwise nodes draw immediate geometry.
+//!
+//! While mue batches (see [`crate::paint::material::begin_batching`]), the
+//! innermost rounded clip under an axis-aligned transform is not a uniform:
+//! immediate geometry carries it in its vertices. Siblings with their own
+//! rounded clips (cards in a grid, say) then share one draw call, and only
+//! the clips around them (a list's edge fade) select a material.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use macroquad::{math::vec4, retained::RetainedMaterial};
 use mue_core::prop::PropValue;
 
 use crate::{
-    math::{Rect, Vector, model_matrix},
+    math::{Matrix, Rect, Vector, model_matrix},
     paint::current_transform,
-    paint::material::UiMaterial,
 };
 
 const TAU: f32 = std::f32::consts::TAU;
@@ -43,17 +48,58 @@ struct ClipMask {
 
 #[derive(Clone)]
 struct ClipMaterials {
-    immediate: UiMaterial,
+    /// The batch pipeline with this many uniform clips.
+    immediate: macroquad::material::Material,
+    /// The retained partner of the same clips, all as uniforms.
     retained: Option<RetainedMaterial>,
 }
 
+/// A rounded clip carried by vertices: its rectangle in window space (the
+/// space of `v_pos`) and corner radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct VertexClip {
+    pub rect: Rect,
+    pub radius: f32,
+}
+
+impl VertexClip {
+    /// Whether `rect` lies inside this clip's rounded shape, so the clip
+    /// does nothing to geometry clipped to `rect`.
+    fn contains(self, rect: Rect) -> bool {
+        let inset = 0.01;
+        let rect = Rect::new(rect.x + inset, rect.y + inset, rect.w - 2. * inset, rect.h - 2. * inset);
+        [rect.min(), rect.max(), Vector::new(rect.right(), rect.y), Vector::new(rect.x, rect.bottom())]
+            .into_iter()
+            .all(|corner| contains_rounded(self.rect, self.radius, corner))
+    }
+
+    /// Put this clip in `vertex` (see the batch vertex shader).
+    pub(crate) fn apply(self, vertex: &mut macroquad::models::Vertex) {
+        let r = self.rect;
+        let radius = (self.radius * 4.).round().max(0.);
+        vertex.normal = vec4(r.x, r.y, r.right(), radius * 16.);
+        vertex.position.z = r.bottom();
+    }
+}
+
 mue_core::local! {
+    /// Every clip around the subtree drawing now, outermost first.
     static CLIP_STACK: RefCell<Vec<ClipMask>> = const { RefCell::new(Vec::new()) };
+    /// Set when immediate geometry carries the last clip of the stack in
+    /// its vertices instead of a uniform.
+    static VERTEX_CLIP: Cell<Option<VertexClip>> = const { Cell::new(None) };
     static CLIP_MATERIALS: RefCell<Vec<Option<ClipMaterials>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Every clip around the current subtree: custom materials apply all of
+/// them as uniforms.
 pub(crate) fn active_clip_depth() -> usize {
     CLIP_STACK.with_borrow(|stack| stack.len())
+}
+
+/// The clip immediate geometry should carry in its vertices, if any.
+pub(crate) fn vertex_clip() -> Option<VertexClip> {
+    VERTEX_CLIP.get()
 }
 
 pub(crate) fn clip_uniforms(depth: usize) -> Vec<macroquad::miniquad::UniformDesc> {
@@ -92,8 +138,11 @@ pub(crate) fn clip_shader_helpers(depth: usize) -> String {
     source
 }
 
-pub(crate) fn apply_active_clip_uniforms(
-    immediate: &UiMaterial,
+/// Upload the first `depth` clips to the immediate material and all of
+/// them to the retained one.
+fn apply_active_clip_uniforms(
+    immediate: &macroquad::material::Material,
+    depth: usize,
     retained: Option<&RetainedMaterial>,
 ) {
     CLIP_STACK.with_borrow(|stack| {
@@ -103,9 +152,11 @@ pub(crate) fn apply_active_clip_uniforms(
             let inverse_name = format!("clip_inverse_{index}");
             let shape = vec4(clip.shape[0], clip.shape[1], clip.shape[2], clip.shape[3]);
             let data = vec4(clip.data[0], clip.data[1], clip.data[2], clip.data[3]);
-            immediate.set_uniform(&shape_name, shape);
-            immediate.set_uniform(&data_name, data);
-            immediate.set_uniform(&inverse_name, clip.inverse);
+            if index < depth {
+                immediate.set_uniform(&shape_name, shape);
+                immediate.set_uniform(&data_name, data);
+                immediate.set_uniform(&inverse_name, clip.inverse);
+            }
             if let Some(retained) = retained {
                 retained.set_vec4(&shape_name, shape);
                 retained.set_vec4(&data_name, data);
@@ -141,7 +192,7 @@ fn clip_material(depth: usize) -> ClipMaterials {
                 fragment.push_str(CLIP_FRAGMENT_SUFFIX);
                 let retained = RetainedMaterial::new(&fragment, &uniforms, &[]);
                 let immediate =
-                    UiMaterial::new(&fragment, uniforms, Vec::new()).expect("clip material");
+                    crate::paint::material::load_batch_material(depth, uniforms).expect("clip material");
                 ClipMaterials {
                     immediate,
                     retained,
@@ -151,24 +202,66 @@ fn clip_material(depth: usize) -> ClipMaterials {
     })
 }
 
-struct ClipStackGuard;
+struct ClipStackGuard {
+    /// The vertex clip this one replaced, restored to the stack.
+    replaced: Option<ClipMask>,
+    vertex: Option<VertexClip>,
+}
 
 impl Drop for ClipStackGuard {
     fn drop(&mut self) {
         CLIP_STACK.with_borrow_mut(|stack| {
             stack.pop();
+            if let Some(replaced) = self.replaced.take() {
+                stack.push(replaced);
+            }
         });
+        VERTEX_CLIP.set(self.vertex);
     }
 }
 
-fn with_clip_mask<R>(clip: ClipMask, draw: impl FnOnce() -> R) -> R {
-    CLIP_STACK.with_borrow_mut(|stack| stack.push(clip));
-    let _stack_guard = ClipStackGuard;
-    let depth = active_clip_depth();
+/// Draw inside `clip`. `vertex` is the same clip as vertices can carry it,
+/// when it is a rounded rectangle under an axis-aligned transform.
+fn with_clip_mask<R>(clip: ClipMask, vertex: Option<VertexClip>, draw: impl FnOnce() -> R) -> R {
+    let vertex = vertex.filter(|_| crate::paint::material::batching());
+    let outer = VERTEX_CLIP.get();
+    // A vertex clip inside the outer vertex clip's shape makes the outer
+    // one redundant: it takes its place, and the uniforms stay the same.
+    let replace = matches!((vertex, outer), (Some(inner), Some(outer)) if outer.contains(inner.rect));
+    let replaced = CLIP_STACK.with_borrow_mut(|stack| {
+        let replaced = if replace { stack.pop() } else { None };
+        stack.push(clip);
+        replaced
+    });
+    VERTEX_CLIP.set(vertex);
+    let _stack_guard = ClipStackGuard { replaced, vertex: outer };
+    let depth = active_clip_depth() - usize::from(vertex.is_some());
+    if depth == 0 {
+        return crate::paint::material::with_default_material(draw);
+    }
     let materials = clip_material(depth);
-    let retained = materials.retained.clone();
-    apply_active_clip_uniforms(&materials.immediate, retained.as_ref());
-    materials.immediate.with_retained(retained, draw)
+    let retained = if vertex.is_none() { materials.retained.clone() } else { None };
+    apply_active_clip_uniforms(&materials.immediate, depth, retained.as_ref());
+    crate::paint::material::with_material_and_retained(&materials.immediate, retained, draw)
+}
+
+/// The clip as vertices carry it, when `transform` only scales (evenly) and
+/// moves.
+fn vertex_clip_for(transform: Matrix, rect: Rect, radius: f32) -> Option<VertexClip> {
+    let c = transform.to_cols_array();
+    let (sx, sy) = (c[0], c[4]);
+    let axis_aligned = c[1].abs() < 1e-6
+        && c[3].abs() < 1e-6
+        && c[2].abs() < 1e-9
+        && c[5].abs() < 1e-9
+        && (c[8] - 1.).abs() < 1e-6;
+    if !axis_aligned || sx <= 0. || (sx - sy).abs() > sx.max(sy) * 1e-3 {
+        return None;
+    }
+    Some(VertexClip {
+        rect: Rect::new(rect.x * sx + c[6], rect.y * sy + c[7], rect.w * sx, rect.h * sy),
+        radius: radius * sx,
+    })
 }
 
 /// Draw a subtree clipped to a rounded rect.
@@ -197,6 +290,7 @@ pub fn with_clip_radius<R>(rect: Rect, radius: f32, draw: impl FnOnce() -> R) ->
             shape: [0., radius, 0., 0.],
             inverse: model_matrix(inverse),
         },
+        vertex_clip_for(transform, rect, radius),
         draw,
     )
 }
@@ -220,6 +314,7 @@ pub fn with_clip_fade<R>(rect: Rect, fade: EdgeFade, draw: impl FnOnce() -> R) -
             shape: [if fade.vertical { 2. } else { 3. }, fade.start.max(0.), fade.end.max(0.), 0.],
             inverse: model_matrix(inverse),
         },
+        None,
         draw,
     )
 }
@@ -373,6 +468,7 @@ pub(crate) fn with_clip_sector<R>(rect: Rect, sector: Sector, draw: impl FnOnce(
             shape: [1., sector.start, sector.end, feather],
             inverse: model_matrix(inverse),
         },
+        None,
         draw,
     )
 }

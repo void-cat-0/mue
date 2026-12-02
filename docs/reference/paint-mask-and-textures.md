@@ -39,6 +39,25 @@ fn meter_track(ctx: NodeContext) -> Node {
 
 `Layout` also publishes the resolved `border` and `padding` widths as `ReadSignal<Edges>`, so a custom node can draw inside its content box with `rect.get().deflate(border.get()).deflate(padding.get())`.
 
+## Draw calls
+
+While the App renders, mue's immediate geometry goes through one batch
+pipeline, which samples up to eight textures per draw call (glyph atlas
+pages, images, shadow masks) and carries the innermost rounded clip in each
+vertex. A screen of cards with rounded corners, covers, and text then takes
+a handful of draw calls instead of a few per card. What still starts a new
+one:
+
+- a custom material (`UiMaterial`, `shader_box`) or a clip that is not a
+  rounded rectangle under an axis-aligned transform (an edge fade, a sector,
+  a rotated card), whose uniforms differ from the previous draw;
+- a ninth texture, or a different scissor (`overflow: hidden` without a
+  corner radius, scroll viewports), viewport, or render target.
+
+A rounded clip inside another rounded clip replaces it when it lies wholly
+inside the outer one's shape; otherwise the outer one becomes a uniform for
+that subtree. `last_frame_stats().draw_calls` shows the result.
+
 ## Background paint and shadows
 
 `use_background` caches CPU `Shapes` through `Paint::build` in local

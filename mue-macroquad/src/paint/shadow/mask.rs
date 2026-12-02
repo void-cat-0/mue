@@ -282,7 +282,7 @@ impl ShadowMaskState {
             // before being resized/reused. It is never handed to callers.
             let texture = Texture2D::from_miniquad_texture(texture);
             material.with(|| {
-                crate::paint::clip::apply_active_clip_uniforms(&material, None);
+                crate::paint::clip::apply_clip_uniforms(material.material());
                 material.set_uniform("rect", vec4(rect.x, rect.y, rect.right(), rect.bottom()));
                 let b = shape.box_rect;
                 material.set_uniform("box", vec4(b.x, b.y, b.right(), b.bottom()));

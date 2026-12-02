@@ -85,6 +85,170 @@ void main() {
 }
 "#;
 
+/// How many textures one batched draw call samples (GLES 2 guarantees 8
+/// texture units).
+pub(crate) const BATCH_TEXTURE_SLOTS: usize = 8;
+
+/// Vertex shader of mue's batch pipelines: [`UI_VERTEX`] plus a texture slot
+/// and an optional rounded clip carried by each vertex.
+///
+/// A vertex's clip rectangle (in the space of `v_pos`) is
+/// `normal.x, normal.y` to `normal.z, position.z`; an empty one (all zero,
+/// as macroquad's own vertices are) clips nothing. `normal.w` holds the
+/// corner radius in quarter pixels times 16, plus the texture slot the
+/// batcher adds.
+const BATCH_VERTEX: &str = r#"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+attribute vec4 normal;
+
+varying highp vec2 v_pos_h;
+varying highp float v_pos_w;
+varying mediump vec2 v_uv;
+varying lowp vec4 v_color;
+varying highp vec4 v_clip;
+varying highp float v_radius;
+varying mediump float v_slot;
+
+uniform mat4 Model;
+uniform mat4 Projection;
+
+void main() {
+    vec4 world = Model * vec4(position.xy, 0.0, 1.0);
+    gl_Position = Projection * world;
+    v_pos_h = world.xy;
+    v_pos_w = world.w;
+    v_uv = texcoord;
+    v_color = color0 / 255.0;
+    v_clip = vec4(normal.xyz, position.z);
+    v_slot = mod(normal.w, 16.0);
+    v_radius = floor(normal.w / 16.0) * 0.25;
+}
+"#;
+
+/// The fragment shader of the batch pipeline inside `depth` clips given
+/// by uniforms (the innermost rounded clip may come from the vertices).
+pub(crate) fn batch_fragment(depth: usize) -> String {
+    let mut source = String::from(
+        "#version 100\nprecision highp float;\n\nvarying highp vec2 v_pos;\nvarying mediump vec2 v_uv;\nvarying lowp vec4 v_color;\nvarying highp vec4 v_clip;\nvarying highp float v_radius;\nvarying mediump float v_slot;\nuniform sampler2D Texture;\n",
+    );
+    for slot in 1..BATCH_TEXTURE_SLOTS {
+        source.push_str(&format!("uniform sampler2D Tex{slot};\n"));
+    }
+    if depth > 0 {
+        source.push_str(&crate::paint::clip::clip_shader_helpers(depth));
+    }
+    // GLSL ES 1.0 indexes samplers only with constants: a chain of tests.
+    source.push_str("vec4 sample_slot() {\n    if (v_slot < 0.5) return texture2D(Texture, v_uv);\n");
+    for slot in 1..BATCH_TEXTURE_SLOTS - 1 {
+        source.push_str(&format!(
+            "    if (v_slot < {}.5) return texture2D(Tex{slot}, v_uv);\n",
+            slot
+        ));
+    }
+    source.push_str(&format!(
+        "    return texture2D(Tex{}, v_uv);\n}}\n",
+        BATCH_TEXTURE_SLOTS - 1
+    ));
+    source.push_str(
+        "float vertex_clip(vec2 p) {\n    if (v_clip.z <= v_clip.x) return 1.0;\n    vec2 half_size = (v_clip.zw - v_clip.xy) * 0.5;\n    vec2 q = abs(p - v_clip.xy - half_size) - half_size + vec2(v_radius);\n    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - v_radius;\n    return 1.0 - smoothstep(-0.5, 0.5, d);\n}\n",
+    );
+    source.push_str("void main() {\n    gl_FragColor = sample_slot() * v_color;\n    gl_FragColor.a *= vertex_clip(v_pos)");
+    if depth > 0 {
+        source.push_str(" * combined_clip_mask(v_pos)");
+    }
+    source.push_str(";\n}\n");
+    macroquad::retained::with_screen_position(&source)
+}
+
+/// Build the batch pipeline for `depth` uniform clips (`uniforms` are
+/// theirs) and let it sample [`BATCH_TEXTURE_SLOTS`] textures per draw call.
+pub(crate) fn load_batch_material(depth: usize, uniforms: Vec<UniformDesc>) -> Result<Material, Error> {
+    let material = load_material(
+        ShaderSource::Glsl {
+            vertex: BATCH_VERTEX,
+            fragment: &batch_fragment(depth),
+        },
+        MaterialParams {
+            pipeline_params: ui_pipeline_params(),
+            uniforms,
+            textures: (1..BATCH_TEXTURE_SLOTS).map(|slot| format!("Tex{slot}")).collect(),
+        },
+    )?;
+    let gl = unsafe { get_internal_gl() }.quad_gl;
+    let previous = gl.get_pipeline();
+    gl_use_material(&material);
+    let pipeline = gl.get_pipeline().expect("material pipeline");
+    gl.pipeline(previous);
+    gl.set_texture_slots(pipeline, BATCH_TEXTURE_SLOTS);
+    Ok(material)
+}
+
+mue_core::local! {
+    /// The batch pipeline outside clips, built on first use (`None` if it
+    /// failed to compile).
+    static BATCH: std::cell::OnceCell<Option<(Material, GlPipeline)>> = const { std::cell::OnceCell::new() };
+}
+
+/// Draw mue's own geometry with the batch pipeline: until [`end_batching`],
+/// it replaces macroquad's default triangle pipeline. Returns false when
+/// the pipeline is unavailable (and nothing changed).
+pub(crate) fn begin_batching() -> bool {
+    let pipeline = BATCH.with(|batch| {
+        batch
+            .get_or_init(|| match load_batch_material(0, Vec::new()) {
+                Ok(material) => {
+                    let gl = unsafe { get_internal_gl() }.quad_gl;
+                    let previous = gl.get_pipeline();
+                    gl_use_material(&material);
+                    let pipeline = gl.get_pipeline().expect("material pipeline");
+                    gl.pipeline(previous);
+                    Some((material, pipeline))
+                }
+                Err(error) => {
+                    macroquad::miniquad::warn!("mue: no batch pipeline ({error:?})");
+                    None
+                }
+            })
+            .as_ref()
+            .map(|(_, pipeline)| *pipeline)
+    });
+    let Some(pipeline) = pipeline else {
+        return false;
+    };
+    unsafe { get_internal_gl() }.quad_gl.set_default_pipeline(Some(pipeline));
+    true
+}
+
+/// Go back to macroquad's default pipeline; see [`begin_batching`].
+pub(crate) fn end_batching() {
+    unsafe { get_internal_gl() }.quad_gl.set_default_pipeline(None);
+}
+
+/// Whether [`begin_batching`] is in effect, so vertices may carry clips.
+pub(crate) fn batching() -> bool {
+    unsafe { get_internal_gl() }.quad_gl.default_pipeline().is_some()
+}
+
+fn ui_pipeline_params() -> PipelineParams {
+    PipelineParams {
+        color_blend: Some(BlendState::new(
+            Equation::Add,
+            BlendFactor::Value(BlendValue::SourceAlpha),
+            BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+        )),
+        // "Over" for alpha too, so a window cleared opaque stays opaque
+        // under translucent draws.
+        alpha_blend: Some(BlendState::new(
+            Equation::Add,
+            BlendFactor::One,
+            BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+        )),
+        ..Default::default()
+    }
+}
+
 /// A fragment-shader material for mue's immediate Shapes draws.
 ///
 /// The fragment shader can declare v_pos, v_uv, and v_color; the vertex shader
@@ -129,21 +293,7 @@ fn load_ui_material(
             fragment: &fragment,
         },
         MaterialParams {
-            pipeline_params: PipelineParams {
-                color_blend: Some(BlendState::new(
-                    Equation::Add,
-                    BlendFactor::Value(BlendValue::SourceAlpha),
-                    BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
-                )),
-                // "Over" for alpha too, so a window cleared opaque stays opaque
-                // under translucent draws.
-                alpha_blend: Some(BlendState::new(
-                    Equation::Add,
-                    BlendFactor::One,
-                    BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
-                )),
-                ..Default::default()
-            },
+            pipeline_params: ui_pipeline_params(),
             uniforms,
             textures,
         },
@@ -299,15 +449,6 @@ impl UiMaterial {
         self.set_uniform("u_dpi", macroquad::window::screen_dpi_scale());
     }
 
-    /// Bind the matching retained shader for a built-in clip scope.
-    pub(crate) fn with_retained<R>(
-        &self,
-        retained: Option<RetainedMaterial>,
-        f: impl FnOnce() -> R,
-    ) -> R {
-        let _guard = MaterialGuard::enter(&self.material, retained);
-        f()
-    }
 }
 
 /// A value that can be uploaded to a material uniform.
@@ -329,6 +470,29 @@ macro_rules! impl_uniform_value {
 }
 
 impl_uniform_value!(f32, i32, Vec2, Vec3, Vec4, Mat4);
+
+/// Draw f with `material` and its retained partner, restoring both after.
+pub(crate) fn with_material_and_retained<R>(
+    material: &Material,
+    retained: Option<RetainedMaterial>,
+    f: impl FnOnce() -> R,
+) -> R {
+    let _guard = MaterialGuard::enter(material, retained);
+    f()
+}
+
+/// Draw f with no material (the default pipeline) and no retained partner,
+/// restoring both after.
+pub(crate) fn with_default_material<R>(f: impl FnOnce() -> R) -> R {
+    let previous = unsafe { get_internal_gl() }.quad_gl.get_pipeline();
+    gl_use_default_material();
+    let previous_retained = ACTIVE_RETAINED.with(|active| active.replace(None));
+    let _guard = MaterialGuard {
+        previous,
+        previous_retained,
+    };
+    f()
+}
 
 /// Draw f with material, restoring the previous pipeline afterwards.
 /// Text and shape nodes fall back to immediate geometry; arbitrary macroquad

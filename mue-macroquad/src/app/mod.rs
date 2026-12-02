@@ -533,6 +533,14 @@ impl App {
     fn render_scene(&mut self, frame: SceneFrame) -> Result<()> {
         self.prepare_scene(frame, true)?;
         let started = stats::now();
+        // mue's geometry draws with the batch pipeline for the frame.
+        struct Batching;
+        impl Drop for Batching {
+            fn drop(&mut self) {
+                crate::paint::material::end_batching();
+            }
+        }
+        let _batching = crate::paint::material::begin_batching().then_some(Batching);
         let roots = &self.layout.roots;
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
         let draw_normal = |scene, sample| {
