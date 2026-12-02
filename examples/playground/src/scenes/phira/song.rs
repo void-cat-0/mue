@@ -1348,7 +1348,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                             .suggestions(suggestions.iter().cloned())
                             .max(12)
                             .size(ControlSize::Lg)
-                            .style(style! { border-color: {paper(0.12)}; background: {dim(0.35)}; color: #ffffff; }),
+                            .style(style! { border-color: {paper(0.12)}; background: {dim(0.35)}; color: #ffffff; border-radius: {u(0.01)}; min-height: {u(0.085)}; }),
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
                         caption(t("chart_info", "intro")),

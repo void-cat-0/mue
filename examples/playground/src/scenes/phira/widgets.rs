@@ -615,7 +615,7 @@ pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind:
                 .kind(kind)
                 .placeholder(placeholder)
                 .variant(InputVariant::Unstyled)
-                .style(style! { flex: 1; min-width: 0px; color: #ffffff; })
+                .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
                 .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
         )
         .into_node()
