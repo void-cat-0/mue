@@ -276,7 +276,8 @@ uniform highp mat4 inverse_model;
 const SHADOW_FRAGMENT_SUFFIX: &str = r#"
 void main() {
     float clip = combined_clip_mask(v_pos);
-    vec2 local = (inverse_model * vec4(v_pos, 0.0, 1.0)).xy;
+    vec4 local_h = inverse_model * vec4(v_pos, 0.0, 1.0);
+    vec2 local = local_h.xy / local_h.w;
     float cut = roundedBoxCutout(box.xy, box.zw, local, box_radius);
     if (clip == 0.0 || cut == 0.0) {
         gl_FragColor = vec4(color.rgb, 0.0);

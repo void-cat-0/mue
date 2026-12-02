@@ -55,12 +55,20 @@ pub const GLOBAL_UNIFORMS: [(&str, UniformType); 4] = [
 /// v_pos is the position after Model, i.e. macroquad's global UI space.
 /// Phira's pos0 = position.xy assumes vertices are already global; mue keeps
 /// vertices local and applies Model, so a material must use this varying.
+///
+/// Under a perspective transform the position after Model is homogeneous,
+/// and only its division by w is the point on screen. A varying of the
+/// divided point would be interpolated wrongly (GLSL ES 1.0 has no
+/// `noperspective`), so the shader passes the homogeneous parts, and each
+/// fragment shader's `varying .. v_pos;` declaration is rewritten into a
+/// macro that divides them (see [`UiMaterial::new`]).
 pub const UI_VERTEX: &str = r#"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
 
-varying highp vec2 v_pos;
+varying highp vec2 v_pos_h;
+varying highp float v_pos_w;
 varying lowp vec2 v_uv;
 varying lowp vec4 v_color;
 
@@ -70,7 +78,8 @@ uniform mat4 Projection;
 void main() {
     vec4 world = Model * vec4(position, 1.0);
     gl_Position = Projection * world;
-    v_pos = world.xy;
+    v_pos_h = world.xy;
+    v_pos_w = world.w;
     v_uv = texcoord;
     v_color = color0 / 255.0;
 }
@@ -113,10 +122,11 @@ fn load_ui_material(
     uniforms: Vec<UniformDesc>,
     textures: Vec<String>,
 ) -> Result<Material, Error> {
+    let fragment = macroquad::retained::with_screen_position(fragment);
     load_material(
         ShaderSource::Glsl {
             vertex: UI_VERTEX,
-            fragment,
+            fragment: &fragment,
         },
         MaterialParams {
             pipeline_params: PipelineParams {

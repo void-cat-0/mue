@@ -90,7 +90,8 @@ uniform sampler2D Texture;
 
 const SAMPLE_FRAGMENT_SUFFIX: &str = r#"
 void main() {
-    vec2 point = (inverse_model * vec4(v_pos, 0.0, 1.0)).xy;
+    vec4 point_h = inverse_model * vec4(v_pos, 0.0, 1.0);
+    vec2 point = point_h.xy / point_h.w;
     float factor = roundedBoxCutout(box.xy, box.zw, point, box_radius);
     vec2 uv = (point - rect.xy - mask_bounds.xy) / mask_bounds.zw;
     uv.y = 1.0 - uv.y;
