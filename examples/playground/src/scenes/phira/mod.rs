@@ -553,6 +553,17 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
 /// a white pill whose leading edge moves in 0.24 s and trailing edge in
 /// 0.35 s, and content that slides 0.06 units while it cross-fades.
 pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: impl Fn(usize) -> Node) -> Node {
+    tabs_view_with_header(selected, labels, None, content)
+}
+
+/// [`tabs_view`] with `header` fixed at the top of the content panel: it
+/// stays in place while the tabs' contents slide past under it.
+pub fn tabs_view_with_header(
+    selected: Signal<usize>,
+    labels: Vec<Prop<Rc<str>>>,
+    header: Option<Node>,
+    content: impl Fn(usize) -> Node,
+) -> Node {
     let count = labels.len();
     let upper = Anim::new(selected.get_untracked() as f32 * 0.125);
     let lower = Anim::new(selected.get_untracked() as f32 * 0.125 + 0.125);
@@ -669,8 +680,11 @@ pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: i
             border-radius: {u(0.005)};
             background: {shade(0.4)};
         })
-        .style(style! { left: {u(0.3)}; top: {u(0.15)}; width: {u(1.67)}; bottom: {u(0.03)}; })
-        .children(panels);
+        .style(style! { left: {u(0.3)}; top: {u(0.15)}; width: {u(1.67)}; bottom: {u(0.03)}; flex-direction: column; })
+        .children((
+            header.unwrap_or_else(|| flexbox().into_node()),
+            flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children(panels),
+        ));
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((column, panel))
@@ -936,10 +950,13 @@ fn screens() -> Node {
         let shown = page_shown(which);
         // Every page is built once and keeps its state; hidden pages take
         // no space, input, or drawing.
+        // Only the page on top takes input: a page sliding away under the
+        // next one cannot be pressed.
+        let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&which));
         flexbox()
             .style(style! {
                 position: absolute; inset: 0px;
-                pointer-events: box-none;
+                pointer-events: {on_top.map(|top| if top { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })};
                 display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
             })
             .children(build())

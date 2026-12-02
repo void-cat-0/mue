@@ -15,7 +15,7 @@ use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
-use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, tabs_view, u};
+use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, tabs_view_with_header, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -198,18 +198,21 @@ fn local_list(library: Library) -> ReadSignal<Rc<[Rc<Chart>]>> {
 /// A page of charts and how many there are in all.
 type ChartPage = Load<(Rc<[Rc<Chart>]>, u64)>;
 
-/// One online tab's current page, fetched again when its page, order, or
-/// search changes.
-fn online_page(library: Library, tab: usize) -> Signal<ChartPage> {
-    let state = signal(Load::Loading);
-    let request = computed(move |_| {
+/// One online tab's charts, a page at a time: the first page is fetched
+/// again when the order or search changes, and `library.pages[tab]` asks
+/// for more (see [`grid`], which bumps it near the end of the list). The
+/// second signal is set while a further page loads.
+fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>) {
+    let state: Signal<ChartPage> = signal(Load::Loading);
+    let more = signal(false);
+    // What the list is of: a change starts again from the first page.
+    let query = computed(move |_| {
         if library.tab.get() != tab {
             return None;
         }
-        let page = library.pages[tab].get();
         let retry = library.retry.get();
         let path = if tab == 4 {
-            format!("/chart/popular?page={}&pageNum={PER_PAGE}", page + 1)
+            "/chart/popular?".to_string()
         } else {
             let order = library.order[1].get().api();
             let order = if library.descending(1) { format!("-{order}") } else { order.to_string() };
@@ -222,45 +225,77 @@ fn online_page(library: Library, tab: usize) -> Signal<ChartPage> {
                     _ => format!("%{b:02X}"),
                 })
                 .collect();
-            format!(
-                "/chart?type={}&order={order}&search={search}&division=regular&page={}&pageNum={PER_PAGE}",
-                tab - 1,
-                page + 1
-            )
+            format!("/chart?type={}&order={order}&search={search}&division=regular&", tab - 1)
         };
         Some((path, retry))
     });
-    let fetched = Rc::new(std::cell::RefCell::new(None::<String>));
-    watch(request, move |request| {
-        let Some((path, _)) = request.get_clone() else { return };
-        if fetched.borrow().as_deref() == Some(path.as_str()) {
-            return;
-        }
-        *fetched.borrow_mut() = Some(path.clone());
-        state.set(Load::Loading);
-        let fetched = fetched.clone();
-        let url = path.clone();
-        net::get(&url, move |result: Result<ApiPage<data::ApiChart>, String>| {
-            // A newer request replaced this one.
-            if fetched.borrow().as_deref() != Some(path.as_str()) {
+    let current = Rc::new(std::cell::RefCell::new(None::<(String, u32)>));
+    {
+        let current = current.clone();
+        watch(query, move |query| {
+            let Some(query) = query.get_clone() else { return };
+            if current.borrow().as_ref() == Some(&query) {
                 return;
             }
-            let _ = state.try_set(match result {
-                Ok(page) => {
-                    let charts: Rc<[Rc<Chart>]> = page.results.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
+            *current.borrow_mut() = Some(query);
+            state.set(Load::Loading);
+            more.set(false);
+            // A new list: its first page (a changed page also fetches).
+            if library.pages[tab].get_untracked() == 0 {
+                library.pages[tab].set(u64::MAX);
+            }
+            library.pages[tab].set(0);
+        });
+    }
+    let fetched = Rc::new(std::cell::Cell::new(None::<u64>));
+    watch(*library.pages[tab], move |page| {
+        let page = page.get();
+        let Some((query, _)) = current.borrow().clone() else { return };
+        if page == u64::MAX || fetched.get() == Some(page) && page > 0 {
+            return;
+        }
+        fetched.set(Some(page));
+        if page > 0 {
+            more.set(true);
+        }
+        let current = current.clone();
+        let fetched = fetched.clone();
+        let asked = query.clone();
+        net::get(&format!("{query}page={}&pageNum={PER_PAGE}", page + 1), move |result: Result<ApiPage<data::ApiChart>, String>| {
+            // The list changed meanwhile.
+            if current.borrow().as_ref().map(|(q, _)| q) != Some(&asked) {
+                return;
+            }
+            let _ = more.try_set(false);
+            match result {
+                Ok(fresh) => {
+                    let charts: Vec<Rc<Chart>> = fresh.results.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
                     data::remember(charts.iter().cloned());
-                    let _ = library.totals[tab].try_set(page.count);
-                    Load::Ready((charts, page.count))
+                    let _ = library.totals[tab].try_set(fresh.count);
+                    let before: Vec<Rc<Chart>> = match (page, state.get_clone_untracked()) {
+                        (0, _) => Vec::new(),
+                        (_, Load::Ready((list, _))) => list.to_vec(),
+                        _ => Vec::new(),
+                    };
+                    let all: Rc<[Rc<Chart>]> = before.into_iter().chain(charts).collect();
+                    let _ = state.try_set(Load::Ready((all, fresh.count)));
+                    if page == 0 {
+                        library.restart(tab);
+                    }
                 }
                 Err(error) => {
-                    *fetched.borrow_mut() = None;
-                    Load::Failed(error.into())
+                    if page == 0 {
+                        let _ = state.try_set(Load::Failed(error.into()));
+                    } else {
+                        // Try that page again the next time the end comes near.
+                        fetched.set(None);
+                        super::note(error);
+                    }
                 }
-            });
-            library.restart(tab);
+            }
         });
     });
-    state
+    (state, more)
 }
 
 /// One chart card.
@@ -398,43 +433,8 @@ fn skeleton_card() -> Node {
         .into_node()
 }
 
-/// Back and forward through an online tab's pages, with "2 / 409".
-fn pager(library: Library, tab: usize, size: f32) -> Node {
-    let page = library.pages[tab];
-    let pages = library.totals[tab].map(|t| t.div_ceil(PER_PAGE).max(1));
-    let step = move |delta: i64| {
-        move || {
-            let next = (page.get_untracked() as i64 + delta).clamp(0, pages.get_untracked() as i64 - 1) as u64;
-            page.set(next);
-        }
-    };
-    let arrow = |name: &'static str, enabled: ReadSignal<bool>, action: Box<dyn Fn()>| {
-        card()
-            .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-            .width(u(size))
-            .height(u(size))
-            .background(enabled.map(|on| if on { shade(0.4) } else { shade(0.15) }))
-            .on_activate(action)
-            .children(icon(name, size * 0.45, enabled.map(|on| ink(if on { 0.95 } else { 0.3 }))))
-            .into_node()
-    };
-    flexbox()
-        .style(style! { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; })
-        .style(style! { gap: {u(size * 0.2)}; })
-        .children((
-            arrow("chevron-left", page.map(|p| p > 0), Box::new(step(-1))),
-            label(computed(move |_| Rc::<str>::from(format!("{} / {}", page.get() + 1, pages.get()))), size * 6.)
-                .color(ink(0.8))
-                .style(style! { text-align: center; })
-                .width(u(size * 1.8)),
-            arrow("chevron-right", computed(move |_| page.get() + 1 < pages.get()), Box::new(step(1))),
-        ))
-        .into_node()
-}
-
-/// The row over the grid: the quick filters the Display settings show,
 /// how many charts match, and (online) the page.
-fn filter_row(library: Library, tab: usize, count: ReadSignal<Option<u64>>) -> Node {
+fn filter_row(library: Library, count: ReadSignal<Option<u64>>) -> Node {
     let show = library.show;
     let levels = CLASSES
         .iter()
@@ -462,7 +462,6 @@ fn filter_row(library: Library, tab: usize, count: ReadSignal<Option<u64>>) -> N
             )
             .color(ink(0.6))
             .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
-            when(count.map(move |c| tab != 0 && c.is_some_and(|c| c > PER_PAGE)), move || pager(library, tab, 0.056)),
         ))
         .into_node()
 }
@@ -493,12 +492,10 @@ fn grid(library: Library, tab: usize) -> Node {
     let wrap = || flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(u(0.01),)}; });
     if tab == 0 {
         let list = local_list(library);
-        let count = list.map(|l| Some(l.len() as u64));
         let is_empty = list.map(|l| l.is_empty());
         return flexbox()
             .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
             .children((
-                filter_row(library, tab, count),
                 flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
                     fade_scroll().style(style! { position: absolute; inset: 0px; }).children(wrap().children(cards(library, tab, list))),
                     when(is_empty, move || empty(library)),
@@ -506,12 +503,13 @@ fn grid(library: Library, tab: usize) -> Node {
             ))
             .into_node();
     }
-    let page = online_page(library, tab);
+    let (page, more) = online_page(library, tab);
     let list = computed(move |_| match page.get_clone() {
         Load::Ready((charts, _)) => charts.iter().filter(|c| library.passes(c)).cloned().collect(),
         _ => Rc::from([]),
     });
     let count = page.map(|p| p.ready().map(|(_, count)| *count));
+    let loaded = page.map(|p| p.ready().map_or(0, |(charts, _)| charts.len() as u64));
     let loading = page.map(|p| matches!(p, Load::Loading));
     let failed = page.map(|p| match p {
         Load::Failed(error) => Some(error),
@@ -521,17 +519,24 @@ fn grid(library: Library, tab: usize) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
         .children((
-            filter_row(library, tab, count),
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
                 fade_scroll()
                     .style(style! { position: absolute; inset: 0px; display: {loading.map(|l| if l { Display::None } else { Display::Flex })}; })
+                    // Near the end, the next page: the list scrolls on
+                    // instead of being paged.
+                    .on_reach_end(600., move || {
+                        let has_more = count.get_untracked().is_some_and(|total| loaded.get_untracked() < total);
+                        if has_more && !more.get_untracked() {
+                            library.pages[tab].update(|page| *page += 1);
+                        }
+                    })
                     .children(
                         flexbox().style(style! { flex-direction: column; width: 100%; }).children((
                             wrap().children(cards(library, tab, list)),
-                            when(count.map(|c| c.is_some_and(|c| c > PER_PAGE)), move || {
+                            when(more, || {
                                 flexbox()
-                                    .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(u(0.02),)}; })
-                                    .children(pager(library, tab, 0.07))
+                                    .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(u(0.03),)}; })
+                                    .children(spinner().size(mue_components::system::ControlSize::Sm))
                             }),
                         )),
                     ),
@@ -778,6 +783,12 @@ pub fn view() -> Node {
         },
     };
     let selected = library.tab;
+    // The count beside the filter chips, for the tab shown.
+    let local = local_list(library);
+    let chart_count = computed(move |_| match library.tab.get() {
+        0 => Some(local.get_clone().len() as u64),
+        tab => Some(library.totals[tab].get()).filter(|&total| total > 0),
+    });
     watch(*selected, move |selected| library.restart(selected.get()));
     let s = super::shell();
     watch(*s.stack, move |stack| {
@@ -795,7 +806,7 @@ pub fn view() -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Library, 0, tabs_view(selected, tabs, move |tab| grid(library, tab))),
+            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count)), move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),
         ))
         .into_node()
