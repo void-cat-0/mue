@@ -474,11 +474,6 @@ impl Default for Shape {
     }
 }
 
-mue_core::local! {
-    /// Reused for vertices that are moved or faded on their way to the batch.
-    static MOVED_VERTICES: RefCell<Vec<Vertex>> = const { RefCell::new(Vec::new()) };
-}
-
 impl Shape {
     fn draw(&self, origin: Vector) {
         let alpha = render_alpha();
@@ -501,32 +496,24 @@ impl Shape {
             gl.geometry(&self.buffers.vertices, &self.buffers.indices);
             return;
         }
-        // Move the cached vertices to `origin` and scale their alpha for a
-        // fading subtree on the way. This is done here rather than with a
-        // model matrix, which would split batches under a clip material.
-        MOVED_VERTICES.with_borrow_mut(|moved| {
-            moved.clear();
-            let offset = macroquad::math::vec3(origin.x, origin.y, 0.);
-            if alpha >= 1. {
-                moved.extend(self.buffers.vertices.iter().map(|vertex| Vertex {
-                    position: vertex.position + offset,
-                    ..*vertex
-                }));
-            } else {
-                moved.extend(self.buffers.vertices.iter().map(|vertex| {
-                    let mut color = vertex.color;
-                    color[3] = (color[3] as f32 * alpha).round() as u8;
-                    Vertex {
-                        position: vertex.position + offset,
-                        color,
-                        ..*vertex
-                    }
-                }));
+        // Move the cached vertices to `origin`, scale their alpha for a
+        // fading subtree, and give them the vertex clip on their way into
+        // the batch. This is done here rather than with a model matrix,
+        // which would split batches under a clip material.
+        let offset = macroquad::math::vec3(origin.x, origin.y, 0.);
+        let fade = alpha < 1.;
+        gl.geometry_with(&self.buffers.vertices, &self.buffers.indices, |vertex| {
+            let mut vertex = Vertex {
+                position: vertex.position + offset,
+                ..*vertex
+            };
+            if fade {
+                vertex.color[3] = (vertex.color[3] as f32 * alpha).round() as u8;
             }
             if let Some(clip) = clip {
-                moved.iter_mut().for_each(|vertex| clip.apply(vertex));
+                clip.apply(&mut vertex);
             }
-            gl.geometry(moved, &self.buffers.indices);
+            vertex
         });
     }
 }
