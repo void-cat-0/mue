@@ -62,6 +62,27 @@ fn result() -> Signal<Option<(Record, Option<Record>)>> {
     RESULT.with(|r| *r)
 }
 
+mue::core::local! {
+    /// When the results screen began leaving (Proceed), if it is.
+    static LEAVING: Signal<Option<f32>> = Scope::null().run(|| signal(None));
+}
+
+fn leaving() -> Signal<Option<f32>> {
+    LEAVING.with(|l| *l)
+}
+
+const LEAVE_TIME: f32 = 0.45;
+
+/// Close the results screen: it fades out over the song screen, which
+/// shows again beneath it, then the play ends.
+fn leave_results() {
+    if leaving().get_untracked().is_some() {
+        return;
+    }
+    leaving().set(Some(now()));
+    animate_for(LEAVE_TIME + 0.1);
+}
+
 fn enter(phase: Phase) {
     play().update(|p| {
         if let Some(p) = p {
@@ -76,6 +97,7 @@ fn begin(chart: Rc<Chart>, practice: bool) {
     let notes = super::song::notes(&chart);
     let mods = super::song::mods().get_untracked();
     let rated = !practice && !super::song::UNRANKED.iter().any(|&k| mods[k]);
+    leaving().set(None);
     play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated, practice }));
     animate_for(LOADING + 0.5);
 }
@@ -94,7 +116,8 @@ pub fn start_practice(chart: Rc<Chart>) {
 /// (it has faded in). What lies below need not be drawn then.
 pub fn covering() -> ReadSignal<bool> {
     let state = play();
-    computed(move |_| state.get_clone().is_some_and(|p| progress(p.at, 0.35) >= 1.))
+    let leaving = leaving();
+    computed(move |_| leaving.get().is_none() && state.get_clone().is_some_and(|p| progress(p.at, 0.35) >= 1.))
 }
 
 /// Back: leave the play (or the results). False when nothing is open.
@@ -428,6 +451,17 @@ fn results(p: &Play) -> Node {
         ((top.get() - edge) * 8.).clamp(0., 1.)
     });
     let grade_in = computed(move |_| progress(start + 1.7, 0.7));
+    let mods = super::song::mods().get_untracked();
+    let leave = {
+        let leaving = leaving();
+        computed(move |_| leaving.get().map_or(0., |at| cubic_out(progress(at, LEAVE_TIME))))
+    };
+    watch(leave, |leave| {
+        if leave.get() >= 1. && play().get_clone_untracked().is_some() {
+            play().set(None);
+            leaving().set(None);
+        }
+    });
     let combo = count_up(start, 0.8, 1.8, record.max_combo as f32);
     let notes = p.notes.max(record.notes()).max(1);
     let improvement = before.as_ref().map_or(record.score as i64, |b| record.score as i64 - b.score as i64);
@@ -536,13 +570,15 @@ fn results(p: &Play) -> Node {
         let x0 = slope(y, -0.26, 1.2);
         let jy = y;
         let mut x = x0;
-        for (title, count) in [("PERFECT", record.perfect), ("GOOD", record.good), ("BAD", record.bad), ("MISS", record.miss)] {
-            nodes.push(at(x, y, true, bold(title, 0.64).color(paper(0.6))));
+        for (row, (title, count)) in [("PERFECT", record.perfect), ("GOOD", record.good), ("BAD", record.bad), ("MISS", record.miss)].into_iter().enumerate() {
+            // Each row slides in from the left after the one above.
+            let (alpha, shift) = stagger(start + 1.0 + row as f32 * 0.07);
+            nodes.push(at(x, y, true, bold(title, 0.64).color(paper(0.6)).opacity(alpha).transform_list(shift)));
             nodes.push(at(
                 x + 0.06,
                 y,
                 false,
-                bold(Rc::<str>::from(count.to_string()), 0.64),
+                bold(Rc::<str>::from(count.to_string()), 0.64).opacity(alpha).transform_list(shift),
             ));
             let dy = 0.0512 + 0.03;
             y += dy;
@@ -618,9 +654,24 @@ fn results(p: &Play) -> Node {
             keyed(grade_chart, move |&half: &f32| {
                 let cy = -half + 0.12 + 0.17;
                 let side = 0.26;
+                // A ring bursts out from the grade as it lands.
+                let burst = computed(move |_| progress(start + 2.05, 0.6));
+                let ring = mue_macroquad::node::circle()
+                    .stroke(paper(1.))
+                    .stroke_width(3.)
+                    .style(style! { position: absolute; })
+                    .inset_left(u(0.75 - side * 0.6))
+                    .inset_top(u(cy - side * 0.6))
+                    .width(u(side * 1.2))
+                    .height(u(side * 1.2))
+                    .opacity(burst.map(|p| if p <= 0. || p >= 1. { 0. } else { 0.7 * (1. - p).powi(2) }))
+                    .transform_list(burst.map(|p| {
+                        let s = 0.7 + 0.7 * cubic_out(p);
+                        Transform(vec![TransformOp::Scale(s, s)])
+                    }));
                 flexbox()
                     .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; })
-                    .children(
+                    .children((ring.into_node(),
                         flexbox()
                             .style(style! { position: absolute; })
                             .inset_left(u(0.75 - side / 2.))
@@ -632,41 +683,89 @@ fn results(p: &Play) -> Node {
                                 let s = 1. + (1. - p.powi(2)) * 0.05 / 0.13;
                                 Transform(vec![TransformOp::Scale(s, s)])
                             }))
-                            .children(rank_badge(grade, side)),
-                    )
+                            .children(rank_badge(grade, side))
+                            .into_node(),
+                    ))
                     .into_node()
             }),
-            // You, top left.
+            // You, top left, and the mods you played with under it.
             flexbox()
-                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
-                .style(style! { left: {u(0.04)}; top: {u(0.04)}; gap: {u(0.02)}; padding: {(u(0.01), u(0.01), u(0.01), u(0.03))}; })
-                .background(dim(0.6))
+                .style(style! { position: absolute; flex-direction: column; align-items: flex-start; })
+                .style(style! { left: {u(0.04)}; top: {u(0.04)}; gap: {u(0.014)}; })
                 .opacity(fade)
-                .children((avatar(picture, 0.04), label(name, 0.6))),
+                .children((
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                        .style(style! { gap: {u(0.02)}; padding: {(u(0.01), u(0.01), u(0.01), u(0.03))}; })
+                        .background(dim(0.6))
+                        .children((avatar(picture, 0.04), label(name, 0.6))),
+                    mods_row(mods),
+                )),
             // Retry and Proceed.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; })
                 .style(style! { right: {u(0.04)}; bottom: {u(0.04)}; gap: {u(0.02)}; })
                 .opacity(fade)
                 .children((
-                    result_button(t("ending", "retry"), Color::from_rgba(0x78, 0x90, 0x9c, 255), icons().retry.clone(), || enter(Phase::Playing)),
-                    result_button(t("ending", "proceed"), Color::from_rgba(0x3f, 0x51, 0xb5, 255), icons().proceed.clone(), || {
-                        play().set(None);
-                    }),
+                    result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)),
+                    result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results),
                 )),
         ))
+        // Leaving: fade out and settle back while the song screen shows.
+        .opacity(leave.map(|p| 1. - p))
+        .transform_list(leave.map(|p| Transform(vec![TransformOp::Scale(1. + 0.04 * p, 1. + 0.04 * p)])))
         .into_node()
 }
 
-fn result_button(text: Prop<Rc<str>>, color: Color, texture: mue_macroquad::paint::shader::SharedTexture, action: impl Fn() + 'static) -> Node {
+/// Opacity and a slide from the left for a row appearing at `at`.
+fn stagger(at: f32) -> (ReadSignal<f32>, ReadSignal<Transform>) {
+    let p = computed(move |_| cubic_out(progress(at, 0.4)));
+    (p, p.map(|p| Transform(vec![TransformOp::Translate(u(-0.05 * (1. - p)), Size::Px(0.))])))
+}
+
+/// The mods a play was made with, as small pills in their group colors.
+fn mods_row(mods: [bool; 9]) -> Node {
+    let pills = super::song::MODS
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| mods[*k])
+        .map(|(k, &(_, [r, g, b]))| {
+            flexbox()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { gap: {u(0.008)}; padding: {(u(0.014), u(0.006))}; })
+                .background(dim(0.55))
+                .outline(Size::Px(1.), Brush::Solid(Color::from_rgba(r, g, b, 140)), Size::Px(-1.))
+                .children((
+                    flexbox()
+                        .style(style! { border-radius: 999px; flex-shrink: 0; })
+                        .width(u(0.012))
+                        .height(u(0.012))
+                        .background(Brush::Solid(Color::from_rgba(r, g, b, 255))),
+                    label(super::song::mod_name(k), 0.34),
+                ))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    flexbox()
+        .style(style! { flex-direction: row; flex-wrap: wrap; })
+        .style(style! { gap: {u(0.008)}; max-width: {u(0.7)}; })
+        .children(pills)
+        .into_node()
+}
+
+/// Phira's pills, as on the song screen: the main action white, the other
+/// glass.
+fn result_button(text: Prop<Rc<str>>, main: bool, texture: mue_macroquad::paint::shader::SharedTexture, action: impl Fn() + 'static) -> Node {
+    let ink = if main { chosen_text() } else { paper(1.) };
     card()
-        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: {u(0.01)}; box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.5); })
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.45); })
         .style(style! { gap: {u(0.014)}; })
-        .width(u(0.25))
-        .height(u(0.1))
-        .background(Brush::Solid(color))
+        .width(u(0.27))
+        .height(u(0.095))
+        .background(if main { paper(1.) } else { dim(0.45) })
+        .outline(Size::Px(1.), paper(if main { 0. } else { 0.25 }), Size::Px(-1.))
         .on_activate(action)
-        .children((glyph(&texture, 0.06, paper(1.)), bold(text, 0.44)))
+        .children((glyph(&texture, 0.05, ink.clone()), bold(text, 0.44).color(ink)))
         .into_node()
 }
 

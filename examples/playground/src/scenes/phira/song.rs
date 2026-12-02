@@ -74,7 +74,7 @@ const MOD_NAMES: [&str; 9] = [
     "mods-instant-death-fc", "mods-nightcore", "mods-rainbow", "mods-no-shader",
 ];
 
-fn mod_name(k: usize) -> Prop<Rc<str>> {
+pub(super) fn mod_name(k: usize) -> Prop<Rc<str>> {
     t("song", MOD_NAMES[k])
 }
 
