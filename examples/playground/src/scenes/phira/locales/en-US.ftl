@@ -43,7 +43,6 @@ followers = Followers
 following-count = Following
 rks-history = RKS
 plays-per-day = Plays per day
-best-by-kind = Best plays by chart type
 best = Best
 recent = Recent
 report = Report

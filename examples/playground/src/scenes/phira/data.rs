@@ -424,18 +424,6 @@ impl Grade {
         }
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Phi => "φ",
-            Self::VFc => "V FC",
-            Self::V => "V",
-            Self::S => "S",
-            Self::A => "A",
-            Self::B => "B",
-            Self::C => "C",
-            Self::F => "F",
-        }
-    }
 
     /// Index into Phira's rank badge bitmaps (F, C, B, A, S, V, FC, φ).
     pub fn badge(self) -> usize {

@@ -40,7 +40,6 @@ followers = 粉丝
 following-count = 关注
 rks-history = RKS
 plays-per-day = 每日游玩
-best-by-kind = 最佳成绩的谱面类型
 best = 最佳
 recent = 最近
 report = 举报

@@ -279,20 +279,11 @@ fn rks_by_day(best: &[Play], recent: &[Play]) -> Vec<(Rc<str>, f32)> {
         .collect()
 }
 
-/// A panel with a caption and a chart (or its skeleton).
-fn chart_panel(title: Prop<Rc<str>>, body: impl IntoChildren) -> Node {
-    panel()
-        .style(style! { flex: 1; min-height: 0px; min-width: 0px; })
-        .style(style! { padding: {(u(0.022), u(0.02))}; gap: {u(0.006)}; })
-        .children((caption(title), flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(body)))
-        .into_node()
-}
-
 fn styled<T: Styleable>(chart: T) -> T {
-    chart.style(style! { flex: 1; min-height: 0px; color: #ffffff; })
+    chart.style(style! { flex: 1; min-height: 0px; color: {ink(1.)}; })
 }
 
-/// The RKS line, plays per day, and the kinds of chart behind the best.
+/// The RKS line or the plays per day, chosen with a switch.
 fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> Node {
     let both = computed(move |_| match (best.get_clone(), recent.get_clone()) {
         (Load::Ready(best), Load::Ready(recent)) => Load::Ready((best, recent)),
@@ -342,42 +333,31 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
         Load::Loading => skeleton(None, 0.12),
         _ => notice("clock", t("common", "list-empty")),
     });
-    let kinds = keyed(best, |best| match best {
-        Load::Ready(plays) if !plays.is_empty() => {
-            let states = [State::Ranked, State::Special, State::Unstable, State::Unreviewed];
-            let names = ["Ranked", "Special", "Unstable", "Other"];
-            let grades = [Grade::Phi, Grade::VFc, Grade::V, Grade::S];
-            // One series per grade band, stacked by kind of chart.
-            let mut data = chart_data(names);
-            let palettes = [Palette::Yellow, Palette::Cyan, Palette::Blue, Palette::Gray];
-            for (k, grade) in grades.iter().enumerate() {
-                let values = states.iter().map(|state| {
-                    plays
-                        .iter()
-                        .filter(|p| p.chart.state == *state && {
-                            let g = p.record.grade();
-                            if k == 3 { !matches!(g, Grade::Phi | Grade::VFc | Grade::V) } else { g == *grade }
-                        })
-                        .count() as f32
-                });
-                let name = if k == 3 { "S and below" } else { grade.label() };
-                data = data.series(chart_series(name, values.collect::<Vec<_>>()).palette(palettes[k]));
-            }
-            styled(bar_chart(data).stacked(true).ticks(3).legend(false).grid_color(ink(0.08)).label_color(ink(0.5)).tooltip_background(surface(1.))).into_node()
-        }
-        Load::Loading => skeleton(None, 0.12),
-        _ => notice("leaderboard", t("common", "list-empty")),
-    });
+    // One chart at a time, so it has the room on a short screen.
+    let which = signal(0usize);
+    let layer = move |index: usize, body: ChildrenPlan| {
+        flexbox()
+            .style(style! { position: absolute; inset: 0px; flex-direction: column; })
+            .style(style! { display: {which.map(move |w| if w == index { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None })}; })
+            .children(body)
+            .into_node()
+    };
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {u(0.06)}; width: {u(0.9)}; top: {u(0.545)}; bottom: {u(0.03)}; gap: {u(0.016)}; })
-        .children((
-            chart_panel(d("rks-history"), line),
-            flexbox()
-                .style(style! { flex-direction: row; flex: 1; min-height: 0px; })
-                .gap(u(0.016))
-                .children((chart_panel(d("plays-per-day"), per_day), chart_panel(d("best-by-kind"), kinds))),
-        ))
+        .style(style! { left: {u(0.06)}; width: {u(0.9)}; top: {u(0.545)}; bottom: {u(0.03)}; })
+        .children(
+            panel()
+                .style(style! { flex: 1; min-height: 0px; min-width: 0px; })
+                .style(style! { padding: {(u(0.022), u(0.02))}; gap: {u(0.012)}; })
+                .children((
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; justify-content: flex-end; })
+                        .children(segmented(vec![(d("rks-history"), 0), (d("plays-per-day"), 1)], which, 0.36)),
+                    flexbox()
+                        .style(style! { flex: 1; min-height: 0px; position: relative; })
+                        .children((layer(0, line), layer(1, per_day))),
+                )),
+        )
         .into_node()
 }
 
