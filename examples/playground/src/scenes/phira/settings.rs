@@ -2,7 +2,7 @@
 //! where one helps) with its control on the right: a switch, a slider with
 //! its value, a choice, or an action.
 use super::i18n::{self, d, t};
-use super::widgets::{card, fade_scroll, icon, range_slider, segmented, switch};
+use super::widgets::{card, dropdown, fade_scroll, icon, range_slider, segmented, switch};
 use super::{Page, block, bold, digits, icons, ink, label, tabs_view, u};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -95,7 +95,7 @@ fn language() -> Node {
                 .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; flex-shrink: 0; })
                 .style(style! { padding: {(u(0.02), Size::Px(0.))}; gap: {u(0.01)}; })
                 .height(u(0.064))
-                .background(on.map(|on| if on { Brush::Solid(Color::new(1., 1., 1., 0.1)) } else { Brush::Solid(Color::TRANSPARENT) }))
+                .background(on.map(|on| if on { ink(0.08) } else { Brush::Solid(Color::TRANSPARENT) }))
                 .on_activate(move || {
                     i18n::set_language(i);
                     open.set(false);
@@ -107,41 +107,22 @@ fn language() -> Node {
                 .into_node()
         })
         .collect::<Vec<_>>();
-    let mut items = Some(items);
-    flexbox()
-        .style(style! { position: relative; flex-shrink: 0; })
+    let trigger = card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { gap: {u(0.01)}; padding: {(u(0.024), Size::Px(0.))}; })
+        .height(u(0.064))
+        .background(super::shade(0.25))
         .children((
-            card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-                .style(style! { gap: {u(0.01)}; padding: {(u(0.024), Size::Px(0.))}; })
-                .height(u(0.064))
-                .background(Brush::Solid(Color::new(1., 1., 1., 0.1)))
-                .on_activate(move || open.toggle())
-                .children((
-                    image(icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)),
-                    label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.44),
-                    icon("chevron-down", 0.024, ink(0.7)),
-                )),
-            presence(open, move || {
-                flexbox()
-                    .style(style! { position: absolute; right: 0px; flex-direction: column; border-radius: {u(0.012)}; })
-                    .style(style! { top: {u(0.075)}; padding: {(u(0.008),)}; })
-                    .width(u(0.4))
-                    .background(super::surface(1.))
-                    .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
-                    .box_shadow(mue_macroquad::BoxShadows::elevation(12.))
-                    .children(
-                        super::widgets::fade_scroll()
-                            .style(style! { max-height: {u(0.5)}; width: 100%; })
-                            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(items.take().unwrap_or_default())),
-                    )
-            })
-            .keep_mounted(true)
-            .animation(PresenceAnimation::fade().slide(0., -6.))
-            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2))
-            .style(style! { position: absolute; right: 0px; top: 0px; }),
-        ))
-        .into_node()
+            image(icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)).color(ink(1.)),
+            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.44),
+            icon("chevron-down", 0.024, ink(0.7)),
+        ));
+    dropdown(trigger, open, 0.4, move || {
+        fade_scroll()
+            .style(style! { height: {u(0.5)}; width: 100%; padding: {(u(0.008),)}; })
+            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(items))
+            .into_node()
+    })
 }
 
 /// Dark or light: the theme's tokens apply to every screen at once.

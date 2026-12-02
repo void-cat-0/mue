@@ -15,7 +15,7 @@ use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
-use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view, u};
+use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, tabs_view, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -563,7 +563,7 @@ fn grid(library: Library, tab: usize) -> Node {
 }
 
 /// A 0.09-unit toolbar square with an icon, and a count badge.
-fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Prop<bool>>, badge: ReadSignal<usize>, action: impl Fn() + 'static) -> Node {
+fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Prop<bool>>, badge: ReadSignal<usize>, action: Option<Box<dyn Fn()>>) -> Node {
     let on: Prop<bool> = on.into();
     card()
         .style(style! {
@@ -573,7 +573,7 @@ fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Pro
         })
         .width(u(0.09))
         .height(u(0.09))
-        .on_activate(action)
+        .on_activate(move || if let Some(action) = &action { action() })
         .children((
             image(texture.clone())
                 .object_fill()
@@ -613,7 +613,6 @@ fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
 
 /// Sort, filters, and display, in one panel under the filter button.
 fn filter_panel(library: Library) -> Node {
-    let open = library.panel_open;
     let side = library.tab.map(move |tab| library.side(tab));
     let orders = keyed(side, move |&side| {
         let orders = if side == 0 { LOCAL_ORDERS } else { ONLINE_ORDERS };
@@ -661,16 +660,8 @@ fn filter_panel(library: Library) -> Node {
         .map(|(k, class)| chip(*class, library.classes[k], Some(class_color(class))))
         .collect::<Vec<_>>();
     let show = library.show;
-    let mut content = Some((orders, levels));
-    presence(open, move || {
-        let (orders, levels) = content.take().expect("built once");
-        flexbox()
-            .style(style! { position: absolute; flex-direction: column; border-radius: {u(0.014)}; })
-            .style(style! { right: {u(0.03 + 0.11 * 2.)}; top: {u(0.14)}; padding: {(u(0.026), u(0.024))}; gap: {u(0.022)}; })
-            .width(u(0.62))
-            .background(surface(1.))
-            .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
-            .box_shadow(mue_macroquad::BoxShadows::elevation(14.))
+    flexbox()
+            .style(style! { flex-direction: column; padding: {(u(0.026), u(0.024))}; gap: {u(0.022)}; })
             .children((
                 section(d("sort"), orders),
                 section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.008)).children(levels)),
@@ -699,17 +690,12 @@ fn filter_panel(library: Library) -> Node {
                         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
                         .style(style! { gap: {u(0.008)}; padding: {(u(0.02), Size::Px(0.))}; })
                         .height(u(0.055))
-                        .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
+                        .background(ink(0.08))
                         .on_activate(move || library.clear_filters())
                         .children((icon("close", 0.022, ink(0.85)), label(d("clear-filters"), 0.4))),
                 ),
             ))
-    })
-    .keep_mounted(true)
-    .animation(PresenceAnimation::fade().slide(0., 8.))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.25))
-    .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-    .into_node()
+            .into_node()
 }
 
 fn toolbar(library: Library) -> Node {
@@ -729,7 +715,7 @@ fn toolbar(library: Library) -> Node {
                 .model(library.query)
                 .placeholder(d("search"))
                 .variant(InputVariant::Unstyled)
-                .style(style! { flex: 1; min-width: 0px; color: #ffffff; })
+                .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
                 .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.5 / 1.362)}; }),
             when(library.query.map(|q| !q.is_empty()), move || {
                 card()
@@ -756,9 +742,9 @@ fn toolbar(library: Library) -> Node {
         })
         .children((
             search,
-            tool(&icons.order, open, active, move || open.toggle()),
-            tool(&icons.star, library.favorites_only, none, move || library.favorites_only.toggle()),
-            tool(&icons.plus, false, none, || super::shell().push(Page::Studio)),
+            // Sorting and filters (favorites among them) in one menu.
+            super::widgets::dropdown(tool(&icons.order, open, active, None), open, 0.62, move || filter_panel(library)),
+            tool(&icons.plus, false, none, Some(Box::new(|| super::shell().push(Page::Studio)))),
         ))
         .into_node()
 }
@@ -811,7 +797,6 @@ pub fn view() -> Node {
         .children((
             block(Page::Library, 0, tabs_view(selected, tabs, move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),
-            block(Page::Library, 1, filter_panel(library)),
         ))
         .into_node()
 }

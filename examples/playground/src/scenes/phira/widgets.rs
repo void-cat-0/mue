@@ -458,6 +458,61 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
 /// icon and title, a close button, and `content`. It scales up and fades
 /// in while `open`, and back out. Tapping outside, or Close, runs
 /// `dismiss`.
+/// The surface every overlay shares (dropdowns, dialogs, toasts): the
+/// theme's surface with its outline, rounded, raised.
+pub fn overlay_panel() -> FlexboxBuilder {
+    flexbox()
+        .style(style! { flex-direction: column; border-radius: {u(0.016)}; })
+        .background(super::surface(1.))
+        .outline(Size::Px(1.), super::line(), Size::Px(-1.))
+        .box_shadow(mue_macroquad::BoxShadows::elevation(14.))
+}
+
+/// `trigger` with a panel that drops down from it into the overlay layer
+/// (above every list and clip), `width` units wide. Pressing the trigger
+/// toggles `open`; pressing outside the panel, or Back, closes it.
+pub fn dropdown(
+    trigger: impl IntoNode,
+    open: Signal<bool>,
+    width: f32,
+    content: impl FnOnce() -> Node + 'static,
+) -> Node {
+    use mue_macroquad::{input::{back::use_back_handler, pointer::use_pointer_down_observer}, overlay::layer::{Layer, teleport}};
+    let anchor = NodeHandle::new();
+    let panel = NodeHandle::new();
+    use_back_handler(open, move || open.set(false));
+    // The panel is in the overlay layer, not under the page: it closes when
+    // the page changes or a song screen opens.
+    let s = super::shell();
+    watch(computed(move |_| (s.stack.get_clone().len(), s.song.get())), move |_| open.set(false));
+    use_pointer_down_observer(move |_, path| {
+        let inside = |handle: NodeHandle| handle.get_untracked().is_some_and(|node| path.iter().any(|hit| node.contains(*hit)));
+        if inside(anchor) {
+            open.toggle();
+        } else if open.get_untracked() && !inside(panel) {
+            open.set(false);
+        }
+    });
+    let mut content = Some(content);
+    let layer = teleport(Layer::Dropdown, move || {
+        presence(open, move || {
+            let content = content.take().map_or_else(|| flexbox().into_node(), |content| content());
+            anchored(anchor)
+                .placement(Placement::BottomEnd)
+                .offset(u(0.012))
+                .children(overlay_panel().node_handle(panel).width(u(width)).on_tap(|_| {}).children(content))
+        })
+        .keep_mounted(true)
+        .animation(PresenceAnimation::fade().slide(0., -8.))
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.18))
+    });
+    flexbox()
+        .node_handle(anchor)
+        .style(style! { flex-direction: row; flex-shrink: 0; })
+        .children((trigger.into_node(), layer))
+        .into_node()
+}
+
 pub fn modal(
     open: ReadSignal<bool>,
     width: f32,

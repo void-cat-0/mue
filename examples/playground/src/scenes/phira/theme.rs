@@ -40,7 +40,7 @@ fn tokens(mode: Mode) -> TokenSet<Color> {
         Mode::Dark => token_set! {
             ink: Color::new(1., 1., 1., 1.),
             shade: Color::new(0., 0., 0., 1.),
-            surface: Color::new(0.075, 0.082, 0.095, 0.92),
+            surface: Color::new(0.075, 0.082, 0.095, 0.97),
             line: Color::new(1., 1., 1., 0.1),
             scrim: Color::new(0., 0., 0., 0.55),
             accent: Color::new(1., 1., 1., 1.),
@@ -55,7 +55,7 @@ fn tokens(mode: Mode) -> TokenSet<Color> {
         Mode::Light => token_set! {
             ink: rgb(24, 28, 38),
             shade: Color::new(1., 1., 1., 1.),
-            surface: Color::new(0.985, 0.988, 0.995, 0.94),
+            surface: Color::new(0.985, 0.988, 0.995, 0.97),
             line: Color::new(0.09, 0.11, 0.16, 0.12),
             scrim: Color::new(0.08, 0.1, 0.14, 0.35),
             accent: rgb(24, 28, 38),
