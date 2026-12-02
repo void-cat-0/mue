@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 use mue_core::prelude::*;
 use mue_macroquad::{
-    node::{BuildNode, IntoNode, Node, NodeContext, flexbox, text},
+    node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, flexbox, text},
     paint::shader::Brush,
     style::{FontSize, Size, Style, Styleable, StyleableExt},
 };
@@ -52,10 +52,11 @@ impl PropValue for TimelineVariant {}
 pub struct TimelineItem {
     title: Prop<Rc<str>>,
     description: Option<Prop<Rc<str>>>,
-    indicator: Option<Node>,
+    /// Built inside the indicator, so it takes the indicator's color.
+    indicator: Option<Box<dyn FnOnce() -> Node>>,
     palette: Option<Palette>,
     variant: Option<TimelineVariant>,
-    body: Option<Node>,
+    body: Option<Box<dyn FnOnce() -> Node>>,
 }
 
 /// An event titled `title`.
@@ -79,8 +80,8 @@ impl TimelineItem {
 
     /// What the indicator shows: an icon, a number, an avatar. Without one it
     /// is a small dot.
-    pub fn indicator(mut self, indicator: impl IntoNode) -> Self {
-        self.indicator = Some(indicator.into_node());
+    pub fn indicator(mut self, indicator: impl IntoNode + 'static) -> Self {
+        self.indicator = Some(Box::new(move || indicator.into_node()));
         self
     }
 
@@ -97,8 +98,8 @@ impl TimelineItem {
     }
 
     /// Content under the title and description: a card, a quote, buttons.
-    pub fn body(mut self, body: impl IntoNode) -> Self {
-        self.body = Some(body.into_node());
+    pub fn body(mut self, body: impl IntoNode + 'static) -> Self {
+        self.body = Some(Box::new(move || body.into_node()));
         self
     }
 }
@@ -176,7 +177,7 @@ fn metrics(size: ControlSize) -> (f32, f32, f32) {
 }
 
 fn indicator(
-    content: Option<Node>,
+    content: Option<Box<dyn FnOnce() -> Node>>,
     variant: TimelineVariant,
     palette: Palette,
     side: f32,
@@ -199,7 +200,9 @@ fn indicator(
             .color(accent_text),
         TimelineVariant::Plain => circle.color(accent_text),
     };
-    let content = content.unwrap_or_else(|| {
+    // Built when the circle mounts its children, so an icon takes the
+    // circle's color.
+    let content: Box<dyn FnOnce() -> Node> = content.unwrap_or_else(|| Box::new(move || {
         // A dot in the accent color.
         flexbox()
             .style(style! { border-radius: 999px; })
@@ -210,8 +213,10 @@ fn indicator(
                 _ => system::accent(palette),
             })
             .into_node()
-    });
-    circle.children(content).into_node()
+    }));
+    circle
+        .children(ChildrenPlan::new(move || content().into_children()))
+        .into_node()
 }
 
 impl BuildNode for TimelineBuilder {
@@ -261,7 +266,7 @@ impl BuildNode for TimelineBuilder {
                     content.push(
                         flexbox()
                             .style(style! { flex-direction: column; margin-top: 0.5rem; })
-                            .children(body)
+                            .children(ChildrenPlan::new(move || body().into_children()))
                             .into_node(),
                     );
                 }
