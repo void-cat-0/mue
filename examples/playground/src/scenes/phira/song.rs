@@ -91,6 +91,9 @@ mue::core::local! {
     /// The side panel, when it opened or started closing, and whether closing.
     static SIDE: Signal<Option<(Side, f32, bool)>> = Scope::null().run(|| signal(None));
     static ACTIVE_MODS: Signal<[bool; 9]> = Scope::null().run(|| signal([false; 9]));
+    /// Set while a page pushed over the song screen hides it: the depth of
+    /// the page stack the screen comes back at.
+    static SUSPENDED: Signal<Option<usize>> = Scope::null().run(|| signal(None));
     /// The open chart's leaderboard.
     static BOARD: Signal<Load<Rc<[Record]>>> = Scope::null().run(|| signal(Load::Loading));
 }
@@ -101,6 +104,29 @@ fn state() -> Signal<Option<Open>> {
 
 fn side() -> Signal<Option<(Side, f32, bool)>> {
     SIDE.with(|side| *side)
+}
+
+fn suspended() -> Signal<Option<usize>> {
+    SUSPENDED.with(|s| *s)
+}
+
+/// Whether the song screen is open and showing (not hidden under a page
+/// pushed over it). Tracked.
+pub fn showing() -> bool {
+    state().get_clone().is_some() && !hidden()
+}
+
+/// Whether a page pushed over the song screen hides it. Tracked.
+fn hidden() -> bool {
+    suspended().get().is_some_and(|at| shell().stack.get_clone().len() > at)
+}
+
+/// Hide the song screen under a page about to be pushed (a player's
+/// profile): it shows again, as it was, once that page is popped.
+pub fn suspend() {
+    if state().get_clone_untracked().is_some_and(|open| !open.closing) {
+        suspended().set(Some(shell().stack.get_clone_untracked().len()));
+    }
 }
 
 pub fn mods() -> Signal<[bool; 9]> {
@@ -126,6 +152,12 @@ pub fn notes(chart: &Chart) -> u32 {
 
 /// Grow `chart`'s card from `from` (window pixels) into its song screen.
 pub fn open(chart: Rc<Chart>, from: Rect) {
+    // A suspended screen gives way to the new one.
+    if untracked(hidden) {
+        state().set(None);
+        side().set(None);
+    }
+    suspended().set(None);
     if state().get_clone_untracked().is_some() {
         return;
     }
@@ -198,21 +230,11 @@ pub fn close() {
     animate_for(TRANSIT + 0.1);
 }
 
-/// Close the song screen and its panel at once, as when leaving for a
-/// profile.
-pub fn dismiss() {
-    side().set(None);
-    if let Some(open) = state().get_clone_untracked().filter(|open| !open.closing) {
-        state().set(Some(Open { start: now(), closing: true, ..open }));
-        animate_for(TRANSIT + 0.1);
-    }
-}
-
 /// Whether the song screen covers the whole window: open, grown, and not
 /// closing. What lies below need not be drawn then.
 pub fn covering() -> ReadSignal<bool> {
     let open = state();
-    computed(move |_| open.get_clone().is_some_and(|open| !open.closing && progress(open.start, TRANSIT) >= 1.))
+    computed(move |_| !hidden() && open.get_clone().is_some_and(|open| !open.closing && progress(open.start, TRANSIT) >= 1.))
 }
 
 /// Whether `chart`'s card is the one open as the song screen (its card is
@@ -1331,6 +1353,9 @@ pub fn view() -> Node {
             position: absolute; inset: 0px;
             display: {open.map(|o| if o.is_some() { Display::Flex } else { Display::None })};
         })
+        // Hidden, but kept as it was, under a page pushed over it.
+        .opacity(computed(|_| if hidden() { 0. } else { 1. }))
+        .style(style! { pointer-events: {computed(|_| if hidden() { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::Auto })}; })
         .children((
             transit(viewport),
             keyed(content, move |chart| {

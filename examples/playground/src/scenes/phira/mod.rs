@@ -828,7 +828,7 @@ fn view() -> Node {
         if report::close() || login::close() || play::back() {
             return;
         }
-        if s.song.get_untracked().is_some() {
+        if untracked(song::showing) {
             song::close();
         } else if !s.pop() {
             request(|ctx| pop(ctx, None));

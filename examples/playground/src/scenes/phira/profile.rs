@@ -40,7 +40,8 @@ fn target() -> Signal<Option<i32>> {
 
 /// Show player `id`'s profile.
 pub fn open(id: i32) {
-    super::song::dismiss();
+    // The song screen waits under the profile and comes back with Back.
+    super::song::suspend();
     super::report::close();
     target().set(Some(id));
     let s = shell();
