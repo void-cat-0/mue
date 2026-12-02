@@ -33,7 +33,8 @@ use crate::system;
 
 type Format = Rc<dyn Fn(f32) -> String>;
 
-/// Builder returned by [`bar_chart`].
+/// Builder returned by [`bar_chart`]. Category labels thin out to every
+/// few when they would crowd.
 pub struct BarChartBuilder {
     data: Prop<ChartData>,
     stacked: bool,
@@ -342,15 +343,21 @@ impl BuildNode for BarChartBuilder {
         let x_labels = {
             let label_color = label_color.clone();
             keyed(scaled.map(|(data, ..)| data.labels.clone()), move |names| {
+                // Every few labels when they would crowd (about 3.5rem each).
+                let width = plot.rect().map_or(400., |r| r.w);
+                let fits = ((width / 56.).floor() as usize).max(2);
+                let every = names.len().div_ceil(fits).max(1);
                 flexbox()
                     .style(style! { flex-direction: row; width: 100%; })
                     .children(
                         names
                             .iter()
-                            .map(|name| {
+                            .enumerate()
+                            .map(|(i, name)| {
+                                let shown = if i % every == 0 { name.clone() } else { Rc::from("") };
                                 flexbox()
-                                    .style(style! { flex: 1; min-width: 0px; justify-content: center; flex-direction: row; })
-                                    .children(caption(name.clone(), label_color.clone()))
+                                    .style(style! { flex: 1; min-width: 0px; justify-content: center; flex-direction: row; overflow: visible; })
+                                    .children(caption(shown, label_color.clone()))
                                     .into_node()
                             })
                             .collect::<Vec<_>>(),
