@@ -167,6 +167,10 @@ pub(crate) struct LayoutRoot {
 /// Geometry actually published during preparation, kept between frames.
 #[derive(Default)]
 pub(crate) struct GeometrySnapshot {
+    /// The root this was collected for. A Scene stack hands one list of
+    /// snapshots to whichever roots it shows, so a new root starts afresh
+    /// (the old one's Taffy nodes may be gone).
+    root: Option<NodeRef>,
     /// Every node of the tree in preorder, with its parent.
     nodes: Vec<(NodeRef, Option<NodeRef>)>,
     /// The nodes with update hooks, in preorder: only these are visited
@@ -246,6 +250,9 @@ impl NodeRef {
         snapshot: &mut GeometrySnapshot,
     ) -> bool {
         let available = bounds.size();
+        if snapshot.root != Some(*self) {
+            *snapshot = GeometrySnapshot { root: Some(*self), ..Default::default() };
+        }
         // A new size or origin moves everything: publish the whole tree.
         let mut all = snapshot.origin != Some(bounds.min());
         for _ in 0..64 {
@@ -1028,14 +1035,15 @@ impl GeometrySnapshot {
 
     /// Whether the tree's Taffy roots are laid out.
     pub(crate) fn layout_clean(&self) -> bool {
-        layout_is_clean(&self.layout_roots)
+        self.root.is_some_and(|root| root.is_live()) && layout_is_clean(&self.layout_roots)
     }
 
     /// Whether this tree's published geometry is still current: no mark
     /// pending or set, layout measured, and the structure as collected.
     pub(crate) fn is_current(&self, root: NodeRef) -> bool {
         drain(None);
-        root.is_live()
+        self.root == Some(root)
+            && root.is_live()
             && root.geometry_clean()
             && self.structure == Some(structure_epoch())
             && layout_is_clean(&self.layout_roots)
