@@ -221,7 +221,7 @@ impl App {
             displayed: Vec::new(),
             layout: SceneLayout::default(),
             pointer_manager: PointerManager::new(),
-            opaque_window: true,
+            opaque_window: false,
             overlay: None,
         }
     }
@@ -249,8 +249,11 @@ impl App {
     }
 
     /// Whether each frame ends by forcing the window's alpha channel to 1
-    /// (default true). Turn it off for a host that renders into a deliberately
-    /// transparent surface. See [`crate::paint::render::restore_opaque_alpha`].
+    /// (default false). mue's and macroquad's pipelines blend alpha with
+    /// "over", so a window cleared opaque stays opaque without it; turn it on
+    /// when custom materials blend alpha like color and the result must be
+    /// opaque (screenshots, surfaces that honor window alpha). It costs a
+    /// full-window pass. See [`crate::paint::render::restore_opaque_alpha`].
     pub fn set_opaque_window(&mut self, opaque: bool) {
         self.opaque_window = opaque;
     }

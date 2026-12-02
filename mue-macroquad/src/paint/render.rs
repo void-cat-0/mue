@@ -85,12 +85,13 @@ mue_core::local! {
 /// Set the current target's alpha channel to 1 inside `rect` (logical pixels)
 /// without changing its color.
 ///
-/// The default blending writes `alpha * alpha` into the alpha channel, so
-/// translucent UI (shadows, translucent backgrounds) leaves the framebuffer
-/// partly transparent. That is invisible in an ordinary desktop window, but it
-/// shows as light halos in screenshots and on surfaces that honor window alpha.
-/// [`crate::App`] runs this after each frame unless
-/// [`App::set_opaque_window(false)`](crate::App::set_opaque_window).
+/// A material that blends alpha like color writes `alpha * alpha` into the
+/// alpha channel, so its translucent draws leave the framebuffer partly
+/// transparent. That is invisible in an ordinary desktop window, but it shows
+/// as light halos in screenshots and on surfaces that honor window alpha.
+/// mue's and macroquad's own pipelines blend alpha with "over" and need no
+/// repair. [`crate::App`] runs this after each frame with
+/// [`App::set_opaque_window(true)`](crate::App::set_opaque_window).
 pub fn restore_opaque_alpha(rect: crate::math::Rect) {
     use macroquad::{
         material::{MaterialParams, gl_use_default_material, gl_use_material, load_material},

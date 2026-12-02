@@ -135,6 +135,13 @@ fn load_ui_material(
                     BlendFactor::Value(BlendValue::SourceAlpha),
                     BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
                 )),
+                // "Over" for alpha too, so a window cleared opaque stays opaque
+                // under translucent draws.
+                alpha_blend: Some(BlendState::new(
+                    Equation::Add,
+                    BlendFactor::One,
+                    BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                )),
                 ..Default::default()
             },
             uniforms,
