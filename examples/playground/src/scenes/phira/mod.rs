@@ -847,18 +847,38 @@ fn view() -> Node {
             .children(build())
             .into_node()
     };
+    // Under an opaque full-window screen nothing below shows: an opacity of
+    // zero skips drawing those layers (and walking their trees).
+    let playing = play::covering();
+    let song_covers = song::covering();
+    let hidden_under = |covered: ReadSignal<bool>, layers: Node| {
+        flexbox()
+            .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+            .opacity(covered.map(|on| if on { 0. } else { 1. }))
+            .children(layers)
+            .into_node()
+    };
+    let shell_covered = computed(move |_| playing.get() || song_covers.get());
     flexbox()
         .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
         .children((
-            background(),
-            page(Page::Home, home::view),
-            page(Page::Library, library::view),
-            page(Page::Settings, settings::view),
-            page(Page::Profile, profile::view),
-            page(Page::Studio, studio::view),
-            title_band(),
-            back_button(),
-            song::view(),
+            hidden_under(
+                shell_covered,
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+                    .children((
+                        background(),
+                        page(Page::Home, home::view),
+                        page(Page::Library, library::view),
+                        page(Page::Settings, settings::view),
+                        page(Page::Profile, profile::view),
+                        page(Page::Studio, studio::view),
+                        title_band(),
+                        back_button(),
+                    ))
+                    .into_node(),
+            ),
+            hidden_under(playing, song::view()),
             play::view(),
             report::view(),
             login::view(),

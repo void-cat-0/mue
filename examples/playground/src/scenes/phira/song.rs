@@ -185,6 +185,13 @@ pub fn dismiss() {
     }
 }
 
+/// Whether the song screen covers the whole window: open, grown, and not
+/// closing. What lies below need not be drawn then.
+pub fn covering() -> ReadSignal<bool> {
+    let open = state();
+    computed(move |_| open.get_clone().is_some_and(|open| !open.closing && progress(open.start, TRANSIT) >= 1.))
+}
+
 /// Whether `chart`'s card is the one open as the song screen (its card is
 /// hidden meanwhile).
 pub fn opened_from(chart: i32) -> ReadSignal<bool> {

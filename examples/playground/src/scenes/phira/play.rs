@@ -90,6 +90,13 @@ pub fn start_practice(chart: Rc<Chart>) {
     begin(chart, true);
 }
 
+/// Whether the loading, play, or results screen covers the whole window
+/// (it has faded in). What lies below need not be drawn then.
+pub fn covering() -> ReadSignal<bool> {
+    let state = play();
+    computed(move |_| state.get_clone().is_some_and(|p| progress(p.at, 0.35) >= 1.))
+}
+
 /// Back: leave the play (or the results). False when nothing is open.
 pub fn back() -> bool {
     if play().get_clone_untracked().is_none() {
