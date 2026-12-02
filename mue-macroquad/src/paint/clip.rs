@@ -325,8 +325,11 @@ fn contains_rounded(rect: Rect, radius: f32, point: Vector) -> bool {
     if radius <= 0. {
         return true;
     }
-    let cx = point.x.clamp(rect.x + radius, rect.right() - radius);
-    let cy = point.y.clamp(rect.y + radius, rect.bottom() - radius);
+    // With the radius at half the side (a circle, a pill), rounding can put
+    // `x + r` a hair past `right - r`; `clamp` panics on that.
+    let (left, top) = (rect.x + radius, rect.y + radius);
+    let cx = point.x.clamp(left, (rect.right() - radius).max(left));
+    let cy = point.y.clamp(top, (rect.bottom() - radius).max(top));
     let dx = point.x - cx;
     let dy = point.y - cy;
     dx * dx + dy * dy <= radius * radius
