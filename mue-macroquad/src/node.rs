@@ -370,6 +370,9 @@ impl NodeRef {
             Some(fade) => crate::paint::clip::with_clip_fade(layout_rect.get(), fade, shaped),
             None => shaped(),
         };
+        // A rounded mask is zero outside its rectangle, so a scissor to the
+        // same rectangle changes nothing but would split the batch.
+        let clip = clip.filter(|clip| radius.is_none() || sector.is_some() || *clip != layout_rect.get());
         match clip {
             Some(clip) => crate::paint::with_clip(clip, clipped),
             None => clipped(),
