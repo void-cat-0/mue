@@ -573,11 +573,11 @@ pub fn modal(
     let keyboard = use_keyboard().inset;
     flexbox()
         .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; display: {visible}; })
-        .style(style! { padding-bottom: {keyboard.map(|inset| Size::Px(inset))}; })
+        .style(style! { padding-bottom: {keyboard.map(Size::Px)}; })
         .children((
             flexbox()
                 .style(style! { position: absolute; inset: 0px; })
-                .background(p.map(|p| super::scrim(p)))
+                .background(p.map(super::scrim))
                 .on_activate(move || dismiss()),
             flexbox()
                 .style(style! { flex-direction: column; border-radius: {u(0.022)}; max-height: 94%; overflow: hidden; })
