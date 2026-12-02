@@ -158,6 +158,7 @@ impl BuildNode for TagsInputBuilder {
                     .palette(palette)
                     .size(tag_size)
                     .disabled(disabled)
+                    .radius(Size::Px(999.))
                     .on_close(move || model.update(|tags| tags.retain(|tag| *tag != remove)))
                     .into_node()
             },
@@ -210,16 +211,19 @@ impl BuildNode for TagsInputBuilder {
                     .cursor(Cursor::Pointer)
                     .focusable(true)
                     .focus_ring(2., system::focus_ring(), 1.)
-                    .radius(system::radius::MD)
+                    .radius(Size::Px(999.))
                     .on_activate(move || {
                         add(model, &label, max);
                         draft.set(String::new());
                     })
                     .children(
+                        // Quieter than the chosen tags: a faint pill.
                         tag(Rc::<str>::from(format!("+ {s}")))
-                            .variant(BadgeVariant::Outline)
-                            .palette(palette)
-                            .size(tag_size),
+                            .variant(BadgeVariant::Subtle)
+                            .palette(Palette::Gray)
+                            .size(tag_size)
+                            .radius(Size::Px(999.))
+                            .opacity(0.8),
                     )
                     .into_node()
             },
