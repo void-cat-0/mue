@@ -69,12 +69,13 @@ const CONFLICTS: [(usize, usize); 2] = [(2, 3), (4, 5)];
 /// Mods whose plays are unrated.
 pub const UNRANKED: [usize; 2] = [0, 8];
 
+const MOD_NAMES: [&str; 9] = [
+    "mods-autoplay", "mods-flip-x", "mods-fade-in", "mods-fade-out", "mods-instant-death-ap",
+    "mods-instant-death-fc", "mods-nightcore", "mods-rainbow", "mods-no-shader",
+];
+
 fn mod_name(k: usize) -> Prop<Rc<str>> {
-    const NAMES: [&str; 9] = [
-        "mods-autoplay", "mods-flip-x", "mods-fade-in", "mods-fade-out", "mods-instant-death-ap",
-        "mods-instant-death-fc", "mods-nightcore", "mods-rainbow", "mods-no-shader",
-    ];
-    t("song", NAMES[k])
+    t("song", MOD_NAMES[k])
 }
 
 fn mod_about(k: usize) -> Prop<Rc<str>> {
@@ -991,7 +992,9 @@ fn mods_panel() -> Node {
                         }
                     });
                     if let Some(other) = turned_off {
-                        super::note(format!("{} ✕", mod_name(other).get_clone_untracked()));
+                        // A snapshot: a tracked message needs the view's
+                        // scope, which an input handler is outside of.
+                        super::note(format!("{} ✕", text_now("song", MOD_NAMES[other])));
                     }
                 })
                 .children((
