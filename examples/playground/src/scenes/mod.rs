@@ -1,15 +1,13 @@
 //! Scenes: the playground itself is one Scene of an App, and the Scenes page
-//! pushes others on top of it: a rhythm-game home screen, and from there an
-//! input-offset calibration screen with custom drawing and raw input; and a
-//! rebuild of Phira's interface (see [`phira`]): home, library, song screen,
-//! and settings.
+//! pushes a rebuild of Phira's interface on top of it (see [`phira`]); from
+//! Phira, the input-offset calibration screen (custom drawing and raw input)
+//! pushes a third Scene and returns its result.
 //!
 //! UI callbacks have no `SceneContext`. They queue stack requests with
 //! [`request`]; the top Scene applies them in its next `update`. Toasts are
 //! drawn by the App's overlay (see `run` in lib.rs), so they stay on screen
 //! while Scenes change.
 mod calibration;
-mod home;
 mod phira;
 
 use super::controls::*;
@@ -136,19 +134,6 @@ pub fn push(ctx: &mut SceneContext<'_>, scene: impl Scene + 'static) {
     }
 }
 
-/// Replace the top Scene with `scene`, using the selected effect.
-pub fn replace(ctx: &mut SceneContext<'_>, scene: impl Scene + 'static) {
-    let request = ctx.replace(scene);
-    match effect().get_untracked().transition(true) {
-        Some(transition) => {
-            request.transition(transition);
-        }
-        None => {
-            request.without_transition();
-        }
-    }
-}
-
 /// Pop the top Scene with the selected effect, returning a calibrated
 /// offset (milliseconds) to the Scene below if there is one.
 pub fn pop(ctx: &mut SceneContext<'_>, result: Option<f32>) {
@@ -229,9 +214,7 @@ pub fn page() -> Node {
             "Scene stack",
             (
                 para(
-                    "The playground is a Scene. Open the game demo to push a second Scene with \
-                     its own UI and drawing; from there, the calibration screen pushes a third \
-                     and returns its result when you leave it.",
+                    "The playground is a Scene. Open Phira to push a second Scene with its own UI;                      its offset calibration (Settings, or Adjust offset on a chart) pushes a third                      and returns its result when you leave it.",
                 ),
                 field(
                     "Transition",
@@ -245,24 +228,12 @@ pub fn page() -> Node {
                         effect(),
                     ),
                 ),
-                row((
-                    button("Open game demo")
-                        .primary(true)
-                        .on_activate(|| request(|ctx| push(ctx, home::HomeScene::new()))),
-                    button("Open Phira")
-                        .variant(ButtonVariant::Outline)
-                        .on_activate(|| request(|ctx| push(ctx, phira::PhiraScene::new()))),
-                    button("Calibrate offset")
-                        .variant(ButtonVariant::Outline)
-                        .on_activate(|| {
-                            request(|ctx| push(ctx, calibration::CalibrationScene::new()))
-                        }),
-                )),
+                row((button("Open Phira")
+                    .primary(true)
+                    .on_activate(|| request(|ctx| push(ctx, phira::PhiraScene::new()))),)),
                 mono(rstr!("offset {offset:+.0} ms")),
                 hint(
-                    "Slide and Crossfade blend complete pictures of both Scenes (composite); \
-                     Wipe draws over the live Scenes and switches while they are covered \
-                     (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
+                    "Slide and Crossfade blend complete pictures of both Scenes (composite);                      Wipe draws over the live Scenes and switches while they are covered                      (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
                 ),
             ),
         ),
@@ -270,8 +241,7 @@ pub fn page() -> Node {
             "Across Scenes",
             (
                 para(
-                    "Toasts live in the App's overlay, above every Scene and transition. Show one, \
-                     then open the game demo: it stays on screen.",
+                    "Toasts live in the App's overlay, above every Scene and transition. Show one,                      then open Phira: it stays on screen.",
                 ),
                 row((
                     button("Show toast")
@@ -286,8 +256,8 @@ pub fn page() -> Node {
                     button("Toast, then open")
                         .variant(ButtonVariant::Outline)
                         .on_activate(|| {
-                            toast("Opening the game demo").duration(Some(3.)).show();
-                            request(|ctx| push(ctx, home::HomeScene::new()));
+                            toast("Opening Phira").duration(Some(3.)).show();
+                            request(|ctx| push(ctx, phira::PhiraScene::new()));
                         }),
                 )),
             ),
@@ -297,17 +267,18 @@ pub fn page() -> Node {
             &[
                 "Each transition plays on open and in reverse on return",
                 "The page keeps its scroll position after returning",
-                "Back and Escape leave the top Scene first",
+                "Back and Escape leave the top Scene first, then return here",
                 "A toast stays on screen during a transition",
-                "Calibration returns its offset to the Scene below",
-                "Calibrate (replace) from the game demo returns straight to this page",
+                "Calibration returns its offset to Phira; Settings > Audio shows it",
                 "The beat counter in calibration ignores taps (a second root without input)",
-                "Taps on the calibration buttons do not count as beats",
-                "Phira: pages fade and rise in, block by block, and the title rolls",
-                "Phira: the tab pill stretches toward the new tab and settles",
+                "Phira: home cards tilt like one plane; the Play card leans toward the finger",
+                "Phira: online tabs show skeleton cards in the cards' layout, then real charts",
+                "Phira: card strips show AP (gold) and FC (blue)",
                 "Phira: a chart card grows into its song screen and shrinks back on Back",
-                "Phira: side panels slide in from the right over a darkened screen",
-                "Phira: the Play card leans toward the finger and its art changes every 4 s",
+                "Phira: leaderboard avatars open profiles; Follow switches on the spot",
+                "Phira: Play, set the sliders, Finish: the results reveal the art and count up",
+                "Phira: Report builds the request and does not send it",
+                "Phira: Studio shows the review history on a timeline",
             ],
         ),
     ))

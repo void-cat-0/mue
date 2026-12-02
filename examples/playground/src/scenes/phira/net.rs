@@ -1,0 +1,298 @@
+//! The Phira API, read from worker threads.
+//!
+//! Requests go to a few worker threads and their replies come back through
+//! a channel that [`pump`] drains once a frame on the main thread, where the
+//! callbacks run and set signals. Images are decoded (and shrunk) on the
+//! workers; the main thread only uploads them.
+//!
+//! The demo only reads: it can sign in (a session token lives in memory
+//! until the scene closes) and fetch charts, players, and records, but it
+//! never uploads records, follows, or reports. On the web, where there are
+//! no threads, every request fails and the screens fall back to the demo
+//! charts.
+use mue_core::prelude::*;
+use mue_macroquad::paint::shader::SharedTexture;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
+
+pub const API: &str = "https://phira.5wyxi.com";
+
+/// What a worker sends back.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+enum Reply {
+    Text(Result<String, String>),
+    Image(Result<(u16, u16, Vec<u8>), String>),
+}
+
+type Callback = Box<dyn FnOnce(Reply)>;
+
+thread_local! {
+    static WAITING: RefCell<HashMap<u64, Callback>> = RefCell::default();
+    static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
+    static IMAGES: RefCell<HashMap<Rc<str>, Signal<Option<SharedTexture>>>> = RefCell::default();
+    static TOKEN: RefCell<Option<Rc<str>>> = const { RefCell::new(None) };
+}
+
+/// The session token, set by signing in.
+pub fn set_token(token: Option<Rc<str>>) {
+    TOKEN.with_borrow_mut(|slot| *slot = token);
+}
+
+pub fn token() -> Option<Rc<str>> {
+    TOKEN.with_borrow(Clone::clone)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod worker {
+    use super::Reply;
+    use std::sync::{Arc, Mutex, OnceLock, mpsc};
+
+    pub enum Kind {
+        Get,
+        Post(String),
+        /// Decode, shrinking to at most this width.
+        Image(u32),
+    }
+
+    pub struct Job {
+        pub id: u64,
+        pub url: String,
+        pub token: Option<String>,
+        pub kind: Kind,
+    }
+
+    struct Pool {
+        jobs: mpsc::Sender<Job>,
+        replies: Mutex<mpsc::Receiver<(u64, SendReply)>>,
+    }
+
+    /// `Reply` without the main-thread parts.
+    pub enum SendReply {
+        Text(Result<String, String>),
+        Image(Result<(u16, u16, Vec<u8>), String>),
+    }
+
+    fn pool() -> &'static Pool {
+        static POOL: OnceLock<Pool> = OnceLock::new();
+        POOL.get_or_init(|| {
+            let (jobs, queue) = mpsc::channel::<Job>();
+            let (done, replies) = mpsc::channel();
+            let queue = Arc::new(Mutex::new(queue));
+            let agent = ureq::AgentBuilder::new()
+                .timeout(std::time::Duration::from_secs(20))
+                .user_agent("mue-playground")
+                .build();
+            for _ in 0..6 {
+                let (queue, done, agent) = (queue.clone(), done.clone(), agent.clone());
+                std::thread::spawn(move || {
+                    loop {
+                        let job = { queue.lock().unwrap().recv() };
+                        let Ok(job) = job else { break };
+                        let reply = run(&agent, &job);
+                        if done.send((job.id, reply)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            Pool { jobs, replies: Mutex::new(replies) }
+        })
+    }
+
+    fn error(error: ureq::Error) -> String {
+        match error {
+            ureq::Error::Status(status, response) => {
+                let text = response.into_string().unwrap_or_default();
+                // The API explains itself as {"error": ".."}.
+                let detail = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
+                    .unwrap_or(text);
+                format!("HTTP {status}: {detail}")
+            }
+            other => other.to_string(),
+        }
+    }
+
+    fn run(agent: &ureq::Agent, job: &Job) -> SendReply {
+        let request = match &job.kind {
+            Kind::Post(_) => agent.post(&job.url),
+            _ => agent.get(&job.url),
+        };
+        let request = match &job.token {
+            Some(token) => request.set("Authorization", &format!("Bearer {token}")),
+            None => request,
+        };
+        match &job.kind {
+            Kind::Get => SendReply::Text(request.call().map_err(error).and_then(|r| r.into_string().map_err(|e| e.to_string()))),
+            Kind::Post(body) => SendReply::Text(
+                request
+                    .set("Content-Type", "application/json")
+                    .send_string(body)
+                    .map_err(error)
+                    .and_then(|r| r.into_string().map_err(|e| e.to_string())),
+            ),
+            Kind::Image(width) => SendReply::Image((|| {
+                let response = request.call().map_err(error)?;
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes).map_err(|e| e.to_string())?;
+                let image = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
+                let image = if image.width() > *width {
+                    image.resize(*width, u32::MAX, image::imageops::FilterType::Triangle)
+                } else {
+                    image
+                };
+                let rgba = image.to_rgba8();
+                Ok((rgba.width() as u16, rgba.height() as u16, rgba.into_raw()))
+            })()),
+        }
+    }
+
+    pub fn send(job: Job) {
+        let _ = pool().jobs.send(job);
+    }
+
+    pub fn drain() -> Vec<(u64, Reply)> {
+        let Ok(replies) = pool().replies.try_lock() else { return Vec::new() };
+        replies
+            .try_iter()
+            .map(|(id, reply)| {
+                (
+                    id,
+                    match reply {
+                        SendReply::Text(text) => Reply::Text(text),
+                        SendReply::Image(image) => Reply::Image(image),
+                    },
+                )
+            })
+            .collect()
+    }
+}
+
+fn enqueue(url: String, kind: Kind, callback: Callback) {
+    let id = NEXT.with(|next| {
+        let id = next.get();
+        next.set(id + 1);
+        id
+    });
+    WAITING.with_borrow_mut(|waiting| waiting.insert(id, callback));
+    #[cfg(not(target_arch = "wasm32"))]
+    worker::send(worker::Job {
+        id,
+        url,
+        token: token().map(|t| t.to_string()),
+        kind: match kind {
+            Kind::Get => worker::Kind::Get,
+            Kind::Post(body) => worker::Kind::Post(body),
+            Kind::Image(width) => worker::Kind::Image(width),
+        },
+    });
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (url, kind);
+        if let Some(callback) = WAITING.with_borrow_mut(|waiting| waiting.remove(&id)) {
+            callback(Reply::Text(Err("No network on the web build".into())));
+        }
+    }
+}
+
+// The web build has no workers to read these.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+enum Kind {
+    Get,
+    Post(String),
+    Image(u32),
+}
+
+/// Run the callbacks of finished requests. Call once a frame.
+pub fn pump() {
+    #[cfg(not(target_arch = "wasm32"))]
+    for (id, reply) in worker::drain() {
+        if let Some(callback) = WAITING.with_borrow_mut(|waiting| waiting.remove(&id)) {
+            callback(reply);
+        }
+    }
+}
+
+/// Forget pending callbacks (their signals are going away).
+pub fn reset() {
+    WAITING.with_borrow_mut(HashMap::clear);
+}
+
+fn parse<T: serde::de::DeserializeOwned>(reply: Reply) -> Result<T, String> {
+    match reply {
+        Reply::Text(Ok(text)) => serde_json::from_str(&text).map_err(|e| format!("Unexpected reply: {e}")),
+        Reply::Text(Err(error)) => Err(error),
+        Reply::Image(_) => Err("Unexpected image".into()),
+    }
+}
+
+/// GET `path` (from the API root) and parse it as JSON.
+pub fn get<T: serde::de::DeserializeOwned + 'static>(path: &str, done: impl FnOnce(Result<T, String>) + 'static) {
+    enqueue(format!("{API}{path}"), Kind::Get, Box::new(move |reply| done(parse(reply))));
+}
+
+/// POST JSON to `path` and parse the reply.
+pub fn post<T: serde::de::DeserializeOwned + 'static>(
+    path: &str,
+    body: &serde_json::Value,
+    done: impl FnOnce(Result<T, String>) + 'static,
+) {
+    enqueue(format!("{API}{path}"), Kind::Post(body.to_string()), Box::new(move |reply| done(parse(reply))));
+}
+
+/// A request's state, for a screen to show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Load<T> {
+    Loading,
+    Ready(T),
+    Failed(Rc<str>),
+}
+
+impl<T> Load<T> {
+    pub fn ready(&self) -> Option<&T> {
+        match self {
+            Self::Ready(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+/// GET `path` into a signal that starts as `Loading`.
+pub fn fetch<T: serde::de::DeserializeOwned + Clone + PartialEq + 'static>(path: &str) -> Signal<Load<T>> {
+    let state = signal(Load::Loading);
+    get(path, move |result: Result<T, String>| {
+        let _ = state.try_set(match result {
+            Ok(value) => Load::Ready(value),
+            Err(error) => Load::Failed(error.into()),
+        });
+    });
+    state
+}
+
+/// An image from `url`, shrunk to at most `width` pixels wide, once it has
+/// loaded. Loaded once per URL and kept for the scene.
+pub fn image(url: &str, width: u32) -> ReadSignal<Option<SharedTexture>> {
+    let key: Rc<str> = Rc::from(format!("{url}#{width}"));
+    if let Some(found) = IMAGES.with_borrow(|images| images.get(&key).copied()) {
+        return *found;
+    }
+    let slot = Scope::null().run(|| signal(None));
+    IMAGES.with_borrow_mut(|images| images.insert(key, slot));
+    enqueue(
+        url.to_string(),
+        Kind::Image(width),
+        Box::new(move |reply| {
+            if let Reply::Image(Ok((w, h, bytes))) = reply {
+                let texture = macroquad::texture::Texture2D::from_rgba8(w, h, &bytes);
+                texture.set_filter(macroquad::texture::FilterMode::Linear);
+                slot.set(Some(texture.into()));
+            }
+        }),
+    );
+    *slot
+}
+
+/// A chart illustration's small version (as the website shows on cards).
+pub fn thumbnail(url: &str) -> ReadSignal<Option<SharedTexture>> {
+    image(&format!("{url}.thumbnail"), 640)
+}

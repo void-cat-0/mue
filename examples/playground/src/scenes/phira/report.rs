@@ -1,0 +1,209 @@
+//! Reporting a chart or a player, as phira-web's issue form: a category,
+//! what happened (5 to 2000 characters), and a contact email. The demo
+//! builds the request but does not send it.
+use super::data::{Chart, User};
+use super::widgets::{avatar, card, cover, field, icon, modal, primary};
+use super::{bold, chosen_text, label, u, white};
+use mue_components::*;
+use mue_core::prelude::*;
+use mue_macroquad::{
+    input::text_input::TextInputKind,
+    paint::{color::Color, shader::Brush},
+    style::{Size, Styleable, StyleableExt},
+};
+use std::rc::Rc;
+
+/// What a report is about.
+#[derive(Clone, PartialEq)]
+pub enum Target {
+    Chart(Rc<Chart>),
+    User(Rc<User>),
+}
+
+/// The categories phira-web offers (its `IssueCategory`), for charts and for
+/// players.
+const CHART: [(&str, &str); 7] = [
+    ("Plagiarism", "plagiarism"),
+    ("Rights infringement", "rightsInfringement"),
+    ("Sexual content", "pornographic"),
+    ("Political", "political"),
+    ("Provoking conflict", "provokingConflict"),
+    ("Illegal", "illegal"),
+    ("Other", "other"),
+];
+const PLAYER: [(&str, &str); 6] = [
+    ("Cheating", "cheatingOrDisruption"),
+    ("Harassment", "insultOrHarassment"),
+    ("Offensive profile", "badValues"),
+    ("Sexual content", "pornographic"),
+    ("Illegal", "illegal"),
+    ("Other", "other"),
+];
+
+thread_local! {
+    static OPEN: Signal<Option<Target>> = Scope::null().run(|| signal(None));
+}
+
+fn state() -> Signal<Option<Target>> {
+    OPEN.with(|o| *o)
+}
+
+pub fn open(target: Target) {
+    state().set(Some(target));
+}
+
+/// Close the sheet; false when it was not open.
+pub fn close() -> bool {
+    if state().get_clone_untracked().is_none() {
+        return false;
+    }
+    state().set(None);
+    true
+}
+
+fn target_chip(target: &Target) -> Node {
+    let (picture, name): (Node, Rc<str>) = match target {
+        Target::Chart(chart) => (
+            flexbox()
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
+                .width(u(0.1))
+                .height(u(0.056))
+                .children(cover(chart, false))
+                .into_node(),
+            chart.name.clone(),
+        ),
+        Target::User(user) => (avatar(user.avatar.as_deref().map(Rc::from), 0.028), user.name.as_str().into()),
+    };
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+        .style(style! { gap: {u(0.014)}; padding: {(u(0.014), u(0.012))}; })
+        .background(Brush::Solid(Color::new(0., 0., 0., 0.3)))
+        .children((picture, bold(name, 0.48).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
+        .into_node()
+}
+
+fn sheet(target: Target) -> Node {
+    let options: &'static [(&'static str, &'static str)] = match target {
+        Target::Chart(_) => &CHART,
+        Target::User(_) => &PLAYER,
+    };
+    let category = signal(None::<usize>);
+    let story = signal(String::new());
+    let email = signal(super::data::store().me.get_clone_untracked().and_then(|me| me.email.clone()).unwrap_or_default());
+    let built = signal(None::<Rc<str>>);
+    let length = story.map(|t| t.trim().chars().count());
+    let ready = computed(move |_| category.get().is_some() && (5..=2000).contains(&length.get()) && email.get_clone().contains('@'));
+    let (kind, id) = match &target {
+        Target::Chart(chart) => ("Chart", chart.id),
+        Target::User(user) => ("User", user.id),
+    };
+    let submit = move || {
+        let Some(k) = category.get_untracked() else { return };
+        let body = serde_json::json!({
+            "category": options[k].1,
+            "email": email.get_clone_untracked(),
+            "target": { "type": kind, "id": id },
+            "text": story.get_clone_untracked().trim(),
+        });
+        built.set(Some(serde_json::to_string_pretty(&body).unwrap_or_default().into()));
+    };
+    let form = {
+        let target = target.clone();
+        move || {
+            let chips = options
+                .iter()
+                .enumerate()
+                .map(|(k, (name, _))| {
+                    let on = category.map(move |c| c == Some(k));
+                    card()
+                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+                        .style(style! { padding: {(u(0.018), Size::Px(0.))}; })
+                        .height(u(0.056))
+                        .background(on.map(|on| if on { white(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
+                        .on_activate(move || category.set(Some(k)))
+                        .children(label(*name, 0.4).color(on.map(|on| if on { chosen_text() } else { white(0.85) })))
+                        .into_node()
+                })
+                .collect::<Vec<_>>();
+            flexbox()
+                .style(style! { flex-direction: column; })
+                .gap(u(0.02))
+                .children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.014)).children((
+                        icon("flag", 0.04, white(0.9)),
+                        bold("Report", 0.75),
+                    )),
+                    target_chip(&target),
+                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.01)).children(chips),
+                    flexbox()
+                        .style(style! { flex-direction: column; border-radius: {u(0.01)}; })
+                        .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
+                        .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
+                        .outline(Size::Px(1.), white(0.12), Size::Px(-1.))
+                        .children((
+                            textarea()
+                                .model(story)
+                                .rows(4)
+                                .max_length(Some(2000))
+                                .placeholder("What happened")
+                                .variant(InputVariant::Unstyled)
+                                .style(style! { width: 100%; color: #ffffff; })
+                                .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.46 / 1.362)}; }),
+                            label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 0.32)
+                                .color(white(0.45))
+                                .style(style! { align-self: flex-end; }),
+                        )),
+                    field(email, "Contact email", TextInputKind::Email),
+                    primary("Submit report", ready, computed(|_| false), submit),
+                ))
+                .into_node()
+        }
+    };
+    let content = keyed(built, move |built| match built {
+        None => form(),
+        Some(body) => flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.02))
+            .children((
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.014)).children((
+                    icon("check", 0.04, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
+                    bold("Report ready", 0.75),
+                )),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
+                    icon("upload", 0.026, white(0.55)),
+                    label("Not sent: the demo never writes to Phira", 0.4).color(white(0.65)),
+                )),
+                flexbox()
+                    .style(style! { border-radius: {u(0.01)}; })
+                    .style(style! { padding: {(u(0.018), u(0.014))}; })
+                    .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
+                    .children(
+                        text(body.clone())
+                            .font_family(mue_macroquad::font::FamilyOwned::Monospace)
+                            .font_size(mue_macroquad::style::FontSize::Vw(1.1))
+                            .color(white(0.8)),
+                    ),
+                primary("Done", computed(|_| true), computed(|_| false), || {
+                    close();
+                }),
+            ))
+            .into_node(),
+    });
+    flexbox().style(style! { flex-direction: column; }).children(content).into_node()
+}
+
+pub fn view() -> Node {
+    let open = state();
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children(keyed(open, |target| match target {
+            Some(target) => {
+                let target = target.clone();
+                modal(computed(|_| true), 1.0, || { close(); }, move || {
+                    flexbox().style(style! { flex-direction: column; }).children(sheet(target.clone())).into_node()
+                })
+            }
+            None => flexbox().into_node(),
+        }))
+        .into_node()
+}

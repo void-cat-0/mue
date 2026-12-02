@@ -15,25 +15,31 @@
 //! into its song screen. A small clock drives these curves exactly, and
 //! only ticks while one runs.
 //!
-//! Charts are made-up demo data with drawn covers; gameplay is not part of
-//! the demo.
+//! Online charts, players, and records come from the live Phira API (see
+//! [`net`]); signing in shows your own bests and charts. The demo only
+//! reads: plays are set with sliders and never uploaded, and follows and
+//! reports stay on this device. The Local tab keeps a few demo charts with
+//! drawn covers, so the screens also work offline.
 mod data;
 mod home;
 mod library;
+mod login;
+mod net;
+mod play;
 mod profile;
+mod report;
 mod settings;
 mod song;
+mod studio;
 mod widgets;
 
-pub use data::{CHARTS, level_text};
-
 use super::super::themed_root;
-use super::{apply_requests, clear, pop, request};
+use super::{apply_requests, clear, pop, push, request};
 use macroquad::prelude::{Color as MqColor, Texture2D};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    CallbackResult, Scene, SceneContext, SceneFrame, SceneRender, SceneRoot,
+    CallbackResult, Scene, SceneContext, SceneEvent, SceneFrame, SceneRender, SceneRoot,
     font::FamilyOwned,
     input::back::use_back_handler,
     paint::{
@@ -122,6 +128,9 @@ pub struct Icons {
     pub leaderboard: SharedTexture,
     pub language: SharedTexture,
     pub icon: SharedTexture,
+    pub warn: SharedTexture,
+    pub retry: SharedTexture,
+    pub proceed: SharedTexture,
     /// F, C, B, A, S, V, FC, φ.
     pub ranks: [SharedTexture; 8],
 }
@@ -156,6 +165,9 @@ thread_local! {
         leaderboard: asset!("leaderboard.png"),
         language: asset!("language.png"),
         icon: asset!("icon.png"),
+        warn: asset!("warn.png"),
+        retry: asset!("retry.png"),
+        proceed: asset!("proceed.png"),
         ranks: [
             asset!("rank/F.png"),
             asset!("rank/C.png"),
@@ -280,6 +292,7 @@ pub enum Page {
     Library,
     Settings,
     Profile,
+    Studio,
 }
 
 impl Page {
@@ -289,6 +302,7 @@ impl Page {
             Self::Library => "LIBRARY",
             Self::Settings => "SETTINGS",
             Self::Profile => "PROFILE",
+            Self::Studio => "STUDIO",
         }
     }
 }
@@ -302,7 +316,7 @@ pub struct Shell {
     /// When the last push or pop started, and whether it was a pop.
     transition: Signal<(f32, bool)>,
     /// The chart whose song screen is open, if any.
-    pub song: Signal<Option<usize>>,
+    pub song: Signal<Option<i32>>,
 }
 
 const PAGE_TIME: f32 = 0.7;
@@ -427,35 +441,6 @@ pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
     Color::new(r + m, g + m, b + m, alpha)
 }
 
-/// A chart's illustration: a drawn cover from its hue (the demo has no
-/// image files).
-pub fn illustration(chart: usize) -> Brush {
-    let [a, b, c] = data::cover_stops(chart);
-    linear_gradient((0.1, 0.), (0.9, 1.), [ColorStop::new(0., a), ColorStop::new(0.5, b), ColorStop::new(1., c)])
-}
-
-/// Decorative shapes over an illustration, so covers differ by more than
-/// color.
-pub fn illustration_art(chart: usize) -> Node {
-    use mue_macroquad::node::{circle, regular_polygon};
-    let layer = flexbox().style(style! { position: absolute; inset: 0px; pointer-events: box-none; });
-    match chart % 3 {
-        0 => layer.children((
-            circle().fill(white(0.2)).style(style! { position: absolute; left: 52%; top: 8%; width: 40%; height: 56%; }),
-            circle().fill(white(0.1)).style(style! { position: absolute; left: 8%; top: 50%; width: 22%; height: 31%; }),
-        )),
-        1 => layer.children((
-            regular_polygon(6).fill(white(0.14)).style(style! { position: absolute; left: 10%; top: 20%; width: 34%; height: 48%; }),
-            regular_polygon(6).stroke(white(0.3)).stroke_width(2.).style(style! { position: absolute; left: 55%; top: 35%; width: 26%; height: 37%; }),
-        )),
-        _ => layer.children((
-            circle().stroke(white(0.18)).stroke_width(8.).style(style! { position: absolute; left: 25%; top: 5%; width: 50%; height: 70%; }),
-            circle().fill(white(0.35)).style(style! { position: absolute; left: 44%; top: 30%; width: 12%; height: 17%; }),
-        )),
-    }
-    .into_node()
-}
-
 // Shared parts.
 
 /// A short message in Phira's top-right toast.
@@ -483,23 +468,6 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
             background: {chosen.map(|on| if on { white(1.) } else { black(0.4) })};
         })
         .children(label(content, size).color(chosen.map(|on| if on { chosen_text() } else { white(1.) })))
-}
-
-/// Phira's avatar: a circle with the user icon and a white ring.
-pub fn avatar_circle(radius: f32) -> Node {
-    flexbox()
-        .style(style! {
-            align-items: center; justify-content: center; flex-shrink: 0;
-            border-radius: 999px;
-            background: {black(0.2)};
-            border-width: {(u(0.004),)};
-            border-color: {white(1.)};
-            box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.7);
-        })
-        .width(u(radius * 2.))
-        .height(u(radius * 2.))
-        .children(glyph(&icons().user, radius, white(1.)))
-        .into_node()
 }
 
 /// Phira's tab column and content panel (Library, Settings): dark cells,
@@ -640,6 +608,8 @@ pub struct PhiraScene {
 impl PhiraScene {
     pub fn new() -> Self {
         let s = shell();
+        net::reset();
+        data::reset();
         s.stack.set(vec![Page::Home]);
         s.leaving.set(None);
         s.song.set(None);
@@ -654,9 +624,18 @@ impl PhiraScene {
 }
 
 impl Scene for PhiraScene {
+    fn event(&mut self, event: SceneEvent<'_>, _ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
+        // The offset from calibration.
+        if let SceneEvent::Returned(result) = event {
+            super::receive(result);
+        }
+        Ok(())
+    }
+
     fn update(&mut self, ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
         self.time += ctx.frame.dt;
         tick(self.time);
+        net::pump();
         apply_requests(ctx);
         Ok(())
     }
@@ -710,7 +689,7 @@ fn background() -> Node {
 /// while the old one rolls out (0.44 s, cubic out).
 fn title_band() -> Node {
     let s = shell();
-    let titles = [Page::Home, Page::Library, Page::Settings, Page::Profile].map(|page| {
+    let titles = [Page::Home, Page::Library, Page::Settings, Page::Profile, Page::Studio].map(|page| {
         let offset = computed(move |_| {
             let (start, back) = s.transition.get();
             let stack = s.stack.get_clone();
@@ -793,6 +772,9 @@ fn back_button() -> Node {
 fn view() -> Node {
     let s = shell();
     use_back_handler(true, move || {
+        if report::close() || login::close() || play::back() {
+            return;
+        }
         if s.song.get_untracked().is_some() {
             song::close();
         } else if !s.pop() {
@@ -820,9 +802,18 @@ fn view() -> Node {
             page(Page::Library, library::view),
             page(Page::Settings, settings::view),
             page(Page::Profile, profile::view),
+            page(Page::Studio, studio::view),
             title_band(),
             back_button(),
             song::view(),
+            play::view(),
+            report::view(),
+            login::view(),
         ))
         .into_node()
+}
+
+/// Open offset calibration over Phira; its result comes back to the scene.
+pub fn calibrate() {
+    request(|ctx| push(ctx, super::calibration::CalibrationScene::new()));
 }

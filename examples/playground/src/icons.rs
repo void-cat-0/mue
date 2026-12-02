@@ -8,7 +8,7 @@ use mue_components::*;
 const STROKE: &str = r#"fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round""#;
 
-const STROKED: [(&str, &str); 10] = [
+const STROKED: [(&str, &str); 23] = [
     ("arrow-right", r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#),
     ("arrow-left", r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#),
     ("chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#),
@@ -19,6 +19,19 @@ const STROKED: [(&str, &str); 10] = [
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
     ("pause", r#"<path d="M9 6v12M15 6v12"/>"#),
     ("settings", r#"<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>"#),
+    ("arrow-up", r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#),
+    ("arrow-down", r#"<path d="M12 5v14M6 13l6 6 6-6"/>"#),
+    ("chevron-down", r#"<path d="M6 9l6 6 6-6"/>"#),
+    ("minus", r#"<path d="M5 12h14"/>"#),
+    ("flag", r#"<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>"#),
+    ("log-out", r#"<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>"#),
+    ("clock", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>"#),
+    ("user-plus", r#"<circle cx="10" cy="8" r="3.5"/><path d="M3.5 19.5a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>"#),
+    ("user-check", r#"<circle cx="10" cy="8" r="3.5"/><path d="M3.5 19.5a6.5 6.5 0 0 1 13 0M16 11.5l2 2 4-4"/>"#),
+    ("upload", r#"<path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>"#),
+    ("pencil", r#"<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>"#),
+    ("refresh", r#"<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/>"#),
+    ("music", r#"<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>"#),
 ];
 
 const FILLED: [(&str, &str); 3] = [

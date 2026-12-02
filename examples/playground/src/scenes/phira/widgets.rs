@@ -1,14 +1,20 @@
-//! Shared parts of the Phira screens: level, state, and grade badges, the
-//! rating, stat tiles, filter chips, rippling cards, skeletons, and
-//! edge-fading lists. Sizes are in Phira units (`u`, half the window width)
-//! and Phira text sizes.
-use super::data::{Chart, Grade, State, class_color, difficulty_color};
-use super::{black, bold, chosen_text, digits, label, u, white};
-use mue_components::*;
+//! Shared parts of the Phira screens: covers, avatars, level and state
+//! badges, rank badges, the rating, the clear strip, switches, chips,
+//! rippling cards, skeletons, and edge-fading lists. Sizes are in Phira
+//! units (`u`, half the window width) and Phira text sizes.
+use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, cover_stops, difficulty_color};
+use super::net::Load;
+use super::{black, bold, chosen_text, glyph, icons, label, net, u, white};
+use super::super::super::icons::ico;
+use mue_components::{system::ControlSize, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
-    paint::{color::Color, shader::Brush},
-    style::{Styleable, StyleableExt},
+    node::{NodeHandle, circle, regular_polygon},
+    paint::{
+        color::Color,
+        shader::{Brush, ColorStop, linear_gradient},
+    },
+    style::{Size, Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -18,19 +24,116 @@ fn on(background: Color) -> Brush {
     if luma > 0.55 { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { white(1.) }
 }
 
+/// A drawn cover: a gradient from the hue with shapes over it.
+fn drawn(hue: f32, art: u8) -> Node {
+    let [a, b, c] = cover_stops(hue);
+    let layer = flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .background(linear_gradient((0.1, 0.), (0.9, 1.), [ColorStop::new(0., a), ColorStop::new(0.5, b), ColorStop::new(1., c)]));
+    match art % 3 {
+        0 => layer.children((
+            circle().fill(white(0.2)).style(style! { position: absolute; left: 52%; top: 8%; width: 40%; height: 56%; }),
+            circle().fill(white(0.1)).style(style! { position: absolute; left: 8%; top: 50%; width: 22%; height: 31%; }),
+        )),
+        1 => layer.children((
+            regular_polygon(6).fill(white(0.14)).style(style! { position: absolute; left: 10%; top: 20%; width: 34%; height: 48%; }),
+            regular_polygon(6).stroke(white(0.3)).stroke_width(2.).style(style! { position: absolute; left: 55%; top: 35%; width: 26%; height: 37%; }),
+        )),
+        _ => layer.children((
+            circle().stroke(white(0.18)).stroke_width(8.).style(style! { position: absolute; left: 25%; top: 5%; width: 50%; height: 70%; }),
+            circle().fill(white(0.35)).style(style! { position: absolute; left: 44%; top: 30%; width: 12%; height: 17%; }),
+        )),
+    }
+    .into_node()
+}
+
+/// A chart's cover filling its parent: drawn, or its illustration (the
+/// small version unless `full`), over a quiet placeholder while it loads.
+pub fn cover(chart: &Chart, full: bool) -> Node {
+    match &chart.cover {
+        Cover::Drawn(hue, art) => drawn(*hue, *art),
+        Cover::Url(url) => {
+            let texture = if full { net::image(url, 1600) } else { net::thumbnail(url) };
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
+                .children(keyed(texture, |texture| match texture {
+                    Some(texture) => image(texture.clone())
+                        .object_cover()
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                        .into_node(),
+                    None => flexbox().into_node(),
+                }))
+                .into_node()
+        }
+    }
+}
+
+/// A plain round avatar: the player's picture, or Phira's user icon on a
+/// dark circle.
+pub fn avatar(picture: Option<Rc<str>>, radius: f32) -> Node {
+    let frame = flexbox()
+        .style(style! {
+            align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;
+            border-radius: 999px;
+        })
+        .width(u(radius * 2.))
+        .height(u(radius * 2.))
+        .background(Brush::Solid(Color::from_rgba(58, 66, 80, 255)))
+        .outline(Size::Px(1.), white(0.18), Size::Px(-1.));
+    let fallback = move || glyph(&icons().user, radius * 1.1, white(0.75));
+    match picture {
+        Some(url) => frame
+            .children(keyed(net::image(&url, 256), move |texture| match texture {
+                Some(texture) => image(texture.clone())
+                    .object_cover()
+                    .style(style! { width: 100%; height: 100%; })
+                    .into_node(),
+                None => fallback(),
+            }))
+            .into_node(),
+        None => frame.children(fallback()).into_node(),
+    }
+}
+
+/// The avatar of player `id`, once loaded; tapping it opens their profile.
+pub fn player_avatar(id: i32, radius: f32) -> Node {
+    let user = data::user(id);
+    card()
+        .style(style! { border-radius: 999px; flex-shrink: 0; })
+        .on_activate(move || super::profile::open(id))
+        .children(keyed(user.map(|u| u.ready().and_then(|u| u.avatar.clone())), move |picture| {
+            avatar(picture.as_deref().map(Rc::from), radius)
+        }))
+        .into_node()
+}
+
+/// A player's name, once loaded; tapping it opens their profile.
+pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
+    let user = data::user(id);
+    label(
+        user.map(move |u| match u {
+            Load::Ready(user) => Rc::<str>::from(user.name.as_str()),
+            Load::Loading => Rc::from("…"),
+            Load::Failed(_) => Rc::from(format!("#{id}")),
+        }),
+        size,
+    )
+}
+
 /// "IN Lv.14" on its class color, optionally followed by the difficulty
 /// ("14.6") on the difficulty scale's color.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
-    let class = class_color(chart.class);
+    let class = class_color(&chart.class);
     let segment = |text: Rc<str>, color: Color| {
         flexbox()
             .style(style! { align-items: center; justify-content: center; })
-            .style(style! { padding: {(u(size * 0.04), mue_macroquad::style::Size::Px(0.))}; })
+            .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
             .background(Brush::Solid(color))
             .children(bold(text, size).color(on(color)))
             .into_node()
     };
-    let mut parts = vec![segment(super::level_text(chart), class)];
+    let mut parts = vec![segment(chart.level_text(), class)];
     if with_difficulty {
         let scale = difficulty_color(chart.difficulty);
         parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale));
@@ -51,53 +154,52 @@ pub fn state_badge(state: State, size: f32) -> Node {
         State::Unreviewed => (black(0.35), white(0.6), Some(Color::new(1., 1., 1., 0.3))),
     };
     let mut badge = flexbox()
-        .style(style! { align-items: center; flex-shrink: 0; border-radius: 999px; })
-        .style(style! { padding: {(u(size * 0.028), mue_macroquad::style::Size::Px(0.))}; })
+        .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
+        .style(style! { padding: {(u(size * 0.028), Size::Px(0.))}; })
         .height(u(size * 0.075))
         .background(background);
     if let Some(color) = outline {
-        badge = badge.outline(mue_macroquad::style::Size::Px(1.), Brush::Solid(color), mue_macroquad::style::Size::Px(-1.));
+        badge = badge.outline(Size::Px(1.), Brush::Solid(color), Size::Px(-1.));
     }
     badge.children(bold(state.label(), size * 0.92).color(foreground)).into_node()
 }
 
-/// A grade glyph on a square tinted with its color.
-pub fn grade_badge(grade: Grade, side: f32) -> Node {
-    let color = grade.color();
-    flexbox()
-        .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
-        .width(u(side))
-        .height(u(side))
-        .radius(u(side * 0.22))
-        .background(Brush::Solid(Color::new(color.r, color.g, color.b, 0.22)))
-        .outline(mue_macroquad::style::Size::Px(1.), Brush::Solid(Color::new(color.r, color.g, color.b, 0.7)), mue_macroquad::style::Size::Px(-1.))
-        .children(bold(grade.glyph(), side * 8.).color(Brush::Solid(color)))
-        .into_node()
+/// Phira's rank badge for a grade, `side` units square.
+pub fn rank_badge(grade: Grade, side: f32) -> Node {
+    glyph(&icons().ranks[grade.badge()], side, white(1.))
 }
 
-/// "★ 4.6" and optionally "(1.3k)".
+/// A star icon, centered on the line, and the rating out of 5; with
+/// `votes`, the vote count after it. Unrated charts show a dash.
 pub fn rating(chart: &Chart, size: f32, votes: bool) -> Node {
+    let side = size * 0.06;
     let mut row: Vec<Node> = vec![
-        label("★", size).color(Brush::Solid(Color::from_rgba(0xFF, 0xD5, 0x6A, 255))).into_node(),
-        label(Rc::<str>::from(format!("{:.1}", chart.rating)), size).color(white(0.85)).into_node(),
+        glyph(&icons().star, side, Brush::Solid(Color::from_rgba(0xFF, 0xD5, 0x6A, 255))),
+        label(
+            Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.1}"))),
+            size,
+        )
+        .color(white(0.85))
+        .into_node(),
     ];
-    if votes {
-        row.push(label(Rc::<str>::from(format!("({})", super::data::compact(chart.votes))), size).color(white(0.5)).into_node());
+    if votes && chart.votes > 0 {
+        row.push(label(data::compact(chart.votes as u64), size).color(white(0.5)).into_node());
     }
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; gap: {u(0.006)}; flex-shrink: 0; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .gap(u(size * 0.012))
         .children(row)
         .into_node()
 }
 
-/// A small uppercase label above a value.
-pub fn stat(caption: &'static str, value: impl Into<Prop<Rc<str>>>, size: f32) -> Node {
+/// A strip along a card's left edge: gold for an all perfect, blue for a
+/// full combo, faint for a clear, nothing before the first play. Tracked.
+pub fn clear_strip(chart: i32, width: f32) -> Node {
+    let clear = computed(move |_| data::best(chart).map(|best| Clear::of(&best)));
     flexbox()
-        .style(style! { flex-direction: column; gap: {u(0.004)}; min-width: 0px; })
-        .children((
-            label(caption, 0.32).letter_spacing(u(0.003)).color(white(0.55)),
-            digits(value, size),
-        ))
+        .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; pointer-events: none; })
+        .width(u(width))
+        .background(clear.map(|clear| Brush::Solid(clear.map_or(Color::TRANSPARENT, Clear::color))))
         .into_node()
 }
 
@@ -117,6 +219,48 @@ pub fn card() -> RippleSurface {
         transition: 160ms ease-out;
         pressed { transform: scale(0.97); }
     })
+}
+
+/// A Phira icon or a playground icon, `side` units square.
+pub fn icon(name: &str, side: f32, tint: impl Into<Prop<Brush>>) -> Node {
+    ico(name).size(u(side)).color(tint).style(style! { flex-shrink: 0; }).into_node()
+}
+
+/// A round icon button.
+pub fn icon_button(name: &str, side: f32, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+        .width(u(side))
+        .height(u(side))
+        .background(black(0.4))
+        .on_activate(action)
+        .children(icon(name, side * 0.5, white(0.95)))
+        .into_node()
+}
+
+/// A switch: a short track with a knob, quiet while off and white while on.
+pub fn switch(on: Signal<bool>) -> Node {
+    let track = on.map(|on| if on { white(0.92) } else { white(0.16) });
+    let knob = on.map(|on| if on { Brush::Solid(Color::from_rgba(42, 50, 60, 255)) } else { white(0.7) });
+    card()
+        .style(style! {
+            flex-shrink: 0; border-radius: 999px;
+            transition: 180ms ease-out;
+        })
+        .width(u(0.08))
+        .height(u(0.044))
+        .background(track)
+        .on_activate(move || on.toggle())
+        .children(
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; transition: 180ms ease-out; })
+                .inset_top(u(0.006))
+                .inset_left(on.map(|on| u(if on { 0.042 } else { 0.006 })))
+                .width(u(0.032))
+                .height(u(0.032))
+                .background(knob),
+        )
+        .into_node()
 }
 
 /// A toggle chip: dark when off, the white chosen style when on.
@@ -139,10 +283,35 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
             border-radius: 999px;
             background: {on.map(|on| if on { white(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) })};
         })
-        .style(style! { gap: {u(0.008)}; padding: {(u(0.018), mue_macroquad::style::Size::Px(0.))}; })
+        .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
         .height(u(0.055))
         .on_activate(move || on.toggle())
         .children(row)
+        .into_node()
+}
+
+/// A choice among `options`: the chosen one in the white style.
+pub fn segmented<T: Copy + PartialEq + 'static>(options: &[(&'static str, T)], value: Signal<T>, size: f32) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; flex-shrink: 0; border-radius: 999px; })
+        .style(style! { padding: {(u(0.004),)}; gap: {u(0.004)}; })
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
+        .children(
+            options
+                .iter()
+                .map(|&(name, option)| {
+                    let on = value.map(move |v| v == option);
+                    card()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                        .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
+                        .height(u(size * 0.11))
+                        .background(on.map(|on| if on { white(1.) } else { black(0.) }))
+                        .on_activate(move || value.set(option))
+                        .children(label(name, size).color(on.map(|on| if on { chosen_text() } else { white(0.8) })))
+                        .into_node()
+                })
+                .collect::<Vec<_>>(),
+        )
         .into_node()
 }
 
@@ -150,9 +319,9 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
 pub fn skeleton(width: Option<f32>, height: f32) -> Node {
     let mut block = flexbox()
         .style(style! { position: relative; overflow: hidden; flex-shrink: 0; })
-        .radius(u(0.008))
+        .radius(u(height.min(0.012)))
         .height(u(height))
-        .background(Brush::Solid(Color::new(1., 1., 1., 0.06)));
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.08)));
     block = match width {
         Some(width) => block.width(u(width)),
         None => block.style(style! { width: 100%; }),
@@ -160,26 +329,163 @@ pub fn skeleton(width: Option<f32>, height: f32) -> Node {
     block.children(shimmer().color(Color::new(1., 1., 1., 0.12))).into_node()
 }
 
+/// A round loading placeholder.
+pub fn skeleton_circle(radius: f32) -> Node {
+    flexbox()
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
+        .width(u(radius * 2.))
+        .height(u(radius * 2.))
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
+        .children(shimmer().color(Color::new(1., 1., 1., 0.12)))
+        .into_node()
+}
+
 /// A vertical list that fades its edges where more lies beyond.
 pub fn fade_scroll() -> ScrollAreaBuilder {
     scroll_area().options(ScrollOptions { touch: true, scrollbars: false, fade_edges: 28., ..Default::default() })
 }
 
-/// A white-ringed avatar with the player's initial (the demo has no
-/// avatar images).
-pub fn avatar(name: &str, radius: f32) -> Node {
-    let hue = name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
-    let initial: Rc<str> = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into();
+/// A small uppercase caption.
+pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
+    label(text, 0.32).letter_spacing(u(0.003)).color(white(0.5))
+}
+
+/// A muted caption over a value in Phira's score digits.
+pub fn stat(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>, size: f32) -> Node {
     flexbox()
-        .style(style! {
-            align-items: center; justify-content: center; flex-shrink: 0;
-            border-radius: 999px;
-            border-width: {(u(0.004),)};
-            border-color: {white(1.)};
+        .style(style! { flex-direction: column; min-width: 0px; })
+        .gap(u(0.004))
+        .children((caption(name), super::digits(value, size)))
+        .into_node()
+}
+
+/// A full-width message with an icon, for an empty or failed list.
+pub fn notice(icon_name: &str, text: impl Into<Prop<Rc<str>>>) -> Node {
+    flexbox()
+        .style(style! { flex-direction: column; align-items: center; justify-content: center; width: 100%; })
+        .style(style! { gap: {u(0.016)}; padding: {(u(0.04),)}; })
+        .children((icon(icon_name, 0.06, white(0.5)), label(text, 0.45).color(white(0.6)).text_wrap(true).style(style! { text-align: center; })))
+        .into_node()
+}
+
+/// A slider over `min..=max` (both may change) in `step`s: a thin track,
+/// the filled part white, and a white knob. Dragging anywhere on it moves
+/// the value.
+pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Into<Prop<f32>>, step: f32) -> Node {
+    use mue_macroquad::input::pointer::PointerAction;
+    let (min, max): (Prop<f32>, Prop<f32>) = (min.into(), max.into());
+    let track = NodeHandle::new();
+    let dragging = Rc::new(std::cell::Cell::new(false));
+    let set_from = move |x: f32| {
+        let Some(rect) = track.rect() else { return };
+        let (lo, hi) = (min.get_untracked(), max.get_untracked().max(min.get_untracked()));
+        let t = ((x - rect.x) / rect.w.max(1.)).clamp(0., 1.);
+        let v = lo + ((t * (hi - lo)) / step).round() * step;
+        value.set(v.min(hi).max(lo));
+    };
+    let fraction = computed(move |_| {
+        let (lo, hi) = (min.get(), max.get());
+        if hi <= lo { 1. } else { ((value.get() - lo) / (hi - lo)).clamp(0., 1.) }
+    });
+    flexbox()
+        .node_handle(track)
+        .style(style! { position: relative; justify-content: center; flex: 1; min-width: 0px; })
+        .height(u(0.05))
+        .on_pointer_event(move |event| match event.action() {
+            PointerAction::Down => {
+                dragging.set(true);
+                set_from(event.position().x);
+            }
+            PointerAction::Move if dragging.get() => set_from(event.position().x),
+            PointerAction::Up | PointerAction::Cancel => dragging.set(false),
+            _ => {}
         })
-        .width(u(radius * 2.))
-        .height(u(radius * 2.))
-        .background(Brush::Solid(super::hsl(hue as f32, 0.45, 0.42, 1.)))
-        .children(bold(initial, radius * 11.))
+        .children((
+            flexbox()
+                .style(style! { position: absolute; left: 0px; right: 0px; border-radius: 999px; })
+                .inset_top(u(0.021))
+                .height(u(0.008))
+                .background(white(0.16)),
+            flexbox()
+                .style(style! { position: absolute; left: 0px; border-radius: 999px; })
+                .inset_top(u(0.021))
+                .height(u(0.008))
+                .width(fraction.map(|f| Size::Percent(f * 100.)))
+                .background(white(0.85)),
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.6); })
+                .style(style! { margin-left: {u(-0.014)}; })
+                .inset_left(fraction.map(|f| Size::Percent(f * 100.)))
+                .inset_top(u(0.011))
+                .width(u(0.028))
+                .height(u(0.028))
+                .background(white(1.)),
+        ))
+        .into_node()
+}
+
+/// A centered sheet over a darkened screen, `width` units wide, that fades
+/// and rises in while `open`. Tapping outside runs `dismiss`.
+pub fn modal(open: ReadSignal<bool>, width: f32, dismiss: impl Fn() + 'static, mut content: impl FnMut() -> Node + 'static) -> Node {
+    let dismiss = Rc::new(dismiss);
+    presence(open, move || {
+        let dismiss = dismiss.clone();
+        flexbox()
+            .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
+            .children((
+                flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.6)}; }).on_activate(move || dismiss()),
+                flexbox()
+                    .style(style! { flex-direction: column; border-radius: {u(0.016)}; max-height: 92%; })
+                    .style(style! { padding: {(u(0.04), u(0.036))}; gap: {u(0.022)}; })
+                    .width(u(width))
+                    .background(super::slate(1.))
+                    .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
+                    .children(content()),
+            ))
+    })
+    .animation(PresenceAnimation::fade().slide(0., 16.))
+    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.25))
+    .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+    .into_node()
+}
+
+/// A text field in Phira's dark style.
+pub fn field(model: Signal<String>, placeholder: &'static str, kind: mue_macroquad::input::text_input::TextInputKind) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
+        .height(u(0.085))
+        .background(black(0.35))
+        .outline(Size::Px(1.), white(0.12), Size::Px(-1.))
+        .children(
+            input()
+                .model(model)
+                .kind(kind)
+                .placeholder(placeholder)
+                .variant(InputVariant::Unstyled)
+                .style(style! { flex: 1; min-width: 0px; color: #ffffff; })
+                .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.5 / 1.362)}; }),
+        )
+        .into_node()
+}
+
+/// The white pill of a sheet's main action; dim and inert while `enabled`
+/// is false, with a spinner while `busy`.
+pub fn primary(text: &'static str, enabled: ReadSignal<bool>, busy: ReadSignal<bool>, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
+        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
+        .height(u(0.085))
+        .background(enabled.map(|on| if on { white(1.) } else { white(0.25) }))
+        .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
+        .on_activate(move || {
+            if enabled.get_untracked() && !busy.get_untracked() {
+                action();
+            }
+        })
+        .children((
+            mue_macroquad::node::when(busy, || spinner().size(ControlSize::Sm).style(style! { color: #444444; })),
+            bold(text, 0.5).color(chosen_text()),
+        ))
         .into_node()
 }
