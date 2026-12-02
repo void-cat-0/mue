@@ -479,7 +479,7 @@ fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
     // into visible copies and blocks.
     let low_px = rect.w * dpi * scale;
     let low_py = rect.h * dpi * scale;
-    let (input, input_rect, input_px) = if scale < 1. && !old {
+    let (input, input_rect, input_px) = if scale < 1. {
         let reach = 0.25 / scale;
         pass(
             true,
