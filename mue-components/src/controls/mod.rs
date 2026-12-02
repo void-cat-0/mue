@@ -19,6 +19,7 @@ mod stat;
 mod switch;
 mod tabs;
 mod tag;
+mod timeline;
 mod tooltip;
 
 pub use accordion::*;
@@ -42,4 +43,5 @@ pub use stat::*;
 pub use switch::*;
 pub use tabs::*;
 pub use tag::*;
+pub use timeline::*;
 pub use tooltip::*;
