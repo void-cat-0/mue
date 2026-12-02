@@ -86,6 +86,9 @@ pub enum AlertVariant {
     LeftAccent,
     /// Subtle, with a thick bar on top.
     TopAccent,
+    /// The panel surface with an outline; only the icon takes the status
+    /// color. Reads as a card above the page (toasts use it).
+    Surface,
 }
 impl PropValue for AlertVariant {}
 
@@ -230,7 +233,12 @@ impl BuildNode for AlertBuilder {
             Prop::Dynamic(signal) => signal,
         };
         let solid = variant.map(|variant| variant == AlertVariant::Solid);
+        let surface = variant.map(|variant| variant == AlertVariant::Surface);
+        let panel = system::bg_panel();
         let background = computed(move |_| {
+            if surface.get() {
+                return panel.get_clone();
+            }
             Brush::Solid(match (solid.get(), dark.get()) {
                 (true, false) => palette.shade(500),
                 (true, true) => palette.shade(200),
@@ -289,6 +297,7 @@ impl BuildNode for AlertBuilder {
             .border_top(top_accent.map(|on| if on { Size::Rem(0.25) } else { Size::Px(0.) }))
             .border_color(accent)
             .radius(accented.map(|on| if on { Size::Px(0.) } else { system::radius::MD }))
+            .outline(surface.map(|on| Size::Px(if on { 1. } else { 0. })), system::border(), Size::Px(-1.))
             .background(background)
             .color(foreground.clone());
         // The caller's title and description stack in a column.

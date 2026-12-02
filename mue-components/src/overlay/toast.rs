@@ -113,7 +113,7 @@ pub fn toast(title: impl Into<Rc<str>>) -> ToastBuilder {
         title: title.into(),
         description: None,
         status: AlertStatus::Info,
-        variant: AlertVariant::Solid,
+        variant: AlertVariant::Surface,
         duration: Some(5.),
         closable: true,
         position: ToastPosition::Bottom,
