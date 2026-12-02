@@ -1018,11 +1018,11 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
             let spacing = spacing.get().max(0.);
             let max_lines = max_lines.get();
             let font_size = font_size.get();
+            let measured = measured_size(&buffer, spacing, max_lines);
             let y = match vertical_align.get() {
                 TextVerticalAlign::Top => 0.,
                 align => {
-                    let height = measured_size(&buffer, spacing, max_lines).height;
-                    let free = (bounds.h - height).max(0.);
+                    let free = (bounds.h - measured.height).max(0.);
                     if align == TextVerticalAlign::Center {
                         free / 2.
                     } else {
@@ -1033,7 +1033,12 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
             let color_brush = color.get_clone();
             let strike = strike.get();
             let underline = text_underline.get();
-            let clip_text = max_lines.is_some() || overflow.get() != TextOverflow::Visible;
+            // Lines past max_lines are never drawn and ellipsized lines are
+            // already shortened, so a scissor only matters when the shaped
+            // lines overflow the content box. Skipping it when they fit keeps
+            // the text in its container's batch.
+            let fits = measured.width <= bounds.w + 0.5 && y + measured.height <= bounds.h + 0.5;
+            let clip_text = (max_lines.is_some() || overflow.get() != TextOverflow::Visible) && !fits;
             let glyph_scale = text_scale();
             match &color_brush {
                 Brush::Solid(color) if retained_enabled() => {
