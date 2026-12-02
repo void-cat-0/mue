@@ -875,39 +875,3 @@ pub fn tr(ns: &'static str, key: &'static str) -> Prop<Rc<str>> {
 pub fn calibrate() {
     request(|ctx| push(ctx, super::calibration::CalibrationScene::new()));
 }
-
-pub fn probe_step(f: u32) {
-    use super::super::probe::{seg, shot, report};
-    let open_first = || { if let Some(c) = data::probe_first_online() { song::open(c, mue_macroquad::math::Rect::new(300., 200., 200., 150.)); } };
-    let shots = std::env::var_os("MUE_PROBE_SHOTS").is_some();
-    let sh = |n: &str| if shots { shot(n) };
-    match f {
-        25 => { let k: f32 = std::env::var("PSCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.); macroquad::window::request_new_screen_size(1450. * k, 897. * k) }
-        1000 => sh("home"),
-        1010 => shell().push(Page::Library),
-        2000 => sh("local"),
-        2010 => library::probe_tab(1),
-        3500 => sh("ranked"),
-        3510 => open_first(),
-        4500 => sh("song"),
-        4510 => song::probe_side(0),
-        5800 => sh("leaderboard"),
-        5810 => song::close(),
-        5900 => { if let Some(c) = data::probe_first_online() { play::start(c); } }
-        6400 => play::probe_finish(),
-        7400 => sh("results"),
-        7410 => { play::back(); }
-        7500 => profile::open(2),
-        8800 => sh("profile"),
-        8810 => { report(); std::process::exit(0); }
-        _ => {}
-    }
-    if let Ok(v) = std::env::var("MUE_DUMP") { let at: u32 = v.parse().unwrap(); if f == at { macroquad::PROBE_DUMP.store(true, std::sync::atomic::Ordering::Relaxed); eprintln!("DUMP-START"); } if f == at + 1 { macroquad::PROBE_DUMP.store(false, std::sync::atomic::Ordering::Relaxed); std::process::exit(0); } }
-    seg(f, 400, 1000, "home");
-    seg(f, 1400, 2000, "lib-local");
-    seg(f, 2900, 3500, "lib-ranked");
-    seg(f, 3900, 4500, "song");
-    seg(f, 5200, 5800, "leaderboard");
-    seg(f, 6800, 7400, "results");
-    seg(f, 8200, 8800, "profile");
-}
