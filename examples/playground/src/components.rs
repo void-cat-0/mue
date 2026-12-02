@@ -938,29 +938,25 @@ fn data_card() -> Node {
         }
         data
     });
-    let reveal = signal(1_f32);
-    let started = signal(-10_f64);
-    let replay = move || {
-        started.set(macroquad::time::get_time());
-        reveal.set(0.);
-    };
+    // Draw again mounts the charts afresh: they animate in on mount.
+    let round = signal(0_u32);
     let variant = signal(TimelineVariant::Subtle);
     card(
         "Chart and timeline",
         (
-            line_chart(data)
-                .reveal(reveal)
-                .on_update(move |_: &f32| {
-                    if reveal.get_untracked() < 1. {
-                        let t = ((macroquad::time::get_time() - started.get_untracked()) / 0.9) as f32;
-                        reveal.set(1. - (1. - t.clamp(0., 1.)).powi(3));
-                    }
-                })
-                .style(style! { height: 15rem; }),
+            keyed(round, move |_| {
+                flexbox()
+                    .style(style! { flex-direction: column; gap: 1rem; width: 100%; })
+                    .children((
+                        line_chart(data).style(style! { height: 15rem; }),
+                        bar_chart(data).stacked(true).style(style! { height: 12rem; }),
+                    ))
+                    .into_node()
+            }),
             row((
                 checkbox().label("Area").checked(area),
                 checkbox().label("Second series").checked(second),
-                button("Draw again").variant(ButtonVariant::Outline).size(ControlSize::Sm).on_activate(replay),
+                button("Draw again").variant(ButtonVariant::Outline).size(ControlSize::Sm).on_activate(move || round.update(|r| *r += 1)),
             )),
             field(
                 "Timeline variant",
@@ -1033,7 +1029,7 @@ pub fn page() -> Node {
                     "Toasts slide in at the chosen position, close by themselves, and the stack closes the gap",
                     "The sticky toast stays until Close sticky; Close all empties every stack",
                     "Slow close lingers a second; Stays open keeps its menu open after a pick",
-                    "The chart's tooltip follows the pointer; Draw again redraws the lines",
+                    "The charts draw in on mount and on Draw again; their tooltips follow the pointer",
                     "Timeline indicators change with the variant; the last item has no connector",
                     "The dialog keeps focus and closes on Escape, back, and backdrop",
                     "Controls fit at every zoom level and on a phone",

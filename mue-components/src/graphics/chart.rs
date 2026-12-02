@@ -122,7 +122,7 @@ const ROTATION: [Palette; 5] = [
 ];
 
 /// The color of series `index`. Tracked (follows the color mode).
-fn series_color(series: &ChartSeries, index: usize) -> Color {
+pub(crate) fn series_color(series: &ChartSeries, index: usize) -> Color {
     if let Some(color) = series.color {
         return color;
     }
@@ -131,7 +131,7 @@ fn series_color(series: &ChartSeries, index: usize) -> Color {
 }
 
 /// A step of 1, 2, or 5 times a power of ten near `span / count`.
-fn nice_step(span: f32, count: usize) -> f32 {
+pub(crate) fn nice_step(span: f32, count: usize) -> f32 {
     let raw = (span / count.max(1) as f32).max(f32::EPSILON);
     let power = 10f32.powf(raw.log10().floor());
     let fraction = raw / power;
@@ -186,7 +186,8 @@ pub struct LineChartBuilder {
     tooltip: bool,
     legend: Option<bool>,
     dots: bool,
-    reveal: Prop<f32>,
+    reveal: Option<Prop<f32>>,
+    animate: bool,
     format: Format,
     grid_color: Option<Prop<Brush>>,
     label_color: Option<Prop<Brush>>,
@@ -205,7 +206,8 @@ pub fn line_chart(data: impl Into<Prop<ChartData>>) -> LineChartBuilder {
         tooltip: true,
         legend: None,
         dots: false,
-        reveal: Prop::Static(1.),
+        reveal: None,
+        animate: true,
         format: Rc::new(|value| {
             if value.fract().abs() < 1e-4 {
                 format!("{value:.0}")
@@ -266,7 +268,14 @@ impl LineChartBuilder {
     /// How much of each line is drawn, 0 to 1: animate it to draw the lines
     /// in from the left.
     pub fn reveal(mut self, reveal: impl Into<Prop<f32>>) -> Self {
-        self.reveal = reveal.into();
+        self.reveal = Some(reveal.into());
+        self
+    }
+
+    /// Draw the lines in from the left when the chart appears and when its
+    /// data changes (on by default; ignored with [`reveal`](Self::reveal)).
+    pub fn animate(mut self, animate: bool) -> Self {
+        self.animate = animate;
         self
     }
 
@@ -301,7 +310,7 @@ impl Styleable for LineChartBuilder {
     }
 }
 
-fn caption(content: impl Into<Prop<Rc<str>>>, color: Prop<Brush>) -> mue_macroquad::node::TextBuilder {
+pub(crate) fn caption(content: impl Into<Prop<Rc<str>>>, color: Prop<Brush>) -> mue_macroquad::node::TextBuilder {
     text(content)
         .font_size(system::font_size::XS)
         .line_height(Size::Rem(1.))
@@ -309,7 +318,7 @@ fn caption(content: impl Into<Prop<Rc<str>>>, color: Prop<Brush>) -> mue_macroqu
         .text_wrap(false)
 }
 
-fn swatch(color: Color) -> Node {
+pub(crate) fn swatch(color: Color) -> Node {
     flexbox()
         .style(style! { width: 0.625rem; height: 0.625rem; border-radius: 2px; flex-shrink: 0; })
         .background(Brush::Solid(color))
@@ -328,12 +337,21 @@ impl BuildNode for LineChartBuilder {
             legend,
             dots,
             reveal,
+            animate,
             format,
             grid_color,
             label_color,
             surface,
             style,
         } = self;
+        let (reveal, tick) = match reveal {
+            Some(reveal) => (reveal, None),
+            None if animate => {
+                let (progress, tick) = draw_in(data.clone());
+                (Prop::from(progress), Some(tick))
+            }
+            None => (Prop::Static(1.), None),
+        };
         let grid_color = grid_color.unwrap_or_else(system::border);
         let label_color = label_color.unwrap_or_else(system::fg_muted);
         let surface = surface.unwrap_or_else(system::bg_panel);
@@ -610,8 +628,14 @@ impl BuildNode for LineChartBuilder {
                     .into_node()
             })
         };
+        let mut tick = tick;
         flexbox()
             .flex_column()
+            .on_update(move |dt: &f32| {
+                if let Some(tick) = tick.as_mut() {
+                    tick(*dt);
+                }
+            })
             .style(style! { width: 100%; min-height: 8rem; })
             .style(style)
             .children((
@@ -637,13 +661,40 @@ impl BuildNode for LineChartBuilder {
     }
 }
 
+/// A 0..1 progress that eases in over 0.9 s from when the chart appears and
+/// again whenever `data` changes; advance it with the returned tick.
+pub(crate) fn draw_in<T: Clone + PartialEq + 'static>(data: Prop<T>) -> (ReadSignal<f32>, impl FnMut(f32) + 'static) {
+    let progress = signal(0_f32);
+    let elapsed = Rc::new(std::cell::Cell::new(0_f32));
+    let watched = computed(move |_| data.get_clone());
+    {
+        let elapsed = elapsed.clone();
+        let first = std::cell::Cell::new(true);
+        watch(watched, move |_| {
+            if !first.replace(false) {
+                elapsed.set(0.);
+                progress.set(0.);
+            }
+        });
+    }
+    let tick = move |dt: f32| {
+        if progress.get_untracked() >= 1. {
+            return;
+        }
+        let t = (elapsed.get() + dt) / 0.9;
+        elapsed.set(elapsed.get() + dt);
+        progress.set(if t >= 1. { 1. } else { 1. - (1. - t).powi(3) });
+    };
+    (*progress, tick)
+}
+
 thread_local! {
     /// Whether a touch is pressing a chart, so the tooltip stays put.
     static TOUCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A full-size layer that lets the pointer through.
-fn layer(children: Vec<Node>) -> Node {
+pub(crate) fn layer(children: Vec<Node>) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
         .children(children)
