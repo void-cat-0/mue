@@ -309,15 +309,21 @@ where
                                     _ => 0.,
                                 };
                                 item.phase = Phase::Leaving(t);
-                                // Pin it where it was so the others can move in.
+                                // Pin it where it is drawn so the others can
+                                // move in: its layout place plus the slide it
+                                // may still be in (an item leaving right after
+                                // another one left above it), which stops.
                                 let last = item.flip.borrow().last.unwrap_or_default();
+                                let shift = item.shift.get_untracked();
+                                item.flip.borrow_mut().from = Vector::ZERO;
+                                item.shift.set(Vector::ZERO);
                                 let origin = group_rect
                                     .borrow()
                                     .map(|rect| rect.get_untracked())
                                     .unwrap_or_default();
                                 item.pinned.set(Some(Rect::new(
-                                    last.x + origin.x,
-                                    last.y + origin.y,
+                                    last.x + origin.x + shift.x,
+                                    last.y + origin.y + shift.y,
                                     last.w,
                                     last.h,
                                 )));
