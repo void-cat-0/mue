@@ -22,6 +22,7 @@
 //! drawn covers, so the screens also work offline.
 mod data;
 mod home;
+mod i18n;
 mod library;
 mod login;
 mod net;
@@ -44,7 +45,7 @@ use mue_macroquad::{
     input::back::use_back_handler,
     paint::{
         color::Color,
-        shader::{Brush, ColorStop, SharedTexture, linear_gradient},
+        shader::{Brush, SharedTexture},
     },
     style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
 };
@@ -135,8 +136,23 @@ pub struct Icons {
     pub ranks: [SharedTexture; 8],
 }
 
+/// An icon texture. Icons are drawn far below their size (a 256-pixel
+/// rank badge at 40), which aliases without mipmaps: square power-of-two
+/// icons get a mipmap chain and trilinear filtering.
 fn texture(bytes: &[u8]) -> SharedTexture {
-    Texture2D::from_file_with_format(bytes, None).into()
+    let texture = Texture2D::from_file_with_format(bytes, None);
+    let (w, h) = (texture.width() as u32, texture.height() as u32);
+    if w.is_power_of_two() && h.is_power_of_two() {
+        let id = texture.raw_miniquad_id();
+        let gl = unsafe { macroquad::window::get_internal_gl() };
+        gl.quad_context.texture_generate_mipmaps(id);
+        gl.quad_context.texture_set_min_filter(
+            id,
+            macroquad::miniquad::FilterMode::Linear,
+            macroquad::miniquad::MipmapFilterMode::Linear,
+        );
+    }
+    texture.into()
 }
 
 macro_rules! asset {
@@ -296,13 +312,13 @@ pub enum Page {
 }
 
 impl Page {
-    fn title(self) -> &'static str {
+    fn title(self) -> Prop<Rc<str>> {
         match self {
-            Self::Home => "PHIRA",
-            Self::Library => "LIBRARY",
-            Self::Settings => "SETTINGS",
-            Self::Profile => "PROFILE",
-            Self::Studio => "STUDIO",
+            Self::Home => Prop::Static("PHIRA".into()),
+            Self::Library => i18n::t("library", "label"),
+            Self::Settings => i18n::t("settings", "label"),
+            Self::Profile => i18n::d("profile-label"),
+            Self::Studio => i18n::d("studio-label"),
         }
     }
 }
@@ -473,7 +489,7 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
 /// Phira's tab column and content panel (Library, Settings): dark cells,
 /// a white pill whose leading edge moves in 0.24 s and trailing edge in
 /// 0.35 s, and content that slides 0.06 units while it cross-fades.
-pub fn tabs_view(selected: Signal<usize>, labels: &[&'static str], content: impl Fn(usize) -> Node) -> Node {
+pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: impl Fn(usize) -> Node) -> Node {
     let count = labels.len();
     let upper = Anim::new(selected.get_untracked() as f32 * 0.125);
     let lower = Anim::new(selected.get_untracked() as f32 * 0.125 + 0.125);
@@ -511,7 +527,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: &[&'static str], content: impl
                 .width(u(0.2))
                 .height(u(0.125))
                 .on_activate(move || selected.set(index))
-                .children(label(*name, 0.5))
+                .children(label(name.clone(), 0.5))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -524,7 +540,7 @@ pub fn tabs_view(selected: Signal<usize>, labels: &[&'static str], content: impl
                 .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
                 .width(u(0.2))
                 .height(u(0.125))
-                .children(label(*name, 0.5).color(black(1.)))
+                .children(label(name.clone(), 0.5).color(black(1.)))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -655,34 +671,72 @@ impl Scene for PhiraScene {
 
 /// The shell's background: Phira ships a photo here; the demo paints a deep
 /// gradient with soft light, under Phira's drifting diagonal sheen.
+/// Phira's backdrop in one opaque pass: the slate gradient, the soft glow
+/// at the top right, and the drifting blinds. Three stacked full-window
+/// layers cost three times the fill.
+const BACKGROUND: &str = r#"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying highp vec2 v_pos;
+uniform vec4 u_rect;
+uniform float u_dpi;
+uniform float u_period;
+uniform float u_offset;
+void main() {
+    vec2 uv = (v_pos - u_rect.xy) / max(u_rect.zw, vec2(1.0));
+    // Gradient from the top left to the bottom right.
+    float t = clamp((uv.x + uv.y) * 0.5, 0.0, 1.0);
+    vec3 a = vec3(58.0, 74.0, 104.0) / 255.0;
+    vec3 b = vec3(33.0, 41.0, 60.0) / 255.0;
+    vec3 c = vec3(20.0, 22.0, 34.0) / 255.0;
+    vec3 color = t < 0.55 ? mix(a, b, t / 0.55) : mix(b, c, (t - 0.55) / 0.45);
+    // The glow: an ellipse 70 % wide and 120 % tall around (90 %, 30 %).
+    vec2 radius = u_rect.zw * vec2(0.35, 0.6);
+    vec2 q = (v_pos - (u_rect.xy + u_rect.zw * vec2(0.9, 0.3))) / radius;
+    float edge = (1.0 - length(q)) * min(radius.x, radius.y) * u_dpi;
+    color = mix(color, vec3(120.0, 150.0, 220.0) / 255.0, clamp(edge + 0.5, 0.0, 1.0) * 40.0 / 255.0);
+    // The blinds at 0.66 rad, 60 % filled, white at 7 %.
+    vec2 dir = vec2(cos(0.66), sin(0.66));
+    float d = dot(v_pos - (u_rect.xy + u_rect.zw * 0.5), dir) - u_offset;
+    float half_width = u_period * 0.3;
+    float s = abs(mod(d - half_width + u_period * 0.5, u_period) - u_period * 0.5);
+    float band = clamp((half_width - s) * u_dpi + 0.5, 0.0, 1.0);
+    color = mix(color, vec3(1.0), 0.07 * band);
+    gl_FragColor = vec4(color, 1.0);
+}
+"#;
+
 fn background() -> Node {
+    use mue_macroquad::paint::material::UiMaterial;
+    use macroquad::prelude::{UniformDesc, UniformType};
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    let period = viewport.map(|v| v.width * 0.01);
-    let speed = viewport.map(|v| v.width * 0.0125);
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .background(linear_gradient(
-            (0., 0.),
-            (1., 1.),
-            [
-                ColorStop::new(0., Color::from_rgba(58, 74, 104, 255)),
-                ColorStop::new(0.55, Color::from_rgba(33, 41, 60, 255)),
-                ColorStop::new(1., Color::from_rgba(20, 22, 34, 255)),
-            ],
-        ))
-        .children((
-            mue_macroquad::node::circle()
-                .fill(Brush::Solid(Color::from_rgba(120, 150, 220, 40)))
-                .style(style! { position: absolute; left: 55%; top: -30%; width: 70%; height: 120%; }),
-            stripes()
-                .angle(0.66)
-                .period(period)
-                .duty(0.6)
-                .speed(speed)
-                .color(Color::new(1., 1., 1., 0.07))
-                .style(style! { position: absolute; inset: 0px; pointer-events: box-none; }),
-        ))
-        .into_node()
+    let material = Rc::new(
+        UiMaterial::new(
+            BACKGROUND,
+            vec![UniformDesc::new("u_period", UniformType::Float1), UniformDesc::new("u_offset", UniformType::Float1)],
+            Vec::new(),
+        )
+        .expect("the background shader compiles"),
+    );
+    // How far the blinds have moved, within one period; kept on the CPU so
+    // the shader's numbers stay small however long the app runs.
+    let mut offset = 0_f32;
+    let shader = material.clone();
+    let mut upload = move |dt: f32| {
+        let width = viewport.get_untracked().width;
+        let period = (width * 0.01).max(1.);
+        offset = (offset + dt * width * 0.0125).rem_euclid(period);
+        shader.set_uniform("u_period", period);
+        shader.set_uniform("u_offset", offset);
+    };
+    upload(0.);
+    let mut node = mue_macroquad::node::shader_box(material)
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; });
+    node.style_mut().on_update.append(move |dt| upload(*dt));
+    node.into_node()
 }
 
 /// The page title in its clipped band: the new title rolls up into place
@@ -811,6 +865,11 @@ fn view() -> Node {
             login::view(),
         ))
         .into_node()
+}
+
+/// A Phira message, for the calibration screen.
+pub fn tr(ns: &'static str, key: &'static str) -> Prop<Rc<str>> {
+    i18n::t(ns, key)
 }
 
 /// Open offset calibration over Phira; its result comes back to the scene.

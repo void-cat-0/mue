@@ -196,12 +196,14 @@ pub enum State {
 }
 
 impl State {
-    pub fn label(self) -> &'static str {
+    /// Phira's name for the state, in the chosen language.
+    pub fn text(self) -> Prop<Rc<str>> {
+        use super::i18n::t;
         match self {
-            Self::Ranked => "Ranked",
-            Self::Special => "Special",
-            Self::Unstable => "Unstable",
-            Self::Unreviewed => "Unreviewed",
+            Self::Ranked => t("common", "chart-ranked"),
+            Self::Special => t("common", "chart-special"),
+            Self::Unstable => t("common", "chart-unstable"),
+            Self::Unreviewed => t("song", "unreviewed"),
         }
     }
 }
@@ -422,16 +424,16 @@ impl Grade {
         }
     }
 
-    pub fn color(self) -> Color {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Phi => Color::from_rgba(0xF5, 0xC4, 0x51, 255),
-            Self::VFc => Color::from_rgba(0x7F, 0xC8, 0xFF, 255),
-            Self::V => Color::from_rgba(0xE8, 0xE8, 0xF0, 255),
-            Self::S => Color::from_rgba(0xF5, 0xA6, 0x51, 255),
-            Self::A => Color::from_rgba(0xFF, 0x7F, 0xB0, 255),
-            Self::B => Color::from_rgba(0x5F, 0xB8, 0xFF, 255),
-            Self::C => Color::from_rgba(0x9A, 0xE0, 0x7A, 255),
-            Self::F => Color::from_rgba(0x6B, 0x6B, 0x6B, 255),
+            Self::Phi => "φ",
+            Self::VFc => "V FC",
+            Self::V => "V",
+            Self::S => "S",
+            Self::A => "A",
+            Self::B => "B",
+            Self::C => "C",
+            Self::F => "F",
         }
     }
 
@@ -624,9 +626,37 @@ thread_local! {
         .collect();
 }
 
-/// The demo charts of the Local tab.
+thread_local! {
+    /// Charts edited in this session, by id.
+    static EDITS: RefCell<HashMap<i32, Rc<Chart>>> = RefCell::default();
+    static REVISION: Signal<u32> = Scope::null().run(|| signal(0));
+}
+
+/// The demo charts of the Local tab, as edited. Tracks edits.
 pub fn local_charts() -> Rc<[Rc<Chart>]> {
-    LOCAL.with(Clone::clone)
+    REVISION.with(|r| r.get());
+    let charts = LOCAL.with(Clone::clone);
+    EDITS.with_borrow(|edits| {
+        if edits.is_empty() {
+            charts
+        } else {
+            charts.iter().map(|c| edits.get(&c.id).cloned().unwrap_or_else(|| c.clone())).collect()
+        }
+    })
+}
+
+/// `chart` as edited in this session.
+pub fn edited(chart: Rc<Chart>) -> Rc<Chart> {
+    EDITS.with_borrow(|edits| edits.get(&chart.id).cloned()).unwrap_or(chart)
+}
+
+/// Keep `chart`'s edited info for the session.
+pub fn edit(chart: Rc<Chart>) {
+    EDITS.with_borrow_mut(|edits| edits.insert(chart.id, chart.clone()));
+    if chart.id > 0 {
+        remember([chart]);
+    }
+    REVISION.with(|r| r.update(|r| *r += 1));
 }
 
 /// Notes in a demo chart (from its difficulty).
@@ -719,6 +749,7 @@ thread_local! {
         me: signal(None),
         bests: signal(Rc::new(HashMap::new())),
         following: signal(Rc::new(HashMap::new())),
+        latest: signal(None),
     });
 }
 
@@ -731,6 +762,9 @@ pub struct Store {
     pub bests: Signal<Rc<HashMap<i32, Record>>>,
     /// Follows changed here (never sent): user id to following.
     pub following: Signal<Rc<HashMap<i32, bool>>>,
+    /// The last play: the player's latest record once signed in, a play
+    /// made here, or a demo chart's best.
+    pub latest: Signal<Option<(Rc<Chart>, Record)>>,
 }
 
 pub fn store() -> Store {
@@ -753,6 +787,13 @@ pub fn reset() {
             .collect(),
     ));
     net::set_token(None);
+    let latest = charts.iter().find(|c| c.id == -1).cloned().zip(s.bests.get_clone_untracked().get(&-1).cloned());
+    s.latest.set(latest);
+}
+
+/// Remember `record` on `chart` as the last play.
+pub fn played(chart: Rc<Chart>, record: Record) {
+    store().latest.set(Some((chart, record)));
 }
 
 /// The player's best on `chart`. Tracked.
@@ -859,8 +900,17 @@ pub fn sign_out() {
     s.bests.update(|bests| Rc::make_mut(bests).retain(|id, _| *id < 0));
 }
 
-/// The player's best records on the charts they played lately.
+/// The player's best records on the charts they played lately, and the
+/// last play.
 fn load_bests(player: i32) {
+    net::get(&format!("/record?player={player}&page=1"), |result: Result<Vec<Record>, String>| {
+        let Some(record) = result.ok().and_then(|records| records.into_iter().next()) else { return };
+        charts_by_id(vec![record.chart], move |charts| {
+            if let Some(chart) = charts.into_iter().next() {
+                played(chart, record);
+            }
+        });
+    });
     for page in 1..=3 {
         net::get(&format!("/record?player={player}&page={page}"), |result: Result<Vec<Record>, String>| {
             if let Ok(records) = result {

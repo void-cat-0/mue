@@ -2,8 +2,9 @@
 //! session token stays in memory until the scene closes; with it, the
 //! library shows your clears and bests, and Studio shows your charts.
 use super::data;
+use super::i18n::t;
 use super::widgets::{field, modal, primary};
-use super::{bold, glyph, icons, label, u};
+use super::{glyph, icons, label, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -51,7 +52,7 @@ fn sheet() -> Node {
                     password.set(String::new());
                     open_state().set(false);
                     if let Some(me) = data::store().me.get_clone_untracked() {
-                        super::note(format!("Signed in as {}", me.name));
+                        super::note(format!("{} · {}", super::i18n::now("demo", "signed-in"), me.name));
                     }
                 }
                 Err(message) => {
@@ -64,12 +65,9 @@ fn sheet() -> Node {
         .style(style! { flex-direction: column; })
         .gap(u(0.02))
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.016)).children((
-                image(icons().icon.clone()).object_cover().style(style! { border-radius: {u(0.01)}; }).width(u(0.07)).height(u(0.07)),
-                bold("Sign in to Phira", 0.75),
-            )),
-            field(email, "Email", TextInputKind::Email),
-            field(password, "Password", TextInputKind::Password),
+            label(t("login", "login-sub"), 0.4).text_wrap(true).color(super::white(0.6)),
+            field(email, t("login", "email"), TextInputKind::Email),
+            field(password, t("login", "password"), TextInputKind::Password),
             keyed(error, |error| match error {
                 Some(message) => flexbox()
                     .style(style! { flex-direction: row; align-items: center; })
@@ -81,11 +79,13 @@ fn sheet() -> Node {
                     .into_node(),
                 None => flexbox().into_node(),
             }),
-            primary("Sign in", ready, *busy, submit),
+            primary(t("login", "login"), ready, *busy, submit),
         ))
         .into_node()
 }
 
 pub fn view() -> Node {
-    modal(*open_state(), 0.8, || { close(); }, sheet)
+    modal(*open_state(), 0.8, "user-check", t("login", "login"), || {
+        close();
+    }, sheet)
 }

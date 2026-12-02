@@ -25,7 +25,7 @@ const BOARD_SWITCH: f32 = 4.;
 const BOARD_TRANSIT: f32 = 1.2;
 
 fn soon() {
-    super::note("Not available yet.");
+    super::note(super::i18n::now("home", "not-opened"));
 }
 
 /// Phira's `ThreeD::build`: a turn toward `(dx, dy)` (from the plane's
@@ -151,7 +151,7 @@ fn play_card() -> Node {
                     (1., 0.5),
                     [ColorStop::new(0., Color::new(0., 0., 0., 0.7)), ColorStop::new(1., Color::new(0., 0., 0., 0.))],
                 )),
-            label("Play", 1.).style(style! { position: absolute; }).inset_left(u(0.04)).inset_top(u(0.04)),
+            label(super::i18n::t("home", "play"), 1.).style(style! { position: absolute; }).inset_left(u(0.04)).inset_top(u(0.04)),
             flexbox()
                 .style(style! { position: absolute; })
                 .inset_left(u(0.02))
@@ -162,7 +162,7 @@ fn play_card() -> Node {
 }
 
 /// Event and Respack: a label and a big icon cut off by the bottom edge.
-fn text_and_icon(x: f32, w: f32, title: &'static str, icon: &SharedTexture) -> Node {
+fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture) -> Node {
     card()
         .style(style! {
             position: absolute; overflow: hidden;
@@ -224,8 +224,8 @@ fn tiles() -> Node {
         anchor,
         0.14,
         (
-            text_and_icon(0., 0.38, "Event", &icons.medal),
-            text_and_icon(0.40, 0.29, "Respack", &icons.respack),
+            text_and_icon(0., 0.38, super::i18n::t("home", "event"), &icons.medal),
+            text_and_icon(0.40, 0.29, super::i18n::t("home", "respack"), &icons.respack),
             square(0.4, &icons.message, 0.09, true, soon),
             square(0.52, &icons.settings, 0.118, false, move || s.push(Page::Settings)),
         ),
@@ -244,13 +244,13 @@ fn user() -> Node {
             None => super::login::open(),
         })
         .children(keyed(me, |me| {
-            let (name, rks, picture): (Rc<str>, Option<Rc<str>>, Option<Rc<str>>) = match me {
+            let (name, rks, picture): (Prop<Rc<str>>, Option<Rc<str>>, Picture) = match me {
                 Some(me) => (
-                    me.name.as_str().into(),
+                    Prop::Static(me.name.as_str().into()),
                     Some(Rc::from(format!("RKS {:.2}", me.rks))),
                     me.avatar.as_deref().map(Rc::from),
                 ),
-                None => ("Not logged in".into(), None, None),
+                None => (super::i18n::t("home", "not-logged-in"), None, None),
             };
             let mut lines = vec![label(name, 0.55).color(white(0.85)).into_node()];
             if let Some(rks) = rks {
@@ -268,6 +268,65 @@ fn user() -> Node {
         .into_node()
 }
 
+/// The last play, bottom left: its cover, name, level, grade, score, and
+/// accuracy. Tapping it opens the chart's song screen.
+fn recent() -> Node {
+    let latest = data::store().latest;
+    flexbox()
+        .style(style! { position: absolute; left: {u(0.06)}; bottom: {u(0.06)}; pointer-events: box-none; })
+        .children(keyed(latest, |latest| {
+            let Some((chart, record)) = latest.clone() else { return flexbox().into_node() };
+            let handle = NodeHandle::new();
+            let open_chart = chart.clone();
+            card()
+                .node_handle(handle)
+                .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
+                .style(style! { gap: {u(0.024)}; padding: {(u(0.016), u(0.016), u(0.016), u(0.016))}; border-radius: {u(0.012)}; })
+                .width(u(0.74))
+                .background(black(0.4))
+                .on_activate(move || {
+                    if let Some(rect) = handle.rect() {
+                        super::song::open(open_chart.clone(), rect);
+                    }
+                })
+                .children((
+                    flexbox()
+                        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
+                        .width(u(0.2))
+                        .height(u(0.12))
+                        .children(super::widgets::cover(&chart, false)),
+                    flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.006)).children((
+                        super::widgets::caption(super::i18n::d("continue")),
+                        super::bold(chart.name.clone(), 0.7).style(style! { text-overflow: ellipsis; }),
+                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
+                            super::widgets::level_pill(&chart, 0.36, false),
+                            super::widgets::rank_badge(record.grade(), 0.04),
+                            super::digits(Rc::<str>::from(format!("{:07}", record.score)), 0.42),
+                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.38).color(white(0.65)),
+                        )),
+                    )),
+                ))
+                .into_node()
+        }))
+        .into_node()
+}
+
+/// Leave Phira for the playground.
+fn exit() -> Node {
+    flexbox()
+        .style(style! { position: absolute; right: {u(0.03)}; bottom: {u(0.03)}; pointer-events: box-none; })
+        .children(
+            card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
+                .height(u(0.064))
+                .background(black(0.4))
+                .on_activate(|| super::super::request(|ctx| super::super::pop(ctx, None)))
+                .children((super::widgets::icon("log-out", 0.028, white(0.85)), label(super::i18n::d("exit"), 0.42).color(white(0.85)))),
+        )
+        .into_node()
+}
+
 pub fn view() -> Node {
     // Home cards are placed from the window's vertical center.
     let centered = |content: Node| {
@@ -282,6 +341,11 @@ pub fn view() -> Node {
             block(Page::Home, 1, centered(play_card())),
             block(Page::Home, 2, centered(tiles())),
             block(Page::Home, 4, user()),
+            block(Page::Home, 0, recent()),
+            block(Page::Home, 5, exit()),
         ))
         .into_node()
 }
+
+/// An avatar's URL, or none for the placeholder.
+type Picture = Option<Rc<str>>;

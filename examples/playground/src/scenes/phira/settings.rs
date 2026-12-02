@@ -1,6 +1,7 @@
 //! Settings: Phira's tab column and rows, each a title (and a short value
 //! where one helps) with its control on the right: a switch, a slider with
 //! its value, a choice, or an action.
+use super::i18n::{self, d, t};
 use super::widgets::{card, fade_scroll, icon, range_slider, segmented, switch};
 use super::{Page, block, bold, digits, icons, label, tabs_view, u, white};
 use mue_components::*;
@@ -11,10 +12,13 @@ use mue_macroquad::{
 };
 use std::rc::Rc;
 
-const TABS: [&str; 5] = ["General", "Audio", "Chart", "Debug", "About"];
+/// A Phira settings message.
+fn s(key: &'static str) -> Prop<Rc<str>> {
+    t("settings", key)
+}
 
 /// A row: title (and a muted note) on the left, `control` on the right.
-fn row(title: &'static str, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
+fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
     let mut text: Vec<Node> = vec![label(title, 0.56).into_node()];
     if let Some(note) = note {
         text.push(label(note, 0.36).color(white(0.55)).into_node());
@@ -36,7 +40,7 @@ fn toggle(on: bool) -> Node {
 }
 
 /// A quiet pill button with an icon.
-fn action(name: &'static str, text: &'static str, run: impl Fn() + 'static) -> Node {
+fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
@@ -61,7 +65,7 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
 }
 
 /// A group heading between rows.
-fn heading(title: &'static str) -> Node {
+fn heading(title: Prop<Rc<str>>) -> Node {
     label(title, 0.34)
         .letter_spacing(u(0.004))
         .color(white(0.45))
@@ -77,23 +81,23 @@ fn list(rows: impl IntoChildren) -> Node {
         .into_node()
 }
 
-/// The language: a pill with the current one that drops down the others.
+/// The language: a pill with the current one that drops down Phira's
+/// languages.
 fn language() -> Node {
-    const LANGUAGES: [&str; 6] = ["English", "简体中文", "繁體中文", "日本語", "한국어", "Русский"];
-    let chosen = signal(0usize);
+    let chosen = computed(|_| i18n::language());
     let open = signal(false);
-    let items = LANGUAGES
+    let items = i18n::LANGUAGES
         .iter()
         .enumerate()
-        .map(|(i, name)| {
+        .map(|(i, (_, name))| {
             let on = chosen.map(move |c| c == i);
             card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; })
+                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; flex-shrink: 0; })
                 .style(style! { padding: {(u(0.02), Size::Px(0.))}; gap: {u(0.01)}; })
-                .height(u(0.07))
+                .height(u(0.064))
                 .background(on.map(|on| if on { Brush::Solid(Color::new(1., 1., 1., 0.1)) } else { Brush::Solid(Color::TRANSPARENT) }))
                 .on_activate(move || {
-                    chosen.set(i);
+                    i18n::set_language(i);
                     open.set(false);
                 })
                 .children((
@@ -115,17 +119,22 @@ fn language() -> Node {
                 .on_activate(move || open.toggle())
                 .children((
                     image(icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)),
-                    label(chosen.map(|i| Rc::<str>::from(LANGUAGES[i])), 0.44),
+                    label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.44),
                     icon("chevron-down", 0.024, white(0.7)),
                 )),
             presence(open, move || {
                 flexbox()
-                    .style(style! { position: absolute; right: 0px; flex-direction: column; border-radius: {u(0.01)}; })
+                    .style(style! { position: absolute; right: 0px; flex-direction: column; border-radius: {u(0.012)}; })
                     .style(style! { top: {u(0.075)}; padding: {(u(0.008),)}; })
-                    .width(u(0.34))
+                    .width(u(0.4))
                     .background(super::slate(1.))
-                    .box_shadow(mue_macroquad::BoxShadows::elevation(10.))
-                    .children(items.take().unwrap_or_default())
+                    .outline(Size::Px(1.), white(0.08), Size::Px(-1.))
+                    .box_shadow(mue_macroquad::BoxShadows::elevation(12.))
+                    .children(
+                        super::widgets::fade_scroll()
+                            .style(style! { max-height: {u(0.5)}; width: 100%; })
+                            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(items.take().unwrap_or_default())),
+                    )
             })
             .keep_mounted(true)
             .animation(PresenceAnimation::fade().slide(0., -6.))
@@ -137,15 +146,24 @@ fn language() -> Node {
 
 fn general() -> Node {
     list((
-        heading("INTERFACE"),
-        row("Language", None, language()),
-        row("Reduced motion", None, toggle(false)),
-        row("Low resolution", None, toggle(false)),
-        heading("NETWORK"),
-        row("Offline mode", None, toggle(false)),
-        row("Multiplayer", None, toggle(true)),
-        row("Server status", None, action("arrow-right", "Open status page", || super::note("status.phira.cn"))),
-        row("Cache", Some(Prop::Static("48.2 MB".into())), action("close", "Clear cache", || super::note("Cache cleared"))),
+        heading(d("interface")),
+        row(s("item-lang"), None, language()),
+        row(s("item-prefer-reduced-motion"), Some(s("item-prefer-reduced-motion-sub")), toggle(false)),
+        row(s("item-lowq"), Some(s("item-lowq-sub")), toggle(false)),
+        heading(d("network")),
+        row(s("item-offline"), Some(s("item-offline-sub")), toggle(false)),
+        row(s("item-mp"), Some(s("item-mp-sub")), toggle(true)),
+        row(s("item-server-status"), Some(s("item-server-status-sub")), action("arrow-right", s("check-status"), || super::note("status.phira.cn"))),
+        row(
+            s("item-clear-cache"),
+            Some(i18n::tf("settings", "item-cache-size", || {
+                let mut args = mue_i18n::FluentArgs::new();
+                args.set("size", "48.2 MB");
+                args
+            })),
+            action("close", s("item-clear-cache-btn"), || super::note(i18n::now("settings", "item-cache-cleared"))),
+        ),
+        row(s("item-insecure"), Some(s("item-insecure-sub")), toggle(false)),
     ))
 }
 
@@ -153,41 +171,49 @@ fn audio() -> Node {
     let offset = super::super::offset();
     let percent = |v: f32| format!("{:.0}%", v * 100.);
     list((
-        heading("TIMING"),
+        heading(d("timing")),
         row(
-            "Offset",
+            s("item-cali"),
             Some(offset.map(|ms| Rc::<str>::from(format!("{ms:+.0} ms"))).into()),
-            action("clock", "Calibrate", super::calibrate),
+            action("clock", s("item-cali"), super::calibrate),
         ),
-        row("Automatic adjustment", None, toggle(true)),
-        heading("VOLUME"),
-        row("Music", None, slider(signal(1.), (0., 2., 0.05), percent)),
-        row("Sound effects", None, slider(signal(0.8), (0., 2., 0.05), percent)),
-        row("Menu music", None, slider(signal(0.6), (0., 2., 0.05), percent)),
+        row(s("item-adjust"), Some(s("item-adjust-sub")), toggle(true)),
+        heading(d("volume")),
+        row(s("item-music"), None, slider(signal(1.), (0., 2., 0.05), percent)),
+        row(s("item-sfx"), None, slider(signal(0.8), (0., 2., 0.05), percent)),
+        row(s("item-bgm"), None, slider(signal(0.6), (0., 2., 0.05), percent)),
     ))
 }
 
 fn chart() -> Node {
     let speed = signal(1_f32);
     list((
-        heading("DISPLAY"),
-        row("Real-time accuracy", None, toggle(true)),
-        row("AP/FC line color", None, toggle(true)),
-        row("Average FPS on results", None, toggle(false)),
-        heading("GAMEPLAY"),
-        row("Double-tap to pause", None, toggle(true)),
-        row("Simultaneous hint", None, toggle(true)),
-        row("Chart optimization", None, toggle(true)),
-        row("Speed", None, segmented(&[("0.75×", 0.75), ("1×", 1.), ("1.25×", 1.25), ("1.5×", 1.5)], speed, 0.4)),
-        row("Note size", None, slider(signal(1.), (0.8, 1.2, 0.01), |v| format!("{v:.2}"))),
+        heading(d("display")),
+        row(s("item-show-acc"), None, toggle(true)),
+        row(s("item-ap-fc-indicator"), Some(s("item-ap-fc-indicator-sub")), toggle(true)),
+        row(s("item-show-avg-fps"), Some(s("item-show-avg-fps-sub")), toggle(false)),
+        heading(d("gameplay")),
+        row(s("item-dc-pause"), None, toggle(true)),
+        row(s("item-dhint"), Some(s("item-dhint-sub")), toggle(true)),
+        row(s("item-opt"), Some(s("item-opt-sub")), toggle(true)),
+        row(
+            s("item-speed"),
+            None,
+            segmented(
+                vec![(Prop::Static("0.75×".into()), 0.75), (Prop::Static("1×".into()), 1.), (Prop::Static("1.25×".into()), 1.25), (Prop::Static("1.5×".into()), 1.5)],
+                speed,
+                0.4,
+            ),
+        ),
+        row(s("item-note-size"), None, slider(signal(1.), (0.8, 1.2, 0.01), |v| format!("{v:.2}"))),
     ))
 }
 
 fn debug() -> Node {
     list((
-        row("Line IDs", None, toggle(false)),
-        row("Touch points", None, toggle(false)),
-        row("Logs", None, action("upload", "Export logs", || super::note("Exporting logs…"))),
+        row(s("item-chart-debug"), Some(s("item-chart-debug-sub")), toggle(false)),
+        row(s("item-touch-debug"), Some(s("item-touch-debug-sub")), toggle(false)),
+        row(s("item-export-logs"), Some(s("item-export-logs-sub")), action("upload", s("item-export-logs-button"), || super::note(i18n::now("settings", "log-exporting")))),
     ))
 }
 
@@ -225,7 +251,7 @@ pub fn view() -> Node {
         .children(block(
             Page::Settings,
             0,
-            tabs_view(selected, &TABS, |tab| match tab {
+            tabs_view(selected, vec![s("general"), s("audio"), s("chart"), s("debug"), s("about")], |tab| match tab {
                 0 => general(),
                 1 => audio(),
                 2 => chart(),

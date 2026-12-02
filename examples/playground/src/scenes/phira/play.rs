@@ -1,14 +1,17 @@
 //! Playing a chart, without gameplay: Phira's loading screen, then sliders
 //! that set how the play went (kept to what a play can be), then Phira's
-//! results screen. Nothing is uploaded; a better play becomes your best
-//! for this session.
+//! results screen. Nothing is uploaded; a better rated play becomes your
+//! best for this session. Practice plays the same way, unrated.
 //!
-//! The results follow Phira's ending screen: the illustration is revealed
-//! through a sector that turns about a point below the window's left edge,
-//! the score counts up in the score face, the grade fades in, and the
-//! judgments, max combo, and RKS sit on a slope (1.9 down for 0.4 across).
+//! The results follow Phira's ending screen over a soft, blurred copy of
+//! the art: the illustration is revealed through a sector that turns about
+//! a point below the window's left edge, each digit of the score rolls into
+//! place (the leftmost last, as Phira's do), the grade pops in, and the
+//! judgments, max combo, and RKS change sit on a slope (1.9 down for 0.4
+//! across).
 use super::data::{self, Chart, Grade, Record, judgment_color, play_rks};
-use super::widgets::{avatar, card, cover, icon, icon_button, level_pill, panel, range_slider, rank_badge};
+use super::i18n::{d, t};
+use super::widgets::{avatar, blurred_cover, card, cover, icon, icon_button, level_pill, panel, range_slider, rank_badge};
 use super::{animate_for, black, bold, chosen_text, cubic_out, digits, glyph, icons, label, now, progress, u, white};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -19,6 +22,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
+    node::when,
     style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
 };
 use std::rc::Rc;
@@ -39,8 +43,9 @@ struct Play {
     /// When the phase began.
     at: f32,
     notes: u32,
-    /// Whether the play counts (no Autoplay or No Shader).
+    /// Whether the play counts (no Autoplay or No Shader, not practice).
     rated: bool,
+    practice: bool,
 }
 
 thread_local! {
@@ -64,16 +69,25 @@ fn enter(phase: Phase) {
             p.at = now();
         }
     });
-    animate_for(3.);
+    animate_for(3.2);
 }
 
-/// Start playing `chart`: the loading screen first.
-pub fn start(chart: Rc<Chart>) {
+fn begin(chart: Rc<Chart>, practice: bool) {
     let notes = super::song::notes(&chart);
     let mods = super::song::mods().get_untracked();
-    let rated = !super::song::UNRANKED.iter().any(|&k| mods[k]);
-    play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated }));
+    let rated = !practice && !super::song::UNRANKED.iter().any(|&k| mods[k]);
+    play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated, practice }));
     animate_for(LOADING + 0.5);
+}
+
+/// Play `chart`: the loading screen first.
+pub fn start(chart: Rc<Chart>) {
+    begin(chart, false);
+}
+
+/// Practice `chart`: the same, unrated.
+pub fn start_practice(chart: Rc<Chart>) {
+    begin(chart, true);
 }
 
 /// Back: leave the play (or the results). False when nothing is open.
@@ -85,50 +99,75 @@ pub fn back() -> bool {
     true
 }
 
-/// Phira's loading screen: the illustration, the chart's name and level,
-/// and your avatar and name, with a bar filling along the bottom.
+fn me() -> (Prop<Rc<str>>, Option<Rc<str>>, Option<f32>) {
+    match data::store().me.get_clone_untracked() {
+        Some(me) => (Prop::Static(me.name.as_str().into()), me.avatar.as_deref().map(Rc::from), Some(me.rks)),
+        None => (t("song", "guest"), None, None),
+    }
+}
+
+/// Phira's loading screen: the art, the chart's card with its name and
+/// level, and your avatar and name, with a bar filling along the bottom.
 fn loading(p: &Play) -> Node {
     let chart = p.chart.clone();
     let start = p.at;
     let fill = computed(move |_| progress(start, LOADING));
-    let shown = computed(move |_| cubic_out(progress(start, 0.4)));
-    let me = data::store().me.get_clone_untracked();
-    let (name, picture, rks) = match &me {
-        Some(me) => (Rc::<str>::from(me.name.as_str()), me.avatar.as_deref().map(Rc::from), Some(me.rks)),
-        None => (Rc::from("Guest"), None, None),
-    };
+    let shown = computed(move |_| cubic_out(progress(start, 0.5)));
+    let (name, picture, rks) = me();
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
-        .opacity(shown)
         .children((
-            cover(&chart, true),
-            flexbox().style(style! { position: absolute; inset: 0px; }).background(linear_gradient(
-                (0.5, 0.),
-                (0.5, 1.),
-                [ColorStop::new(0., Color::new(0., 0., 0., 0.35)), ColorStop::new(1., Color::new(0., 0., 0., 0.85))],
-            )),
+            blurred_cover(&chart),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.5)}; }),
+            // The chart's card, rising in.
             flexbox()
-                .style(style! { position: absolute; flex-direction: column; })
-                .style(style! { left: {u(0.08)}; bottom: {u(0.1)}; gap: {u(0.012)}; max-width: 60%; })
+                .style(style! { position: absolute; flex-direction: row; align-items: flex-end; })
+                .style(style! { left: {u(0.1)}; right: {u(0.1)}; bottom: {u(0.14)}; gap: {u(0.04)}; })
+                .opacity(shown)
+                .transform_list(shown.map(|p| Transform(vec![TransformOp::Translate(Size::Px(0.), u(0.05 * (1. - p)))])))
                 .children((
-                    level_pill(&chart, 0.5, true),
-                    bold(chart.name.clone(), 1.4).style(style! { text-overflow: ellipsis; }),
-                    label(Rc::<str>::from(format!("{}  ·  {}", chart.composer, chart.charter)), 0.48).color(white(0.7)),
+                    flexbox()
+                        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.012)}; box-shadow: 0px 8px 30px rgba(0, 0, 0, 0.6); })
+                        .width(u(0.72))
+                        .height(u(0.405))
+                        .children(cover(&chart, true)),
+                    flexbox()
+                        .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
+                        .gap(u(0.014))
+                        .children((
+                            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
+                                level_pill(&chart, 0.5, true),
+                                when(p.practice, || {
+                                    flexbox()
+                                        .style(style! { align-items: center; border-radius: 999px; })
+                                        .style(style! { padding: {(u(0.016), Size::Px(0.))}; })
+                                        .height(u(0.04))
+                                        .background(white(0.16))
+                                        .children(label(t("song", "exercise"), 0.4))
+                                }),
+                            )),
+                            bold(chart.name.clone(), 1.3).style(style! { text-overflow: ellipsis; max-width: 100%; }),
+                            label(Rc::<str>::from(format!("{}  ·  {}", chart.composer, chart.charter)), 0.5)
+                                .color(white(0.7))
+                                .style(style! { text-overflow: ellipsis; max-width: 100%; }),
+                        )),
                 )),
             // You: a plain avatar, your name, and RKS.
             flexbox()
-                .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                .style(style! { right: {u(0.08)}; bottom: {u(0.1)}; gap: {u(0.02)}; })
+                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { right: {u(0.05)}; top: {u(0.05)}; gap: {u(0.016)}; padding: {(u(0.03), u(0.01), u(0.01), u(0.01))}; })
+                .background(black(0.45))
+                .opacity(shown)
                 .children((
                     flexbox().style(style! { flex-direction: column; align-items: flex-end; }).children((
-                        label(name, 0.6),
-                        label(Rc::<str>::from(rks.map_or(String::new(), |r| format!("RKS {r:.2}"))), 0.42).color(white(0.65)),
+                        label(name, 0.52),
+                        label(Rc::<str>::from(rks.map_or(String::new(), |r| format!("RKS {r:.2}"))), 0.38).color(white(0.6)),
                     )),
-                    avatar(picture, 0.06),
+                    avatar(picture, 0.05),
                 )),
             flexbox()
                 .style(style! { position: absolute; left: 0px; bottom: 0px; })
-                .height(u(0.008))
+                .height(u(0.006))
                 .width(fill.map(|f| Size::Percent(cubic_out(f) * 100.)))
                 .background(white(0.85)),
         ))
@@ -178,19 +217,20 @@ fn playing(p: &Play) -> Node {
             ..Default::default()
         }
     });
-    let row = |name: &'static str, color: Option<Color>, value: Signal<f32>, min: Prop<f32>, max: Prop<f32>| {
+    let dot = |color: Option<Color>| {
+        flexbox()
+            .style(style! { border-radius: 999px; flex-shrink: 0; })
+            .width(u(0.014))
+            .height(u(0.014))
+            .background(Brush::Solid(color.unwrap_or(Color::TRANSPARENT)))
+            .into_node()
+    };
+    let row = |name: Prop<Rc<str>>, color: Option<Color>, value: Signal<f32>, min: Prop<f32>, max: Prop<f32>| {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; })
             .gap(u(0.024))
             .children((
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).width(u(0.2)).children((
-                    flexbox()
-                        .style(style! { border-radius: 999px; flex-shrink: 0; })
-                        .width(u(0.014))
-                        .height(u(0.014))
-                        .background(Brush::Solid(color.unwrap_or(Color::TRANSPARENT))),
-                    label(name, 0.46),
-                )),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).width(u(0.22)).children((dot(color), label(name, 0.46))),
                 range_slider(value, min, max, 1.),
                 digits(value.map(|v| Rc::<str>::from(format!("{}", v as u32))), 0.5)
                     .style(style! { text-align: right; })
@@ -204,8 +244,8 @@ fn playing(p: &Play) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
-            cover(&chart, true),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.72)}; }),
+            blurred_cover(&chart),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.62)}; }),
             // The chart, top left, and Quit.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
@@ -225,23 +265,19 @@ fn playing(p: &Play) -> Node {
                 .style(style! { left: {u(0.06)}; top: {u(0.22)}; width: {u(1.)}; gap: {u(0.018)}; padding: {(u(0.03), u(0.026))}; })
                 .children((
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.024)).children((
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).width(u(0.2)).children((
-                            flexbox()
-                                .style(style! { border-radius: 999px; flex-shrink: 0; })
-                                .width(u(0.014))
-                                .height(u(0.014))
-                                .background(Brush::Solid(judgment_color(0))),
+                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).width(u(0.22)).children((
+                            dot(Some(judgment_color(0))),
                             label("Perfect", 0.46),
                         )),
                         flexbox().style(style! { flex: 1; }),
                         digits(perfect, 0.5).style(style! { text-align: right; }).width(u(0.1)),
                     )),
-                    row("Good", Some(judgment_color(1)), good, Prop::Static(0.), good_max.into()),
-                    row("Bad", Some(judgment_color(2)), bad, Prop::Static(0.), bad_max.into()),
-                    row("Miss", Some(judgment_color(3)), miss, Prop::Static(0.), miss_max.into()),
-                    flexbox().height(u(0.004)).style(style! { width: 100%; }).background(white(0.06)),
-                    row("Max combo", None, combo, combo_min.into(), combo_max.into()),
-                    row("Error (ms)", None, error, Prop::Static(4.), Prop::Static(80.)),
+                    row(Prop::Static("Good".into()), Some(judgment_color(1)), good, Prop::Static(0.), good_max.into()),
+                    row(Prop::Static("Bad".into()), Some(judgment_color(2)), bad, Prop::Static(0.), bad_max.into()),
+                    row(Prop::Static("Miss".into()), Some(judgment_color(3)), miss, Prop::Static(0.), miss_max.into()),
+                    flexbox().height(Size::Px(1.)).style(style! { width: 100%; }).background(white(0.08)),
+                    row(t("ending", "max-combo"), None, combo, combo_min.into(), combo_max.into()),
+                    row(t("ending", "error"), None, error, Prop::Static(4.), Prop::Static(80.)),
                 )),
             // The live result.
             flexbox()
@@ -276,13 +312,60 @@ fn playing(p: &Play) -> Node {
                     let before = data::best(finish_chart.id);
                     if rated {
                         data::offer_best(record.clone());
+                        data::played(finish_chart.clone(), record.clone());
                     }
                     result().set(Some((record, before)));
                     enter(Phase::Results);
                 })
-                .children((icon("check", 0.04, chosen_text()), bold("Finish", 0.6).color(chosen_text()))),
+                .children((icon("check", 0.04, chosen_text()), bold(d("finish"), 0.6).color(chosen_text()))),
         ))
         .into_node()
+}
+
+/// Phira's rolling score: each digit scrolls from seven places away into
+/// its value, the rightmost first, within a clipped band.
+fn rolling_score(score: u32, start: f32, size: f32) -> Node {
+    let mut digits_of = [0u32; 7];
+    let mut s = score;
+    for slot in digits_of.iter_mut().rev() {
+        *slot = s % 10;
+        s /= 10;
+    }
+    let h = size * 0.08;
+    let w = size * 0.045;
+    let columns = digits_of
+        .iter()
+        .enumerate()
+        .map(|(i, &digit)| {
+            let roll = computed(move |_| {
+                let p = progress(start + 0.9, 1.7);
+                let p = (p * (1. + (0.16 * (6 - i) as f32).powi(2))).min(1.);
+                let p = 1. - (1. - p).powi(3);
+                let mut v = digit as f32 + (1. - p) * 7.;
+                if v >= 10. {
+                    v -= 10.;
+                }
+                v
+            });
+            let up = roll.map(|v| v.floor() as u32 % 10);
+            let offset = roll.map(move |v| u(-h * (v - v.floor())));
+            flexbox()
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; })
+                .width(u(w))
+                .height(u(h))
+                .children(
+                    flexbox()
+                        .style(style! { position: absolute; left: 0px; right: 0px; flex-direction: column; align-items: center; })
+                        .inset_top(offset)
+                        .children((
+                            super::digits(up.map(|d| Rc::<str>::from(d.to_string())), size).line_height(u(h)),
+                            super::digits(up.map(|d| Rc::<str>::from(((d + 1) % 10).to_string())), size).line_height(u(h)),
+                        )),
+                )
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    flexbox().style(style! { flex-direction: row; }).children(columns).into_node()
 }
 
 /// A count that rises from 0 to `value` between `from` and `to` seconds.
@@ -293,12 +376,17 @@ fn count_up(start: f32, from: f32, to: f32, value: f32) -> ReadSignal<f32> {
     })
 }
 
-/// Text placed at a Phira point (x from the window's center, y from its
+/// Content placed at a Phira point (x from the window's center, y from its
 /// middle, in units): left-aligned from `x`, or right-aligned ending at `x`.
 fn at(x: f32, y: f32, right: bool, content: impl IntoNode + 'static) -> Node {
     let node = flexbox().style(style! { position: absolute; flex-direction: row; align-items: center; }).inset_top(u(y));
     let node = if right { node.inset_right(u(-x)) } else { node.inset_left(u(x)) };
     node.children(content.into_node()).into_node()
+}
+
+/// A parallelogram slanted like Phira's (0.4 across for 1.9 down).
+fn slanted() -> Transform {
+    Transform(vec![TransformOp::Skew(-(0.4_f32 / 1.9).atan(), 0.)])
 }
 
 /// Phira's results screen.
@@ -327,8 +415,13 @@ fn results(p: &Play) -> Node {
         })
     };
     let fade = computed(move |_| progress(start + 2., 0.4));
-    let grade_in = computed(move |_| progress(start + 1.7, 0.7).powi(2));
-    let score = count_up(start, 0.9, 2.6, record.score as f32);
+    // Phira draws the score UI once the sweeping sector's edge has crossed
+    // the bottom of the window; a short fade softens that cut.
+    let uncovered = computed(move |_| {
+        let edge = ct.1 + (1. - ct.0) * (sweep(reveal.get()) + center_angle).sin();
+        ((top.get() - edge) * 8.).clamp(0., 1.)
+    });
+    let grade_in = computed(move |_| progress(start + 1.7, 0.7));
     let combo = count_up(start, 0.8, 1.8, record.max_combo as f32);
     let notes = p.notes.max(record.notes()).max(1);
     let improvement = before.as_ref().map_or(record.score as i64, |b| record.score as i64 - b.score as i64);
@@ -336,19 +429,13 @@ fn results(p: &Play) -> Node {
     let rks_now = play_rks(chart.difficulty, record.accuracy);
     let rks_before = before.as_ref().map_or(0., |b| play_rks(chart.difficulty, b.accuracy));
     let rks_text: Rc<str> = if !p.rated || rks_now <= rks_before + 1e-4 {
-        Rc::from("–")
+        Rc::from("-")
     } else {
         Rc::from(format!("{:+.2}", rks_now - rks_before))
     };
     let grade = Grade::of(record.score, record.full_combo);
-    let me = data::store().me.get_clone_untracked();
-    let (name, picture) = match &me {
-        Some(me) => (Rc::<str>::from(me.name.as_str()), me.avatar.as_deref().map(Rc::from)),
-        None => (Rc::from("Guest"), None),
-    };
-    // Rows on Phira's slope.
+    let (name, picture, _) = me();
     let slope = |y: f32, x0: f32, y0: f32| x0 + (y0 - y) / 1.9 * 0.4;
-    let band_y = computed(move |_| -top.get() + 0.12);
     let center_layer = move |children: Vec<Node>| {
         flexbox()
             .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; pointer-events: box-none; })
@@ -356,132 +443,174 @@ fn results(p: &Play) -> Node {
             .into_node()
     };
     let rows_chart = chart.clone();
-    let rows = keyed(top, move |&t: &f32| {
+    let rated = p.rated;
+    let practice = p.practice;
+    let rows = keyed(top, move |&half: &f32| {
         let chart = &rows_chart;
-        let y = -t + 0.12;
-        let name_y = y - 0.07;
-        let lf = slope(name_y + 0.16, -0.48, 1.2);
+        let band_y = -half + 0.12;
+        let name_y = band_y - 0.07;
         let digits_y = name_y + 0.16;
+        let lf = slope(digits_y, -0.48, 1.2);
         let mut nodes: Vec<Node> = vec![
-            // The band and its gradient.
+            // The band behind the score, darkest on the left.
             flexbox()
                 .style(style! { position: absolute; })
                 .inset_left(u(-1.))
-                .inset_top(u(y))
+                .inset_top(u(band_y))
                 .width(u(2.))
                 .height(u(0.34))
                 .background(linear_gradient(
                     (0., 0.),
-                    (1., 0.9),
-                    [ColorStop::new(0., Color::new(0.05, 0.06, 0.09, 1.)), ColorStop::new(1., Color::new(0.05, 0.06, 0.09, 0.1))],
+                    (1., 0.),
+                    [ColorStop::new(0., Color::new(0.04, 0.05, 0.08, 0.9)), ColorStop::new(1., Color::new(0.04, 0.05, 0.08, 0.25))],
                 ))
                 .into_node(),
+            // The chart's name and level on a thin band above.
             flexbox()
                 .style(style! { position: absolute; })
                 .inset_left(u(-1.))
                 .inset_top(u(name_y))
                 .width(u(2.))
                 .height(u(0.07))
-                .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 0.3)))
+                .background(black(0.35))
                 .into_node(),
-            at(slope(name_y, -0.53, 1.2), name_y + 0.012, false, label(chart.name.clone(), 0.56).color(white(0.6))),
-            at(0.97, name_y + 0.012, true, label(chart.level_text(), 0.56).color(white(0.7))),
-            // The score, counting up.
-            at(lf, digits_y, false, digits(score.map(|s| Rc::<str>::from(format!("{:07}", s.round() as u32))), 1.5)),
+            at(slope(name_y, -0.53, 1.2), name_y + 0.012, false, label(chart.name.clone(), 0.56).color(white(0.75))),
+            at(0.97, name_y + 0.012, true, label(chart.level_text(), 0.56).color(white(0.75))),
+            // The score, digit by digit.
+            at(lf, digits_y, false, rolling_score(record.score, start, 1.5)),
             // Accuracy and error.
             at(
                 lf - 0.017,
-                digits_y + 0.135,
+                digits_y + 0.14,
                 false,
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.02)).children((
-                    bold("Accuracy", 0.5).color(white(0.6)),
-                    bold(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.5).color(white(0.8)),
-                    flexbox().width(Size::Px(1.)).height(u(0.03)).background(white(0.4)),
-                    bold("Error", 0.5).color(white(0.6)),
-                    bold(Rc::<str>::from(record.std.map_or("–".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(white(0.8)),
+                    bold(t("ending", "accuracy"), 0.5).color(white(0.6)),
+                    bold(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.5).color(white(0.9)),
+                    flexbox().width(Size::Px(1.)).height(u(0.03)).background(white(0.35)),
+                    bold(t("ending", "error"), 0.5).color(white(0.6)),
+                    bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(white(0.9)),
                 )),
             ),
         ];
         if new_best {
+            // Phira's plain line over the score's right end, fading in last.
             nodes.push(at(
-                lf + 0.76,
+                lf + 1.5 * 0.045 * 7. - 0.01,
                 digits_y - 0.05,
                 true,
-                bold(Rc::<str>::from(format!("NEW BEST  {improvement:+07}")), 0.5).opacity(fade),
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: baseline; })
+                    .gap(u(0.018))
+                    .opacity(fade)
+                    .transform_list(fade.map(|p| Transform(vec![TransformOp::Translate(u(0.02 * (1. - cubic_out(p))), Size::Px(0.))])))
+                    .children((
+                        bold(t("ending", "new-best"), 0.5),
+                        bold(Rc::<str>::from(format!("{improvement:+07}")), 0.5).color(white(0.8)),
+                    )),
             ));
         }
+        // Unrated or practice: Phira's white slanted strip under the band.
+        if !rated {
+            let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
+            nodes.push(
+                flexbox()
+                    .style(style! { position: absolute; align-items: center; })
+                    .style(style! { padding: {(u(0.02), u(0.03), u(0.02), u(0.02))}; })
+                    .inset_left(u(-1.06))
+                    .inset_top(u(band_y + 0.34 - 0.02))
+                    .height(u(0.04))
+                    .background(white(0.95))
+                    .transform_list(slanted())
+                    .children(bold(tag, 0.48).color(black(0.6)).style(style! { margin-left: {u(0.06)}; }))
+                    .into_node(),
+            );
+        }
         // The judgments, down the slope.
-        let mut y = -t + 0.4 + t * 0.3;
+        let mut y = -half + 0.4 + half * 0.3;
         let x0 = slope(y, -0.26, 1.2);
         let jy = y;
         let mut x = x0;
-        for (k, (title, count)) in [("PERFECT", record.perfect), ("GOOD", record.good), ("BAD", record.bad), ("MISS", record.miss)].into_iter().enumerate() {
+        for (title, count) in [("PERFECT", record.perfect), ("GOOD", record.good), ("BAD", record.bad), ("MISS", record.miss)] {
             nodes.push(at(x, y, true, bold(title, 0.64).color(white(0.6))));
             nodes.push(at(
                 x + 0.06,
                 y,
                 false,
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
-                    bold(Rc::<str>::from(count.to_string()), 0.64),
-                    flexbox().style(style! { border-radius: 999px; }).width(u(0.012)).height(u(0.012)).background(Brush::Solid(judgment_color(k))),
-                )),
+                bold(Rc::<str>::from(count.to_string()), 0.64),
             ));
             let dy = 0.0512 + 0.03;
             y += dy;
             x -= dy / 1.9 * 0.4;
         }
-        // Max combo: a slanted bar filling in, and the RKS change.
-        let mx = x0 + 0.5;
-        nodes.push(at(mx, jy, true, bold("Max Combo", 0.64).color(white(0.6))));
+        // Max combo: a slanted bar filling in; then the RKS change.
+        // Phira puts the title's end 0.42 right of the judgments; our bold
+        // face sets wider, so leave room for a four-digit count.
+        let mx = x0 + 0.52;
+        let bar_w = 0.4;
+        nodes.push(at(mx, jy, true, bold(t("ending", "max-combo"), 0.64).color(white(0.6))));
         let fill = combo.map(move |c| c / notes as f32);
-        let bar = flexbox()
-            .style(style! { position: absolute; overflow: hidden; })
-            .transform_list(Transform(vec![TransformOp::Skew(-0.21, 0.)]))
-            .inset_left(u(mx + 0.03))
-            .inset_top(u(jy + 0.004))
-            .width(u(0.45))
-            .height(u(0.0512))
-            .background(black(0.4))
-            .children((
-                flexbox()
-                    .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; })
-                    .width(fill.map(|f| Size::Percent(f * 100.)))
-                    .background(white(1.)),
-                flexbox()
-                    .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
-                    .transform_list(Transform(vec![TransformOp::Skew(0.21, 0.)]))
-                    .children(label(combo.map(move |c| Rc::<str>::from(format!("{} / {notes}", c.round() as u32))), 0.4).color(Brush::Solid(Color::new(0.5, 0.5, 0.5, 1.)))),
-            ))
-            .into_node();
-        nodes.push(bar);
+        let combo_text = combo.map(move |c| Rc::<str>::from(format!("{} / {notes}", c.round() as u32)));
+        nodes.push(
+            flexbox()
+                .style(style! { position: absolute; overflow: hidden; })
+                .inset_left(u(mx + 0.03))
+                .inset_top(u(jy + 0.006))
+                .width(u(bar_w))
+                .height(u(0.048))
+                .transform_list(slanted())
+                .background(black(0.4))
+                .children((
+                    // White over the track...
+                    flexbox()
+                        .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
+                        .children(bold(combo_text, 0.4)),
+                    // ...black over the fill, which clips a full-width copy.
+                    flexbox()
+                        .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; overflow: hidden; })
+                        .width(fill.map(|f| Size::Percent(f * 100.)))
+                        .background(white(1.))
+                        .children(
+                            flexbox()
+                                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; })
+                                .width(u(bar_w))
+                                .children(bold(combo_text, 0.4).color(black(1.))),
+                        ),
+                ))
+                .into_node(),
+        );
         let ry = jy + 0.0812;
         let rx = mx - 0.0812 / 1.9 * 0.4;
-        nodes.push(at(rx, ry, true, bold("RKS", 0.64).color(white(0.6))));
+        nodes.push(at(rx, ry, true, bold(t("ending", "rks-delta"), 0.64).color(white(0.6))));
         nodes.push(at(rx + 0.03, ry, false, bold(rks_text.clone(), 0.64)));
         center_layer(nodes)
     });
-    let rated = p.rated;
-    let retry_chart = chart.clone();
+    let grade_chart = top;
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 1.)))
         .children((
-            // A dim copy of the art behind everything.
-            flexbox().style(style! { position: absolute; inset: 0px; }).opacity(0.25).children(cover(&chart, true)),
-            flexbox().style(style! { position: absolute; inset: 0px; }).children(rows),
-            // The illustration in its turning sectors.
-            flexbox()
-                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                .clip_sector(sector(|p| (p * 1.4 - 0.3).max(0.), center_angle * 0.5))
-                .opacity(0.55)
-                .children(cover(&chart, true)),
+            // The soft art behind everything.
+            blurred_cover(&chart),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.45)}; }),
+            flexbox().style(style! { position: absolute; inset: 0px; }).opacity(uncovered).children(rows),
+            // The illustration in its turning sectors: the full sweep, then
+            // a narrower one trailing it with the art zoomed out past the
+            // window, so the two edges slide apart.
             flexbox()
                 .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                 .clip_sector(sector(|p| p, center_angle))
                 .children(cover(&chart, true)),
-            // The grade.
-            keyed(top, move |&t: &f32| {
-                let cy = -t + 0.12 + 0.17;
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .clip_sector(sector(|p| (p * 1.4 - 0.3).max(0.), center_angle * 0.5))
+                .children(
+                    flexbox()
+                        .style(style! { position: absolute; left: {u(-0.15)}; right: {u(-0.15)}; top: {u(-0.15)}; bottom: {u(-0.15)}; })
+                        .children(cover(&chart, true)),
+                ),
+            // The grade, popping in.
+            keyed(grade_chart, move |&half: &f32| {
+                let cy = -half + 0.12 + 0.17;
                 let side = 0.26;
                 flexbox()
                     .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; })
@@ -490,9 +619,11 @@ fn results(p: &Play) -> Node {
                             .style(style! { position: absolute; })
                             .inset_left(u(0.75 - side / 2.))
                             .inset_top(u(cy - side / 2.))
-                            .opacity(grade_in)
+                            .opacity(grade_in.map(|p| p.powi(2)))
                             .transform_list(grade_in.map(|p| {
-                                let s = 1. + (1. - p) * 0.35;
+                                // Phira's: shrinks from 0.18 to 0.13 half
+                                // width as it fades in.
+                                let s = 1. + (1. - p.powi(2)) * 0.05 / 0.13;
                                 Transform(vec![TransformOp::Scale(s, s)])
                             }))
                             .children(rank_badge(grade, side)),
@@ -506,31 +637,14 @@ fn results(p: &Play) -> Node {
                 .background(black(0.6))
                 .opacity(fade)
                 .children((avatar(picture, 0.04), label(name, 0.6))),
-            // Unrated, under the band.
-            keyed(band_y, move |&y: &f32| {
-                if rated {
-                    return flexbox().into_node();
-                }
-                flexbox()
-                    .style(style! { position: absolute; left: 0px; align-items: center; })
-                    .style(style! { padding: {(u(0.03), Size::Px(0.))}; })
-                    .transform_list(Transform(vec![TransformOp::Skew(-0.21, 0.)]))
-                    .style(style! { top: {u(y + 0.34 - 0.02)}; })
-                    .height(u(0.04))
-                    .background(white(1.))
-                    .children(bold("UNRATED", 0.5).color(black(0.6)))
-                    .into_node()
-            }),
             // Retry and Proceed.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; })
                 .style(style! { right: {u(0.04)}; bottom: {u(0.04)}; gap: {u(0.02)}; })
+                .opacity(fade)
                 .children((
-                    result_button("Retry", Color::from_rgba(0x78, 0x90, 0x9c, 255), icons().retry.clone(), move || {
-                        let _ = &retry_chart;
-                        enter(Phase::Playing);
-                    }),
-                    result_button("Proceed", Color::from_rgba(0x3f, 0x51, 0xb5, 255), icons().proceed.clone(), || {
+                    result_button(t("ending", "retry"), Color::from_rgba(0x78, 0x90, 0x9c, 255), icons().retry.clone(), || enter(Phase::Playing)),
+                    result_button(t("ending", "proceed"), Color::from_rgba(0x3f, 0x51, 0xb5, 255), icons().proceed.clone(), || {
                         play().set(None);
                     }),
                 )),
@@ -538,9 +652,9 @@ fn results(p: &Play) -> Node {
         .into_node()
 }
 
-fn result_button(text: &'static str, color: Color, texture: mue_macroquad::paint::shader::SharedTexture, action: impl Fn() + 'static) -> Node {
+fn result_button(text: Prop<Rc<str>>, color: Color, texture: mue_macroquad::paint::shader::SharedTexture, action: impl Fn() + 'static) -> Node {
     card()
-        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: {u(0.01)}; box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.6); })
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: {u(0.01)}; box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.5); })
         .style(style! { gap: {u(0.014)}; })
         .width(u(0.25))
         .height(u(0.1))

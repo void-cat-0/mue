@@ -9,6 +9,7 @@
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::net::{self, Load};
 use super::widgets::{card, caption, cover, fade_scroll, icon, notice, panel, skeleton, stat};
+use super::i18n::{d, t};
 use super::{Page, black, block, bold, label, u, white};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
@@ -31,24 +32,24 @@ struct Entry {
 }
 
 /// A review state's name and color.
-fn review(state: &str) -> (&'static str, Palette) {
+fn review(state: &str) -> (Prop<Rc<str>>, Palette) {
     match state {
-        "awaiting_first_review" => ("In review", Palette::Yellow),
-        "awaiting_collaborators" => ("Waiting for co-authors", Palette::Purple),
-        "has_pending_edit" => ("Edit in review", Palette::Blue),
-        "rejected_edit" => ("Edit rejected", Palette::Red),
-        _ => ("Published", Palette::Green),
+        "awaiting_first_review" => (d("state-in-review"), Palette::Yellow),
+        "awaiting_collaborators" => (d("state-coauthors"), Palette::Purple),
+        "has_pending_edit" => (d("state-edit-review"), Palette::Blue),
+        "rejected_edit" => (d("state-edit-rejected"), Palette::Red),
+        _ => (d("state-published"), Palette::Green),
     }
 }
 
-fn pill(text: &'static str, palette: Palette) -> Node {
+fn pill(text: Prop<Rc<str>>, palette: Palette) -> Node {
     let color = palette.shade(300);
     flexbox()
         .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: {(u(0.012), Size::Px(0.))}; })
         .height(u(0.034))
         .background(Brush::Solid(Color { a: 0.18, ..color }))
-        .children(bold(text, 0.34).color(Brush::Solid(color)))
+        .children(bold(text, 0.34).color(Brush::Solid(color)).line_height(u(0.034)))
         .into_node()
 }
 
@@ -142,7 +143,7 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
                 bold(entry.chart.name.clone(), 0.48).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     pill(state, palette),
-                    label(Rc::<str>::from(format!("{} plays", data::compact(entry.plays))), 0.34).color(white(0.55)),
+                    label(Rc::<str>::from(format!("▶ {}", data::compact(entry.plays))), 0.34).color(white(0.55)),
                 )),
             )),
         ))
@@ -233,7 +234,7 @@ fn history(entry: &Entry) -> Node {
                 }
             }
             if events.is_empty() {
-                return notice("clock", "No history yet");
+                return notice("clock", t("common", "list-empty"));
             }
             events.sort_by(|a, b| b.0.cmp(&a.0));
             line(timeline()).items(events.into_iter().map(|(_, item)| item)).into_node()
@@ -267,10 +268,10 @@ fn detail(entry: Entry) -> Node {
             .style(style! { flex-direction: row; flex-shrink: 0; })
             .gap(u(0.05))
             .children((
-                stat("PLAYS", data::compact(entry.plays), 0.55),
-                stat("RATING", Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 0.55),
-                stat("VOTES", Rc::<str>::from(chart.votes.to_string()), 0.55),
-                stat("UPDATED", chart.updated.clone(), 0.55),
+                stat(d("plays"), data::compact(entry.plays), 0.55),
+                stat(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 0.55),
+                stat(d("votes"), Rc::<str>::from(chart.votes.to_string()), 0.55),
+                stat(d("updated"), chart.updated.clone(), 0.55),
             ))
             .into_node(),
     ];
@@ -279,11 +280,11 @@ fn detail(entry: Entry) -> Node {
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
                 .gap(u(0.01))
-                .children((icon("close", 0.026, white(0.6)), label("Hidden from the library", 0.42).color(white(0.65))))
+                .children((icon("close", 0.026, white(0.6)), label(d("hidden"), 0.42).color(white(0.65))))
                 .into_node(),
         );
     }
-    sections.push(caption("HISTORY").into_node());
+    sections.push(caption(d("history")).into_node());
     sections.push(history(&entry));
     fade_scroll()
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
@@ -297,26 +298,26 @@ fn screen(entries: Rc<[Entry]>, signed_in: bool) -> Node {
     let all = entries.clone();
     let shown = keyed(chosen, move |id| match id.and_then(|id| all.iter().find(|e| e.chart.id == id)) {
         Some(entry) => detail(entry.clone()),
-        None => notice("upload", "No charts yet"),
+        None => notice("upload", t("common", "list-empty")),
     });
     let header: Node = if signed_in {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; })
-            .children((caption(Rc::<str>::from(format!("{} CHARTS", entries.len()))).style(style! { flex: 1; }),))
+            .children((caption(Rc::<str>::from(format!("{}", entries.len()))).style(style! { flex: 1; }),))
             .into_node()
     } else {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; })
             .gap(u(0.012))
             .children((
-                caption("SAMPLE CHARTS").style(style! { flex: 1; }),
+                caption(d("sample-charts")).style(style! { flex: 1; }),
                 card()
                     .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
                     .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
                     .height(u(0.055))
                     .background(white(1.))
                     .on_activate(super::login::open)
-                    .children(label("Sign in", 0.4).color(super::chosen_text())),
+                    .children(label(t("login", "login"), 0.4).color(super::chosen_text())),
             ))
             .into_node()
     };

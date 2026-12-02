@@ -1,22 +1,31 @@
 //! A chart's song screen. The tapped card grows to fill the window (0.4 s,
-//! quartic out) under a dark wash, then the screen rises in: badges, title,
-//! credits, and the uploader at the bottom left; your best and the Play
-//! pill at the bottom right; panel toggles at the top. Leaderboard, Info,
-//! and Mods open as panels that slide in from the right. Closing shrinks
-//! the art back into its card.
-use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, difficulty_color, judgment_color};
+//! quartic out), then the screen rises in over the slowly drifting art:
+//! level, state, and rating, the title and credits, and the uploader with
+//! Practice and Adjust Offset at the bottom left; your best and the Play
+//! pill at the bottom right; panel toggles at the top.
+//!
+//! Leaderboard, Info, Mods, Review, and Edit open as panels that slide in
+//! from the right. Review shows the chart's review state and its history
+//! (from the API); its votes, like Edit's Save on an online chart, are
+//! built but not sent. Closing shrinks the art back into its card.
+use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, difficulty_color, judgment_color};
+use super::i18n::{d, now as text_now, t};
 use super::net::{self, Load};
 use super::widgets::{
-    avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, player_avatar, player_name,
-    rank_badge, rating, segmented, skeleton, skeleton_circle, stat, state_badge, switch,
+    avatar, card, caption, cover, fade_scroll, field, icon, icon_button, level_pill, notice, panel, player_avatar,
+    player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, stat, state_badge,
 };
 use super::{animate_for, black, bold, chosen_text, cubic_out, digits, glyph, icons, label, now, progress, quart_out, shell, slate, u, white};
-use mue_components::*;
+use mue_components::{system::{ControlSize, Palette}, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
+    input::text_input::TextInputKind,
     math::Rect,
     node::when,
-    paint::{color::Color, shader::Brush},
+    paint::{
+        color::Color,
+        shader::{Brush, ColorStop, linear_gradient},
+    },
     style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
 };
 use std::rc::Rc;
@@ -39,24 +48,42 @@ enum Side {
     Leaderboard,
     Info,
     Mods,
+    Review,
+    Edit,
 }
 
-/// Phira's mods: name, description.
-pub const MODS: [(&str, &str); 9] = [
-    ("Autoplay", "Plays the chart for you"),
-    ("Mirror", "Flips the chart left to right"),
-    ("Fade In", "Notes appear close to the line"),
-    ("Fade Out", "Notes vanish before the line"),
-    ("Instant Death (AP)", "Fails on anything below Perfect"),
-    ("Instant Death (FC)", "Fails when the combo breaks"),
-    ("Nightcore", "Faster and higher"),
-    ("Rainbow", "Colors the notes"),
-    ("No Shader", "Turns shader effects off"),
+/// Phira's mods: message key, group color.
+pub const MODS: [(&str, [u8; 3]); 9] = [
+    ("autoplay", [0x66, 0xCC, 0xFF]),
+    ("flip-x", [0x8C, 0x66, 0xFF]),
+    ("fade-in", [0xFF, 0x66, 0x66]),
+    ("fade-out", [0xFF, 0x66, 0x66]),
+    ("instant-death-ap", [0xFF, 0x66, 0x66]),
+    ("instant-death-fc", [0xFF, 0x66, 0x66]),
+    ("nightcore", [0xFF, 0x66, 0xAB]),
+    ("rainbow", [0xFF, 0x66, 0xAB]),
+    ("no-shader", [0xFF, 0xCC, 0x22]),
 ];
 /// Mods that cannot both be on: Fade In/Fade Out, the two Instant Deaths.
 const CONFLICTS: [(usize, usize); 2] = [(2, 3), (4, 5)];
 /// Mods whose plays are unrated.
 pub const UNRANKED: [usize; 2] = [0, 8];
+
+fn mod_name(k: usize) -> Prop<Rc<str>> {
+    const NAMES: [&str; 9] = [
+        "mods-autoplay", "mods-flip-x", "mods-fade-in", "mods-fade-out", "mods-instant-death-ap",
+        "mods-instant-death-fc", "mods-nightcore", "mods-rainbow", "mods-no-shader",
+    ];
+    t("song", NAMES[k])
+}
+
+fn mod_about(k: usize) -> Prop<Rc<str>> {
+    const ABOUT: [&str; 9] = [
+        "mods-autoplay-sub", "mods-flip-x-sub", "mods-fade-in-sub", "mods-fade-out-sub", "mods-instant-death-ap-sub",
+        "mods-instant-death-fc-sub", "mods-nightcore-sub", "mods-rainbow-sub", "mods-no-shader-sub",
+    ];
+    t("song", ABOUT[k])
+}
 
 thread_local! {
     static OPEN: Signal<Option<Open>> = Scope::null().run(|| signal(None));
@@ -101,6 +128,7 @@ pub fn open(chart: Rc<Chart>, from: Rect) {
     if state().get_clone_untracked().is_some() {
         return;
     }
+    let chart = data::edited(chart);
     state().set(Some(Open { chart: chart.clone(), from, start: now(), closing: false }));
     load_board(&chart, false);
     if !chart.local() && net::token().is_some() {
@@ -175,7 +203,8 @@ fn toggle_side(which: Side) {
     }
 }
 
-/// The growing (or shrinking) art and its wash; at rest it drifts slowly.
+/// The growing (or shrinking) art. At rest it drifts and pans slowly, a
+/// soft light sweeps across it, and the edges darken.
 fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node {
     let open = state();
     let geometry = computed(move |_| {
@@ -201,11 +230,17 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| Size::Px(g.map_or(0., |(r, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
-    // A slow drift of the art (scale 1 to 1.04 over 20 s), as on a cover.
+    // A slow drift and pan of the art (a 30 s loop), as on a cover.
     let time = use_time();
     let drift = time.map(|t| {
-        let s = 1.02 + 0.02 * (t * std::f32::consts::TAU / 20.).sin();
-        Transform(vec![TransformOp::Scale(s, s)])
+        let a = t * std::f32::consts::TAU / 30.;
+        let s = 1.06 + 0.03 * a.sin();
+        Transform(vec![TransformOp::Translate(Size::Percent(1.6 * a.cos()), Size::Percent(1.2 * (a * 0.7).sin())), TransformOp::Scale(s, s)])
+    });
+    // A soft band of light that crosses the art every 12 seconds.
+    let sweep = time.map(|t| {
+        let x = ((t / 12.).fract() * 1.8 - 0.4) * 100.;
+        Transform(vec![TransformOp::Translate(Size::Percent(x), Size::Px(0.)), TransformOp::Rotate(0.35)])
     });
     flexbox()
         .style(style! {
@@ -225,36 +260,52 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                     Some(chart) => cover(chart, true),
                     None => flexbox().into_node(),
                 })),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {black(0.55)}; }),
+            flexbox()
+                .style(style! { position: absolute; top: -50%; bottom: -50%; left: 0px; width: 30%; pointer-events: none; })
+                .transform_list(sweep)
+                .background(linear_gradient(
+                    (0., 0.5),
+                    (1., 0.5),
+                    [
+                        ColorStop::new(0., Color::new(1., 1., 1., 0.)),
+                        ColorStop::new(0.5, Color::new(1., 1., 1., 0.07)),
+                        ColorStop::new(1., Color::new(1., 1., 1., 0.)),
+                    ],
+                )),
+            // Darker at the bottom and left, where the text sits.
+            flexbox().style(style! { position: absolute; inset: 0px; }).background(linear_gradient(
+                (0.5, 0.),
+                (0.5, 1.),
+                [
+                    ColorStop::new(0., Color::new(0., 0., 0., 0.45)),
+                    ColorStop::new(0.55, Color::new(0., 0., 0., 0.5)),
+                    ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
+                ],
+            )),
+            flexbox().style(style! { position: absolute; inset: 0px; }).background(linear_gradient(
+                (0., 0.5),
+                (1., 0.5),
+                [ColorStop::new(0., Color::new(0., 0., 0., 0.35)), ColorStop::new(0.6, Color::new(0., 0., 0., 0.))],
+            )),
         ))
         .into_node()
 }
 
 /// A pill that toggles a side panel; white while its panel is open.
-fn panel_toggle(text: &'static str, which: Side) -> Node {
+fn panel_toggle(text: Prop<Rc<str>>, which: Side, icon_node: Node) -> Node {
     let on = side().map(move |s| s.is_some_and(|(open, _, closing)| open == which && !closing));
-    let icons = icons();
-    let texture = match which {
-        Side::Leaderboard => icons.leaderboard.clone(),
-        Side::Info => icons.info.clone(),
-        Side::Mods => icons.r#mod.clone(),
-    };
     let count = mods().map(|m| m.iter().filter(|on| **on).count());
     card()
         .style(style! {
             flex-direction: row; align-items: center; border-radius: 999px;
-            background: {on.map(|on| if on { white(1.) } else { black(0.4) })};
+            background: {on.map(|on| if on { white(1.) } else { black(0.45) })};
+            color: {on.map(|on| if on { chosen_text() } else { white(1.) })};
         })
         .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
         .height(u(0.07))
         .on_activate(move || toggle_side(which))
         .children((
-            image(texture)
-                .object_fill()
-                .style(style! { flex-shrink: 0; })
-                .width(u(0.034))
-                .height(u(0.034))
-                .color(on.map(|on| if on { chosen_text() } else { white(1.) })),
+            icon_node,
             label(text, 0.46).color(on.map(|on| if on { chosen_text() } else { white(1.) })),
             // How many mods are on.
             when(count.map(move |n| which == Side::Mods && n > 0), move || {
@@ -269,25 +320,60 @@ fn panel_toggle(text: &'static str, which: Side) -> Node {
         .into_node()
 }
 
+/// A Phira icon texture tinted with the pill's state.
+fn texture_icon(texture: mue_macroquad::paint::shader::SharedTexture, which: Side) -> Node {
+    let on = side().map(move |s| s.is_some_and(|(open, _, closing)| open == which && !closing));
+    image(texture)
+        .object_fill()
+        .style(style! { flex-shrink: 0; })
+        .width(u(0.034))
+        .height(u(0.034))
+        .color(on.map(|on| if on { chosen_text() } else { white(1.) }))
+        .into_node()
+}
+
+/// Whether the player may edit `chart`: a local chart, or their own.
+fn editable(chart: &Chart) -> bool {
+    chart.local() || data::store().me.get_clone_untracked().is_some_and(|me| Some(me.id) == chart.uploader)
+}
+
 fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let favorite = signal(chart.id.rem_euclid(3) == 0);
     let (alpha, lift) = rise(start, 0.);
     let report_chart = chart.clone();
+    let set = icons();
+    let pills = vec![
+        panel_toggle(t("song", "ldb"), Side::Leaderboard, texture_icon(set.leaderboard.clone(), Side::Leaderboard)),
+        panel_toggle(d("info"), Side::Info, texture_icon(set.info.clone(), Side::Info)),
+        panel_toggle(t("song", "mods"), Side::Mods, texture_icon(set.r#mod.clone(), Side::Mods)),
+        // Calibration is a tool for the player, not for this chart: it
+        // sits with the screen's other tools instead of the chart's actions.
+        card()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; background: {black(0.45)}; })
+            .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
+            .height(u(0.07))
+            .on_activate(super::calibrate)
+            .children((icon("clock", 0.03, white(1.)), label(t("song", "offset"), 0.46)))
+            .into_node(),
+    ];
     flexbox()
         .opacity(alpha)
         .transform_list(lift)
         .style(style! { position: absolute; flex-direction: row; align-items: center; })
-        .style(style! { right: {u(0.03)}; top: {u(0.045)}; gap: {u(0.014)}; })
+        .style(style! { right: {u(0.03)}; top: {u(0.045)}; gap: {u(0.012)}; })
         .children((
-            panel_toggle("Leaderboard", Side::Leaderboard),
-            panel_toggle("Info", Side::Info),
-            panel_toggle("Mods", Side::Mods),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children(pills),
             icon_button("flag", 0.07, move || super::report::open(super::report::Target::Chart(report_chart.clone()))),
             card()
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; background: {black(0.4)}; })
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; background: {black(0.45)}; })
                 .width(u(0.07))
                 .height(u(0.07))
-                .on_activate(move || favorite.toggle())
+                .on_activate(move || {
+                    favorite.toggle();
+                    if favorite.get_untracked() {
+                        super::note(text_now("song", "fav-added"));
+                    }
+                })
                 .children(keyed(favorite, |&on| {
                     if on {
                         glyph(&icons().star, 0.04, Brush::Solid(Color::from_rgba(255, 193, 7, 255)))
@@ -310,59 +396,66 @@ fn uploader(id: i32, size: f32) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { gap: {u(0.01)}; padding: {(u(0.004), u(0.004), u(0.004), u(0.016))}; })
-        .background(black(0.3))
+        .background(black(0.35))
         .on_activate(move || super::profile::open(id))
         .children((player_avatar(id, 0.022), player_name(id, size).style(style! { margin-right: {u(0.01)}; })))
         .into_node()
 }
 
-/// Badges, title, credits, and the uploader.
+/// A dark pill with an icon: Practice, Review, Edit.
+fn pill_button(name: &'static str, text: Prop<Rc<str>>, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { gap: {u(0.008)}; padding: {(u(0.02), Size::Px(0.))}; })
+        .background(black(0.4))
+        .outline(Size::Px(1.), white(0.18), Size::Px(-1.))
+        .height(u(0.06))
+        .on_activate(action)
+        .children((icon(name, 0.026, white(0.85)), label(text, 0.4)))
+        .into_node()
+}
+
+/// Level, state, and rating; the title; the credits on one line; the
+/// uploader and the practice and offset buttons.
 fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let (alpha, lift) = rise(start, 0.08);
     let credit = |name: &'static str, value: Rc<str>| {
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+            .style(style! { flex-direction: row; align-items: center; min-width: 0px; flex-shrink: 1; })
             .gap(u(0.008))
-            .children((icon(name, 0.026, white(0.5)), label(value, 0.42)))
+            .children((icon(name, 0.026, white(0.55)), label(value, 0.42).style(style! { text-overflow: ellipsis; min-width: 0px; })))
     };
+    let practice_chart = chart.clone();
+    let mut actions = vec![
+        match chart.uploader {
+            Some(id) => uploader(id, 0.4),
+            None => flexbox().into_node(),
+        },
+        pill_button("play", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
+        pill_button("check", d("review"), || toggle_side(Side::Review)),
+    ];
+    if editable(&chart) {
+        actions.push(pill_button("pencil", t("chart_info", "edit-chart"), || toggle_side(Side::Edit)));
+    }
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {u(0.06)}; bottom: {u(0.06)}; gap: {u(0.014)}; max-width: 55%; })
+        .style(style! { left: {u(0.06)}; bottom: {u(0.06)}; gap: {u(0.014)}; width: {u(1.2)}; })
         .opacity(alpha)
         .transform_list(lift)
         .children((
             flexbox()
-                .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; })
+                .style(style! { flex-direction: row; align-items: center; })
                 .style(style! { gap: {u(0.012)}; })
-                .children((state_badge(chart.state, 0.4), level_pill(&chart, 0.42, true), rating(&chart, 0.42, true))),
-            bold(chart.name.clone(), 1.3).style(style! { text-overflow: ellipsis; }),
+                .children((level_pill(&chart, 0.42, true), state_badge(chart.state, 0.4), rating(&chart, 0.42, true))),
+            bold(chart.name.clone(), 1.3).style(style! { text-overflow: ellipsis; max-width: 100%; }),
             flexbox()
-                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; })
-                .style(style! { gap: {u(0.024)}; })
-                .children((
-                    credit("music", chart.composer.clone()),
-                    credit("pencil", chart.charter.clone()),
-                    flexbox()
-                        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                        .gap(u(0.008))
-                        .children((label("Illustration", 0.42).color(white(0.5)), label(chart.illustrator.clone(), 0.42))),
-                )),
+                .style(style! { flex-direction: row; align-items: center; max-width: 100%; })
+                .style(style! { gap: {u(0.03)}; })
+                .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()))),
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
                 .style(style! { gap: {u(0.012)}; margin-top: {u(0.008)}; })
-                .children((
-                    match chart.uploader {
-                        Some(id) => uploader(id, 0.4),
-                        None => flexbox().into_node(),
-                    },
-                    card()
-                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; background: {black(0.35)}; })
-                        .style(style! { gap: {u(0.008)}; padding: {(u(0.02), Size::Px(0.))}; })
-                        .outline(Size::Px(1.), white(0.2), Size::Px(-1.))
-                        .height(u(0.06))
-                        .on_activate(super::calibrate)
-                        .children((icon("clock", 0.026, white(0.8)), label("Adjust offset", 0.4))),
-                )),
+                .children(actions),
         ))
         .into_node()
 }
@@ -376,7 +469,7 @@ pub fn clear_chip(best: &Record, size: f32) -> Node {
             .style(style! { padding: {(u(size * 0.022), Size::Px(0.))}; })
             .height(u(size * 0.07))
             .background(Brush::Solid(clear.color()))
-            .children(bold(clear.label(), size * 0.9).color(chosen_text()))
+            .children(bold(clear.label(), size * 0.9).color(chosen_text()).line_height(u(size * 0.07)))
             .into_node(),
     }
 }
@@ -397,7 +490,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
                     rank_badge(best.grade(), 0.12),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.004)).children((
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
-                            caption("MY BEST"),
+                            caption(d("my-best")),
                             clear_chip(&best, 0.34),
                         )),
                         digits(Rc::<str>::from(format!("{:07}", best.score)), 0.85),
@@ -429,7 +522,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         .on_activate(move || super::play::start(play_chart.clone()))
         .children((
             glyph(&icons().play, 0.06, chosen_text()),
-            bold("PLAY", 0.7).letter_spacing(u(0.006)).color(chosen_text()),
+            bold(t("home", "play"), 0.7).letter_spacing(u(0.006)).color(chosen_text()),
         ));
     flexbox()
         .style(style! { position: absolute; flex-direction: column; align-items: stretch; })
@@ -445,7 +538,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
                     .gap(u(0.01))
                     .children((
                         glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
-                        label("Unrated", 0.4).color(Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
+                        label(t("song", "warn-unrated"), 0.38).color(Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
                     ))
             }),
             play,
@@ -455,7 +548,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
 
 /// The side panel frame: a wash over the screen and a panel that slides in
 /// from the right.
-fn side_panel(which: Side, width: f32, content: Node) -> Node {
+fn side_panel(which: Side, width: f32, content: impl FnOnce() -> Node + 'static) -> Node {
     let side = side();
     let p = computed(move |_| match side.get() {
         Some((open, start, closing)) if open == which => {
@@ -469,9 +562,25 @@ fn side_panel(which: Side, width: f32, content: Node) -> Node {
             side.set(None);
         }
     });
-    let visible = p.map(|p| if p > 0. { Display::Flex } else { Display::None });
+    let visible = p.map(|p| p > 0.);
+    // Built the first time it opens, then kept.
+    let opened = signal(false);
+    watch(visible, move |visible| {
+        if visible.get() {
+            opened.set(true);
+        }
+    });
+    let mut content = Some(content);
+    let body = keyed(opened, move |&on| match (on, content.take()) {
+        (true, Some(build)) => build(),
+        (false, build) => {
+            content = build;
+            flexbox().into_node()
+        }
+        (true, None) => flexbox().into_node(),
+    });
     flexbox()
-        .style(style! { position: absolute; inset: 0px; display: {visible}; })
+        .style(style! { position: absolute; inset: 0px; display: {visible.map(|on| if on { Display::Flex } else { Display::None })}; })
         .children((
             flexbox()
                 .style(style! { position: absolute; inset: 0px; background: {p.map(|p| black(0.5 * p))}; })
@@ -482,8 +591,10 @@ fn side_panel(which: Side, width: f32, content: Node) -> Node {
                     transform: {p.map(move |p| Transform(vec![TransformOp::Translate(u((1. - p) * (width + 0.04)), Size::Px(0.))]))};
                 })
                 .style(style! { width: {u(width)}; padding: {(u(0.04), u(0.15), u(0.03), u(0.04))}; })
-                .background(p.map(|p| Brush::Solid(Color::new(0.04, 0.05, 0.07, 0.96 * p))))
-                .children(content),
+                .style(style! { backdrop-filter: blur(32px); })
+                .background(p.map(|p| Brush::Solid(Color::new(0.045, 0.05, 0.06, 0.78 * p))))
+                .outline(Size::Px(1.), white(0.06), Size::Px(-1.))
+                .children(body),
         ))
         .into_node()
 }
@@ -533,9 +644,9 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                     flexbox().style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; }).height(u(0.012)).children(bar),
                     flexbox().style(style! { flex-direction: row; justify-content: space-between; }).children(tiles),
                     flexbox().style(style! { flex-direction: row; }).gap(u(0.04)).children((
-                        stat("MAX COMBO", Rc::<str>::from(format!("{} / {}", record.max_combo, notes.max(record.notes()))), 0.42),
-                        stat("PURITY", Rc::<str>::from(purity), 0.42),
-                        stat("SPEED", Rc::<str>::from(format!("{:.2}x", record.speed)), 0.42),
+                        stat(t("ending", "max-combo"), Rc::<str>::from(format!("{} / {}", record.max_combo, notes.max(record.notes()))), 0.42),
+                        stat(t("song", "ldb-std"), Rc::<str>::from(purity), 0.42),
+                        stat(t("settings", "item-speed"), Rc::<str>::from(format!("{:.2}x", record.speed)), 0.42),
                     )),
                 ))
         })
@@ -607,6 +718,15 @@ fn skeleton_row() -> Node {
         .into_node()
 }
 
+/// A panel's title row.
+fn heading(title: Prop<Rc<str>>, extra: impl IntoChildren) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .style(style! { gap: {u(0.01)}; })
+        .children((bold(title, 0.85).style(style! { flex: 1; }), extra))
+        .into_node()
+}
+
 /// Leaderboard: score or purity, ranked rows that expand into a score
 /// breakdown, and your best pinned at the bottom.
 fn leaderboard_panel(chart: Rc<Chart>) -> Node {
@@ -633,7 +753,7 @@ fn leaderboard_panel(chart: Rc<Chart>) -> Node {
                 .children((0..8).map(|_| skeleton_row()).collect::<Vec<_>>())
                 .into_node(),
             Load::Failed(error) => notice("refresh", error.clone()),
-            Load::Ready(rows) if rows.is_empty() => notice("leaderboard", "No plays yet"),
+            Load::Ready(rows) if rows.is_empty() => notice("leaderboard", t("common", "list-empty")),
             Load::Ready(rows) => fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
                 .children(
@@ -658,7 +778,7 @@ fn leaderboard_panel(chart: Rc<Chart>) -> Node {
             if let Some(me) = me {
                 best.player = me.id;
             }
-            let name = if online { None } else { Some(me.as_ref().map_or(Rc::from("You"), |m| Rc::from(m.name.as_str()))) };
+            let name = if online { None } else { Some(me.as_ref().map_or(text_now("song", "guest"), |m| Rc::from(m.name.as_str()))) };
             record_row(best, name, 0, *purity, expanded, true)
         }
         None => flexbox().into_node(),
@@ -667,36 +787,39 @@ fn leaderboard_panel(chart: Rc<Chart>) -> Node {
         .style(style! { flex: 1; min-height: 0px; flex-direction: column; })
         .style(style! { gap: {u(0.016)}; })
         .children((
-            flexbox()
-                .style(style! { flex-direction: row; align-items: center; })
-                .style(style! { gap: {u(0.01)}; })
-                .children((
-                    bold("Leaderboard", 0.85).style(style! { flex: 1; }),
-                    segmented(&[("Score", false), ("Purity", true)], purity, 0.4),
-                )),
+            heading(t("song", "ldb"), segmented(vec![(t("song", "ldb-score"), false), (t("song", "ldb-std"), true)], purity, 0.4)),
             flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(rows),
             mine,
         ))
         .into_node()
 }
 
-/// Info: description, credits, difficulty on the color scale, state,
-/// rating, tags, and the uploader.
+/// A labeled value in the Info panel.
+fn fact(name: Prop<Rc<str>>, value: impl IntoNode + 'static) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .style(style! { gap: {u(0.02)}; min-height: {u(0.05)}; })
+        .children((label(name, 0.42).color(white(0.55)).width(u(0.22)), flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; }).children(value.into_node())))
+        .into_node()
+}
+
+/// A card of facts with a caption.
+fn info_card(title: Prop<Rc<str>>, content: Vec<Node>) -> Node {
+    panel()
+        .style(style! { flex-shrink: 0; })
+        .style(style! { padding: {(u(0.022), u(0.02))}; gap: {u(0.008)}; })
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
+        .children({
+            let mut children = vec![caption(title).style(style! { margin-bottom: {u(0.006)}; }).into_node()];
+            children.extend(content);
+            children
+        })
+        .into_node()
+}
+
+/// Info: the rating and its votes, difficulty on the color scale and the
+/// notes, credits, state and dates, tags, and the description last.
 fn info_panel(chart: Rc<Chart>) -> Node {
-    let section = |title: &'static str, content: Node| {
-        flexbox()
-            .style(style! { flex-direction: column; flex-shrink: 0; })
-            .style(style! { gap: {u(0.012)}; })
-            .children((caption(title), content))
-            .into_node()
-    };
-    let pair = |key: &'static str, value: Rc<str>| {
-        flexbox()
-            .style(style! { flex-direction: row; })
-            .style(style! { gap: {u(0.02)}; })
-            .children((label(key, 0.44).color(white(0.55)).width(u(0.2)), label(value, 0.44).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
-            .into_node()
-    };
     // The difficulty bar: the scale from 1 to 17, with a marker.
     let stops = (0..=16)
         .map(|k| {
@@ -707,22 +830,40 @@ fn info_panel(chart: Rc<Chart>) -> Node {
         })
         .collect::<Vec<_>>();
     let marker = ((chart.difficulty - 1.) / 16.).clamp(0., 1.) * 100.;
-    let difficulty = flexbox()
-        .style(style! { flex-direction: column; align-items: flex-start; })
-        .style(style! { gap: {u(0.012)}; })
+    let difficulty_bar = flexbox()
+        .style(style! { position: relative; flex-direction: row; overflow: visible; width: 100%; flex-shrink: 0; margin-top: {u(0.01)}; })
+        .height(u(0.012))
         .children((
-            level_pill(&chart, 0.44, true),
+            flexbox().style(style! { flex-direction: row; width: 100%; height: 100%; overflow: hidden; border-radius: 999px; }).children(stops),
             flexbox()
-                .style(style! { position: relative; flex-direction: row; overflow: visible; width: 100%; })
-                .height(u(0.012))
-                .children((
-                    flexbox().style(style! { flex-direction: row; width: 100%; height: 100%; overflow: hidden; border-radius: 999px; }).children(stops),
-                    flexbox()
-                        .style(style! { position: absolute; border-radius: 999px; background: #ffffff; })
-                        .style(style! { left: {Size::Percent(marker)}; top: {u(-0.008)}; margin-left: {u(-0.004)}; })
-                        .width(u(0.008))
-                        .height(u(0.028)),
+                .style(style! { position: absolute; border-radius: 999px; background: #ffffff; })
+                .style(style! { left: {Size::Percent(marker)}; top: {u(-0.008)}; margin-left: {u(-0.004)}; })
+                .width(u(0.008))
+                .height(u(0.028)),
+        ))
+        .into_node();
+    let notes = notes(&chart);
+    let summary = flexbox()
+        .style(style! { flex-direction: row; flex-shrink: 0; })
+        .gap(u(0.05))
+        .children((
+            flexbox().style(style! { flex-direction: column; }).gap(u(0.004)).children((
+                caption(t("song", "info-rating")),
+                flexbox().style(style! { flex-direction: row; align-items: flex-end; }).gap(u(0.008)).children((
+                    digits(Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 0.9),
+                    label("/ 5.00", 0.42).color(white(0.55)).style(style! { margin-bottom: {u(0.006)}; }),
                 )),
+                label(Rc::<str>::from(format!("{} ★", data::compact(chart.votes as u64))), 0.36).color(white(0.5)),
+            )),
+            flexbox().style(style! { flex-direction: column; }).gap(u(0.004)).children((
+                caption(t("song", "info-difficulty")),
+                digits(Rc::<str>::from(format!("{:.1}", chart.difficulty)), 0.9),
+                label(Rc::<str>::from(format!("{notes} notes")), 0.36).color(white(0.5)),
+            )),
+            flexbox().style(style! { flex-direction: column; }).gap(u(0.004)).children((
+                caption(t("song", "info-type")),
+                flexbox().style(style! { flex-direction: row; margin-top: {u(0.012)}; }).children(state_badge(chart.state, 0.44)),
+            )),
         ))
         .into_node();
     let tags = flexbox()
@@ -737,102 +878,110 @@ fn info_panel(chart: Rc<Chart>) -> Node {
                         .style(style! { border-radius: 999px; })
                         .style(style! { padding: {(u(0.016), u(0.006))}; })
                         .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
-                        .children(label(tag.clone(), 0.4))
+                        .children(label(Rc::<str>::from(format!("#{tag}")), 0.4))
                         .into_node()
                 })
                 .collect::<Vec<_>>(),
         )
         .into_node();
-    let mut sections: Vec<Node> = vec![bold("Info", 0.85).into_node()];
-    if !chart.description.is_empty() {
-        sections.push(label(chart.description.clone(), 0.44).text_wrap(true).color(white(0.85)).into_node());
-    }
-    sections.push(section(
-        "CREDITS",
-        flexbox()
-            .style(style! { flex-direction: column; })
-            .style(style! { gap: {u(0.01)}; })
-            .children((pair("Music", chart.composer.clone()), pair("Illustration", chart.illustrator.clone()), pair("Chart", chart.charter.clone())))
-            .into_node(),
-    ));
+    let mut sections: Vec<Node> = vec![
+        heading(d("info"), flexbox().into_node()),
+        summary,
+        difficulty_bar,
+        info_card(
+            d("credits"),
+            vec![
+                fact(t("chart_info", "chart-name"), label(chart.name.clone(), 0.44).style(style! { text-overflow: ellipsis; })),
+                fact(t("chart_info", "composer"), label(chart.composer.clone(), 0.44).style(style! { text-overflow: ellipsis; })),
+                fact(t("chart_info", "illustrator"), label(chart.illustrator.clone(), 0.44).style(style! { text-overflow: ellipsis; })),
+                fact(t("chart_info", "author"), label(chart.charter.clone(), 0.44).style(style! { text-overflow: ellipsis; })),
+                fact(t("chart_info", "level-displayed"), level_pill(&chart, 0.4, false)),
+            ],
+        ),
+    ];
+    let mut details = vec![fact(d("updated"), label(chart.updated.clone(), 0.44))];
     if let Some(id) = chart.uploader {
-        sections.push(section("UPLOADER", flexbox().style(style! { flex-direction: row; }).children(uploader(id, 0.42)).into_node()));
+        details.insert(0, fact(d("uploader"), uploader(id, 0.4)));
+        details.push(fact(Prop::Static("ID".into()), label(Rc::<str>::from(chart.id.to_string()), 0.44)));
     }
-    sections.push(section("DIFFICULTY", difficulty));
-    sections.push(section(
-        "STATUS",
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; })
-            .style(style! { gap: {u(0.012)}; })
-            .children((state_badge(chart.state, 0.42), label(Rc::<str>::from(format!("Updated {}", chart.updated)), 0.42).color(white(0.65))))
-            .into_node(),
-    ));
-    sections.push(section("RATING", flexbox().style(style! { flex-direction: row; }).children(rating(&chart, 0.6, true)).into_node()));
+    sections.push(info_card(d("details"), details));
     if !chart.tags.is_empty() {
-        sections.push(section("TAGS", tags));
+        sections.push(info_card(t("song", "info-tags"), vec![tags]));
     }
     if chart.state == State::Unreviewed {
         sections.push(
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
                 .gap(u(0.01))
-                .children((glyph(&icons().warn, 0.03, white(0.6)), label("Not reviewed", 0.42).color(white(0.6))))
+                .children((glyph(&icons().warn, 0.03, white(0.6)), label(t("song", "unreviewed"), 0.42).color(white(0.6))))
                 .into_node(),
         );
+    }
+    // The description last: some run long.
+    if !chart.description.is_empty() {
+        sections.push(info_card(t("song", "info-desc"), vec![label(chart.description.clone(), 0.42).text_wrap(true).color(white(0.85)).into_node()]));
     }
     fade_scroll()
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {u(0.04)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
+                .style(style! { gap: {u(0.024)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
                 .children(sections),
         )
         .into_node()
 }
 
-/// Mods: rows with a switch each; a conflict turns its partner off.
+/// Mods: one card each, with its group's color; an active mod takes that
+/// color's tint and a check. A conflict turns its partner off.
 fn mods_panel() -> Node {
     let active = mods();
-    let rows = MODS
+    let cards = MODS
         .iter()
         .enumerate()
-        .map(|(k, (name, about))| {
-            let on = signal(active.get_untracked()[k]);
-            // The switch and the shared list follow each other.
-            watch(*on, move |on| {
-                let value = on.get();
-                if active.get_untracked()[k] == value {
-                    return;
-                }
-                let mut turned_off = None;
-                active.update(|m| {
-                    m[k] = value;
-                    if value {
-                        for &(a, b) in &CONFLICTS {
-                            let other = if a == k { Some(b) } else if b == k { Some(a) } else { None };
-                            if let Some(other) = other.filter(|&o| m[o]) {
-                                m[other] = false;
-                                turned_off = Some(other);
+        .map(|(k, &(_, [r, g, b]))| {
+            let on = active.map(move |m| m[k]);
+            let tint = Color::from_rgba(r, g, b, 255);
+            card()
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
+                .style(style! { gap: {u(0.018)}; padding: {(u(0.02), u(0.016))}; })
+                .background(on.map(move |on| Brush::Solid(if on { Color { a: 0.2, ..tint } } else { Color::new(1., 1., 1., 0.05) })))
+                .outline(Size::Px(1.), on.map(move |on| Brush::Solid(if on { Color { a: 0.75, ..tint } } else { Color::new(1., 1., 1., 0.06) })), Size::Px(-1.))
+                .on_activate(move || {
+                    let mut turned_off = None;
+                    active.update(|m| {
+                        m[k] = !m[k];
+                        if m[k] {
+                            for &(a, b) in &CONFLICTS {
+                                let other = if a == k { Some(b) } else if b == k { Some(a) } else { None };
+                                if let Some(other) = other.filter(|&o| m[o]) {
+                                    m[other] = false;
+                                    turned_off = Some(other);
+                                }
                             }
                         }
+                    });
+                    if let Some(other) = turned_off {
+                        super::note(format!("{} ✕", mod_name(other).get_clone_untracked()));
                     }
-                });
-                if let Some(other) = turned_off {
-                    super::note(format!("{} off", MODS[other].0));
-                }
-            });
-            watch(*active, move |active| on.set(active.get()[k]));
-            flexbox()
-                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                .style(style! { gap: {u(0.02)}; padding: {(u(0.02), u(0.016))}; })
-                .style(style! { border-width: {(Size::Px(0.), Size::Px(0.), Size::Px(1.), Size::Px(0.))}; border-color: {white(0.06)}; })
+                })
                 .children((
-                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.004)).children((
-                        label(*name, 0.48),
-                        label(*about, 0.36).text_wrap(true).color(white(0.55)),
+                    flexbox()
+                        .style(style! { border-radius: 999px; flex-shrink: 0; })
+                        .width(u(0.022))
+                        .height(u(0.022))
+                        .background(Brush::Solid(tint)),
+                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).style(style! { gap: {u(0.004)}; }).children((
+                        bold(mod_name(k), 0.5),
+                        label(mod_about(k), 0.36).text_wrap(true).color(white(0.6)),
                     )),
-                    switch(on),
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
+                        .width(u(0.04))
+                        .height(u(0.04))
+                        .background(on.map(move |on| Brush::Solid(if on { tint } else { Color::new(1., 1., 1., 0.08) })))
+                        .opacity(on.map(|on| if on { 1. } else { 0.6 }))
+                        .children(icon("check", 0.022, on.map(|on| if on { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { Brush::Solid(Color::TRANSPARENT) }))),
                 ))
                 .into_node()
         })
@@ -843,17 +992,17 @@ fn mods_panel() -> Node {
         .style(style! { flex: 1; min-height: 0px; flex-direction: column; })
         .style(style! { gap: {u(0.016)}; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; }).children((
-                bold("Mods", 0.85).style(style! { flex: 1; }),
+            heading(
+                t("song", "mods"),
                 when(any, move || {
                     card()
-                        .style(style! { border-radius: 999px; })
-                        .style(style! { padding: {(u(0.016), u(0.008))}; })
+                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                        .style(style! { gap: {u(0.008)}; padding: {(u(0.016), u(0.008))}; })
                         .background(black(0.3))
                         .on_activate(move || active.set([false; 9]))
-                        .children(label("Turn all off", 0.4))
+                        .children((icon("close", 0.022, white(0.8)), label(d("all-off"), 0.4)))
                 }),
-            )),
+            ),
             when(unranked, || {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
@@ -861,13 +1010,277 @@ fn mods_panel() -> Node {
                     .background(Brush::Solid(Color::new(1., 0.6, 0.3, 0.14)))
                     .children((
                         glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
-                        label("Plays with these mods are unrated", 0.4).color(Brush::Solid(Color::from_rgba(0xFF, 0xC8, 0xA0, 255))),
+                        label(t("song", "warn-unrated"), 0.4).color(Brush::Solid(Color::from_rgba(0xFF, 0xC8, 0xA0, 255))),
                     ))
             }),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
-                .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(rows)),
+                .children(flexbox().style(style! { flex-direction: column; width: 100%; }).style(style! { gap: {u(0.012)}; }).children(cards)),
         ))
+        .into_node()
+}
+
+/// A dark action pill that builds a request and says it was not sent.
+fn vote_button(name: &'static str, text: Prop<Rc<str>>, tint: Color, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; flex: 1; })
+        .style(style! { gap: {u(0.01)}; padding: {(u(0.02), Size::Px(0.))}; })
+        .height(u(0.07))
+        .background(Brush::Solid(Color { a: 0.2, ..tint }))
+        .outline(Size::Px(1.), Brush::Solid(Color { a: 0.6, ..tint }), Size::Px(-1.))
+        .on_activate(action)
+        .children((icon(name, 0.026, Brush::Solid(tint)), label(text, 0.42)))
+        .into_node()
+}
+
+fn not_sent(action: &str) {
+    super::note(format!("{action} · {}", text_now("demo", "not-sent")));
+}
+
+/// Review: the chart's review and stability state, who voted, the history
+/// with comments, and the actions a reviewer or the uploader has.
+fn review_panel(chart: Rc<Chart>) -> Node {
+    let status: Signal<Load<Stability>> = if chart.local() {
+        signal(Load::Ready(Stability::default()))
+    } else {
+        net::fetch(&format!("/chart/{}/stabilize-status", chart.id))
+    };
+    let comment = signal(String::new());
+    let reviewed = !matches!(chart.state, State::Unreviewed);
+    let steps = [
+        (t("song", "reviewed"), reviewed),
+        (t("common", "chart-special"), matches!(chart.state, State::Special | State::Ranked)),
+        (t("common", "chart-ranked"), chart.state == State::Ranked),
+    ];
+    let progress_row = flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .gap(u(0.012))
+        .children(
+            steps
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, (name, done))| {
+                    let mut nodes = Vec::new();
+                    if i > 0 {
+                        nodes.push(flexbox().style(style! { flex: 1; }).height(Size::Px(2.)).background(white(if done { 0.6 } else { 0.15 })).into_node());
+                    }
+                    nodes.push(
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+                            .gap(u(0.008))
+                            .children((
+                                flexbox()
+                                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                                    .width(u(0.04))
+                                    .height(u(0.04))
+                                    .background(if done { white(1.) } else { white(0.12) })
+                                    .children(icon("check", 0.022, if done { chosen_text() } else { white(0.4) })),
+                                label(name, 0.4).color(white(if done { 0.95 } else { 0.5 })),
+                            ))
+                            .into_node(),
+                    );
+                    nodes
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_node();
+    let history = keyed(status, |status| match status {
+        Load::Loading => flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.016))
+            .children((skeleton(Some(0.5), 0.03), skeleton(Some(0.4), 0.03), skeleton(Some(0.45), 0.03)))
+            .into_node(),
+        Load::Failed(error) => notice("refresh", error.clone()),
+        Load::Ready(status) if status.history.is_empty() => notice("clock", t("common", "list-empty")),
+        Load::Ready(status) => {
+            let mut votes: Vec<_> = status.history.clone();
+            votes.sort_by(|a, b| b.time.cmp(&a.time));
+            timeline()
+                .palette(Palette::Gray)
+                .line_color(white(0.14))
+                .style(style! { color: #ffffff; })
+                .items(votes.into_iter().map(|vote| {
+                    let (key, name, palette) = match vote.approve {
+                        Some(true) => ("stabilize-approved", "check", Palette::Green),
+                        Some(false) => ("stabilize-denied", "close", Palette::Red),
+                        None => ("stabilize-commented", "pencil", Palette::Gray),
+                    };
+                    let mut item = timeline_item(t("song", key)).description(data::day(&vote.time)).indicator(super::super::super::icons::ico(name)).palette(palette);
+                    // Who voted, and what they said.
+                    let comment = vote.comment.clone().filter(|c| !c.trim().is_empty());
+                    let reviewer = vote.reviewer;
+                    let name = vote.reviewer_name.clone();
+                    item = item.body(
+                        flexbox()
+                            .style(style! { flex-direction: column; })
+                            .gap(u(0.008))
+                            .children((
+                                match (reviewer, name) {
+                                    (Some(id), _) => flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((player_avatar(id, 0.018), player_name(id, 0.4))).into_node(),
+                                    (None, Some(name)) => label(Rc::<str>::from(name.as_str()), 0.4).into_node(),
+                                    _ => flexbox().into_node(),
+                                },
+                                match comment {
+                                    Some(comment) => label(Rc::<str>::from(comment.trim()), 0.42).text_wrap(true).color(white(0.8)).into_node(),
+                                    None => flexbox().into_node(),
+                                },
+                            )),
+                    );
+                    item
+                }))
+                .into_node()
+        }
+    });
+    let green = Color::from_rgba(0x6B, 0xD6, 0x8A, 255);
+    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
+    let blue = Color::from_rgba(0x7C, 0xB8, 0xFF, 255);
+    fade_scroll()
+        .style(style! { flex: 1; min-height: 0px; width: 100%; })
+        .children(
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; })
+                .style(style! { gap: {u(0.024)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
+                .children((
+                    heading(d("review"), flexbox().into_node()),
+                    progress_row,
+                    info_card(
+                        d("review-actions"),
+                        vec![
+                            flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
+                                vote_button("check", t("song", "review-approve"), green, || not_sent("review-approve")),
+                                vote_button("close", t("song", "review-deny"), red, || not_sent("review-deny")),
+                            )).into_node(),
+                            flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
+                                vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
+                                vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
+                            )).into_node(),
+                            field(comment, t("song", "stabilize-comment"), TextInputKind::Text),
+                            primary(t("song", "stabilize-comment"), comment.map(|c| !c.trim().is_empty()), computed(|_| false), move || {
+                                comment.set(String::new());
+                                not_sent("stabilize-comment");
+                            }),
+                        ],
+                    ),
+                    caption(d("history")).into_node(),
+                    history,
+                )),
+        )
+        .into_node()
+}
+
+/// Edit: the chart's info. Saving keeps it for the session (and does not
+/// upload an online chart).
+fn edit_panel(chart: Rc<Chart>) -> Node {
+    let name = signal(chart.name.to_string());
+    let composer = signal(chart.composer.to_string());
+    let charter = signal(chart.charter.to_string());
+    let illustrator = signal(chart.illustrator.to_string());
+    let level = signal(chart.level_text().to_string());
+    let difficulty = signal(format!("{:.1}", chart.difficulty));
+    // Phira keeps the division apart from the free tags: one of four.
+    const DIVISIONS: [&str; 4] = ["regular", "troll", "plain", "visual"];
+    let division = signal(chart.tags.iter().find_map(|tag| DIVISIONS.iter().position(|d| **tag == **d)).unwrap_or(0));
+    let tags = signal(chart.tags.iter().filter(|tag| !DIVISIONS.contains(&&***tag)).cloned().collect::<Vec<Rc<str>>>());
+    // Offer the tags other charts use, most common first.
+    let suggestions: Rc<[Rc<str>]> = {
+        let mut counts: Vec<(Rc<str>, usize)> = Vec::new();
+        for known in data::local_charts().iter() {
+            for tag in known.tags.iter().filter(|tag| !DIVISIONS.contains(&&***tag)) {
+                match counts.iter_mut().find(|(t, _)| t == tag) {
+                    Some(entry) => entry.1 += 1,
+                    None => counts.push((tag.clone(), 1)),
+                }
+            }
+        }
+        counts.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+        counts.into_iter().take(12).map(|(tag, _)| tag).collect()
+    };
+    let description = signal(chart.description.to_string());
+    let row = |title: Prop<Rc<str>>, model: Signal<String>| {
+        flexbox()
+            .style(style! { flex-direction: column; flex-shrink: 0; })
+            .gap(u(0.008))
+            .children((caption(title), field(model, "", TextInputKind::Text)))
+            .into_node()
+    };
+    let save_chart = chart.clone();
+    let save = move || {
+        let mut edited = (*save_chart).clone();
+        edited.name = name.get_clone_untracked().trim().into();
+        edited.composer = composer.get_clone_untracked().trim().into();
+        edited.charter = charter.get_clone_untracked().trim().into();
+        edited.illustrator = illustrator.get_clone_untracked().trim().into();
+        let level_text = level.get_clone_untracked();
+        let mut words = level_text.split_whitespace();
+        if let Some(first) = words.next() {
+            edited.class = first.into();
+            edited.level = words.collect::<Vec<_>>().join(" ").into();
+        }
+        if let Ok(value) = difficulty.get_clone_untracked().trim().parse::<f32>() {
+            edited.difficulty = value.clamp(0., 20.);
+        }
+        let mut all = tags.get_clone_untracked();
+        all.push(Rc::from(DIVISIONS[division.get_untracked()]));
+        edited.tags = all.into();
+        edited.description = description.get_clone_untracked().trim().into();
+        data::edit(Rc::new(edited));
+        super::note(text_now("song", "edit-saved"));
+        close();
+    };
+    let local = chart.local();
+    fade_scroll()
+        .style(style! { flex: 1; min-height: 0px; width: 100%; })
+        .children(
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; })
+                .style(style! { gap: {u(0.02)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
+                .children((
+                    heading(t("chart_info", "edit-chart"), flexbox().into_node()),
+                    row(t("chart_info", "chart-name"), name),
+                    flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children((
+                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "composer"), composer)),
+                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "author"), charter)),
+                    )),
+                    flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children((
+                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "illustrator"), illustrator)),
+                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "level-displayed"), level)),
+                        flexbox().style(style! { flex-direction: column; }).width(u(0.18)).children(row(t("chart_info", "diff"), difficulty)),
+                    )),
+                    flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
+                        caption(t("chart_info", "tags")),
+                        segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 0.4),
+                        tags_input(tags)
+                            .placeholder(t("tags", "edit"))
+                            .suggestions(suggestions.iter().cloned())
+                            .max(12)
+                            .size(ControlSize::Lg)
+                            .style(style! { border-color: {white(0.12)}; background: {black(0.35)}; color: #ffffff; }),
+                    )),
+                    flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
+                        caption(t("chart_info", "intro")),
+                        flexbox()
+                            .style(style! { border-radius: {u(0.01)}; })
+                            .style(style! { padding: {(u(0.018), u(0.014))}; })
+                            .background(black(0.35))
+                            .outline(Size::Px(1.), white(0.12), Size::Px(-1.))
+                            .children(
+                                textarea()
+                                    .model(description)
+                                    .rows(4)
+                                    .variant(InputVariant::Unstyled)
+                                    .style(style! { width: 100%; color: #ffffff; })
+                                    .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.44 / 1.362)}; }),
+                            ),
+                    )),
+                    when(!local, || {
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; })
+                            .gap(u(0.01))
+                            .children((icon("upload", 0.026, white(0.55)), label(d("kept-here"), 0.38).color(white(0.6))))
+                    }),
+                    primary(t("song", "edit-save"), computed(|_| true), computed(|_| false), save),
+                )),
+        )
         .into_node()
 }
 
@@ -890,15 +1303,18 @@ pub fn view() -> Node {
             transit(viewport),
             keyed(content, move |chart| {
                 let Some(chart) = chart.clone() else { return flexbox().into_node() };
+                let (a, b, c, e, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone(), chart.clone());
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                     .children((
                         info_block(chart.clone(), appeared),
                         play_block(chart.clone(), appeared),
-                        side_panel(Side::Leaderboard, 1.1, leaderboard_panel(chart.clone())),
-                        side_panel(Side::Info, 0.9, info_panel(chart.clone())),
-                        side_panel(Side::Mods, 0.95, mods_panel()),
-                        top_bar(chart, appeared),
+                        side_panel(Side::Leaderboard, 1.1, move || leaderboard_panel(a)),
+                        side_panel(Side::Info, 0.95, move || info_panel(b)),
+                        side_panel(Side::Mods, 0.95, mods_panel),
+                        side_panel(Side::Review, 1.0, move || review_panel(c)),
+                        side_panel(Side::Edit, 1.0, move || edit_panel(e)),
+                        top_bar(f, appeared),
                     ))
                     .into_node()
             }),

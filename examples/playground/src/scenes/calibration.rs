@@ -2,7 +2,7 @@
 //! line on a steady beat, and taps (pointer, touch, or Space) read from the
 //! Scene's raw input measure how early or late the player is. The mue UI
 //! around it reports the offset; Save pops with it as the Scene's result.
-use super::super::{controls::*, icons::ico, themed_root};
+use super::super::themed_root;
 use super::{apply_requests, clear, offset, pop, request};
 use macroquad::{
     miniquad::{EventHandler, KeyCode, KeyMods, MouseButton, TouchPhase},
@@ -169,13 +169,17 @@ impl Scene for CalibrationScene {
 impl CalibrationScene {
     /// The lane, the falling notes, the judgment line, and recent taps.
     fn draw_lane(&self, frame: &SceneFrame) {
-        clear(frame, MqColor::from_rgba(12, 14, 22, 255));
+        // Phira's slate, lighter toward the top.
+        clear(frame, MqColor::from_rgba(24, 29, 42, 255));
         let v = frame.viewport;
+        for k in 0..12 {
+            let t = k as f32 / 12.;
+            draw_rectangle(v.x, v.y + v.h * t * 0.6, v.w, v.h * 0.05, MqColor::new(0.35, 0.45, 0.7, 0.05 * (1. - t)));
+        }
         let cx = v.x + v.w / 2.;
-        let lane = (v.w * 0.28).clamp(120., 260.);
+        let lane = (v.w * 0.22).clamp(120., 300.);
         let line_y = v.y + v.h * 0.55;
         let speed = v.h * 0.4;
-        draw_rectangle(cx - lane / 2., v.y, lane, v.h, MqColor::from_rgba(255, 255, 255, 10));
         // Beats from slightly in the past to two seconds ahead.
         let first = (((self.clock - LEAD) / PERIOD).floor() - 1.).max(0.) as i32;
         for beat in first..first + 6 {
@@ -187,23 +191,21 @@ impl CalibrationScene {
             let alpha = if at < self.clock { (1. - (self.clock - at) * 4.).max(0.) } else { 1. };
             // Fade in below the header text.
             let alpha = alpha * ((y - v.y - 70.) / 60.).clamp(0., 1.);
-            draw_rectangle(
-                cx - lane / 2. + 8.,
-                y - 6.,
-                lane - 16.,
-                12.,
-                MqColor::new(0.55, 0.75, 1., alpha),
-            );
+            // A Phira tap note: a cyan bar with a white core.
+            let w = lane;
+            draw_rectangle(cx - w / 2., y - 7., w, 14., MqColor::new(0.04, 0.76, 1., alpha));
+            draw_rectangle(cx - w / 2. + 4., y - 2., w - 8., 4., MqColor::new(1., 1., 1., alpha * 0.85));
         }
         // The line flashes on each beat.
         let since = (self.clock - LEAD).rem_euclid(PERIOD);
         let flash = if self.clock >= LEAD { (-since * 10.).exp() } else { 0. };
+        // Phira's judgment line, across the window, warm on the beat.
         draw_rectangle(
-            cx - lane / 2. - 24.,
-            line_y - 1.5,
-            lane + 48.,
-            3.,
-            MqColor::new(1., 1., 1., 0.45 + 0.55 * flash),
+            v.x,
+            line_y - 2.,
+            v.w,
+            4.,
+            MqColor::new(1., 0.93 + 0.07 * (1. - flash), 0.62 + 0.38 * (1. - flash), 0.75 + 0.25 * flash),
         );
         // Recent taps on a ±200 ms scale under the line, newest brightest.
         let scale_y = line_y + 28.;
@@ -248,75 +250,72 @@ fn average(taps: &[f32]) -> Option<f32> {
 }
 
 fn view(taps: Signal<Vec<f32>>, chrome: [NodeHandle; 2]) -> Node {
+    use super::phira::{black, bold, digits, glyph, icons, label, text_button, u, white};
     use_back_handler(true, || request(|ctx| pop(ctx, None)));
     let measured = taps.map(|taps| average(&taps));
-    let readout = computed(move |_| {
-        let count = taps.get_clone().len();
-        Rc::<str>::from(match measured.get() {
-            Some(ms) => format!("{ms:+.0} ms over {count} taps"),
-            None => format!("Tap on the beat ({count} of 3)"),
-        })
-    });
+    let count = taps.map(|taps| taps.len());
     let previous = offset().get_untracked();
-    stack()
-        .style(style! {
-            width: 100%;
-            height: 100%;
-            padding: 1.25rem 1.5rem;
-            gap: 0.5rem;
+    let dots = (0..3)
+        .map(|k| {
+            flexbox()
+                .style(style! { border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
+                .width(u(0.016))
+                .height(u(0.016))
+                .background(count.map(move |n| if n > k { white(0.95) } else { white(0.2) }))
+                .into_node()
         })
+        .collect::<Vec<_>>();
+    flexbox()
+        .style(style! { width: 100%; height: 100%; position: relative; })
         .children((
-            hstack()
+            // Back and the title, as Phira's pages.
+            flexbox()
                 .node_handle(chrome[0])
-                .style(style! { gap: 0.75rem; align-items: center; })
+                .style(style! { position: absolute; flex-direction: row; align-items: center; })
+                .style(style! { left: {u(0.03)}; top: {u(0.032)}; gap: {u(0.02)}; })
                 .children((
-                    icon_button(ico("chevron-left"))
-                        .variant(ButtonVariant::Ghost)
-                        .on_activate(|| request(|ctx| pop(ctx, None))),
-                    stack().style(style! { gap: 0px; }).children((
-                        text("Offset calibration").style(style! {
-                            font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; color: #ffffff;
-                        }),
-                        text(Rc::<str>::from(format!(
-                            "Tap, click, or press Space as each note reaches the line · saved {previous:+.0} ms"
-                        )))
-                        .style(style! {
-                            font-size: 0.75rem; line-height: 1rem; color: {mue_macroquad::paint::color::Color::new(1., 1., 1., 0.6)};
-                        }),
-                    )),
+                    flexbox()
+                        .on_activate(|| request(|ctx| pop(ctx, None)))
+                        .children(glyph(&icons().back, 0.08, white(1.))),
+                    bold(super::phira::tr("cali", "label"), 1.2).letter_spacing(u(0.012)),
                 )),
-            flexbox().style(style! { flex: 1; }),
-            stack()
+            // The offset, the taps so far, and the actions.
+            flexbox()
                 .node_handle(chrome[1])
-                .style(style! {
-                    align-self: center;
-                    align-items: center;
-                    gap: 0.75rem;
-                    padding: 1rem 1.25rem;
-                    border-radius: 1rem;
-                    background: {panel_brush()};
-                })
+                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: {u(0.016)}; })
+                .style(style! { left: {u(0.06)}; right: {u(0.06)}; bottom: {u(0.05)}; gap: {u(0.04)}; padding: {(u(0.03), u(0.026))}; })
+                .background(black(0.45))
                 .children((
-                    text(readout).style(style! {
-                        font-size: 1rem; line-height: 1.375rem; font-weight: 600; color: {foreground()};
-                        font-family: monospace;
-                    }),
-                    hstack().style(style! { gap: 0.5rem; }).children((
-                        button("Reset")
-                            .variant(ButtonVariant::Ghost)
-                            .on_activate(move || taps.set(Vec::new())),
-                        button("Cancel")
-                            .variant(ButtonVariant::Outline)
-                            .on_activate(|| request(|ctx| pop(ctx, None))),
-                        button("Save offset")
-                            .primary(true)
-                            .disabled(measured.map(|ms| ms.is_none()))
-                            .on_activate(move || {
-                                if let Some(ms) = measured.get_untracked() {
-                                    request(move |ctx| pop(ctx, Some(ms)));
-                                }
-                            }),
+                    flexbox().style(style! { flex-direction: column; }).gap(u(0.006)).children((
+                        label(super::phira::tr("settings", "item-cali"), 0.36).color(white(0.55)),
+                        flexbox().style(style! { flex-direction: row; align-items: flex-end; }).gap(u(0.012)).children((
+                            digits(measured.map(move |ms| Rc::<str>::from(format!("{:+.0}", ms.unwrap_or(previous)))), 1.),
+                            label("ms", 0.5).color(white(0.6)).style(style! { margin-bottom: {u(0.01)}; }),
+                        )),
                     )),
+                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children(dots),
+                    label(count.map(|n| Rc::<str>::from(format!("{n}"))), 0.42).color(white(0.55)),
+                    flexbox().style(style! { flex: 1; }),
+                    super::phira::pressable()
+                        .style(style! { align-items: center; justify-content: center; border-radius: {u(0.005)}; })
+                        .background(black(0.4))
+                        .width(u(0.09))
+                        .height(u(0.08))
+                        .on_activate(move || taps.set(Vec::new()))
+                        .children(super::super::icons::ico("refresh").size(u(0.036)).color(white(0.9))),
+                    text_button(super::phira::tr("common", "cancel"), 0.5, false)
+                        .width(u(0.22))
+                        .height(u(0.08))
+                        .on_activate(|| request(|ctx| pop(ctx, None))),
+                    text_button(super::phira::tr("song", "edit-save"), 0.5, true)
+                        .width(u(0.22))
+                        .height(u(0.08))
+                        .opacity(measured.map(|ms| if ms.is_some() { 1. } else { 0.4 }))
+                        .on_activate(move || {
+                            if let Some(ms) = measured.get_untracked() {
+                                request(move |ctx| pop(ctx, Some(ms)));
+                            }
+                        }),
                 )),
         ))
         .into_node()

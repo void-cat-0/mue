@@ -2,7 +2,8 @@
 //! what happened (5 to 2000 characters), and a contact email. The demo
 //! builds the request but does not send it.
 use super::data::{Chart, User};
-use super::widgets::{avatar, card, cover, field, icon, modal, primary};
+use super::i18n::{d, t};
+use super::widgets::{avatar, card, caption, cover, field, icon, modal, primary};
 use super::{bold, chosen_text, label, u, white};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -20,24 +21,24 @@ pub enum Target {
     User(Rc<User>),
 }
 
-/// The categories phira-web offers (its `IssueCategory`), for charts and for
-/// players.
+/// phira-web's categories (its `IssueCategory`) for charts and for players:
+/// message key in the demo namespace, and the API's name.
 const CHART: [(&str, &str); 7] = [
-    ("Plagiarism", "plagiarism"),
-    ("Rights infringement", "rightsInfringement"),
-    ("Sexual content", "pornographic"),
-    ("Political", "political"),
-    ("Provoking conflict", "provokingConflict"),
-    ("Illegal", "illegal"),
-    ("Other", "other"),
+    ("report-plagiarism", "plagiarism"),
+    ("report-rights", "rightsInfringement"),
+    ("report-sexual", "pornographic"),
+    ("report-political", "political"),
+    ("report-conflict", "provokingConflict"),
+    ("report-illegal", "illegal"),
+    ("report-other", "other"),
 ];
 const PLAYER: [(&str, &str); 6] = [
-    ("Cheating", "cheatingOrDisruption"),
-    ("Harassment", "insultOrHarassment"),
-    ("Offensive profile", "badValues"),
-    ("Sexual content", "pornographic"),
-    ("Illegal", "illegal"),
-    ("Other", "other"),
+    ("report-cheating", "cheatingOrDisruption"),
+    ("report-harassment", "insultOrHarassment"),
+    ("report-profile", "badValues"),
+    ("report-sexual", "pornographic"),
+    ("report-illegal", "illegal"),
+    ("report-other", "other"),
 ];
 
 thread_local! {
@@ -113,15 +114,15 @@ fn sheet(target: Target) -> Node {
             let chips = options
                 .iter()
                 .enumerate()
-                .map(|(k, (name, _))| {
+                .map(|(k, (key, _))| {
                     let on = category.map(move |c| c == Some(k));
                     card()
-                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
                         .style(style! { padding: {(u(0.018), Size::Px(0.))}; })
                         .height(u(0.056))
                         .background(on.map(|on| if on { white(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                         .on_activate(move || category.set(Some(k)))
-                        .children(label(*name, 0.4).color(on.map(|on| if on { chosen_text() } else { white(0.85) })))
+                        .children(label(d(key), 0.4).color(on.map(|on| if on { chosen_text() } else { white(0.85) })))
                         .into_node()
                 })
                 .collect::<Vec<_>>();
@@ -129,11 +130,8 @@ fn sheet(target: Target) -> Node {
                 .style(style! { flex-direction: column; })
                 .gap(u(0.02))
                 .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.014)).children((
-                        icon("flag", 0.04, white(0.9)),
-                        bold("Report", 0.75),
-                    )),
                     target_chip(&target),
+                    caption(d("report-reason")),
                     flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.01)).children(chips),
                     flexbox()
                         .style(style! { flex-direction: column; border-radius: {u(0.01)}; })
@@ -145,7 +143,7 @@ fn sheet(target: Target) -> Node {
                                 .model(story)
                                 .rows(4)
                                 .max_length(Some(2000))
-                                .placeholder("What happened")
+                                .placeholder(d("report-what"))
                                 .variant(InputVariant::Unstyled)
                                 .style(style! { width: 100%; color: #ffffff; })
                                 .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.46 / 1.362)}; }),
@@ -153,8 +151,8 @@ fn sheet(target: Target) -> Node {
                                 .color(white(0.45))
                                 .style(style! { align-self: flex-end; }),
                         )),
-                    field(email, "Contact email", TextInputKind::Email),
-                    primary("Submit report", ready, computed(|_| false), submit),
+                    field(email, t("login", "email"), TextInputKind::Email),
+                    primary(d("report-submit"), ready, computed(|_| false), submit),
                 ))
                 .into_node()
         }
@@ -165,13 +163,13 @@ fn sheet(target: Target) -> Node {
             .style(style! { flex-direction: column; })
             .gap(u(0.02))
             .children((
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.014)).children((
-                    icon("check", 0.04, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
-                    bold("Report ready", 0.75),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
+                    icon("check", 0.034, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
+                    bold(d("report-ready"), 0.6),
                 )),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     icon("upload", 0.026, white(0.55)),
-                    label("Not sent: the demo never writes to Phira", 0.4).color(white(0.65)),
+                    label(d("not-sent"), 0.4).color(white(0.65)),
                 )),
                 flexbox()
                     .style(style! { border-radius: {u(0.01)}; })
@@ -183,7 +181,7 @@ fn sheet(target: Target) -> Node {
                             .font_size(mue_macroquad::style::FontSize::Vw(1.1))
                             .color(white(0.8)),
                     ),
-                primary("Done", computed(|_| true), computed(|_| false), || {
+                primary(t("common", "confirm"), computed(|_| true), computed(|_| false), || {
                     close();
                 }),
             ))
@@ -194,16 +192,23 @@ fn sheet(target: Target) -> Node {
 
 pub fn view() -> Node {
     let open = state();
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children(keyed(open, |target| match target {
-            Some(target) => {
-                let target = target.clone();
-                modal(computed(|_| true), 1.0, || { close(); }, move || {
-                    flexbox().style(style! { flex-direction: column; }).children(sheet(target.clone())).into_node()
-                })
-            }
-            None => flexbox().into_node(),
-        }))
-        .into_node()
+    // The last target stays while the sheet animates out.
+    let shown = signal(None::<Target>);
+    watch(*open, move |open| {
+        if let Some(target) = open.get_clone() {
+            shown.set(Some(target));
+        }
+    });
+    let is_open = open.map(|o| o.is_some());
+    modal(is_open, 1.0, "flag", d("report"), || {
+        close();
+    }, move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .children(keyed(shown, |target| match target {
+                Some(target) => sheet(target.clone()),
+                None => flexbox().into_node(),
+            }))
+            .into_node()
+    })
 }
