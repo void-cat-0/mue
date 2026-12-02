@@ -544,11 +544,11 @@ pub fn modal(
         }
         let close = close.clone();
         flexbox()
-            .style(style! { flex-direction: column; })
+            .style(style! { flex-direction: column; flex-shrink: 1; min-height: 0px; })
             .gap(u(0.022))
             .children((
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; })
+                    .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
                     .gap(u(0.014))
                     .children((
                         flexbox()
@@ -561,20 +561,26 @@ pub fn modal(
                         bold(title.clone(), 0.72).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
                         icon_button("close", 0.064, move || close()),
                     )),
-                flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(ink(0.08)),
-                content(),
+                flexbox().style(style! { width: 100%; flex-shrink: 0; }).height(Size::Px(1.)).background(ink(0.08)),
+                // The body scrolls when the dialog would not fit (a short
+                // screen, the keyboard open): the buttons at its end stay
+                // reachable.
+                fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; width: 100%; }).children(content()),
             ))
             .into_node()
     });
+    // Above the soft keyboard: the dialog is centered in what it leaves.
+    let keyboard = use_keyboard().inset;
     flexbox()
         .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; display: {visible}; })
+        .style(style! { padding-bottom: {keyboard.map(|inset| Size::Px(inset))}; })
         .children((
             flexbox()
                 .style(style! { position: absolute; inset: 0px; })
                 .background(p.map(|p| super::scrim(p)))
                 .on_activate(move || dismiss()),
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.022)}; max-height: 92%; overflow: hidden; })
+                .style(style! { flex-direction: column; border-radius: {u(0.022)}; max-height: 94%; overflow: hidden; })
                 .style(style! { padding: {(u(0.036), u(0.034))}; })
                 .width(u(width))
                 // Neutral frosted glass: the page shows through, blurred.
