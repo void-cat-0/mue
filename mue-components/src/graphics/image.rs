@@ -69,7 +69,7 @@ pub fn image(
 
         layout.set_measure_fn({
             let texture = texture.clone();
-            move |known_dimensions: Size<Option<f32>>, _available_space: Size<AvailableSpace>| {
+            move |known_dimensions: Size<Option<f32>>, available_space: Size<AvailableSpace>| {
                 let texture = texture.get_clone();
                 let region = region
                     .get_clone()
@@ -87,9 +87,25 @@ pub fn image(
                         width: height * aspect_ratio,
                         height,
                     },
-                    (None, None) => Size {
-                        width: w,
-                        height: h,
+                    // Taffy measures again while placing the image, with its
+                    // box as the available space. The picture is drawn
+                    // inside that box, so it is no larger: reporting the
+                    // texture's own size here would count as overflow and
+                    // stretch a scroll area's extent.
+                    (None, None) => match (available_space.width, available_space.height) {
+                        (AvailableSpace::Definite(max_w), AvailableSpace::Definite(max_h))
+                            if w > 0. && h > 0. =>
+                        {
+                            let scale = (max_w / w).min(max_h / h).min(1.);
+                            Size {
+                                width: w * scale,
+                                height: h * scale,
+                            }
+                        }
+                        _ => Size {
+                            width: w,
+                            height: h,
+                        },
                     },
                 }
             }
