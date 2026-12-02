@@ -706,7 +706,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 [[package]]
 name = "hms-opengtx-binding"
 version = "0.1.5"
-source = "git+https://github.com/ohos-rs/ohos-native-bindings#56764ef687f6d8f1ad7c085f650a541c4ae92463"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#4a5266ac56700ac77998e90dafbf382ad188893e"
 dependencies = [
  "hms-opengtx-sys",
  "ohos-enum-derive 0.1.3 (git+https://github.com/ohos-rs/ohos-native-bindings)",
@@ -715,7 +715,7 @@ dependencies = [
 [[package]]
 name = "hms-opengtx-sys"
 version = "0.1.4"
-source = "git+https://github.com/ohos-rs/ohos-native-bindings#56764ef687f6d8f1ad7c085f650a541c4ae92463"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#4a5266ac56700ac77998e90dafbf382ad188893e"
 
 [[package]]
 name = "icu_collections"
@@ -1076,7 +1076,7 @@ dependencies = [
 [[package]]
 name = "macroquad"
 version = "0.4.16"
-source = "git+https://github.com/void-cat-0/macroquad?branch=text-input#c9a398202fdebcef574b9815d37a338dca19b3ca"
+source = "git+https://github.com/void-cat-0/macroquad?branch=text-input#25161a3c12f368b7c805b29ccd1e131982b986bc"
 dependencies = [
  "fontdue",
  "glam 0.27.0",
@@ -1089,7 +1089,7 @@ dependencies = [
 [[package]]
 name = "macroquad_macro"
 version = "0.1.8"
-source = "git+https://github.com/void-cat-0/macroquad?branch=text-input#c9a398202fdebcef574b9815d37a338dca19b3ca"
+source = "git+https://github.com/void-cat-0/macroquad?branch=text-input#25161a3c12f368b7c805b29ccd1e131982b986bc"
 
 [[package]]
 name = "malloc_buf"
@@ -1118,7 +1118,7 @@ dependencies = [
 [[package]]
 name = "miniquad"
 version = "0.4.10"
-source = "git+https://github.com/void-cat-0/miniquad?branch=text-input#4e83a91b29c1ecc5d38227f21c2b45e4442f6aa1"
+source = "git+https://github.com/void-cat-0/miniquad?branch=text-input#a0d329020a01a2a572588a93b3fb2a348566df29"
 dependencies = [
  "hms-opengtx-binding",
  "jni",
@@ -1617,7 +1617,7 @@ dependencies = [
 [[package]]
 name = "ohos-enum-derive"
 version = "0.1.3"
-source = "git+https://github.com/ohos-rs/ohos-native-bindings#56764ef687f6d8f1ad7c085f650a541c4ae92463"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#4a5266ac56700ac77998e90dafbf382ad188893e"
 dependencies = [
  "convert_case 0.6.0",
  "proc-macro2",
