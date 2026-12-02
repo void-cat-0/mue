@@ -166,7 +166,8 @@ fn snap(value: f32, min: f32, max: f32, step: f32) -> f32 {
     } else {
         value
     };
-    value.clamp(min, max)
+    // A NaN bound would make `clamp` panic.
+    if min <= max { value.clamp(min, max) } else { value }
 }
 
 impl BuildNode for SliderBuilder {

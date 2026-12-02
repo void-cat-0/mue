@@ -153,6 +153,9 @@ impl BuildNode for NumberInputBuilder {
             disabled,
             style,
         } = self;
+        // A reversed range (only `min` raised past the default `max`, say)
+        // would make `clamp` panic.
+        let (min, max) = if max < min { (max, min) } else { (min, max) };
         let scale = 10f64.powi(precision as i32);
         let fit = move |v: f64| ((v * scale).round() / scale).clamp(min, max);
         // Typed values are kept in range and precision too.
