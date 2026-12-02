@@ -26,6 +26,38 @@ impl Shader for BrushShader {
             ),
         }
     }
+    fn grid(&self, rect: Rect) -> Option<(Vec<f32>, Vec<f32>)> {
+        // A linear gradient along an axis is linear between its stops, as
+        // vertex colors are: cuts at the stops alone draw it exactly.
+        let Brush::LinearGradient(gradient) = &self.brush else {
+            return None;
+        };
+        let bounds = self.bounds;
+        let start = Vector::new(bounds.x + gradient.start.x * bounds.w, bounds.y + gradient.start.y * bounds.h);
+        let end = Vector::new(bounds.x + gradient.end.x * bounds.w, bounds.y + gradient.end.y * bounds.h);
+        let cuts = |from: f32, to: f32, origin: f32, length: f32| {
+            let mut cuts = vec![0., 1.];
+            if length > 0. {
+                let offsets = gradient.stops.iter().map(|stop| stop.offset).chain([0., 1.]);
+                for t in offsets {
+                    let at = (from + (to - from) * t - origin) / length;
+                    if at > 0. && at < 1. {
+                        cuts.push(at);
+                    }
+                }
+            }
+            cuts.sort_by(f32::total_cmp);
+            cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+            cuts
+        };
+        if (start.x - end.x).abs() < 1e-4 {
+            Some((vec![0., 1.], cuts(start.y, end.y, rect.y, rect.h)))
+        } else if (start.y - end.y).abs() < 1e-4 {
+            Some((cuts(start.x, end.x, rect.x, rect.w), vec![0., 1.]))
+        } else {
+            None
+        }
+    }
     fn new_vertex(&self, mat: &Matrix, p: &Vector, alpha: f32) -> Vertex {
         self.brush
             .color_at(*p, self.bounds)
@@ -77,6 +109,13 @@ pub trait Shader {
     /// Extra samples for rectangular fills and texture tints with interior detail.
     fn subdivisions(&self, _rect: Rect) -> (usize, usize) {
         (1, 1)
+    }
+
+    /// Exact cut positions for a rectangular fill, as fractions of `rect`
+    /// from 0 to 1: columns, then rows. Overrides [`Self::subdivisions`]
+    /// when the shader knows where its color changes slope.
+    fn grid(&self, _rect: Rect) -> Option<(Vec<f32>, Vec<f32>)> {
+        None
     }
 
     fn new_vertex(&self, mat: &Matrix, p: &Vector, alpha: f32) -> Vertex;

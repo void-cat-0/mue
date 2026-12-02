@@ -1060,14 +1060,18 @@ impl ShapesBuilder<'_> {
         uv: Option<Rect>,
         shader: impl Shader,
     ) {
-        let (columns, rows) = shader.subdivisions(rect);
-        let columns = columns.max(1);
-        // Row positions (0..=1). Rounded corners add rows at the heights of
-        // the corner outline's vertices, so the grid's edge is exactly the
-        // antialiased outline and no gap opens between them.
-        let mut stops: Vec<f32> = (0..=rows.max(1))
-            .map(|y| y as f32 / rows.max(1) as f32)
-            .collect();
+        let uniform = |count: usize| -> Vec<f32> {
+            let count = count.max(1);
+            (0..=count).map(|i| i as f32 / count as f32).collect()
+        };
+        // Column and row positions (0..=1). Rounded corners add rows at the
+        // heights of the corner outline's vertices, so the grid's edge is
+        // exactly the antialiased outline and no gap opens between them.
+        let (xs, mut stops) = shader.grid(rect).unwrap_or_else(|| {
+            let (columns, rows) = shader.subdivisions(rect);
+            (uniform(columns), uniform(rows))
+        });
+        let columns = xs.len() - 1;
         if !radii.is_zero() && rect.h > 0. {
             let scale = device_scale(self.inner.transform);
             for (radius, top) in [
@@ -1119,7 +1123,7 @@ impl ShapesBuilder<'_> {
                     let left = corner_inset(radii.top_left, radii.bottom_left, py, rect.h);
                     let right = corner_inset(radii.top_right, radii.bottom_right, py, rect.h);
                     for x in x0..=x1 {
-                        let u = x as f32 / columns as f32;
+                        let u = xs[x];
                         let point = vec2(rect.x + left + (rect.w - left - right) * u, rect.y + py);
                         let vertex = if let Some(uv) = uv {
                             texture_vertex(
@@ -1281,7 +1285,7 @@ impl ShapesBuilder<'_> {
         let contours = Contours::single(outline);
         // Boundary-only tessellation misses the center of a radial gradient.
         // Round corners sample the interior on a grid curved around the corners.
-        if shader.subdivisions(rect) != (1, 1) && shape == CornerShape::Round {
+        if (shader.subdivisions(rect) != (1, 1) || shader.grid(rect).is_some()) && shape == CornerShape::Round {
             let mut edge = VertexBuffers::<Vertex, u32>::new();
             push_fringe(
                 &mut edge,
