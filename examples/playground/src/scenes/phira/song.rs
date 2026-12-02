@@ -13,7 +13,7 @@ use super::i18n::{d, now as text_now, t};
 use super::net::{self, Load};
 use super::widgets::{
     avatar, card, caption, cover, fade_scroll, field, icon, icon_button, level_pill, notice, panel, player_avatar,
-    player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, stat, state_badge,
+    player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
 };
 use super::{animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, slate, u};
 use mue_components::{system::{ControlSize, Palette}, *};
@@ -600,6 +600,10 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
 
 /// The side panel frame: a wash over the screen and a panel that slides in
 /// from the right.
+/// Every side panel's width: wide enough for the leaderboard, and covering
+/// the top bar's buttons whichever panel is open.
+const PANEL_WIDTH: f32 = 1.1;
+
 fn side_panel(which: Side, width: f32, content: impl FnOnce() -> Node + 'static) -> Node {
     let side = side();
     let p = computed(move |_| match side.get() {
@@ -683,22 +687,58 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                         .into_node()
                 })
                 .collect::<Vec<_>>();
-            let tiles = counts
+            // A value under its name, the name in small caps.
+            let cell = |name: Prop<Rc<str>>, value: Rc<str>, dot: Option<Color>| {
+                flexbox()
+                    .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
+                    .gap(u(0.004))
+                    .children((
+                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.006)).children({
+                            let mut row: Vec<Node> = dot
+                                .map(|color| {
+                                    flexbox()
+                                        .style(style! { border-radius: 999px; flex-shrink: 0; })
+                                        .width(u(0.012))
+                                        .height(u(0.012))
+                                        .background(Brush::Solid(color))
+                                        .into_node()
+                                })
+                                .into_iter()
+                                .collect();
+                            row.push(label(name, 0.32).color(paper(0.55)).style(style! { text-overflow: ellipsis; min-width: 0px; }).into_node());
+                            row
+                        }),
+                        bold(value, 0.44).style(style! { text-overflow: ellipsis; }),
+                    ))
+                    .into_node()
+            };
+            let judgments = counts
                 .iter()
                 .enumerate()
-                .map(|(k, &n)| stat(JUDGMENTS[k].0.to_uppercase(), Rc::<str>::from(n.to_string()), 0.48))
+                .map(|(k, &n)| cell(Rc::<str>::from(JUDGMENTS[k].0.to_uppercase()).into(), Rc::from(n.to_string()), Some(judgment_color(k))))
                 .collect::<Vec<_>>();
-            let purity = record.std.map_or("–".to_string(), |std| format!("±{:.1} ms", std * 1000.));
+            let purity_text: Rc<str> = Rc::from(record.std.map_or("–".to_string(), |std| format!("±{:.1} ms", std * 1000.)));
+            // The figure the row does not show: the score beside a purity,
+            // the purity beside a score.
+            let other = if purity {
+                cell(t("song", "ldb-score"), Rc::from(format!("{:07}", record.score)), None)
+            } else {
+                cell(t("song", "ldb-std"), purity_text, None)
+            };
             flexbox()
-                .style(style! { flex-direction: column; })
-                .style(style! { gap: {u(0.012)}; padding: {(u(0.14), u(0.004), u(0.02), u(0.02))}; })
+                .style(style! { flex-direction: column; border-radius: {u(0.012)}; })
+                .style(style! { margin: {(u(0.004), u(0.004), u(0.012), u(0.08))}; padding: {(u(0.02), u(0.018))}; gap: {u(0.016)}; })
+                .background(paper(0.05))
+                .outline(Size::Px(1.), paper(0.06), Size::Px(-1.))
                 .children((
-                    flexbox().style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; }).height(u(0.012)).children(bar),
-                    flexbox().style(style! { flex-direction: row; justify-content: space-between; }).children(tiles),
-                    flexbox().style(style! { flex-direction: row; }).gap(u(0.04)).children((
-                        stat(t("ending", "max-combo"), Rc::<str>::from(format!("{} / {}", record.max_combo, notes.max(record.notes()))), 0.42),
-                        stat(t("song", "ldb-std"), Rc::<str>::from(purity), 0.42),
-                        stat(t("settings", "item-speed"), Rc::<str>::from(format!("{:.2}x", record.speed)), 0.42),
+                    flexbox().style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; }).height(u(0.008)).children(bar),
+                    flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children(judgments),
+                    flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(paper(0.08)),
+                    flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children((
+                        other,
+                        cell(t("ending", "max-combo"), Rc::from(format!("{} / {}", record.max_combo, notes.max(record.notes()))), None),
+                        cell(t("settings", "item-speed"), Rc::from(format!("{:.2}x", record.speed)), None),
+                        flexbox().style(style! { flex: 1; }).into_node(),
                     )),
                 ))
         })
@@ -1366,11 +1406,11 @@ pub fn view() -> Node {
                     .children((
                         info_block(chart.clone(), appeared),
                         play_block(chart.clone(), appeared),
-                        side_panel(Side::Leaderboard, 1.1, move || leaderboard_panel(a)),
-                        side_panel(Side::Info, 0.95, move || info_panel(b)),
-                        side_panel(Side::Mods, 0.95, mods_panel),
-                        side_panel(Side::Review, 1.0, move || review_panel(c)),
-                        side_panel(Side::Edit, 1.0, move || edit_panel(e)),
+                        side_panel(Side::Leaderboard, PANEL_WIDTH, move || leaderboard_panel(a)),
+                        side_panel(Side::Info, PANEL_WIDTH, move || info_panel(b)),
+                        side_panel(Side::Mods, PANEL_WIDTH, mods_panel),
+                        side_panel(Side::Review, PANEL_WIDTH, move || review_panel(c)),
+                        side_panel(Side::Edit, PANEL_WIDTH, move || edit_panel(e)),
                         top_bar(f, appeared),
                     ))
                     .into_node()
