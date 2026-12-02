@@ -1363,7 +1363,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                                     .rows(4)
                                     .variant(InputVariant::Unstyled)
                                     .style(style! { width: 100%; color: #ffffff; })
-                                    .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.44 / 1.362)}; }),
+                                    .style(style! { font-size: {super::uf(0.08 * 0.44 / 1.362)}; }),
                             ),
                     )),
                     when(!local, || {

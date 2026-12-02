@@ -53,7 +53,7 @@ fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32,
     let (x, y, w, h) = rect;
     let transform = computed(move |_| {
         let (ax, ay) = anchor.get();
-        tilt(ax - (x + w / 2.), ay - (y + h / 2.), angle, viewport.get().width / 2.)
+        tilt(ax - (x + w / 2.), ay - (y + h / 2.), angle, super::unit_px(viewport.get()))
     });
     flexbox()
         .style(style! { position: absolute; pointer-events: box-none; })

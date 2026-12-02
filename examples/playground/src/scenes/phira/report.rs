@@ -146,7 +146,7 @@ fn sheet(target: Target) -> Node {
                                 .placeholder(d("report-what"))
                                 .variant(InputVariant::Unstyled)
                                 .style(style! { width: 100%; color: #ffffff; })
-                                .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.46 / 1.362)}; }),
+                                .style(style! { font-size: {super::uf(0.08 * 0.46 / 1.362)}; }),
                             label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 0.32)
                                 .color(ink(0.45))
                                 .style(style! { align-self: flex-end; }),
@@ -178,7 +178,7 @@ fn sheet(target: Target) -> Node {
                     .children(
                         text(body.clone())
                             .font_family(mue_macroquad::font::FamilyOwned::Monospace)
-                            .font_size(mue_macroquad::style::FontSize::Vw(1.1))
+                            .font_size(super::uf(0.022))
                             .color(ink(0.8)),
                     ),
                 primary(t("common", "confirm"), computed(|_| true), computed(|_| false), || {

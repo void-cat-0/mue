@@ -721,7 +721,7 @@ fn toolbar(library: Library) -> Node {
                 .placeholder(d("search"))
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
-                .style(style! { font-size: {mue_macroquad::style::FontSize::Vw(4. * 0.5 / 1.362)}; }),
+                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
             when(library.query.map(|q| !q.is_empty()), move || {
                 card()
                     .on_activate(move || library.query.set(String::new()))

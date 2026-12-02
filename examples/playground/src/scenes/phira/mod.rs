@@ -54,17 +54,55 @@ use std::{cell::Cell, rc::Rc};
 
 // Units and text.
 
-/// A length in Phira units (one unit is half the window width).
+/// How tall the screens are laid out, in units: a window shorter than
+/// this (a phone held sideways is about 0.9 units tall at half its width
+/// per unit) takes its units from its height instead.
+const DESIGN_HEIGHT: f32 = 1.15;
+
+mue::core::local! {
+    /// Whether units come from the window's height (see [`u`]). Set when
+    /// the screens are built, which happens again when it changes.
+    static FROM_HEIGHT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a window this size is too short for the screens at half its
+/// width per unit. Tracked.
+fn short_window() -> bool {
+    let v = mue_macroquad::app::viewport::use_viewport().get();
+    v.width > v.height * 2. / DESIGN_HEIGHT
+}
+
+/// A length in Phira units: half the window width, or on a short window
+/// (wider than 2 : 1.15) the window height over 1.15, so everything fits
+/// its height and the extra width opens between the parts.
 pub fn u(value: f32) -> Size {
-    Size::Vw(value * 50.)
+    if FROM_HEIGHT.get() {
+        Size::Vh(value * 100. / DESIGN_HEIGHT)
+    } else {
+        Size::Vw(value * 50.)
+    }
+}
+
+/// A font size in Phira units.
+pub fn uf(value: f32) -> FontSize {
+    if FROM_HEIGHT.get() {
+        FontSize::Vh(value * 100. / DESIGN_HEIGHT)
+    } else {
+        FontSize::Vw(value * 50.)
+    }
+}
+
+/// One unit in pixels for a window of `viewport`'s size.
+pub fn unit_px(viewport: mue_macroquad::app::viewport::Viewport) -> f32 {
+    if FROM_HEIGHT.get() { viewport.height / DESIGN_HEIGHT } else { viewport.width / 2. }
 }
 
 /// Text in the regular face at Phira `size` (line box 0.08·size units).
 pub fn label(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
     // Noto Sans: ascent − descent is 1.362 em.
     text(content)
-        .font_size(FontSize::Vw(4. * size / 1.362))
-        .line_height(Size::Vw(4. * size))
+        .font_size(uf(0.08 * size / 1.362))
+        .line_height(u(0.08 * size))
         .color(text_color())
         .text_wrap(false)
 }
@@ -86,8 +124,8 @@ pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node
     // Onest: ascent − descent is 1.275 em.
     text(content)
         .font_family(FamilyOwned::Name("Onest".into()))
-        .font_size(FontSize::Vw(4. * size / 1.275))
-        .line_height(Size::Vw(4. * size))
+        .font_size(uf(0.08 * size / 1.275))
+        .line_height(u(0.08 * size))
         .color(text_color())
         .text_wrap(false)
 }
@@ -96,8 +134,8 @@ pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node
 pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
     text(content)
         .font_family(FamilyOwned::Name("Untitled2".into()))
-        .font_size(FontSize::Vw(4. * size))
-        .line_height(Size::Vw(4. * size))
+        .font_size(uf(0.08 * size))
+        .line_height(u(0.08 * size))
         .color(text_color())
         .text_wrap(false)
 }
@@ -680,7 +718,7 @@ pub fn tabs_view_with_header(
             border-radius: {u(0.005)};
             background: {shade(0.4)};
         })
-        .style(style! { left: {u(0.3)}; top: {u(0.15)}; width: {u(1.67)}; bottom: {u(0.03)}; flex-direction: column; })
+        .style(style! { left: {u(0.3)}; top: {u(0.15)}; right: {u(0.03)}; bottom: {u(0.03)}; flex-direction: column; })
         .children((
             header.unwrap_or_else(|| flexbox().into_node()),
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children(panels),
@@ -709,10 +747,18 @@ impl PhiraScene {
         NOW.set(0.);
         BUSY_UNTIL.set(0.);
         CLOCK.with(|clock| clock.set(0.));
+        // Phira is laid out for a wide screen: phones stay sideways.
+        macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Landscape);
         Self {
             root: themed_root(view),
             time: 0.,
         }
+    }
+}
+
+impl Drop for PhiraScene {
+    fn drop(&mut self) {
+        macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Any);
     }
 }
 
@@ -928,7 +974,8 @@ fn back_button() -> Node {
 fn view() -> Node {
     flexbox()
         .style(style! { width: 100%; height: 100%; })
-        .children(keyed(computed(|_| theme::mode()), |_| {
+        .children(keyed(computed(|_| (theme::mode(), short_window())), |&(_, short)| {
+            FROM_HEIGHT.set(short);
             mue_macroquad::inherit::provide_foreground(ink(1.), screens).into_node()
         }))
         .into_node()

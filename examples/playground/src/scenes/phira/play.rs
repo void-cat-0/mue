@@ -403,7 +403,7 @@ fn results(p: &Play) -> Node {
     let start = p.at;
     let viewport = mue_macroquad::app::viewport::use_viewport();
     // The window's half height in units.
-    let top = viewport.map(|v| v.height / v.width.max(1.));
+    let top = viewport.map(|v| v.height / 2. / super::unit_px(v).max(1.));
     // The sector that reveals the illustration turns about this point.
     let ct = (-0.55_f32, 1.2_f32);
     let angle_start = (0.9_f32 - ct.1).atan2(1.25 - ct.0) * 0.4;
@@ -414,9 +414,8 @@ fn results(p: &Play) -> Node {
     let sector = move |offset: fn(f32) -> f32, width: f32| {
         computed(move |_| {
             let v = viewport.get();
-            let unit = v.width / 2.;
-            let t = top.get();
-            let center = Vector::new((ct.0 + 1.) * unit, (ct.1 + t) * unit);
+            let unit = super::unit_px(v);
+            let center = Vector::new(v.width / 2. + ct.0 * unit, v.height / 2. + ct.1 * unit);
             let s = sweep(offset(reveal.get()));
             Sector { center, start: s, end: s + width, feather: 0.002 }
         })
