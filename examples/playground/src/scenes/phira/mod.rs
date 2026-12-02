@@ -21,18 +21,22 @@
 //! reports stay on this device. The Local tab keeps a few demo charts with
 //! drawn covers, so the screens also work offline.
 mod data;
+mod event;
 mod home;
 mod i18n;
 mod library;
 mod login;
+mod mail;
 mod net;
 mod play;
 mod profile;
 mod report;
+mod respack;
 mod settings;
 mod song;
 mod studio;
 mod theme;
+mod uml;
 mod widgets;
 
 use super::super::themed_root;
@@ -410,6 +414,9 @@ pub enum Page {
     Settings,
     Profile,
     Studio,
+    Event,
+    Respack,
+    Mail,
 }
 
 impl Page {
@@ -420,6 +427,9 @@ impl Page {
             Self::Settings => i18n::t("settings", "label"),
             Self::Profile => i18n::d("profile-label"),
             Self::Studio => i18n::d("studio-label"),
+            Self::Event => i18n::t("event", "label"),
+            Self::Respack => i18n::t("respack", "label"),
+            Self::Mail => i18n::t("message", "label"),
         }
     }
 }
@@ -889,7 +899,7 @@ fn background() -> Node {
 /// while the old one rolls out (0.44 s, cubic out).
 fn title_band() -> Node {
     let s = shell();
-    let titles = [Page::Home, Page::Library, Page::Settings, Page::Profile, Page::Studio].map(|page| {
+    let titles = [Page::Home, Page::Library, Page::Settings, Page::Profile, Page::Studio, Page::Event, Page::Respack, Page::Mail].map(|page| {
         let offset = computed(move |_| {
             let (start, back) = s.transition.get();
             let stack = s.stack.get_clone();
@@ -984,7 +994,7 @@ fn view() -> Node {
 fn screens() -> Node {
     let s = shell();
     use_back_handler(true, move || {
-        if report::close() || login::close() || play::back() {
+        if report::close() || login::close() || play::back() || event::close() {
             return;
         }
         if untracked(song::showing) {
@@ -1035,6 +1045,9 @@ fn screens() -> Node {
                         page(Page::Settings, settings::view),
                         page(Page::Profile, profile::view),
                         page(Page::Studio, studio::view),
+                        page(Page::Event, event::view),
+                        page(Page::Respack, respack::view),
+                        page(Page::Mail, mail::view),
                         title_band(),
                         back_button(),
                     ))
@@ -1042,6 +1055,7 @@ fn screens() -> Node {
             ),
             hidden_under(playing, on_art(song::view)),
             on_art(play::view),
+            event::page_view(),
             report::view(),
             login::view(),
         ))

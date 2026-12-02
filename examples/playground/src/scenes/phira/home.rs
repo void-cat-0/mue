@@ -24,10 +24,6 @@ use std::rc::Rc;
 const BOARD_SWITCH: f32 = 4.;
 const BOARD_TRANSIT: f32 = 1.2;
 
-fn soon() {
-    super::note(super::i18n::now("home", "not-opened"));
-}
-
 /// Phira's `ThreeD::build`: a turn toward `(dx, dy)` (from the plane's
 /// center to the anchor, in units) by up to `angle` radians, seen from one
 /// unit away (`unit` pixels).
@@ -162,7 +158,7 @@ fn play_card() -> Node {
 }
 
 /// Event and Respack: a label and a big icon cut off by the bottom edge.
-fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture) -> Node {
+fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture, action: impl Fn() + 'static) -> Node {
     card()
         .style(style! {
             position: absolute; overflow: hidden;
@@ -174,7 +170,7 @@ fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture) -> 
         .inset_top(u(0.4))
         .width(u(w))
         .height(u(0.23))
-        .on_activate(soon)
+        .on_activate(action)
         .children((
             label(title, 0.7).style(style! { position: absolute; }).inset_left(u(0.026)).inset_top(u(0.026)),
             flexbox()
@@ -224,9 +220,9 @@ fn tiles() -> Node {
         anchor,
         0.14,
         (
-            text_and_icon(0., 0.38, super::i18n::t("home", "event"), &icons.medal),
-            text_and_icon(0.40, 0.29, super::i18n::t("home", "respack"), &icons.respack),
-            square(0.4, &icons.message, 0.09, true, soon),
+            text_and_icon(0., 0.38, super::i18n::t("home", "event"), &icons.medal, move || s.push(Page::Event)),
+            text_and_icon(0.40, 0.29, super::i18n::t("home", "respack"), &icons.respack, move || s.push(Page::Respack)),
+            square(0.4, &icons.message, 0.09, true, move || s.push(Page::Mail)),
             square(0.52, &icons.settings, 0.118, false, move || s.push(Page::Settings)),
         ),
     )

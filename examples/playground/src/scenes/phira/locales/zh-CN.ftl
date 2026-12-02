@@ -73,3 +73,5 @@ state-published = 已发布
 theme = 主题
 theme-dark = 深色
 theme-light = 浅色
+respack-import = 导入资源包
+mail-sign-in = 登录后即可阅读 Phira 的消息。

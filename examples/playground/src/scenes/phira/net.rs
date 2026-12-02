@@ -253,6 +253,20 @@ pub fn get<T: serde::de::DeserializeOwned + 'static>(path: &str, done: impl FnOn
     enqueue(format!("{API}{path}"), Kind::Get, Box::new(move |reply| done(parse(reply))));
 }
 
+/// GET `path` (from the API root) as text.
+pub fn get_text(path: &str, done: impl FnOnce(Result<String, String>) + 'static) {
+    enqueue(
+        format!("{API}{path}"),
+        Kind::Get,
+        Box::new(move |reply| {
+            done(match reply {
+                Reply::Text(text) => text,
+                Reply::Image(_) => Err("Unexpected image".into()),
+            })
+        }),
+    );
+}
+
 /// POST JSON to `path` and parse the reply.
 pub fn post<T: serde::de::DeserializeOwned + 'static>(
     path: &str,
