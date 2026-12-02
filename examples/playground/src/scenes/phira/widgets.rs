@@ -585,7 +585,7 @@ pub fn modal(
                 .width(u(width))
                 // Neutral frosted glass: the page shows through, blurred.
                 .style(style! { backdrop-filter: blur(28px); })
-                .background(super::surface(1.))
+                .background(super::surface(0.8))
                 .outline(Size::Px(1.), super::line(), Size::Px(-1.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
                 .opacity(p)
