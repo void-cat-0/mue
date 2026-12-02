@@ -132,9 +132,22 @@ mod worker {
                     .and_then(|r| r.into_string().map_err(|e| e.to_string())),
             ),
             Kind::Image(width) => SendReply::Image((|| {
-                let response = request.call().map_err(error)?;
-                let mut bytes = Vec::new();
-                std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes).map_err(|e| e.to_string())?;
+                // Downloaded files are kept in a cache folder, so the next
+                // launch shows them without waiting for the network.
+                let cached = cache_path(&job.url);
+                let bytes = match std::fs::read(&cached) {
+                    Ok(bytes) => bytes,
+                    Err(_) => {
+                        let response = request.call().map_err(error)?;
+                        let mut bytes = Vec::new();
+                        std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes).map_err(|e| e.to_string())?;
+                        if let Some(folder) = cached.parent() {
+                            let _ = std::fs::create_dir_all(folder);
+                            let _ = std::fs::write(&cached, &bytes);
+                        }
+                        bytes
+                    }
+                };
                 let image = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
                 let image = if image.width() > *width {
                     image.resize(*width, u32::MAX, image::imageops::FilterType::Triangle)
@@ -145,6 +158,15 @@ mod worker {
                 Ok((rgba.width() as u16, rgba.height() as u16, rgba.into_raw()))
             })()),
         }
+    }
+
+    /// Where the image at `url` is cached: the system's temporary folder,
+    /// named by a hash of the URL.
+    fn cache_path(url: &str) -> std::path::PathBuf {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        url.hash(&mut hasher);
+        std::env::temp_dir().join("mue-phira-images").join(format!("{:016x}", hasher.finish()))
     }
 
     pub fn send(job: Job) {

@@ -155,12 +155,34 @@ fn load_board(chart: &Chart, purity: bool) {
     net::get(&format!("/record/list15/{id}{}", if purity { "?std=true" } else { "" }), move |rows: Result<Vec<Record>, String>| {
         // Another chart may have opened meanwhile.
         if OPEN.with(|o| o.get_clone_untracked().is_some_and(|o| o.chart.id == id)) {
+            // Start on the players and their avatars now, so the panel
+            // shows them when it opens rather than one request later.
+            if let Ok(rows) = &rows {
+                for row in rows {
+                    prefetch_avatar(row.player);
+                }
+            }
             slot.set(match rows {
                 Ok(rows) => Load::Ready(rows.into()),
                 Err(error) => Load::Failed(error.into()),
             });
         }
     });
+}
+
+/// Load player `id` and, once known, their avatar at the size rows use.
+fn prefetch_avatar(id: i32) {
+    let user = data::user(id);
+    let fetch = |user: Load<Rc<data::User>>| {
+        if let Some(url) = user.ready().and_then(|u| u.avatar.clone()) {
+            let _ = net::image(&url, 256);
+        }
+    };
+    if user.get_clone_untracked().ready().is_some() {
+        fetch(user.get_clone_untracked());
+    } else {
+        Scope::null().run(|| watch(*user, move |user| fetch(user.get_clone())));
+    }
 }
 
 /// Close the song screen (or its side panel first).
