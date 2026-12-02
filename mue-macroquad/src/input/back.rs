@@ -50,7 +50,7 @@ struct Entry {
     handler: Handler,
 }
 
-thread_local! {
+mue_core::local! {
     static HANDLERS: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
     static COUNTER: Cell<u64> = const { Cell::new(0) };
     static FALLBACK: RefCell<Option<Handler>> = const { RefCell::new(None) };

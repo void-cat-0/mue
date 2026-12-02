@@ -32,6 +32,7 @@
 
 mod disposable;
 pub mod effect;
+pub mod local;
 pub mod prelude;
 pub mod prop;
 pub mod runtime;

@@ -69,7 +69,7 @@ const PAGES: [(&str, &str); 18] = [
     ("Font licenses", "App"),
 ];
 
-thread_local! {
+mue::core::local! {
     static FPS: Signal<u32> = Scope::null().run(|| signal(0));
     static SELECTED: Signal<usize> = Scope::null().run(|| signal(0));
     static FROSTED: Signal<bool> = Scope::null().run(|| signal(true));

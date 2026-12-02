@@ -688,7 +688,7 @@ pub(crate) fn draw_in<T: Clone + PartialEq + 'static>(data: Prop<T>) -> (ReadSig
     (*progress, tick)
 }
 
-thread_local! {
+mue_core::local! {
     /// Whether a touch is pressing a chart, so the tooltip stays put.
     static TOUCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

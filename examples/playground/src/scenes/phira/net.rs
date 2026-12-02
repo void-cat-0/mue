@@ -25,7 +25,7 @@ enum Reply {
 
 type Callback = Box<dyn FnOnce(Reply)>;
 
-thread_local! {
+mue::core::local! {
     static WAITING: RefCell<HashMap<u64, Callback>> = RefCell::default();
     static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
     static IMAGES: RefCell<HashMap<Rc<str>, Signal<Option<SharedTexture>>>> = RefCell::default();

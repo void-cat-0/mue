@@ -121,7 +121,7 @@ struct Layer {
     rect: Rect,
 }
 
-thread_local! {
+mue_core::local! {
     static POOL: RefCell<Vec<((u32, u32), RenderTarget)>> = const { RefCell::new(Vec::new()) };
     /// Layers currently receiving an offscreen subtree, innermost last.
     static SOURCES: RefCell<Vec<Layer>> = const { RefCell::new(Vec::new()) };

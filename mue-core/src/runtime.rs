@@ -2,8 +2,9 @@ use std::{
     cell::{Cell, RefCell, RefMut},
     collections::HashSet,
     mem,
-    thread::AccessError,
 };
+
+use crate::local::AccessError;
 
 use slotmap::{Key, SlotMap};
 use smallvec::SmallVec;
@@ -18,7 +19,7 @@ use crate::{
     update_context::UpdateContext,
 };
 
-thread_local! {
+crate::local! {
     static RUNTIME: Runtime = Runtime::new();
 }
 
@@ -626,7 +627,7 @@ pub fn batch(f: impl FnOnce()) {
     Runtime::with(|rt| rt.batch(f))
 }
 
-thread_local! {
+crate::local! {
     static CHANGES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 

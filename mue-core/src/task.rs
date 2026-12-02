@@ -320,7 +320,7 @@ impl Drop for Executor {
     }
 }
 
-thread_local! {
+crate::local! {
     static EXECUTOR: RefCell<Executor> = RefCell::new(Executor::new());
     static IS_BACKGROUND_WORKER: Cell<bool> = const { Cell::new(false) };
 }

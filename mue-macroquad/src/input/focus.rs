@@ -105,7 +105,7 @@ struct Global {
     current_scope: std::cell::Cell<Option<NodeRef>>,
 }
 
-thread_local! {
+mue_core::local! {
     static GLOBAL: Global = Scope::null().run(|| Global {
         focused: Signal::new(None),
         visible: Signal::new(false),

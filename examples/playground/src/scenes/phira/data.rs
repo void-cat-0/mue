@@ -600,7 +600,7 @@ const DEMO_BESTS: [(i32, u32, f32, bool); 15] = [
     (-20, 887_655, 94.20, false),
 ];
 
-thread_local! {
+mue::core::local! {
     static LOCAL: Rc<[Rc<Chart>]> = DEMO
         .iter()
         .map(|&(id, name, composer, charter, illustrator, class, level, difficulty, rating, votes, state, tags, hue)| {
@@ -626,7 +626,7 @@ thread_local! {
         .collect();
 }
 
-thread_local! {
+mue::core::local! {
     /// Charts edited in this session, by id.
     static EDITS: RefCell<HashMap<i32, Rc<Chart>>> = RefCell::default();
     static REVISION: Signal<u32> = Scope::null().run(|| signal(0));
@@ -741,7 +741,7 @@ pub fn cover_stops(hue: f32) -> [Color; 3] {
 
 // What is known about the player and the charts.
 
-thread_local! {
+mue::core::local! {
     /// Charts seen so far, by id.
     static CHARTS: RefCell<HashMap<i32, Rc<Chart>>> = RefCell::default();
     static USERS: RefCell<HashMap<i32, Signal<Load<Rc<User>>>>> = RefCell::default();

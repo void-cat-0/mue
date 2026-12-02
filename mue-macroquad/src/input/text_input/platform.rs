@@ -128,7 +128,7 @@ pub(crate) trait Backend {
 /// headless trees (tests, tools) have no input method.
 struct Miniquad;
 
-thread_local! {
+mue_core::local! {
     static HOST: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -271,7 +271,7 @@ pub(crate) struct Platform {
     actions: RefCell<Vec<ActionHandler>>,
 }
 
-thread_local! {
+mue_core::local! {
     static PLATFORM: RefCell<Option<Rc<Platform>>> = const { RefCell::new(None) };
 }
 
@@ -409,7 +409,7 @@ pub(crate) enum PlatformEvent {
     Keyboard(Rect),
 }
 
-thread_local! {
+mue_core::local! {
     static QUEUE: RefCell<Vec<ImeEvent>> = const { RefCell::new(Vec::new()) };
 }
 

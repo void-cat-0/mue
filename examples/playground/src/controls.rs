@@ -117,7 +117,7 @@ fn dark_palette() -> ThemeValues {
     }
 }
 
-thread_local! {
+mue::core::local! {
     static DARK: Signal<bool> = Scope::null().run(|| signal(true));
     // Every token is registered once, at startup; reads only hand out handles.
     static THEME: Rc<Theme> = Scope::null().run(|| {
@@ -428,7 +428,7 @@ pub fn surface() -> FlexboxBuilder {
 
 type LogLines = Rc<[(u32, Rc<str>)]>;
 
-thread_local! {
+mue::core::local! {
     static LOG: Signal<LogLines> = Scope::null().run(|| signal(Rc::from(Vec::new())));
     static LOG_ID: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
@@ -491,7 +491,7 @@ struct CheckItem {
     state: Signal<Check>,
 }
 
-thread_local! {
+mue::core::local! {
     static CHECKS: RefCell<Vec<Rc<CheckItem>>> = const { RefCell::new(Vec::new()) };
     // Bumped when a page registers checks, so summaries recount.
     static CHECKS_VERSION: Signal<u32> = Scope::null().run(|| signal(0));

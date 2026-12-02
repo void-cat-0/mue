@@ -14,7 +14,7 @@ use mue_macroquad::{
 };
 use std::rc::Rc;
 
-thread_local! {
+mue::core::local! {
     static OPEN: Signal<bool> = Scope::null().run(|| signal(false));
 }
 

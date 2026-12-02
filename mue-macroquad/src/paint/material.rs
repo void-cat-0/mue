@@ -344,7 +344,7 @@ struct RetainedBinding {
     material: RetainedMaterial,
 }
 
-thread_local! {
+mue_core::local! {
     static ACTIVE_RETAINED: RefCell<Option<RetainedBinding>> = const { RefCell::new(None) };
 }
 

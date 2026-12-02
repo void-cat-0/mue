@@ -59,7 +59,7 @@ pub(super) struct Recorder {
     started: f64,
 }
 
-thread_local! {
+mue_core::local! {
     static RECORDER: Cell<Recorder> = Cell::new(Recorder::default());
     static LAST: Cell<FrameStats> = Cell::new(FrameStats::default());
 }

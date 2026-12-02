@@ -90,7 +90,7 @@ impl Default for NodeGeometry {
     }
 }
 
-thread_local! {
+mue_core::local! {
     /// Nodes whose reaction fired since the queue was last drained.
     static QUEUE: RefCell<Vec<NodeRef>> = const { RefCell::new(Vec::new()) };
     /// Nodes whose transform changed: their ink, and their ancestors', is stale.
@@ -113,7 +113,7 @@ pub(crate) fn structure_epoch() -> u64 {
     STRUCTURE.get()
 }
 
-fn bump(counter: &'static std::thread::LocalKey<Cell<u64>>) {
+fn bump(counter: &'static mue_core::local::Key<Cell<u64>>) {
     counter.with(|counter| counter.set(counter.get().wrapping_add(1)));
 }
 

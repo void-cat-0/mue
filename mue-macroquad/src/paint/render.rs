@@ -77,7 +77,7 @@ impl Drop for RenderStateGuard {
     }
 }
 
-thread_local! {
+mue_core::local! {
     static OPAQUE_ALPHA: std::cell::OnceCell<Option<macroquad::material::Material>> =
         const { std::cell::OnceCell::new() };
 }

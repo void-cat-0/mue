@@ -48,7 +48,7 @@ struct Play {
     practice: bool,
 }
 
-thread_local! {
+mue::core::local! {
     static PLAY: Signal<Option<Play>> = Scope::null().run(|| signal(None));
     /// The finished play and the best before it.
     static RESULT: Signal<Option<(Record, Option<Record>)>> = Scope::null().run(|| signal(None));

@@ -181,7 +181,7 @@ fn paragraphs(count: usize, breathe: bool) -> Node {
         .into_node()
 }
 
-thread_local! {
+mue::core::local! {
     static SELECTED: (Signal<Scene>, Signal<usize>) =
         Scope::null().run(|| (signal(Scene::Off), signal(1usize)));
 }

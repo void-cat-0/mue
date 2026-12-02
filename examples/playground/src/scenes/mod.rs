@@ -27,7 +27,7 @@ const PAGE: &str = "Scenes";
 
 type Request = Box<dyn FnOnce(&mut SceneContext<'_>)>;
 
-thread_local! {
+mue::core::local! {
     static REQUESTS: RefCell<Vec<Request>> = RefCell::default();
     static EFFECT: Signal<Effect> = Scope::null().run(|| signal(Effect::Slide));
     /// The calibrated input offset in milliseconds, shared by the scenes.

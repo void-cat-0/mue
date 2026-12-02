@@ -154,7 +154,7 @@ pub fn black_alpha(alpha: f32) -> Color {
     Color::new(0., 0., 0., alpha.clamp(0., 1.))
 }
 
-thread_local! {
+mue_core::local! {
     static IS_DARK: ReadSignal<bool> = mue_core::scope::Scope::null()
         .run(|| use_color_mode().scheme.map(|scheme| scheme == ColorScheme::Dark));
     /// One shared brush per light/dark pair: every button, field, and card

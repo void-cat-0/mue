@@ -48,7 +48,7 @@ struct Cache {
     stroke_tess: StrokeTessellator,
 }
 
-thread_local! {
+mue_core::local! {
     static CACHE: RefCell<Cache> = RefCell::default();
     static DRAW_TRANSFORM: Cell<Matrix> = const { Cell::new(Matrix::IDENTITY) };
     /// Window pixel position of the current render target's top-left corner:
@@ -172,7 +172,7 @@ pub fn with_clip<R>(rect: Rect, draw: impl FnOnce() -> R) -> R {
 #[derive(Clone)]
 struct PaintContext;
 
-thread_local! {
+mue_core::local! {
     /// Opacity of what is being drawn: the product of the opacities of the
     /// nodes being rendered, outermost to innermost.
     static RENDER_ALPHA: Cell<f32> = const { Cell::new(1.) };
@@ -467,7 +467,7 @@ impl Default for Shape {
     }
 }
 
-thread_local! {
+mue_core::local! {
     /// Reused for vertices that are moved or faded on their way to the batch.
     static MOVED_VERTICES: RefCell<Vec<Vertex>> = const { RefCell::new(Vec::new()) };
 }

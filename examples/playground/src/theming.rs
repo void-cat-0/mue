@@ -91,7 +91,7 @@ fn chrome_card() -> Node {
     )
 }
 
-thread_local! {
+mue::core::local! {
     /// The playground's catalog: two locales of one small namespace.
     static I18N: mue_i18n::I18n = {
         use mue_i18n::{CatalogBuilder, I18n, langid};

@@ -47,7 +47,7 @@ struct ClipMaterials {
     retained: Option<RetainedMaterial>,
 }
 
-thread_local! {
+mue_core::local! {
     static CLIP_STACK: RefCell<Vec<ClipMask>> = const { RefCell::new(Vec::new()) };
     static CLIP_MATERIALS: RefCell<Vec<Option<ClipMaterials>>> = const { RefCell::new(Vec::new()) };
 }

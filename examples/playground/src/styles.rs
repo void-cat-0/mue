@@ -10,7 +10,7 @@ use std::f32::consts::TAU;
 
 const PAGE: &str = "Style declarations";
 
-thread_local! {
+mue::core::local! {
     static ANIMATION_TIME: Signal<f32> = Scope::null().run(|| signal(0.));
 }
 

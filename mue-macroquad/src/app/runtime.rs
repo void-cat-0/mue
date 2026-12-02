@@ -4,8 +4,9 @@ use std::{
     mem,
     rc::Rc,
     sync::atomic::{AtomicBool, Ordering},
-    thread::AccessError,
 };
+
+use mue_core::local::AccessError;
 
 use ordered_float::NotNan;
 use slotmap::SlotMap;
@@ -19,7 +20,7 @@ use crate::{
     node::{NodeId, NodeInner, text::FontState},
 };
 
-thread_local! {
+mue_core::local! {
     static RUNTIME: Runtime = Runtime::new();
 }
 

@@ -36,7 +36,7 @@ new_key_type! {
     pub(crate) struct ScopeId;
 }
 
-thread_local! {
+crate::local! {
     pub(crate) static CURRENT_SCOPE: RefCell<Scope> = RefCell::new(Scope::null());
 }
 

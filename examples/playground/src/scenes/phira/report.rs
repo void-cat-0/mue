@@ -41,7 +41,7 @@ const PLAYER: [(&str, &str); 6] = [
     ("report-other", "other"),
 ];
 
-thread_local! {
+mue::core::local! {
     static OPEN: Signal<Option<Target>> = Scope::null().run(|| signal(None));
 }
 

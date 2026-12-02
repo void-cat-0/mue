@@ -55,7 +55,7 @@ pub enum SoundCue {
 
 type Handler<T> = Rc<dyn Fn(T)>;
 
-thread_local! {
+mue_core::local! {
     static HAPTIC: RefCell<Option<Handler<HapticStyle>>> = const { RefCell::new(None) };
     static SOUND: RefCell<Option<Handler<SoundCue>>> = const { RefCell::new(None) };
 }

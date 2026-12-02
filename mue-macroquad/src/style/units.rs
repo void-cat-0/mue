@@ -37,7 +37,7 @@ pub const fn rem(value: f32) -> Size {
     Size::Rem(value)
 }
 
-thread_local! {
+mue_core::local! {
     static ROOT_FONT_SIZE: Signal<f32> = Scope::null().run(|| signal(FontSize::DEFAULT_PX));
 }
 

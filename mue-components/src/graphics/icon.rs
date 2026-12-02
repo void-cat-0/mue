@@ -94,7 +94,7 @@ impl IconSource {
     }
 }
 
-thread_local! {
+mue_core::local! {
     static REGISTRY: RefCell<Option<HashMap<Rc<str>, IconSource>>> = const { RefCell::new(None) };
 }
 

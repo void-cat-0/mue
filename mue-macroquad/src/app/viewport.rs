@@ -53,7 +53,7 @@ impl Viewport {
     }
 }
 
-thread_local! {
+mue_core::local! {
     static VIEWPORT: Signal<Viewport> = Scope::null().run(|| {
         Signal::new(Viewport {
             width: 0.0,

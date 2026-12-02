@@ -26,7 +26,7 @@ use super::hit_test::hit_test;
 /// Seconds after a touch during which mouse events are treated as emulated.
 const TOUCH_MOUSE_GRACE: f64 = 0.8;
 
-thread_local! {
+mue_core::local! {
     static HOVER_CAPABLE: Signal<bool> = Scope::null().run(|| {
         Signal::new(!cfg!(any(target_os = "android", target_os = "ios")))
     });

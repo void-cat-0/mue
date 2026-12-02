@@ -264,7 +264,7 @@ mod lengths {
     length!(Dimension, LengthPercentage, LengthPercentageAuto);
 }
 
-thread_local! {
+mue_core::local! {
     static DRIVERS: RefCell<Vec<Weak<dyn Driver>>> = RefCell::new(Vec::new());
 }
 

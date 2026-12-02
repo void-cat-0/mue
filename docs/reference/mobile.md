@@ -149,6 +149,25 @@ IME][text-input-reference] for input methods.
 The `Haptic` and `Sound` directives play feedback when a node is pressed,
 tapped, or long-pressed ([directives][conventions-reference]).
 
+## Thread-locals on Android
+
+Rust on Android stores every `std::thread_local!` static in its own POSIX
+key, and Android allows a process about 128 keys, some taken by the system.
+An app that passes the limit crashes the first time it touches one more.
+mue declares its own thread-locals with `mue::core::local!`, which takes the
+same syntax and puts all of them behind one key on Android (elsewhere it is
+`std::thread_local!`). Declare an app's thread-locals with it too:
+
+```
+use std::cell::Cell;
+
+mue::core::local! {
+    static TAPS: Cell<u32> = const { Cell::new(0) };
+}
+
+TAPS.set(TAPS.get() + 1);
+```
+
 ## Limitations
 
 - Only Windows has been tested interactively. The other platform bridges

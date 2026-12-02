@@ -25,7 +25,7 @@ impl Metrics {
     }
 }
 
-thread_local! {
+mue::core::local! {
     // Pages can be constructed in short-lived scopes; shared viewport state must outlive them.
     static METRICS: Signal<Metrics> = Scope::null().run(|| signal(Metrics::for_viewport(480., 800., 1.)));
     static COMPACT: ReadSignal<bool> = Scope::null().run(|| METRICS.with(|metrics| metrics.map(|m| m.compact)));

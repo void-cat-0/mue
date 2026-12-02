@@ -21,7 +21,7 @@ struct Player {
     volume: f32,
 }
 
-thread_local! {
+mue_core::local! {
     /// `None` until the first sound; `Some(None)` if the output failed to open.
     /// Never dropped: the output lives as long as the process, and closing
     /// the audio stream during thread-local destruction aborts on exit.

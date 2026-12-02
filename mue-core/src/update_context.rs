@@ -1,7 +1,7 @@
 //! Metadata carried by reactive updates, including deferred and computed updates.
 use std::{any::Any, cell::RefCell, rc::Rc};
 
-thread_local! {
+crate::local! {
     static CURRENT: RefCell<UpdateContext> = RefCell::default();
 }
 
@@ -88,7 +88,7 @@ mod tests {
                 assert_eq!(with_update_context(1u32, || 2), 2);
             }
         }
-        thread_local! {
+        crate::local! {
             static LATE: RefCell<Option<LateCleanup>> = const { RefCell::new(None) };
         }
         std::thread::spawn(|| {

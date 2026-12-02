@@ -54,7 +54,7 @@ new_key_type! {
     pub(crate) struct NodeId;
 }
 
-thread_local! {
+mue_core::local! {
     #[allow(clippy::vec_box)]
     static CONTEXT: RefCell<Vec<Box<NodeInner>>> = RefCell::default();
 }

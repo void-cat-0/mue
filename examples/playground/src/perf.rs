@@ -23,7 +23,7 @@ use std::{cell::RefCell, fmt::Write, rc::Rc};
 
 const PAGE: &str = "Performance";
 
-thread_local! {
+mue::core::local! {
     static HUD: Signal<bool> = Scope::null().run(|| signal(false));
     static SAMPLE: Signal<FrameStats> = Scope::null().run(|| signal(FrameStats::default()));
     static REPORT: Signal<Rc<str>> = Scope::null().run(|| signal(Rc::from("")));
@@ -81,7 +81,7 @@ impl Sum {
     }
 }
 
-thread_local! {
+mue::core::local! {
     static RUNNING: RefCell<Sum> = RefCell::new(Sum::default());
     /// A page whose screenshot is due after the next frame is drawn.
     static SHOT_DUE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };

@@ -274,7 +274,7 @@ impl InputSource {
     }
 }
 
-thread_local! {
+mue_core::local! {
     static INPUT: RefCell<Option<InputSource>> = const { RefCell::new(None) };
     static PUMP_ALIVE: Cell<bool> = const { Cell::new(false) };
 }

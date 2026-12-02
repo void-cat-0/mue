@@ -85,7 +85,7 @@ fn mod_about(k: usize) -> Prop<Rc<str>> {
     t("song", ABOUT[k])
 }
 
-thread_local! {
+mue::core::local! {
     static OPEN: Signal<Option<Open>> = Scope::null().run(|| signal(None));
     /// The side panel, when it opened or started closing, and whether closing.
     static SIDE: Signal<Option<(Side, f32, bool)>> = Scope::null().run(|| signal(None));

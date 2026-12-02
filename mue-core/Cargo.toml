@@ -22,3 +22,6 @@ taffy = { workspace = true, optional = true }
 
 [dev-dependencies]
 futures-channel = "0.3.34"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(mue_shared_tls)'] }

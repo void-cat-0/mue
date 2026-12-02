@@ -258,7 +258,7 @@ impl PointerGestureState {
 
 type PointerDownObserver = Rc<RefCell<dyn FnMut(Vector, &IndexSet<NodeRef>)>>;
 
-thread_local! {
+mue_core::local! {
     static DOWN_OBSERVERS: RefCell<Vec<(u64, PointerDownObserver)>> =
         const { RefCell::new(Vec::new()) };
     static DOWN_OBSERVER_ID: Cell<u64> = const { Cell::new(0) };

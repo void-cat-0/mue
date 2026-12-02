@@ -90,7 +90,7 @@ impl PartialEq for Entry {
     }
 }
 
-thread_local! {
+mue_core::local! {
     static TOASTS: Signal<Rc<[Rc<Entry>]>> = Scope::null().run(|| signal(Rc::from([])));
     static NEXT_ID: Cell<u64> = const { Cell::new(0) };
 }

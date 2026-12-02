@@ -17,7 +17,7 @@ const PADDING: i32 = 1;
 /// texture and batch into the same draw calls.
 const WHITE_BLOCK: i32 = 4;
 
-thread_local! {
+mue_core::local! {
     /// Page 0's texture once its white block is uploaded.
     static SOLID: std::cell::RefCell<Option<SharedTexture>> = const { std::cell::RefCell::new(None) };
 }

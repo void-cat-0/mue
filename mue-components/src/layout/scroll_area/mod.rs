@@ -21,7 +21,7 @@ use mue_macroquad::{
     style::{Style, Styleable, StyleableExt},
 };
 
-thread_local! {
+mue_core::local! {
     /// Mounted scroll areas, so only the innermost one reveals a field.
     static SCROLL_AREAS: std::cell::RefCell<Vec<NodeHandle>> = const { std::cell::RefCell::new(Vec::new()) };
 }

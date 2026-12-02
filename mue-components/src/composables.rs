@@ -211,7 +211,7 @@ pub enum ColorMode {
     System,
 }
 
-thread_local! {
+mue_core::local! {
     static COLOR_MODE: Signal<ColorMode> =
         mue_core::scope::Scope::null().run(|| Signal::new(ColorMode::System));
     static SYSTEM_SCHEME: Signal<ColorScheme> =
@@ -263,7 +263,7 @@ impl ColorModeState {
     }
 }
 
-thread_local! {
+mue_core::local! {
     /// The resolved scheme, shared by every caller: components read it to
     /// pick their colors, and one derived value is enough for all of them.
     static SCHEME: ReadSignal<ColorScheme> = mue_core::scope::Scope::null().run(|| {

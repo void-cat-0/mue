@@ -288,7 +288,7 @@ void main() {
 }
 "#;
 
-thread_local! {
+mue_core::local! {
     static SHADOW_MATERIALS: std::cell::RefCell<Vec<Option<UiMaterial>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 

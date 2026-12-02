@@ -19,7 +19,7 @@ use mue_macroquad::{
 
 type Action = Rc<RefCell<dyn FnMut()>>;
 
-thread_local! {
+mue_core::local! {
     /// The item currently swiped open; opening another closes it.
     static OPEN: RefCell<Weak<Cell<f32>>> = const { RefCell::new(Weak::new()) };
 }

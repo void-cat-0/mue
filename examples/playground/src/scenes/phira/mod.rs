@@ -161,7 +161,7 @@ macro_rules! asset {
     };
 }
 
-thread_local! {
+mue::core::local! {
     static ICONS: Rc<Icons> = Rc::new(Icons {
         back: asset!("back.png"),
         play: asset!("resume.png"),
@@ -214,7 +214,7 @@ pub fn glyph(texture: &SharedTexture, side: f32, tint: Brush) -> Node {
 
 // Animation.
 
-thread_local! {
+mue::core::local! {
     /// Seconds since the scene opened, written only while an animation runs.
     static CLOCK: Signal<f32> = Scope::null().run(|| signal(0.));
     static NOW: Cell<f32> = const { Cell::new(0.) };
@@ -369,7 +369,7 @@ impl Shell {
     }
 }
 
-thread_local! {
+mue::core::local! {
     static SHELL: Shell = Scope::null().run(|| Shell {
         stack: signal(vec![Page::Home]),
         leaving: signal(None),

@@ -57,7 +57,7 @@ struct State {
     translators: RefCell<HashMap<&'static str, Translator>>,
 }
 
-thread_local! {
+mue::core::local! {
     static STATE: Rc<State> = Rc::new(build());
 }
 

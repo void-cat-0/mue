@@ -157,7 +157,7 @@ struct Tracking {
     seen: Instant,
     resident: bool,
 }
-thread_local! {
+mue_core::local! {
     static NEXT_STATE: Cell<u64> = const { Cell::new(0) };
 }
 impl Default for ShadowMaskState {
@@ -671,7 +671,7 @@ struct Pool {
     last_attempt: Option<Instant>,
     stats: ShadowMaskCacheStats,
 }
-thread_local! {
+mue_core::local! {
     static POOL: RefCell<Pool> = RefCell::default();
     static SUPPORTED: OnceCell<bool> = const { OnceCell::new() };
 }

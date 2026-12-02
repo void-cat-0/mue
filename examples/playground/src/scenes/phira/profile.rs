@@ -29,7 +29,7 @@ use mue_macroquad::{
 };
 use std::{collections::HashMap, rc::Rc};
 
-thread_local! {
+mue::core::local! {
     /// The player on the profile page.
     static TARGET: Signal<Option<i32>> = Scope::null().run(|| signal(None));
 }

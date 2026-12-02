@@ -14,7 +14,7 @@ const PAGE: &str = "Feedback & directives";
 /// The save shortcut as the platform writes it.
 const SAVE_KEYS: &str = if cfg!(any(target_os = "macos", target_os = "ios")) { "Cmd+S" } else { "Ctrl+S" };
 
-thread_local! {
+mue::core::local! {
     static HAPTICS_ON: Signal<bool> = Scope::null().run(|| signal(true));
 }
 
