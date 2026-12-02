@@ -452,6 +452,12 @@ fn badges_card() -> Node {
             caption("Closable tags"),
             closable,
             row((button("Restore tags").size(ControlSize::Xs).variant(ButtonVariant::Outline).on_activate(reset),)),
+            caption("Tags input"),
+            tags_input(signal(vec![Rc::<str>::from("rust"), Rc::from("ui")]))
+                .placeholder("Add a tag, Enter or comma")
+                .suggestions(["gpu", "layout", "text", "animation"])
+                .palette(Palette::Teal)
+                .max(8),
         )),
     )
 }

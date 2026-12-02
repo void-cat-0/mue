@@ -19,6 +19,7 @@ mod stat;
 mod switch;
 mod tabs;
 mod tag;
+mod tags_input;
 mod timeline;
 mod tooltip;
 
@@ -43,5 +44,6 @@ pub use stat::*;
 pub use switch::*;
 pub use tabs::*;
 pub use tag::*;
+pub use tags_input::*;
 pub use timeline::*;
 pub use tooltip::*;

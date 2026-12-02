@@ -94,6 +94,7 @@ and the controls grow with the text.
 | --- | --- |
 | `badge(label)` | `variant(BadgeVariant::Solid \| Subtle \| Outline)`, `palette`; uppercase text |
 | `tag(label)` | `variant`, `palette`, `size`, `left_icon`; `on_close` adds a close button |
+| `tags_input(model)` | Chakra's tags input over a `Signal<Vec<Rc<str>>>`: the tags wrap inside the field with close buttons before the text being typed. Enter or a comma adds the text (pasting `a, b` adds both), Backspace in the empty field removes the last tag, and duplicates are ignored regardless of case. `placeholder`, `suggestions(list)` (offered under the field, narrowed by what is typed), `max(n)`, `palette`, `size`, `disabled` |
 | `avatar()` | `name` (initials on a color derived from the name), `src(texture)`, `size(AvatarSize::Xs..Xxl)`, `badge(Palette)` |
 | `stat(label, value)` | A small label over a large figure; `help(text)`, `change(StatChange::Increase \| Decrease, amount)` adds a green or red arrow |
 | `kbd(label)` | A key cap in a bold monospace font, for shortcuts |
