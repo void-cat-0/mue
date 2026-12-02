@@ -238,10 +238,45 @@ void main() {
 }
 "#;
 
+/// The blur passes' vertex shader: [`UI_VERTEX`](crate::paint::material::UI_VERTEX)
+/// with full-precision texture coordinates (a low-precision varying steps
+/// visibly across a large blurred region on phones).
+const BLUR_VERTEX: &str = r#"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+
+varying highp vec2 v_uv;
+
+uniform mat4 Model;
+uniform mat4 Projection;
+
+void main() {
+    gl_Position = Projection * Model * vec4(position, 1.0);
+    v_uv = texcoord;
+}
+"#;
+
+// Four bilinear taps at the corners of a destination texel, each averaging
+// a 2 x 2 block: a box filter over the source pixels that texel covers.
+const DOWNSAMPLE: &str = r#"#version 100
+precision highp float;
+varying highp vec2 v_uv;
+uniform sampler2D Texture;
+uniform vec2 u_step;
+
+void main() {
+    vec4 sum = texture2D(Texture, v_uv + vec2(-u_step.x, -u_step.y));
+    sum += texture2D(Texture, v_uv + vec2(u_step.x, -u_step.y));
+    sum += texture2D(Texture, v_uv + vec2(-u_step.x, u_step.y));
+    sum += texture2D(Texture, v_uv + vec2(u_step.x, u_step.y));
+    gl_FragColor = sum * 0.25;
+}
+"#;
+
 // Nine-tap separable kernel; offsets are multiplied by u_step.
 const BLUR: &str = r#"#version 100
-precision mediump float;
-varying lowp vec2 v_uv;
+precision highp float;
+varying highp vec2 v_uv;
 uniform sampler2D Texture;
 uniform vec2 u_step;
 
@@ -263,6 +298,7 @@ struct Materials {
     composite: UiMaterial,
     backdrop: UiMaterial,
     blur: macroquad::material::Material,
+    downsample: macroquad::material::Material,
 }
 
 fn with_materials<R>(f: impl FnOnce(&Materials) -> R) -> R {
@@ -288,7 +324,7 @@ fn with_materials<R>(f: impl FnOnce(&Materials) -> R) -> R {
             // Blur passes overwrite their target, so they use no blending.
             blur: macroquad::material::load_material(
                 macroquad::miniquad::ShaderSource::Glsl {
-                    vertex: crate::paint::material::UI_VERTEX,
+                    vertex: BLUR_VERTEX,
                     fragment: BLUR,
                 },
                 macroquad::material::MaterialParams {
@@ -297,6 +333,17 @@ fn with_materials<R>(f: impl FnOnce(&Materials) -> R) -> R {
                 },
             )
             .expect("blur material"),
+            downsample: macroquad::material::load_material(
+                macroquad::miniquad::ShaderSource::Glsl {
+                    vertex: BLUR_VERTEX,
+                    fragment: DOWNSAMPLE,
+                },
+                macroquad::material::MaterialParams {
+                    uniforms: vec![UniformDesc::new("u_step", UniformType::Float2)],
+                    ..Default::default()
+                },
+            )
+            .expect("downsample material"),
         });
         f(materials)
     })
@@ -414,34 +461,46 @@ fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
     let outer_origin = crate::paint::target_origin();
     let state = RenderStateGuard::enter();
     push_camera_state();
-    let pass = |target: &RenderTarget, input: &Texture2D, input_rect: Rect, step: Vec2| {
+    let pass = |down: bool, target: &RenderTarget, input: &Texture2D, input_rect: Rect, step: Vec2| {
         set_camera(&layer_camera(target, rect));
         reset_draw_state();
         with_materials(|materials| {
-            materials.blur.set_uniform("u_step", step);
-            macroquad::material::gl_use_material(&materials.blur);
+            let material = if down { &materials.downsample } else { &materials.blur };
+            material.set_uniform("u_step", step);
+            macroquad::material::gl_use_material(material);
         });
         draw_layer_quad(input, input_rect);
         unsafe { get_internal_gl() }.flush();
         macroquad::material::gl_use_default_material();
     };
     crate::paint::set_target_origin((0., 0.));
-    // Four taps on each side cover the radius. Steps are in texture
-    // coordinates of each input, measured in full-resolution pixels, so both
-    // axes reach the same distance whatever resolution the passes run at.
-    let tap = (radius_px / 4.).max(1.);
-    pass(
-        &first,
-        &source.target.texture,
-        source.rect,
-        Vec2::new(tap / (source.rect.w * dpi), 0.),
-    );
-    pass(
-        &second,
-        &first.texture,
-        rect,
-        Vec2::new(0., tap / (rect.h * dpi)),
-    );
+    // At a reduced resolution, box-filter the source down first: sampled
+    // straight from full resolution with wide steps, the blur would alias
+    // into visible copies and blocks.
+    let low_px = rect.w * dpi * scale;
+    let low_py = rect.h * dpi * scale;
+    let (input, input_rect, input_px) = if scale < 1. && !old {
+        let reach = 0.25 / scale;
+        pass(
+            true,
+            &second,
+            &source.target.texture,
+            source.rect,
+            Vec2::new(reach / (source.rect.w * dpi), reach / (source.rect.h * dpi)),
+        );
+        (&second.texture, rect, Vec2::new(low_px, low_py))
+    } else {
+        (
+            &source.target.texture,
+            source.rect,
+            Vec2::new(source.rect.w * dpi, source.rect.h * dpi),
+        )
+    };
+    // Four taps on each side cover the radius, in pixels of the pass's
+    // resolution, so both axes reach the same distance.
+    let tap = (radius_px * scale / 4.).max(1.);
+    pass(false, &first, input, input_rect, Vec2::new(tap / input_px.x, 0.));
+    pass(false, &second, &first.texture, rect, Vec2::new(0., tap / low_py));
     crate::paint::set_target_origin(outer_origin);
     pop_camera_state();
     drop(state);
