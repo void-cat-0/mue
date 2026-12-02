@@ -70,14 +70,27 @@ impl Wave {
 
 /// Ripple the node being built in `color` (usually its text color) while
 /// `enabled` holds. Call inside the node's `finish` closure after its
-/// layout is set up (`use_container` or `use_layout`); the ripple is
-/// clipped to the node's corner radius.
+/// layout is set up (`use_layout`); the ripple is clipped to the node's
+/// corner radius. `use_container` and `use_background` take the radius
+/// out of the style: with them, read it first with
+/// [`declared_corner_radii`](mue_macroquad::paint::declared_corner_radii)
+/// and call [`use_ripple_with_radii`].
 pub fn use_ripple(style: &mut Style, color: impl Into<Prop<Brush>>, enabled: impl Into<Prop<bool>>) {
+    let radii = mue_macroquad::paint::declared_corner_radii(style);
+    use_ripple_with_radii(style, radii, color, enabled);
+}
+
+/// [`use_ripple`] clipped to `radii`, read before the background took them.
+pub fn use_ripple_with_radii(
+    style: &mut Style,
+    radii: Prop<mue_macroquad::math::CornerRadii>,
+    color: impl Into<Prop<Brush>>,
+    enabled: impl Into<Prop<bool>>,
+) {
     let color = color.into();
     let enabled = enabled.into();
     let waves: Rc<RefCell<Vec<Wave>>> = Rc::default();
     let rect = use_rect();
-    let radii = mue_macroquad::paint::declared_corner_radii(style);
     let paint = use_paint(style);
     style.on_pointer_event.append({
         let waves = waves.clone();
@@ -111,7 +124,9 @@ pub fn use_ripple(style: &mut Style, color: impl Into<Prop<Brush>>, enabled: imp
             waves.retain(|wave| !wave.done());
         }
     });
-    style.on_render.append(move |_| {
+    // Over the children, as Material's ink: an opaque cover or image in
+    // the surface would hide it otherwise.
+    mue_macroquad::node::on_after_children(move |_| {
         let waves = waves.borrow();
         if waves.is_empty() {
             return;
@@ -183,8 +198,10 @@ impl BuildNode for RippleSurface {
             let color = color
                 .or_else(|| style.declared_color())
                 .unwrap_or(Prop::Static(Brush::Solid(Color::WHITE)));
+            // The background takes the radius: read it first.
+            let radii = mue_macroquad::paint::declared_corner_radii(style);
             use_container(style);
-            use_ripple(style, color, true);
+            use_ripple_with_radii(style, radii, color, true);
         })
     }
 }

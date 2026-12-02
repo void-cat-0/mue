@@ -450,10 +450,12 @@ impl BuildNode for ButtonBuilder {
                 });
             }
             mue_macroquad::node::set_children(children.into_children());
+            // The background takes the radius: read it for the ripple first.
+            let radii = mue_macroquad::paint::declared_corner_radii(style);
             use_container(style);
             // After the layout exists: the ripple reads the node's rect.
             if ripple && !link {
-                crate::motion::ripple::use_ripple(style, foreground, computed(move |_| !inactive()));
+                crate::motion::ripple::use_ripple_with_radii(style, radii, foreground, computed(move |_| !inactive()));
             }
         })
     }
