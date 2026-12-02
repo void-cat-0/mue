@@ -1122,8 +1122,7 @@ impl ShapesBuilder<'_> {
                     let py = rect.h * v;
                     let left = corner_inset(radii.top_left, radii.bottom_left, py, rect.h);
                     let right = corner_inset(radii.top_right, radii.bottom_right, py, rect.h);
-                    for x in x0..=x1 {
-                        let u = xs[x];
+                    for &u in &xs[x0..=x1] {
                         let point = vec2(rect.x + left + (rect.w - left - right) * u, rect.y + py);
                         let vertex = if let Some(uv) = uv {
                             texture_vertex(
