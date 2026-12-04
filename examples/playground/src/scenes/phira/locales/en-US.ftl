@@ -22,6 +22,17 @@ chart-count = { $count ->
    *[other] { $count } charts
 }
 info = Info
+picked = picked
+pick-all = Select all
+pick-tags = Add tags
+pick-tags-apply = Add to charts
+pick-collection = Add to collection
+pick-delete-title = Delete from this device
+pick-delete-note = Removes them from this device
+pick-delete = Delete { $count ->
+    [one] 1 chart
+   *[other] { $count } charts
+}
 ldb-global = Global
 ldb-following = Following
 credits = Credits

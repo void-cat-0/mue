@@ -110,6 +110,10 @@ struct Library {
     /// When each tab's cards were last (re)shown, for their rise.
     shown: Signal<[f32; 5]>,
     show: Show,
+    /// The local charts picked for a batch action (long press a card).
+    picked: Signal<Vec<i32>>,
+    /// Local charts removed from this device in this session.
+    removed: Signal<Vec<i32>>,
 }
 
 impl Library {
@@ -146,6 +150,20 @@ impl Library {
         self.favorites_only.set(false);
     }
 
+    /// Whether charts are being picked for a batch action. Tracked.
+    fn picking(self) -> bool {
+        !self.picked.get_clone().is_empty()
+    }
+
+    fn toggle_pick(self, id: i32) {
+        self.picked.update(|picked| match picked.iter().position(|p| *p == id) {
+            Some(at) => {
+                picked.remove(at);
+            }
+            None => picked.push(id),
+        });
+    }
+
     /// Whether a chart passes the filters.
     fn passes(self, chart: &Chart) -> bool {
         let classes: Vec<bool> = self.classes.iter().map(|c| c.get()).collect();
@@ -163,8 +181,10 @@ impl Library {
 fn local_list(library: Library) -> ReadSignal<Rc<[Rc<Chart>]>> {
     computed(move |_| {
         let query = library.query.get_clone().to_lowercase();
+        let removed = library.removed.get_clone();
         let mut list: Vec<Rc<Chart>> = local_charts()
             .iter()
+            .filter(|chart| !removed.contains(&chart.id))
             .filter(|chart| {
                 let text = query.is_empty()
                     || chart.name.to_lowercase().contains(&query)
@@ -314,6 +334,10 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
     });
     let opened = song::card_opacity(chart.id);
     let id = chart.id;
+    // Picking: long press a local card to start, then taps pick.
+    let local = tab == 0;
+    let picking = computed(move |_| local && library.picking());
+    let picked = computed(move |_| library.picked.get_clone().contains(&id));
     let mine = computed(move |_| if show.best.get() { data::best(id) } else { None });
     let open_chart = chart.clone();
     let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
@@ -329,8 +353,15 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
                 opacity: {opened};
             })
             .on_activate(move || {
-                if let Some(rect) = handle.rect() {
+                if picking.get_untracked() {
+                    library.toggle_pick(id);
+                } else if let Some(rect) = handle.rect() {
                     song::open(open_chart.clone(), rect);
+                }
+            })
+            .on_long_press(move |_: &()| {
+                if local && !picking.get_untracked() {
+                    library.toggle_pick(id);
                 }
             })
             .children((
@@ -348,12 +379,13 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
                         ],
                     )),
                 clear_strip(chart.id, 0.008),
+                pick_mark(picking, picked),
                 // Top row: state and level.
                 flexbox()
                     .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
                     .style(style! { left: {u(0.018)}; right: {u(0.012)}; top: {u(0.012)}; })
                     .children((
-                        flexbox().style(style! { display: {visible(show.state)}; }).children(state),
+                        flexbox().style(style! { display: {visible(show.state)}; }).opacity(picking.map(|p| if p { 0. } else { 1. })).style(style! { transition: 200ms ease-out; }).children(state),
                         flexbox().style(style! { flex: 1; }),
                         level_pill(&chart, 0.36, false),
                     )),
@@ -398,12 +430,40 @@ fn frame(content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> No
     flexbox()
         .style(style! {
             padding: {(u(0.013),)};
+            flex-shrink: 0;
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
         })
         .width(u(1.65 / 4.))
         .height(u(CARD_H))
         .children(content.into_node())
+        .into_node()
+}
+
+/// While picking, a ring on every card that fills with a check on the
+/// picked ones, and a white edge around them; both fade.
+fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
+    let on = super::Anim::new(0.);
+    let full = super::Anim::new(0.);
+    watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.2));
+    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.16));
+    let shown = computed(move |_| on.get());
+    let fill = computed(move |_| full.get());
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; border-radius: {u(0.008)}; })
+        .outline(fill.map(|f| Size::Px(2.5 * f)), paper(1.), Size::Px(-2.5))
+        .background(fill.map(|f| super::dim(0.25 * f)))
+        .opacity(shown)
+        .children(
+            flexbox()
+                .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
+                .style(style! { left: {u(0.016)}; top: {u(0.01)}; })
+                .width(u(0.044))
+                .height(u(0.044))
+                .background(fill.map(|f| paper(f)))
+                .outline(Size::Px(2.), paper(0.9), Size::Px(-2.))
+                .children(icon("check", 0.026, fill.map(|f| Brush::Solid(Color::new(0.16, 0.17, 0.2, f))))),
+        )
         .into_node()
 }
 
@@ -434,23 +494,71 @@ fn skeleton_card() -> Node {
 }
 
 /// how many charts match, and (online) the page.
-fn filter_row(library: Library, count: ReadSignal<Option<u64>>) -> Node {
+/// `content` in a box whose width grows from nothing to the content's
+/// own width while `on` (and shrinks back), clipping it, so what follows
+/// in the row glides along instead of jumping.
+fn reveal_x(on: ReadSignal<bool>, height: f32, content: Node) -> Node {
+    let p = super::Anim::new(if on.get_untracked() { 1. } else { 0. });
+    watch(on, move |on| p.go(if on.get() { 1. } else { 0. }, 0.28));
+    let inner = NodeHandle::new();
+    let natural = signal(0_f32);
+    let shown = computed(move |_| p.get());
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; })
+        .height(u(height))
+        .width(computed(move |_| Size::Px(natural.get() * shown.get())))
+        .opacity(shown)
+        .on_update(move |_: &f32| {
+            if let Some(rect) = inner.rect()
+                && (rect.w - natural.get_untracked()).abs() > 0.5
+            {
+                natural.set(rect.w);
+            }
+        })
+        .children(
+            flexbox()
+                .node_handle(inner)
+                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; flex-direction: row; align-items: center; })
+                .children(content),
+        )
+        .into_node()
+}
+
+/// The row over the cards: the quick filters with the count, or, while
+/// picking charts, the batch actions. It collapses when it has nothing to
+/// show, and the two cross-fade as picking starts and ends.
+fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) -> Node {
     let show = library.show;
     let levels = CLASSES
         .iter()
         .enumerate()
         .map(|(k, class)| chip(*class, library.classes[k], Some(class_color(class))))
         .collect::<Vec<_>>();
-    let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
-    flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.024), u(0.016), u(0.004), u(0.024))}; height: {u(0.1)}; })
+    let picking = computed(move |_| library.tab.get() == 0 && library.picking());
+    let quick = computed(move |_| show.quick_levels.get() || show.quick_progress.get());
+    let open = super::Anim::new(if quick.get_untracked() { 1. } else { 0. });
+    let mode = super::Anim::new(0.);
+    watch(computed(move |_| quick.get() || picking.get()), move |any| open.go(if any.get() { 1. } else { 0. }, 0.3));
+    watch(picking, move |p| mode.go(if p.get() { 1. } else { 0. }, 0.26));
+    let height = computed(move |_| open.get());
+    let to_bar = computed(move |_| mode.get());
+    let filters = flexbox()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
+        .style(style! { padding-left: {u(0.024)}; padding-right: {u(0.024)}; padding-top: {u(0.016)}; })
+        .height(u(0.1))
+        .opacity(to_bar.map(|m| 1. - m))
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), u(-0.03 * m))])))
+        .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
         .children((
-            flexbox().style(style! { flex-direction: row; display: {visible(show.quick_levels)}; }).style(style! { gap: {u(0.008)}; }).children(levels),
-            flexbox().style(style! { flex-direction: row; display: {visible(show.quick_progress)}; }).style(style! { gap: {u(0.008)}; }).children((
-                chip(d("not-played"), library.not_played, None),
-                chip(d("no-fc"), library.not_fc, None),
-            )),
+            reveal_x(*show.quick_levels, 0.055, flexbox().style(style! { flex-direction: row; padding-right: {u(0.012)}; }).gap(u(0.008)).children(levels).into_node()),
+            reveal_x(
+                *show.quick_progress,
+                0.055,
+                flexbox().style(style! { flex-direction: row; }).gap(u(0.008)).children((
+                    chip(d("not-played"), library.not_played, None),
+                    chip(d("no-fc"), library.not_fc, None),
+                )).into_node(),
+            ),
             flexbox().style(style! { flex: 1; }),
             label(
                 tf("demo", "chart-count", move || {
@@ -462,7 +570,179 @@ fn filter_row(library: Library, count: ReadSignal<Option<u64>>) -> Node {
             )
             .color(ink(0.6))
             .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
+        ));
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; })
+        .height(height.map(|h| u(0.1 * h)))
+        .children((filters, batch_bar(library, picking, to_bar, actions)))
+        .into_node()
+}
+
+/// The dialogs a batch action opens.
+#[derive(Clone, Copy)]
+struct Batch {
+    tags: Signal<bool>,
+    collection: Signal<bool>,
+    delete: Signal<bool>,
+}
+
+/// While picking: how many are picked, Select all, and the batch actions.
+fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32>, actions: Batch) -> Node {
+    let count = computed(move |_| library.picked.get_clone().len());
+    let button = |name: &'static str, text: Prop<Rc<str>>, tint: Option<Color>, run: Box<dyn Fn()>| {
+        let ink_color = tint.map_or(ink(0.92), Brush::Solid);
+        card()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: {u(0.008)}; padding-left: {u(0.016)}; padding-right: {u(0.018)}; })
+            .height(u(0.055))
+            .background(tint.map_or(Brush::Solid(Color::new(1., 1., 1., 0.07)), |c| Brush::Solid(Color { a: 0.16, ..c })))
+            .on_activate(move || run())
+            .children((icon(name, 0.024, ink_color.clone()), label(text, 0.4).color(ink_color)))
+            .into_node()
+    };
+    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
+    flexbox()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
+        .style(style! { padding-left: {u(0.016)}; padding-right: {u(0.024)}; padding-top: {u(0.016)}; gap: {u(0.01)}; })
+        .height(u(0.1))
+        .opacity(to_bar)
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), u(0.03 * (1. - m)))])))
+        .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+        .children((
+            card()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                .width(u(0.055))
+                .height(u(0.055))
+                .on_activate(move || library.picked.set(Vec::new()))
+                .children(icon("close", 0.026, ink(0.9))),
+            super::digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 0.5),
+            label(d("picked"), 0.42).color(ink(0.65)),
+            flexbox().style(style! { flex: 1; }),
+            button("check", d("pick-all"), None, Box::new(move || {
+                let all: Vec<i32> = untracked(|| local_list(library).get_clone()).iter().map(|c| c.id).collect();
+                library.picked.set(all);
+            })),
+            button("star", t("common", "favorites"), None, Box::new(move || {
+                let picked = library.picked.get_clone_untracked();
+                library.favorites.update(|favorites| {
+                    let all_in = picked.iter().all(|id| favorites.contains(id));
+                    favorites.retain(|id| !picked.contains(id));
+                    if !all_in {
+                        favorites.extend(picked.iter().copied());
+                    }
+                });
+                library.picked.set(Vec::new());
+            })),
+            button("plus", d("pick-tags"), None, Box::new(move || actions.tags.set(true))),
+            button("music", d("pick-collection"), None, Box::new(move || actions.collection.set(true))),
+            button("upload", t("respack", "export"), None, Box::new(move || {
+                let n = library.picked.get_clone_untracked().len();
+                super::note_done(format!("{} · {n}", super::i18n::now("respack", "export")));
+                library.picked.set(Vec::new());
+            })),
+            button("close", t("common", "delete"), Some(red), Box::new(move || actions.delete.set(true))),
         ))
+        .into_node()
+}
+
+/// The batch dialogs: tags to add to every picked chart, a collection to
+/// add them to, and deleting them from this device.
+fn batch_dialogs(library: Library, actions: Batch) -> Node {
+    let tags = signal(Vec::<Rc<str>>::new());
+    let tag_dialog = super::widgets::modal(*actions.tags, 0.9, "plus", d("pick-tags"), move || actions.tags.set(false), move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.02))
+            .children((
+                tags_input(tags)
+                    .placeholder(t("tags", "edit"))
+                    .max(12)
+                    .size(mue_components::system::ControlSize::Lg)
+                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: {u(0.01)}; min-height: {u(0.085)}; }),
+                super::widgets::primary(d("pick-tags-apply"), tags.map(|t| !t.is_empty()), computed(|_| false), move || {
+                    let added = tags.get_clone_untracked();
+                    let picked = library.picked.get_clone_untracked();
+                    for chart in local_charts().iter().filter(|c| picked.contains(&c.id)) {
+                        let mut edited = (**chart).clone();
+                        let mut all: Vec<Rc<str>> = edited.tags.to_vec();
+                        for tag in &added {
+                            if !all.contains(tag) {
+                                all.push(tag.clone());
+                            }
+                        }
+                        edited.tags = all.into();
+                        data::edit(Rc::new(edited));
+                    }
+                    super::note_done(super::i18n::now("song", "edit-saved"));
+                    tags.set(Vec::new());
+                    actions.tags.set(false);
+                    library.picked.set(Vec::new());
+                }),
+            ))
+            .into_node()
+    });
+    // Collections are mocked: Phira keeps them online.
+    const MINE: [(&str, u32); 3] = [("Late-night stream", 14), ("Ranked practice", 32), ("Sightread queue", 7)];
+    let collection_dialog = super::widgets::modal(*actions.collection, 0.8, "music", d("pick-collection"), move || actions.collection.set(false), move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.008))
+            .children(
+                MINE.iter()
+                    .map(|&(name, n)| {
+                        card()
+                            .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
+                            .style(style! { gap: {u(0.016)}; padding-left: {u(0.02)}; padding-right: {u(0.02)}; })
+                            .height(u(0.085))
+                            .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
+                            .on_activate(move || {
+                                let added = library.picked.get_clone_untracked().len();
+                                super::note_done(format!("{name} · +{added}"));
+                                actions.collection.set(false);
+                                library.picked.set(Vec::new());
+                            })
+                            .children((
+                                icon("music", 0.028, ink(0.7)),
+                                label(name, 0.46).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                                super::digits(Rc::<str>::from(n.to_string()), 0.4).color(ink(0.5)),
+                            ))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .into_node()
+    });
+    let count = computed(move |_| library.picked.get_clone().len() as i64);
+    let delete_dialog = super::widgets::modal(*actions.delete, 0.8, "close", d("pick-delete-title"), move || actions.delete.set(false), move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.024))
+            .children((
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; })
+                    .gap(u(0.012))
+                    .children((glyph(&super::icons().warn, 0.03, ink(0.7)), label(d("pick-delete-note"), 0.44).color(ink(0.75)))),
+                super::widgets::primary(
+                    tf("demo", "pick-delete", move || {
+                        let mut args = mue_i18n::FluentArgs::new();
+                        args.set("count", count.get());
+                        args
+                    }),
+                    computed(|_| true),
+                    computed(|_| false),
+                    move || {
+                        let picked = library.picked.get_clone_untracked();
+                        library.removed.update(|removed| removed.extend(picked));
+                        actions.delete.set(false);
+                        library.picked.set(Vec::new());
+                    },
+                ),
+            ))
+            .into_node()
+    });
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((tag_dialog, collection_dialog, delete_dialog))
         .into_node()
 }
 
@@ -472,6 +752,22 @@ fn cards(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Chi
         |(order, chart)| (*order, chart.id),
         move |(order, chart)| chart_card(library, tab, chart.clone(), *order),
     )
+}
+
+/// The local cards: those a filter or a deletion takes away fade out
+/// while the rest slide into their new places.
+fn local_cards(library: Library, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Node {
+    transition_group(
+        list.map(|list| list.iter().cloned().enumerate().collect::<Rc<[(usize, Rc<Chart>)]>>()),
+        |(_, chart)| chart.id,
+        move |(order, chart)| chart_card(library, 0, chart.clone(), *order),
+    )
+    .animation(PresenceAnimation::fade().scale(0.92))
+    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+    .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
+    .animate_height(false)
+    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(u(0.01),)}; })
+    .into_node()
 }
 
 /// Nothing matches: clear the filters.
@@ -497,7 +793,7 @@ fn grid(library: Library, tab: usize) -> Node {
             .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
             .children((
                 flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
-                    fade_scroll().style(style! { position: absolute; inset: 0px; }).children(wrap().children(cards(library, tab, list))),
+                    fade_scroll().style(style! { position: absolute; inset: 0px; }).children(local_cards(library, list)),
                     when(is_empty, move || empty(library)),
                 )),
             ))
@@ -772,6 +1068,8 @@ pub fn view() -> Node {
         pages: std::array::from_fn(|_| signal(0)),
         totals: std::array::from_fn(|_| signal(0)),
         shown: signal([now(); 5]),
+        picked: signal(Vec::new()),
+        removed: signal(Vec::new()),
         show: Show {
             state: signal(true),
             composer: signal(true),
@@ -796,6 +1094,9 @@ pub fn view() -> Node {
             library.restart(selected.get_untracked());
         }
     });
+    // Picking ends when the tab or the page changes.
+    watch(*selected, move |_| library.picked.set(Vec::new()));
+    let batch = Batch { tags: signal(false), collection: signal(false), delete: signal(false) };
     let tabs = vec![
         t("library", "local"),
         t("common", "chart-ranked"),
@@ -806,8 +1107,9 @@ pub fn view() -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count)), move |tab| grid(library, tab))),
+            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count, batch)), move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),
+            batch_dialogs(library, batch),
         ))
         .into_node()
 }
