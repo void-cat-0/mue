@@ -320,28 +320,95 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
         .into_node()
 }
 
-/// A choice among `options`: the chosen one in the white style.
+/// A choice among `options`: a white highlight slides to the chosen one,
+/// and each label darkens as the highlight covers it.
 pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>, value: Signal<T>, size: f32) -> Node {
+    let row = NodeHandle::new();
+    let handles: Rc<[NodeHandle]> = options.iter().map(|_| NodeHandle::new()).collect();
+    let values: Rc<[T]> = options.iter().map(|(_, v)| *v).collect();
+    let x = super::Anim::new(0.);
+    let w = super::Anim::new(0.);
+    let placed = Rc::new(std::cell::Cell::new(false));
+    let place = {
+        let handles = handles.clone();
+        move |k: usize| -> Option<(f32, f32)> {
+            let (r, b) = (row.rect()?, handles.get(k)?.rect()?);
+            Some((b.x - r.x, b.w))
+        }
+    };
+    // Follow the value; the first placement, once laid out, jumps.
+    let chosen = {
+        let values = values.clone();
+        computed(move |_| {
+            let v = value.get();
+            values.iter().position(|o| *o == v)
+        })
+    };
+    let follow = {
+        let place = place.clone();
+        let placed = placed.clone();
+        move |animated: bool| {
+            let Some(k) = chosen.get_untracked() else { return };
+            let Some((px, pw)) = place(k) else { return };
+            let time = if animated && placed.get() { 0.3 } else { 0. };
+            x.go(px, time);
+            w.go(pw, time);
+            placed.set(true);
+        }
+    };
+    {
+        let follow = follow.clone();
+        watch(chosen, move |_| follow(true));
+    }
+    let buttons = options
+        .into_iter()
+        .enumerate()
+        .map(|(k, (name, option))| {
+            let place = place.clone();
+            let covered = computed(move |_| {
+                let (hx, hw) = (x.get(), w.get());
+                let Some((px, pw)) = place(k) else { return if value.get() == option { 1. } else { 0. } };
+                ((px + pw).min(hx + hw) - px.max(hx)).max(0.) / pw.max(1.)
+            });
+            let ink_on = super::on_accent();
+            let ink_off = ink(0.8);
+            let tint = covered.map(move |c| match (&ink_on, &ink_off) {
+                (Brush::Solid(a), Brush::Solid(b)) => {
+                    let mix = |p: f32, q: f32| q + (p - q) * c;
+                    Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)))
+                }
+                _ => if c > 0.5 { ink_on.clone() } else { ink_off.clone() },
+            });
+            card()
+                .node_handle(handles[k])
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
+                .height(u(size * 0.11))
+                .on_activate(move || value.set(option))
+                .children(label(name, size).color(tint))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
     flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; border-radius: 999px; })
+        .node_handle(row)
+        .style(style! { position: relative; flex-direction: row; flex-shrink: 0; border-radius: 999px; })
         .style(style! { padding: {(u(0.004),)}; gap: {u(0.004)}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
-        .children(
-            options
-                .into_iter()
-                .map(|(name, option)| {
-                    let on = value.map(move |v| v == option);
-                    card()
-                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                        .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
-                        .height(u(size * 0.11))
-                        .background(on.map(|on| if on { ink(1.) } else { shade(0.) }))
-                        .on_activate(move || value.set(option))
-                        .children(label(name, size).color(on.map(|on| if on { on_accent() } else { ink(0.8) })))
-                        .into_node()
-                })
-                .collect::<Vec<_>>(),
-        )
+        // Placed once the buttons have their size (and again if it moves).
+        .on_update(move |_: &f32| {
+            if !placed.get() {
+                follow(false);
+            }
+        })
+        .children((
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
+                .style(style! { top: {u(0.004)}; bottom: {u(0.004)}; })
+                .background(ink(1.))
+                .inset_left(computed(move |_| Size::Px(x.get())))
+                .width(computed(move |_| Size::Px(w.get()))),
+            buttons,
+        ))
         .into_node()
 }
 
@@ -647,5 +714,76 @@ pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: 
             mue_macroquad::node::when(busy, || spinner().size(ControlSize::Sm).style(style! { color: #444444; })),
             bold(text, 0.5).color(enabled.map(|on| if on { on_accent() } else { ink(0.4) })),
         ))
+        .into_node()
+}
+
+/// Panels that slide as `selected` changes, as the tabs and the song
+/// screen's side panel do: the old one slides toward the side it lies on
+/// and clears out while the new one comes in from the other side. Each
+/// panel is built the first time it shows, then kept. Fills its parent,
+/// clipped.
+pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) -> Node {
+    use mue_macroquad::style::{Transform, TransformOp, values::Display};
+    let initial = selected.get_untracked();
+    let switched = signal((-10_f32, initial, initial));
+    let previous = std::cell::Cell::new(initial);
+    watch(*selected, move |selected| {
+        let to = selected.get();
+        let from = previous.replace(to);
+        if from != to {
+            switched.set((super::now(), from, to));
+            super::animate_for(0.4);
+        }
+    });
+    let layers = panels
+        .into_iter()
+        .enumerate()
+        .map(|(index, build)| {
+            let motion = computed(move |_| {
+                let (start, from, to) = switched.get();
+                let e = super::cubic_out(super::progress(start, 0.34));
+                let sign = if to > from { 1. } else { -1. };
+                if from != to && e < 1. {
+                    if index == to {
+                        return Some((0.08 * (1. - e) * sign, ((e - 0.25) / 0.75).clamp(0., 1.)));
+                    }
+                    if index == from {
+                        return Some((-0.08 * e * sign, (1. - e / 0.4).max(0.)));
+                    }
+                }
+                (selected.get() == index).then_some((0., 1.))
+            });
+            let shown = motion.map(|m| m.is_some());
+            // The panel shown first is built at once; the others when they
+            // first show.
+            let opened = signal(index == initial);
+            watch(shown, move |shown| {
+                if shown.get() {
+                    opened.set(true);
+                }
+            });
+            let mut build = Some(build);
+            let body = keyed(opened, move |&on| match (on, build.take()) {
+                (true, Some(build)) => build(),
+                (false, kept) => {
+                    build = kept;
+                    flexbox().into_node()
+                }
+                (true, None) => flexbox().into_node(),
+            });
+            flexbox()
+                .style(style! {
+                    position: absolute; inset: 0px; flex-direction: column;
+                    display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
+                })
+                .opacity(motion.map(|m| m.map_or(0., |(_, a)| a)))
+                .transform_list(motion.map(|m| Transform(vec![TransformOp::Translate(u(m.map_or(0., |(dx, _)| dx)), Size::Px(0.))])))
+                .children(body)
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    flexbox()
+        .style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; overflow: hidden; })
+        .children(layers)
         .into_node()
 }

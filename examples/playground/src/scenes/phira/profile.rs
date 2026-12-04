@@ -13,7 +13,7 @@ use super::data::{self, Chart, Grade, Pool, Record, State, User, UserStats, play
 use super::i18n::{d, t};
 use super::net::{self, Load};
 use super::widgets::{
-    avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented,
+    avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented, sliding,
     skeleton, skeleton_circle,
 };
 use super::{Page, block, bold, digits, ink, label, shell, surface, u};
@@ -338,14 +338,11 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
         Load::Loading => skeleton(None, 0.12),
         _ => notice("clock", t("common", "list-empty")),
     });
-    // One chart at a time, so it has the room on a short screen.
+    // One chart at a time, so it has the room on a short screen; they
+    // slide past each other when switched.
     let which = signal(0usize);
-    let layer = move |index: usize, body: ChildrenPlan| {
-        flexbox()
-            .style(style! { position: absolute; inset: 0px; flex-direction: column; })
-            .style(style! { display: {which.map(move |w| if w == index { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None })}; })
-            .children(body)
-            .into_node()
+    let layer = |body: ChildrenPlan| -> Box<dyn FnOnce() -> Node> {
+        Box::new(move || flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(body).into_node())
     };
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
@@ -358,9 +355,7 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
                     flexbox()
                         .style(style! { flex-direction: row; align-items: center; justify-content: flex-end; })
                         .children(segmented(vec![(d("rks-history"), 0), (d("plays-per-day"), 1)], which, 0.36)),
-                    flexbox()
-                        .style(style! { flex: 1; min-height: 0px; position: relative; })
-                        .children((layer(0, line), layer(1, per_day))),
+                    sliding(which, vec![layer(line), layer(per_day)]),
                 )),
         )
         .into_node()
@@ -427,9 +422,9 @@ fn skeleton_play() -> Node {
         .into_node()
 }
 
-fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[Play]>>>) -> Node {
-    let showing = signal(true);
-    let list = keyed(computed(move |_| if showing.get() { (true, best.get_clone()) } else { (false, recent.get_clone()) }), |(is_best, plays)| match plays {
+/// The best or recent plays, with skeletons while loading.
+fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>, is_best: bool) -> Node {
+    let list = keyed(plays, move |plays| match plays {
         Load::Loading => flexbox()
             .style(style! { flex-direction: column; width: 100%; })
             .children((0..6).map(|_| skeleton_play()).collect::<Vec<_>>())
@@ -441,10 +436,18 @@ fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[P
             .children(
                 flexbox()
                     .style(style! { flex-direction: column; width: 100%; })
-                    .children(plays.iter().enumerate().map(|(i, p)| play_row(i, p.clone(), *is_best)).collect::<Vec<_>>()),
+                    .children(plays.iter().enumerate().map(|(i, p)| play_row(i, p.clone(), is_best)).collect::<Vec<_>>()),
             )
             .into_node(),
     });
+    flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(list).into_node()
+}
+
+fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[Play]>>>) -> Node {
+    let showing = signal(0usize);
+    let list = move |plays: ReadSignal<Load<Rc<[Play]>>>, is_best: bool| -> Box<dyn FnOnce() -> Node> {
+        Box::new(move || flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(plays_list(plays, is_best)).into_node())
+    };
     // How many of the best plays reached each grade.
     let grades = keyed(best, |best| match best {
         Load::Ready(plays) if !plays.is_empty() => {
@@ -479,9 +482,9 @@ fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[P
                 .style(style! { padding: {(u(0.008), Size::Px(0.))}; })
                 .children((
                     flexbox().style(style! { flex: 1; }).children(grades),
-                    segmented(vec![(d("best"), true), (d("recent"), false)], showing, 0.4),
+                    segmented(vec![(d("best"), 0), (d("recent"), 1)], showing, 0.4),
                 )),
-            flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(list),
+            sliding(showing, vec![list(best, true), list(recent, false)]),
         ))
         .into_node()
 }
