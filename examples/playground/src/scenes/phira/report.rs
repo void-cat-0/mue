@@ -66,7 +66,7 @@ fn target_chip(target: &Target) -> Node {
     let (picture, name): (Node, Rc<str>) = match target {
         Target::Chart(chart) => (
             flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
                 .width(u(0.1))
                 .height(u(0.056))
                 .children(cover(chart, false))
@@ -76,10 +76,10 @@ fn target_chip(target: &Target) -> Node {
         Target::User(user) => (avatar(user.avatar.as_deref().map(Rc::from), 0.028), user.name.as_str().into()),
     };
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
         .style(style! { gap: {u(0.014)}; padding: {(u(0.014), u(0.012))}; })
         .background(Brush::Solid(Color::new(0., 0., 0., 0.3)))
-        .children((picture, bold(name, 0.48).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
+        .children((picture, bold(name, 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
         .into_node()
 }
 
@@ -122,7 +122,7 @@ fn sheet(target: Target) -> Node {
                         .height(u(0.056))
                         .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                         .on_activate(move || category.set(Some(k)))
-                        .children(label(d(key), 0.4).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
+                        .children(label(d(key), 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
                         .into_node()
                 })
                 .collect::<Vec<_>>();
@@ -134,7 +134,7 @@ fn sheet(target: Target) -> Node {
                     caption(d("report-reason")),
                     flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.01)).children(chips),
                     flexbox()
-                        .style(style! { flex-direction: column; border-radius: {u(0.01)}; })
+                        .style(style! { flex-direction: column; border-radius: {u(0.012)}; })
                         .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
                         .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
                         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
@@ -176,10 +176,10 @@ fn sheet(target: Target) -> Node {
                 )),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     icon("upload", 0.026, ink(0.55)),
-                    label(d("not-sent"), 0.4).color(ink(0.65)),
+                    label(d("not-sent"), 0.42).color(ink(0.65)),
                 )),
                 flexbox()
-                    .style(style! { border-radius: {u(0.01)}; })
+                    .style(style! { border-radius: {u(0.012)}; })
                     .style(style! { padding: {(u(0.018), u(0.014))}; })
                     .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
                     .children(

@@ -14,7 +14,7 @@ use std::rc::Rc;
 /// A note as the default pack draws it: a bar with a light edge.
 fn note(color: Color, width: f32) -> Node {
     flexbox()
-        .style(style! { border-radius: {u(0.004)}; flex-shrink: 0; })
+        .style(style! { border-radius: {u(0.008)}; flex-shrink: 0; })
         .width(u(width))
         .height(u(0.022))
         .background(Brush::Solid(color))
@@ -43,7 +43,7 @@ fn preview() -> Node {
                     note(tap, 0.16),
                     note(drag, 0.16),
                     note(flick, 0.16),
-                    flexbox().style(style! { border-radius: {u(0.004)}; }).width(u(0.03)).height(u(0.2)).background(Brush::Solid(tap)),
+                    flexbox().style(style! { border-radius: {u(0.008)}; }).width(u(0.03)).height(u(0.2)).background(Brush::Solid(tap)),
                 )),
             // A perfect hit and a good one.
             flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(u(0.42)).inset_top(u(0.31)).width(u(0.1)).height(u(0.1)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xFF, 0xEC, 0xA0, 230)), Size::Px(0.)),
@@ -70,15 +70,15 @@ pub fn view() -> Node {
         .style(style! { left: {u(0.12)}; top: {u(0.17)}; width: {u(0.55)}; padding: {(u(0.016),)}; gap: {u(0.008)}; })
         .children((
             card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
                 .style(style! { gap: {u(0.014)}; padding: {(u(0.02), u(0.016))}; })
                 .background(ink(0.1))
                 .children((icon("check", 0.026, ink(0.9)), bold(t("respack", "default"), 0.5))),
             card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
                 .style(style! { gap: {u(0.014)}; padding: {(u(0.02), u(0.016))}; })
                 .on_activate(|| super::note(super::i18n::now("demo", "not-sent")))
-                .children((icon("plus", 0.026, ink(0.6)), label(d("respack-import"), 0.46).color(ink(0.6)))),
+                .children((icon("plus", 0.026, ink(0.6)), label(d("respack-import"), 0.5).color(ink(0.6)))),
         ));
     let info = tf("respack", "info-content", || {
         let mut args = mue_i18n::FluentArgs::new();
@@ -94,8 +94,8 @@ pub fn view() -> Node {
             bold(t("respack", "default"), 0.8),
             preview(),
             flexbox().style(style! { flex-direction: column; }).gap(u(0.006)).children((
-                label(t("respack", "info"), 0.34).color(ink(0.5)),
-                label(info, 0.44).text_wrap(true).color(ink(0.85)),
+                label(t("respack", "info"), 0.36).color(ink(0.5)),
+                label(info, 0.42).text_wrap(true).color(ink(0.85)),
             )),
             flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.014)).children((
                 action("upload", t("respack", "export"), || super::note(super::i18n::now("demo", "not-sent"))),

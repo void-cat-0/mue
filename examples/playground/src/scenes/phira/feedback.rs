@@ -253,7 +253,7 @@ fn pill(text: Prop<Rc<str>>, color: Color) -> Node {
         .height(u(0.036))
         .background(Brush::Solid(Color { a: 0.16, ..color }))
         .outline(Size::Px(1.), Brush::Solid(Color { a: 0.4, ..color }), Size::Px(-1.))
-        .children(label(text, 0.34).color(Brush::Solid(Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. })))
+        .children(label(text, 0.36).color(Brush::Solid(Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. })))
         .into_node()
 }
 
@@ -285,20 +285,20 @@ fn ticket_card(ticket: &Ticket, chosen: Signal<Option<i32>>) -> Node {
     let count = messages_count(ticket.records.len());
     let tail = computed(move |_| Rc::<str>::from(format!("{when} · {}", count.get_clone())));
     card()
-        .style(style! { flex-direction: column; border-radius: {u(0.01)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
+        .style(style! { flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
         .style(style! { gap: {u(0.008)}; padding: {(u(0.02), u(0.016))}; })
         .background(on.map(|on| if on { ink(0.12) } else { ink(0.04) }))
         .on_activate(move || chosen.set(Some(id)))
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
                 digits(Rc::<str>::from(format!("#{id}")), 0.42).color(ink(0.5)),
-                bold(ticket.title.clone(), 0.48).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                bold(ticket.title.clone(), 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
             )),
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
                 kind_badge(ticket.kind),
                 status_badge(ticket.status),
                 flexbox().style(style! { flex: 1; }),
-                label(tail, 0.34).color(ink(0.5)),
+                label(tail, 0.36).color(ink(0.5)),
             )),
         ))
         .into_node()
@@ -310,7 +310,7 @@ fn fact(name: Prop<Rc<str>>, value: Node) -> Node {
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
         .style(style! { gap: {u(0.02)}; min-height: {u(0.046)}; })
         .children((
-            label(name, 0.4).color(ink(0.55)).width(u(0.18)).style(style! { flex-shrink: 0; }),
+            label(name, 0.42).color(ink(0.55)).width(u(0.18)).style(style! { flex-shrink: 0; }),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; flex-wrap: wrap; }).gap(u(0.008)).children(value),
         ))
         .into_node()
@@ -368,7 +368,7 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
 fn markdown_editor(text: Signal<String>, placeholder: Prop<Rc<str>>, rows: usize, max: usize) -> Node {
     let preview = signal(0usize);
     let editor = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.01)}; width: 100%; })
+        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
         .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
         .background(shade(0.35))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
@@ -385,7 +385,7 @@ fn markdown_editor(text: Signal<String>, placeholder: Prop<Rc<str>>, rows: usize
         ))
         .into_node();
     let rendered = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.01)}; width: 100%; })
+        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
         .style(style! { padding: {(u(0.02), u(0.018))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children(keyed(computed(move |_| (preview.get(), text.get_clone())), |(on, source)| {
@@ -430,7 +430,7 @@ fn record_card(record: &Record) -> Node {
         );
     }
     head.push(flexbox().style(style! { flex: 1; }).into_node());
-    head.push(label(data::ago(&record.time), 0.34).color(ink(0.5)).into_node());
+    head.push(label(data::ago(&record.time), 0.36).color(ink(0.5)).into_node());
     panel()
         .style(style! { flex-shrink: 0; width: 100%; })
         .style(style! { padding: {(u(0.022), u(0.018))}; gap: {u(0.012)}; })
@@ -654,7 +654,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                 .on_activate(move || intent.set(k))
                 .children((
                     flexbox().children(keyed(on, move |&on| icon(glyph, 0.03, if on { on_accent() } else { ink(0.8) }))),
-                    label(d(key), 0.44).color(on.map(|on| if on { on_accent() } else { ink(0.9) })).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                    label(d(key), 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.9) })).style(style! { text-overflow: ellipsis; min-width: 0px; }),
                 ))
                 .into_node()
         })
@@ -670,7 +670,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                 .height(u(0.052))
                 .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                 .on_activate(move || category.set(Some(k)))
-                .children(label(d(key), 0.4).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
+                .children(label(d(key), 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -729,7 +729,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                         spinner().size(mue_components::system::ControlSize::Sm).width(u(0.022)).height(u(0.022)).style(style! { color: {super::text_color()}; }).into_node()
                     }
                 })),
-                label(name.clone(), 0.38).color(ink(0.85)),
+                label(name.clone(), 0.36).color(ink(0.85)),
                 card()
                     .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
                     .width(u(0.034))

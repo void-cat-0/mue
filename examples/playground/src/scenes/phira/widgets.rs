@@ -237,7 +237,7 @@ pub fn clear_strip(chart: i32, width: f32) -> Node {
 pub fn panel() -> FlexboxBuilder {
     flexbox().style(style! {
         flex-direction: column;
-        border-radius: {u(0.01)};
+        border-radius: {u(0.012)};
         background: {shade(0.4)};
     })
 }
@@ -461,7 +461,7 @@ pub fn notice(icon_name: &str, text: impl Into<Prop<Rc<str>>>) -> Node {
     flexbox()
         .style(style! { flex-direction: column; align-items: center; justify-content: center; width: 100%; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.04),)}; })
-        .children((icon(icon_name, 0.06, ink(0.5)), label(text, 0.45).color(ink(0.6)).text_wrap(true).style(style! { text-align: center; })))
+        .children((icon(icon_name, 0.06, ink(0.5)), label(text, 0.5).color(ink(0.6)).text_wrap(true).style(style! { text-align: center; })))
         .into_node()
 }
 
@@ -539,7 +539,7 @@ pub fn acrylic() -> FlexboxBuilder {
 
 /// The panel of a dropdown: acrylic, rounded.
 pub fn overlay_panel() -> FlexboxBuilder {
-    acrylic().style(style! { flex-direction: column; border-radius: {u(0.016)}; })
+    acrylic().style(style! { flex-direction: column; border-radius: {u(0.012)}; })
 }
 
 /// `trigger` with a panel that drops down from it into the overlay layer
@@ -653,7 +653,7 @@ pub fn modal(
                 .background(p.map(super::scrim))
                 .on_activate(move || dismiss()),
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.022)}; max-height: 94%; overflow: hidden; })
+                .style(style! { flex-direction: column; border-radius: {u(0.02)}; max-height: 94%; overflow: hidden; })
                 .style(style! { padding: {(u(0.036), u(0.034))}; })
                 .width(u(width))
                 // Neutral frosted glass: the page shows through, blurred.
@@ -764,7 +764,7 @@ pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
             .gap(u(0.01))
             .children((
                 glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0x9A, 0x9A, 255))),
-                label(last, 0.4).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
+                label(last, 0.42).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
             ))
     })
     .collapse(true)
@@ -815,7 +815,7 @@ pub fn field_with(
         });
     }
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
         .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
         .height(u(0.085))
         .background(shade(0.35))
@@ -998,7 +998,7 @@ pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: u
             .height(u(0.046))
             .outline(Size::Px(1.), ink(0.14), Size::Px(-1.))
             .on_activate(move || add(&picked))
-            .children((icon("plus", 0.018, ink(0.6)), label(tag.clone(), 0.4).color(ink(0.75))))
+            .children((icon("plus", 0.018, ink(0.6)), label(tag.clone(), 0.42).color(ink(0.75))))
             .into_node()
     };
     flexbox()
@@ -1006,7 +1006,7 @@ pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: u
         .gap(u(0.012))
         .children((
             flexbox()
-                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: {u(0.01)}; })
+                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: {u(0.012)}; })
                 .style(style! { padding-left: {u(0.012)}; padding-right: {u(0.02)}; padding-top: {u(0.008)}; padding-bottom: {u(0.008)}; min-height: {u(0.085)}; })
                 .background(shade(0.35))
                 .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))

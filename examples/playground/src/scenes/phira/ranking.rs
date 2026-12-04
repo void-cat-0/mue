@@ -299,7 +299,7 @@ fn podium_card(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>) ->
                             .width(u(0.032))
                             .height(u(0.032))
                             .background(Brush::Solid(medal))
-                            .children(bold(Rc::<str>::from(rank.to_string()), 0.4).color(Brush::Solid(Color::new(0.1, 0.1, 0.12, 1.)))),
+                            .children(bold(Rc::<str>::from(rank.to_string()), 0.42).color(Brush::Solid(Color::new(0.1, 0.1, 0.12, 1.)))),
                     )),
                     bold(user.name.as_str(), 0.5).style(style! { text-overflow: ellipsis; max-width: 100%; }),
                     rks_pill(user.rks, 0.42),
@@ -313,7 +313,7 @@ fn stat_cell(value: ReadSignal<Option<Rc<str>>>, width: f32) -> Node {
         .style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; })
         .width(u(width))
         .children(keyed(value, |value| match value {
-            Some(value) => label(value.clone(), 0.4).color(ink(0.8)).into_node(),
+            Some(value) => label(value.clone(), 0.42).color(ink(0.8)).into_node(),
             None => skeleton(Some(0.06), 0.02),
         }))
         .into_node()
@@ -330,14 +330,14 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
         let e = cubic_out(progress(shown.get() + order.min(12) as f32 * 0.04, 0.7));
         (0.05 * (1. - e), e)
     });
-    let mut name_row = vec![bold(user.name.as_str(), 0.46).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }).into_node()];
+    let mut name_row = vec![bold(user.name.as_str(), 0.5).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }).into_node()];
     if let Some(badge) = badge_of(&user) {
         name_row.push(
             flexbox()
                 .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; padding: {(u(0.01), Size::Px(0.))}; })
                 .height(u(0.028))
                 .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
-                .children(bold(badge, 0.3).line_height(u(0.028)).color(paper(1.)))
+                .children(bold(badge, 0.32).line_height(u(0.028)).color(paper(1.)))
                 .into_node(),
         );
     }
@@ -349,7 +349,7 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
         })
         .children(
             card()
-                .style(style! { flex-direction: row; align-items: center; width: 100%; border-radius: {u(0.01)}; })
+                .style(style! { flex-direction: row; align-items: center; width: 100%; border-radius: {u(0.012)}; })
                 .style(style! { gap: {u(0.014)}; padding: {(u(0.01), u(0.018))}; })
                 .background(if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.2)) } else if rank % 2 == 0 { ink(0.03) } else { shade(0.) })
                 .on_activate(move || super::profile::open(id))
@@ -364,7 +364,7 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
                     flexbox()
                         .style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; })
                         .width(u(0.11))
-                        .children(label(data::compact(user.follower_count as u64), 0.4).color(ink(0.8))),
+                        .children(label(data::compact(user.follower_count as u64), 0.42).color(ink(0.8))),
                     flexbox().style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; }).width(u(0.11)).children(rks_pill(user.rks, 0.42)),
                 )),
         )

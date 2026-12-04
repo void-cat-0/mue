@@ -206,7 +206,7 @@ fn fact_line(name: &'static str, text: impl Into<Prop<Rc<str>>>, tint: Brush) ->
         .gap(u(0.012))
         .children((
             flexbox().style(style! { flex-shrink: 0; margin-top: {u(0.003)}; }).children(icon(name, 0.03, tint.clone())),
-            label(text, 0.44).text_wrap(true).color(tint).style(style! { flex: 1; min-width: 0px; }),
+            label(text, 0.42).text_wrap(true).color(tint).style(style! { flex: 1; min-width: 0px; }),
         ))
         .into_node()
 }
@@ -399,7 +399,7 @@ fn language_choice(chosen: Signal<usize>) -> Node {
                     open.set(false);
                 })
                 .children((
-                    label(*name, 0.44).style(style! { flex: 1; }),
+                    label(*name, 0.42).style(style! { flex: 1; }),
                     keyed(on, |&on| if on { icon("check", 0.026, ink(0.9)) } else { flexbox().into_node() }),
                 ))
                 .into_node()
@@ -412,7 +412,7 @@ fn language_choice(chosen: Signal<usize>) -> Node {
         .background(shade(0.25))
         .children((
             image(super::icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)).color(ink(1.)),
-            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.44),
+            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.42),
             icon("chevron-down", 0.024, ink(0.7)),
         ));
     dropdown(trigger, open, 0.4, move || {
@@ -465,7 +465,7 @@ fn profile_tab(user: Rc<User>) -> Node {
     // The bio: written, or previewed as the profile shows it.
     let preview = signal(0usize);
     let editor = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.01)}; width: 100%; })
+        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
         .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
         .background(shade(0.35))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
@@ -482,7 +482,7 @@ fn profile_tab(user: Rc<User>) -> Node {
         ))
         .into_node();
     let rendered = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.01)}; width: 100%; })
+        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
         .style(style! { padding: {(u(0.022), u(0.02))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children(keyed(computed(move |_| (preview.get(), bio.get_clone())), |(on, source)| {
@@ -516,7 +516,7 @@ fn profile_tab(user: Rc<User>) -> Node {
                 avatar_user(),
                 flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.008)).children((
                     bold(name.map(|n| Rc::<str>::from(n.as_str())), 0.8).style(style! { text-overflow: ellipsis; }),
-                    label(Rc::<str>::from(user.email.clone().unwrap_or_default()), 0.38).color(ink(0.55)),
+                    label(Rc::<str>::from(user.email.clone().unwrap_or_default()), 0.36).color(ink(0.55)),
                 )),
                 action("pencil", d("change-avatar"), move || avatar_open.set(true)),
                 avatar_sheet(avatar_open, user.clone()),
@@ -536,7 +536,7 @@ fn profile_tab(user: Rc<User>) -> Node {
             .style(style! { padding: {(u(0.06), u(0.03), u(0.01), u(0.05))}; gap: {u(0.014)}; })
             .children((
                 flexbox().style(style! { flex-direction: row; align-items: center; }).children((
-                    label(d("bio"), 0.56).style(style! { flex: 1; }),
+                    label(d("bio"), 0.6).style(style! { flex: 1; }),
                     segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 0.38),
                 )),
                 steps(preview, vec![editor, rendered]),
@@ -733,7 +733,7 @@ fn devices_tab() -> Node {
                     .style(style! { padding: {(u(0.02), Size::Px(0.))}; gap: {u(0.008)}; })
                     .height(u(0.05))
                     .background(Brush::Solid(Color::new(0.42, 0.84, 0.54, 0.16)))
-                    .children((icon("check", 0.022, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))), label(d("current"), 0.38).color(Brush::Solid(Color::from_rgba(0x9B, 0xE6, 0xB0, 255)))))
+                    .children((icon("check", 0.022, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))), label(d("current"), 0.36).color(Brush::Solid(Color::from_rgba(0x9B, 0xE6, 0xB0, 255)))))
                     .into_node()
             } else {
                 action("log-out", t("profile", "logout"), move || {
@@ -845,7 +845,7 @@ fn export_sheet(open: Signal<bool>) -> Node {
             .style(style! { padding: {(Size::Px(0.), u(0.04))}; gap: {u(0.024)}; })
             .children((
                 spinner().size(mue_components::system::ControlSize::Lg).style(style! { color: {super::text_color()}; }),
-                label(d("export-preparing"), 0.46).color(ink(0.75)),
+                label(d("export-preparing"), 0.5).color(ink(0.75)),
                 flexbox()
                     .style(style! { width: 100%; border-radius: 999px; overflow: hidden; })
                     .height(u(0.01))
@@ -867,7 +867,7 @@ fn export_sheet(open: Signal<bool>) -> Node {
                         icon("download", 0.05, ink(0.9)),
                         flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.004)).children((
                             bold(file, 0.5).style(style! { text-overflow: ellipsis; }),
-                            label("1.2 MB", 0.38).color(ink(0.55)),
+                            label("1.2 MB", 0.36).color(ink(0.55)),
                         )),
                     )),
                 primary(d("export-save"), computed(|_| true), computed(|_| false), move || {

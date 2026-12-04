@@ -42,13 +42,13 @@ fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
                     .map(|(k, message)| {
                         let on = chosen.map(move |c| c == k);
                         card()
-                            .style(style! { flex-direction: column; border-radius: {u(0.01)}; flex-shrink: 0; })
+                            .style(style! { flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; })
                             .style(style! { gap: {u(0.004)}; padding: {(u(0.02), u(0.016))}; })
                             .background(on.map(|on| if on { ink(0.12) } else { ink(0.04) }))
                             .on_activate(move || chosen.set(k))
                             .children((
                                 bold(Rc::<str>::from(message.title.as_str()), 0.5).style(style! { text-overflow: ellipsis; }),
-                                label(subtitle(message), 0.34).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
+                                label(subtitle(message), 0.36).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
                             ))
                             .into_node()
                     })
@@ -62,9 +62,9 @@ fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
             .gap(u(0.014))
             .children((
                 bold(Rc::<str>::from(message.title.as_str()), 0.8).text_wrap(true),
-                label(subtitle(message), 0.38).color(ink(0.55)),
+                label(subtitle(message), 0.36).color(ink(0.55)),
                 flexbox().style(style! { width: 100%; }).height(mue_macroquad::style::Size::Px(1.)).background(ink(0.1)),
-                label(Rc::<str>::from(message.content.as_str()), 0.46).text_wrap(true).color(ink(0.85)),
+                label(Rc::<str>::from(message.content.as_str()), 0.5).text_wrap(true).color(ink(0.85)),
             ))
             .into_node()
     });

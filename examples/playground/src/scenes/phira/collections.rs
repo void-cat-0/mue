@@ -214,7 +214,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
     let user = data::user(owner);
     let body = super::on_art(move || {
         card()
-            .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: {u(0.01)}; })
+            .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: {u(0.012)}; })
             .style(style! { top: {u(0.022)}; })
             .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
             .on_activate(move || collection::open(id))
@@ -266,7 +266,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                             super::widgets::player_name(owner, 0.36).color(paper(0.75)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
                             flexbox().style(style! { flex: 1; }),
                             icon("clock", 0.02, paper(0.5)),
-                            label(data::ago(&summary.updated), 0.34).color(paper(0.6)),
+                            label(data::ago(&summary.updated), 0.36).color(paper(0.6)),
                         )),
                     )),
             ))
@@ -293,7 +293,7 @@ fn skeleton_card() -> Node {
             flexbox()
                 .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
                 .style(style! { margin-top: {u(0.022)}; })
-                .radius(u(0.01))
+                .radius(u(0.012))
                 .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                 .children((
                     flexbox()

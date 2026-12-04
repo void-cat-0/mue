@@ -20,7 +20,7 @@ fn s(key: &'static str) -> Prop<Rc<str>> {
 
 /// A row: title (and a muted note) on the left, `control` on the right.
 pub fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
-    let mut text: Vec<Node> = vec![label(title, 0.56).into_node()];
+    let mut text: Vec<Node> = vec![label(title, 0.6).into_node()];
     if let Some(note) = note {
         text.push(label(note, 0.36).color(ink(0.55)).into_node());
     }
@@ -67,7 +67,7 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
 
 /// A group heading between rows.
 pub fn heading(title: Prop<Rc<str>>) -> Node {
-    label(title, 0.34)
+    label(title, 0.36)
         .letter_spacing(u(0.004))
         .color(ink(0.45))
         .style(style! { flex-shrink: 0; })
@@ -102,7 +102,7 @@ fn language() -> Node {
                     open.set(false);
                 })
                 .children((
-                    label(*name, 0.44).style(style! { flex: 1; }),
+                    label(*name, 0.42).style(style! { flex: 1; }),
                     keyed(on, |&on| if on { icon("check", 0.026, ink(0.9)) } else { flexbox().into_node() }),
                 ))
                 .into_node()
@@ -115,7 +115,7 @@ fn language() -> Node {
         .background(super::shade(0.25))
         .children((
             image(icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)).color(ink(1.)),
-            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.44),
+            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.42),
             icon("chevron-down", 0.024, ink(0.7)),
         ));
     dropdown(trigger, open, 0.4, move || {
@@ -247,12 +247,12 @@ fn about() -> Node {
                         .width(u(0.18))
                         .height(u(0.18)),
                     bold("Phira", 0.9),
-                    label("v0.6.7  ·  mue rebuild", 0.44).color(ink(0.55)),
+                    label("v0.6.7  ·  mue rebuild", 0.42).color(ink(0.55)),
                     flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children((
                         action("arrow-right", "phira.moe", || super::note("phira.moe")),
                         action("arrow-right", "GitHub", || super::note("github.com/TeamFlos/phira")),
                     )),
-                    label("Development · Operations · Documentation · Art · Music · Localization", 0.4)
+                    label("Development · Operations · Documentation · Art · Music · Localization", 0.42)
                         .color(ink(0.45))
                         .text_wrap(true)
                         .style(style! { text-align: center; width: 100%; }),

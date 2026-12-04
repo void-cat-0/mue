@@ -433,16 +433,16 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
                     .style(style! { position: absolute; flex-direction: column; gap: {u(0.002)}; pointer-events: none; })
                     .style(style! { left: {u(0.018)}; right: {u(0.012)}; bottom: {u(0.01)}; })
                     .children((
-                        label(chart.composer.clone(), 0.34)
+                        label(chart.composer.clone(), 0.36)
                             .color(paper(0.72))
                             .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
-                        bold(chart.name.clone(), 0.52).style(style! { text-overflow: ellipsis; }),
+                        bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
                         flexbox()
                             .style(style! { flex-direction: row; align-items: center; height: {u(0.03)}; })
                             .gap(u(0.008))
                             .children((
                                 flexbox().style(style! { display: {visible(show.rating)}; }).children(rating(&chart, 0.34, false)),
-                                label(Rc::<str>::from(format!("by {}", chart.charter)), 0.34)
+                                label(Rc::<str>::from(format!("by {}", chart.charter)), 0.36)
                                     .color(paper(0.6))
                                     .style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })
                                     .opacity(show.charter.map(|on| if on { 1. } else { 0. })),
@@ -452,7 +452,7 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
                                         .gap(u(0.004))
                                         .children((
                                             rank_badge(best.grade(), 0.034),
-                                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 0.34).color(paper(0.85)),
+                                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 0.36).color(paper(0.85)),
                                         ))
                                         .into_node(),
                                     None => flexbox().into_node(),
@@ -637,7 +637,7 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
             .height(u(0.055))
             .background(tint.map_or(Brush::Solid(Color::new(1., 1., 1., 0.07)), |c| Brush::Solid(Color { a: 0.16, ..c })))
             .on_activate(move || run())
-            .children((icon(name, 0.024, ink_color.clone()), label(text, 0.4).color(ink_color)))
+            .children((icon(name, 0.024, ink_color.clone()), label(text, 0.42).color(ink_color)))
             .into_node()
     };
     let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
@@ -717,7 +717,7 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                     .placeholder(t("tags", "edit"))
                     .max(12)
                     .size(mue_components::system::ControlSize::Lg)
-                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: {u(0.01)}; min-height: {u(0.085)}; }),
+                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: {u(0.012)}; min-height: {u(0.085)}; }),
                 super::widgets::primary(d("pick-tags-apply"), tags.map(|t| !t.is_empty()), computed(|_| false), move || {
                     let added = tags.get_clone_untracked();
                     let picked = library.picked.get_clone_untracked();
@@ -762,7 +762,7 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                             })
                             .children((
                                 icon("music", 0.028, ink(0.7)),
-                                label(name, 0.46).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                                label(name, 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
                                 super::digits(Rc::<str>::from(n.to_string()), 0.4).color(ink(0.5)),
                             ))
                             .into_node()
@@ -780,7 +780,7 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; })
                     .gap(u(0.012))
-                    .children((glyph(&super::icons().warn, 0.03, ink(0.7)), label(d("pick-delete-note"), 0.44).color(ink(0.75)))),
+                    .children((glyph(&super::icons().warn, 0.03, ink(0.7)), label(d("pick-delete-note"), 0.42).color(ink(0.75)))),
                 super::widgets::danger(
                     tf("demo", "pick-delete", move || {
                         let mut args = mue_i18n::FluentArgs::new();
@@ -965,7 +965,7 @@ fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .height(u(0.06))
-        .children((label(text, 0.44).style(style! { flex: 1; }), switch(on)))
+        .children((label(text, 0.42).style(style! { flex: 1; }), switch(on)))
         .into_node()
 }
 
@@ -1050,7 +1050,7 @@ fn filter_panel(library: Library) -> Node {
                         .height(u(0.055))
                         .background(ink(0.08))
                         .on_activate(move || library.clear_filters())
-                        .children((icon("close", 0.022, ink(0.85)), label(d("clear-filters"), 0.4))),
+                        .children((icon("close", 0.022, ink(0.85)), label(d("clear-filters"), 0.42))),
                 ),
             ))
             .into_node()

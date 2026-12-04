@@ -102,7 +102,7 @@ fn follow_button(user: Rc<User>) -> Node {
                 .gap(u(0.01))
                 .children((
                     icon(if on { "user-check" } else { "user-plus" }, 0.03, ink.clone()),
-                    label(d(if on { "following" } else { "follow" }), 0.44).color(ink.clone()),
+                    label(d(if on { "following" } else { "follow" }), 0.42).color(ink.clone()),
                     label(Rc::<str>::from(format!("{}", base + i64::from(on))), 0.44).color(ink).style(style! { opacity: 0.6; }),
                 ))
                 .into_node()
@@ -117,7 +117,7 @@ fn action(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> 
         .height(u(0.07))
         .background(Brush::Solid(Color::new(1., 1., 1., 0.14)))
         .on_activate(run)
-        .children((icon(name, 0.03, ink(1.)), label(text, 0.44)))
+        .children((icon(name, 0.03, ink(1.)), label(text, 0.42)))
         .into_node()
 }
 
@@ -255,7 +255,7 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
         lines.push(bio_line(user.name.as_str().into(), bio));
     }
     flexbox()
-        .style(style! { position: absolute; overflow: hidden; border-radius: {u(0.014)}; })
+        .style(style! { position: absolute; overflow: hidden; border-radius: {u(0.012)}; })
         .style(style! { left: {u(0.06)}; right: {u(0.06)}; top: {u(0.15)}; height: {u(0.24)}; })
         .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
         .children((
@@ -427,7 +427,7 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
     let record = play.record.clone();
     let shown = super::song::card_opacity(chart.id);
     card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.012), u(0.01))}; })
         .on_activate(move || {
             if let Some(rect) = handle.rect() {
@@ -438,7 +438,7 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
             digits(Rc::<str>::from(if best { format!("{}", index + 1) } else { String::new() }), 0.42).color(ink(0.5)).width(u(0.045)),
             flexbox()
                 .node_handle(handle)
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
                 .width(u(0.13))
                 .height(u(0.074))
                 .opacity(shown)
@@ -447,14 +447,14 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
                 bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     level_pill(&chart, 0.32, true),
-                    label(data::ago(&record.time), 0.34).color(ink(0.5)),
+                    label(data::ago(&record.time), 0.36).color(ink(0.5)),
                 )),
             )),
             rank_badge(record.grade(), 0.05),
             flexbox().style(style! { flex-direction: column; align-items: flex-end; }).gap(u(0.004)).width(u(0.2)).children((
                 digits(Rc::<str>::from(format!("{:07}", record.score)), 0.5),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
-                    label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.34).color(ink(0.65)),
+                    label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.36).color(ink(0.65)),
                     super::song::clear_chip(&record, 0.28),
                 )),
             )),
@@ -643,7 +643,7 @@ fn body(id: i32) -> Node {
             .children((block(Page::Profile, 0, banner(user.clone(), art)), block(Page::Profile, 1, figures(user.clone(), stats))))
             .into_node(),
         Load::Loading => flexbox()
-            .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: {u(0.014)}; })
+            .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
             .style(style! { left: {u(0.06)}; right: {u(0.06)}; top: {u(0.15)}; height: {u(0.24)}; gap: {u(0.03)}; padding: {(u(0.04), u(0.03))}; })
             .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
             .children((

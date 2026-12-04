@@ -92,7 +92,7 @@ fn event_card(event: Rc<Event>) -> Node {
                     .style(style! { right: {u(0.016)}; top: {u(0.016)}; })
                     .background(dim(0.55))
                     .children(label(status(&event), 0.36)),
-                bold(Rc::<str>::from(event.name.as_str()), 0.62).style(style! { text-overflow: ellipsis; }),
+                bold(Rc::<str>::from(event.name.as_str()), 0.6).style(style! { text-overflow: ellipsis; }),
                 label(
                     Rc::<str>::from(format!(
                         "{} – {}",

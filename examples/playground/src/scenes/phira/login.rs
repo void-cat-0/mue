@@ -65,7 +65,7 @@ pub fn entry(
     submit: impl Fn() + 'static,
 ) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
         .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
         .height(u(0.085))
         .background(super::shade(0.35))
@@ -175,11 +175,11 @@ pub fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32
                 .background(ink(0.07))
                 .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
                 .children(super::widgets::icon("mail", 0.055, ink(0.95))),
-            bold(d("check-email"), 0.7),
+            bold(d("check-email"), 0.72),
             label(to, 0.42).color(ink(0.7)).text_wrap(true).style(style! { text-align: center; }),
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                 super::widgets::icon("upload", 0.026, ink(0.5)),
-                label(d("not-sent"), 0.38).color(ink(0.55)),
+                label(d("not-sent"), 0.36).color(ink(0.55)),
             )),
             flexbox().style(style! { flex-direction: column; width: 100%; margin-top: {u(0.01)}; }).children(primary(resend_text, ready, computed(|_| false), move || {
                 left.set(RESEND_AFTER);
@@ -220,7 +220,7 @@ fn sheet() -> Node {
         .style(style! { flex-direction: column; })
         .gap(u(0.02))
         .children((
-            label(t("login", "login-sub"), 0.4).text_wrap(true).color(ink(0.6)),
+            label(t("login", "login-sub"), 0.42).text_wrap(true).color(ink(0.6)),
             next(email, t("login", "email"), TextInputKind::Email),
             last(password, t("login", "password"), TextInputKind::Password, ready, submit),
             problem(error),

@@ -18,6 +18,7 @@ use super::super::{Page, block, bold, ink, label, on_accent, shade, u};
 use super::super::super::super::icons::ico;
 use super::{ArgValue, amber, crossfade, green, icon_line, initial, pick, pill, red, slides, solid, switcher, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
+use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
 use mue_macroquad::{
     style::{Size, Styleable, StyleableExt},
@@ -280,7 +281,7 @@ fn row(item: Item, chosen: Signal<Option<i32>>) -> Node {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; })
             .gap(u(0.004))
-            .children((level_icon(Level::Problem, 0.022), label(Rc::<str>::from(problems.to_string()), 0.34).color(solid(red(), 1.))))
+            .children((level_icon(Level::Problem, 0.022), label(Rc::<str>::from(problems.to_string()), 0.36).color(solid(red(), 1.))))
             .into_node()
     } else if warnings > 0 {
         level_icon(Level::Warning, 0.022)
@@ -289,21 +290,21 @@ fn row(item: Item, chosen: Signal<Option<i32>>) -> Node {
     };
     let voted = item.mine.map(|m| m.is_some());
     card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; transition: 160ms ease-out; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.012), u(0.012))}; })
         .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
         .on_activate(move || chosen.set(Some(id)))
         .children((
             flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
                 .width(u(0.13))
                 .height(u(0.074))
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.006)).children((
-                bold(chart.name.clone(), 0.48).style(style! { text-overflow: ellipsis; }),
+                bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                     item.kind.pill(),
-                    label(item.uploader.clone(), 0.34).color(ink(0.55)).style(style! { text-overflow: ellipsis; flex-shrink: 1; min-width: 0px; }),
+                    label(item.uploader.clone(), 0.36).color(ink(0.55)).style(style! { text-overflow: ellipsis; flex-shrink: 1; min-width: 0px; }),
                     presence(voted, || pill(d("voted"), Palette::Gray)).animation(PresenceAnimation::fade()),
                 )),
             )),
@@ -312,7 +313,7 @@ fn row(item: Item, chosen: Signal<Option<i32>>) -> Node {
                     flag,
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.004)).children((
                         icon("clock", 0.02, ink(0.5)),
-                        label(waited(item.waited), 0.34).color(ink(0.6)),
+                        label(waited(item.waited), 0.36).color(ink(0.6)),
                     )),
                 )),
                 vote_dots(&item),
@@ -360,7 +361,7 @@ fn checks(item: &Item) -> Node {
             };
             let color = if problem { red() } else { amber() };
             flexbox()
-                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; transition: 200ms ease-out; })
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 200ms ease-out; })
                 .style(style! { gap: {u(0.014)}; padding: {(u(0.014), u(0.016))}; })
                 .background(solid(color, 0.1))
                 .outline(Size::Px(1.), solid(color, 0.25), Size::Px(-1.))
@@ -409,7 +410,7 @@ fn checklist(item: &Item) -> Node {
         .map(|(i, key)| {
             let on = ticked.map(move |t| t[i]);
             card()
-                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; })
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; })
                 .style(style! { gap: {u(0.014)}; padding: {(u(0.012), u(0.014))}; })
                 .on_activate(move || ticked.update(|t| t[i] = !t[i]))
                 .children((
@@ -480,7 +481,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
                 if found {
                     row.push(flexbox().style(style! { border-radius: 999px; flex-shrink: 0; }).width(u(0.012)).height(u(0.012)).background(solid(red(), 1.)).into_node());
                 }
-                row.push(label(check.name(), 0.38).color(ink(0.85)).into_node());
+                row.push(label(check.name(), 0.36).color(ink(0.85)).into_node());
                 card()
                     .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
                     .style(style! { gap: {u(0.008)}; padding: {(u(0.016), Size::Px(0.))}; })
@@ -536,7 +537,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
             switcher(choice, vec![t("song", "review-approve"), t("song", "review-deny")], 0.17, 0.4),
             templates,
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.01)}; width: 100%; })
+                .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
                 .style(style! { padding: {(u(0.018), u(0.014))}; })
                 .background(shade(0.35))
                 .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
@@ -564,7 +565,7 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
     let open_chart = chart.clone();
     let header = card()
         .node_handle(handle)
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.01)}; })
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.012)}; })
         .on_activate(move || {
             if let Some(rect) = handle.rect() {
                 super::super::song::open(open_chart.clone(), rect);
@@ -582,11 +583,11 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
                     bold(chart.name.clone(), 0.8).style(style! { text-overflow: ellipsis; }),
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
                         initial(&item.uploader, 0.014),
-                        label(item.uploader.clone(), 0.4),
-                        label(chart.composer.clone(), 0.4).color(ink(0.6)).style(style! { text-overflow: ellipsis; min-width: 0px; flex-shrink: 1; }),
+                        label(item.uploader.clone(), 0.42),
+                        label(chart.composer.clone(), 0.42).color(ink(0.6)).style(style! { text-overflow: ellipsis; min-width: 0px; flex-shrink: 1; }),
                         flexbox().style(style! { flex: 1; }),
                         icon("clock", 0.022, ink(0.6)),
-                        label(waited(item.waited), 0.4).color(ink(0.75)),
+                        label(waited(item.waited), 0.42).color(ink(0.75)),
                     )),
                 )),
         ))
@@ -638,7 +639,7 @@ fn decision_flow(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
                             lines.push(label(comment.clone(), 0.42).text_wrap(true).color(ink(0.75)).into_node());
                         }
                         flexbox()
-                            .style(style! { flex-direction: column; border-radius: {u(0.01)}; width: 100%; })
+                            .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
                             .style(style! { gap: {u(0.012)}; padding: {(u(0.018), u(0.018))}; })
                             .background(ink(0.05))
                             .children(lines)
@@ -693,7 +694,7 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
                     .map(|&option| {
                         let on = sort.map(move |s| s == option);
                         card()
-                            .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
+                            .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
                             .style(style! { gap: {u(0.012)}; padding: {(u(0.016), Size::Px(0.))}; })
                             .height(u(0.07))
                             .on_activate(move || {

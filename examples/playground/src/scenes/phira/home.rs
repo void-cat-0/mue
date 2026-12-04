@@ -121,7 +121,7 @@ fn play_card() -> Node {
         .node_handle(handle)
         .style(style! {
             position: absolute; inset: 0px; overflow: hidden;
-            border-radius: {u(0.005)};
+            border-radius: {u(0.008)};
             background: {tile()};
             box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.7);
         })
@@ -171,7 +171,7 @@ fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, actio
     card()
         .style(style! {
             position: absolute; overflow: hidden;
-            border-radius: {u(0.005)};
+            border-radius: {u(0.008)};
             background: {tile()};
             box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
@@ -338,12 +338,12 @@ fn recent() -> Node {
                         .children(super::widgets::cover(&chart, false)),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.006)).children((
                         super::widgets::caption(super::i18n::d("continue")),
-                        super::bold(chart.name.clone(), 0.7).style(style! { text-overflow: ellipsis; }),
+                        super::bold(chart.name.clone(), 0.72).style(style! { text-overflow: ellipsis; }),
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
                             super::widgets::level_pill(&chart, 0.36, false),
                             super::widgets::rank_badge(record.grade(), 0.04),
                             super::digits(Rc::<str>::from(format!("{:07}", record.score)), 0.42),
-                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.38).color(paper(0.65)),
+                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.36).color(paper(0.65)),
                         )),
                     )),
                 ))

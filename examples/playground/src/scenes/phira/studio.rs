@@ -25,6 +25,7 @@ use super::widgets::{card, caption, cover, fade_scroll, icon, level_pill, notice
 use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade, u};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
+use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
 use mue_core::prelude::*;
 use mue_i18n::FluentArgs;
 use mue_macroquad::{
@@ -127,7 +128,7 @@ pub(super) fn pill(text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
         .style(style! { padding: {(u(0.012), Size::Px(0.))}; })
         .height(u(0.034))
         .background(Brush::Solid(Color { a: 0.18, ..color }))
-        .children(bold(text, 0.34).color(Brush::Solid(color)).line_height(u(0.034)))
+        .children(bold(text, 0.36).color(Brush::Solid(color)).line_height(u(0.034)))
         .into_node()
 }
 
@@ -136,7 +137,7 @@ pub(super) fn icon_line(name: &str, text: impl Into<Prop<Rc<str>>>, tint: Brush)
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .gap(u(0.01))
-        .children((icon(name, 0.026, tint.clone()), label(text, 0.4).color(tint).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
+        .children((icon(name, 0.026, tint.clone()), label(text, 0.42).color(tint).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
         .into_node()
 }
 
@@ -156,7 +157,7 @@ pub(super) fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled
                 act();
             }
         })
-        .children((icon(name, 0.024, ink(0.9)), label(text, 0.4).color(ink(0.9))))
+        .children((icon(name, 0.024, ink(0.9)), label(text, 0.42).color(ink(0.9))))
         .into_node()
 }
 
@@ -169,7 +170,7 @@ pub(super) fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, ac
         .background(ink(1.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
         .on_activate(act)
-        .children((icon(name, 0.024, on_accent()), label(text, 0.4).color(on_accent())))
+        .children((icon(name, 0.024, on_accent()), label(text, 0.42).color(on_accent())))
         .into_node()
 }
 
@@ -743,7 +744,7 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
             parts.push(icon_line("clock", tf1("days-left", "n", days), ink(0.65)));
         }
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; border-radius: {u(0.01)}; })
+            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; border-radius: {u(0.012)}; })
             .style(style! { gap: {u(0.03)}; padding: {(u(0.014), u(0.018))}; margin-top: {u(0.012)}; })
             .background(ink(0.05))
             .children(parts)
@@ -761,18 +762,18 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
     let state = entry.review;
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
     card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; transition: 160ms ease-out; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.012), u(0.012))}; })
         .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
         .on_activate(move || chosen.set(Some(id)))
         .children((
             flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
                 .width(u(0.13))
                 .height(u(0.074))
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.006)).children((
-                bold(chart.name.clone(), 0.48).style(style! { text-overflow: ellipsis; }),
+                bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
                     keyed(state, |state| {
                         let (text, palette) = review_state(state);
@@ -780,11 +781,11 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
                     }),
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.004)).children((
                         icon("play", 0.02, ink(0.5)),
-                        label(data::compact(entry.seed.plays), 0.34).color(ink(0.55)),
+                        label(data::compact(entry.seed.plays), 0.36).color(ink(0.55)),
                     )),
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.004)).children((
                         icon("star", 0.02, ink(0.5)),
-                        label(rating, 0.34).color(ink(0.55)),
+                        label(rating, 0.36).color(ink(0.55)),
                     )),
                 )),
             )),
@@ -927,14 +928,14 @@ fn versions(entry: &Entry) -> Node {
                             tags.push(pill(d("version-current"), Palette::Gray));
                         }
                         flexbox()
-                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; })
+                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; })
                             .style(style! { gap: {u(0.014)}; padding: {(u(0.014), u(0.016))}; })
                             .background(ink(if n + 1 == count { 0.07 } else { 0.035 }))
                             .children((
                                 icon("studio-layers", 0.03, ink(0.6)),
                                 flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.004)).children((
-                                    bold(tf1("tl-version", "n", n as i64 + 1), 0.44),
-                                    label(Rc::<str>::from(format!("#{} · {}", v.id, v.created)), 0.34).color(ink(0.5)),
+                                    bold(tf1("tl-version", "n", n as i64 + 1), 0.42),
+                                    label(Rc::<str>::from(format!("#{} · {}", v.id, v.created)), 0.36).color(ink(0.5)),
                                 )),
                                 flexbox().style(style! { flex-direction: row; }).gap(u(0.008)).children(tags),
                             ))
@@ -951,7 +952,7 @@ fn versions(entry: &Entry) -> Node {
 /// not confirmed.
 fn callout(name: &'static str, color: Color, title: Prop<Rc<str>>, body: Node) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: flex-start; flex-shrink: 0; border-radius: {u(0.01)}; })
+        .style(style! { flex-direction: row; align-items: flex-start; flex-shrink: 0; border-radius: {u(0.012)}; })
         .style(style! { gap: {u(0.014)}; padding: {(u(0.016), u(0.018))}; })
         .background(solid(color, 0.12))
         .outline(Size::Px(1.), solid(color, 0.3), Size::Px(-1.))
@@ -987,7 +988,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
     let open_chart = chart.clone();
     let header = card()
         .node_handle(handle)
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.01)}; })
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.012)}; })
         .on_activate(move || {
             if let Some(rect) = handle.rect() {
                 super::song::open(open_chart.clone(), rect);
@@ -1051,7 +1052,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 })
                 .children((
                     keyed(hidden, |hidden| icon(if *hidden { "studio-eye" } else { "studio-eye-off" }, 0.024, ink(0.9))),
-                    keyed(hidden, |hidden| label(if *hidden { d("show-in-library") } else { d("hide-from-library") }, 0.4).color(ink(0.9)).into_node()),
+                    keyed(hidden, |hidden| label(if *hidden { d("show-in-library") } else { d("hide-from-library") }, 0.42).color(ink(0.9)).into_node()),
                 )),
         ))
     };
@@ -1082,7 +1083,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                     .gap(u(0.01))
                     .children((
                         initial(name, 0.014),
-                        label(name.clone(), 0.4).style(style! { flex: 1; }),
+                        label(name.clone(), 0.42).style(style! { flex: 1; }),
                         icon(if *confirmed { "check" } else { "clock" }, 0.024, if *confirmed { solid(green(), 1.) } else { ink(0.55) }),
                     ))
                     .into_node()

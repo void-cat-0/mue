@@ -194,10 +194,10 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             icon("studio-file", 0.04, ink(0.8)),
             flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.004)).children((
                 keyed(file, |f| match f {
-                    Some(f) => bold(f.clone(), 0.44).style(style! { text-overflow: ellipsis; }).into_node(),
-                    None => bold(d("file-choose"), 0.44).into_node(),
+                    Some(f) => bold(f.clone(), 0.42).style(style! { text-overflow: ellipsis; }).into_node(),
+                    None => bold(d("file-choose"), 0.42).into_node(),
                 }),
-                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 0.34).color(ink(0.5)))
+                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 0.36).color(ink(0.5)))
                     .collapse(true)
                     .animation(PresenceAnimation::fade()),
             )),
@@ -222,7 +222,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                 .children((
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
                         caption(d("studio-slots")).style(style! { flex: 1; }),
-                        keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 0.4).into_node()),
+                        keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 0.42).into_node()),
                     )),
                     flexbox()
                         .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })
@@ -260,7 +260,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     } else {
         parts.push(
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.01)}; flex-shrink: 0; })
+                .style(style! { flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; })
                 .style(style! { padding: {(u(0.018), u(0.014))}; })
                 .background(super::super::shade(0.35))
                 .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
