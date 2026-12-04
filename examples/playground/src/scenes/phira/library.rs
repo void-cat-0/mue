@@ -342,7 +342,18 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
         (0.06 * (1. - e), e)
     });
     let pick = (tab == 0).then_some(library);
-    frame(super::on_art(move || chart_tile_body(chart, library.show, pick)), motion)
+    let id = chart.id;
+    let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
+    let shrink = super::Anim::new(1.);
+    watch(picked, move |p| shrink.go(if p.get() { 0.95 } else { 1. }, 0.2));
+    let scale = computed(move |_| shrink.get());
+    frame(
+        flexbox()
+            .style(style! { width: 100%; height: 100%; })
+            .transform_list(scale.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
+            .children(super::on_art(move || chart_tile_body(chart, library.show, pick))),
+        motion,
+    )
 }
 
 /// A chart card filling its parent: the cover, the clear strip, state and
@@ -461,29 +472,31 @@ fn frame(content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> No
         .into_node()
 }
 
-/// While picking, a ring on every card that fills with a check on the
-/// picked ones, and a white edge around them; both fade.
+/// While picking: every card dims a little and shows a ring; a picked
+/// card lights up again with a blue edge and a filled check. Both ease.
 fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
     let on = super::Anim::new(0.);
     let full = super::Anim::new(0.);
-    watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.2));
-    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.16));
+    watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.22));
+    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.18));
     let shown = computed(move |_| on.get());
     let fill = computed(move |_| full.get());
+    let blue = Color::from_rgba(0x5C, 0x7C, 0xFA, 255);
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; border-radius: {u(0.008)}; })
-        .outline(fill.map(|f| Size::Px(2.5 * f)), paper(1.), Size::Px(-2.5))
-        .background(fill.map(|f| super::dim(0.25 * f)))
+        .outline(fill.map(|f| Size::Px(2. * f)), Brush::Solid(blue), Size::Px(-2.))
+        .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.38 * (1. - f)))))
         .opacity(shown)
         .children(
             flexbox()
                 .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
-                .style(style! { left: {u(0.016)}; top: {u(0.01)}; })
-                .width(u(0.044))
-                .height(u(0.044))
-                .background(fill.map(|f| paper(f)))
-                .outline(Size::Px(2.), paper(0.9), Size::Px(-2.))
-                .children(icon("check", 0.026, fill.map(|f| Brush::Solid(Color::new(0.16, 0.17, 0.2, f))))),
+                .style(style! { left: {u(0.014)}; top: {u(0.01)}; })
+                .width(u(0.04))
+                .height(u(0.04))
+                .background(fill.map(move |f| Brush::Solid(Color { a: f, ..blue })))
+                .outline(fill.map(|f| Size::Px(1.5 * (1. - f) + 0.01)), paper(0.85), Size::Px(-1.5))
+                .box_shadow(mue_macroquad::BoxShadows::elevation(4.))
+                .children(icon("check", 0.022, fill.map(|f| paper(f)))),
         )
         .into_node()
 }
@@ -622,6 +635,25 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
             .into_node()
     };
     let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
+    // The actions come in one after another from the right as picking
+    // starts, and leave the same way.
+    let changed = signal(-10_f32);
+    watch(picking, move |_| {
+        changed.set(super::now());
+        animate_for(0.6);
+    });
+    let stagger = move |index: usize, node: Node| -> Node {
+        let p = computed(move |_| {
+            let e = super::cubic_out(progress(changed.get() + index as f32 * 0.03, 0.24));
+            if picking.get() { e } else { 1. - e }
+        });
+        flexbox()
+            .style(style! { flex-direction: row; flex-shrink: 0; })
+            .opacity(p)
+            .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(u(0.03 * (1. - p)), Size::Px(0.))])))
+            .children(node)
+            .into_node()
+    };
     flexbox()
         .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
         .style(style! { padding-left: {u(0.016)}; padding-right: {u(0.024)}; padding-top: {u(0.016)}; gap: {u(0.01)}; })
@@ -639,11 +671,11 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
             super::digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 0.5),
             label(d("picked"), 0.42).color(ink(0.65)),
             flexbox().style(style! { flex: 1; }),
-            button("check", d("pick-all"), None, Box::new(move || {
+            stagger(0, button("check", d("pick-all"), None, Box::new(move || {
                 let all: Vec<i32> = untracked(|| local_list(library).get_clone()).iter().map(|c| c.id).collect();
                 library.picked.set(all);
-            })),
-            button("star", t("common", "favorites"), None, Box::new(move || {
+            }))),
+            stagger(1, button("star", t("common", "favorites"), None, Box::new(move || {
                 let picked = library.picked.get_clone_untracked();
                 library.favorites.update(|favorites| {
                     let all_in = picked.iter().all(|id| favorites.contains(id));
@@ -653,15 +685,15 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
                     }
                 });
                 library.picked.set(Vec::new());
-            })),
-            button("plus", d("pick-tags"), None, Box::new(move || actions.tags.set(true))),
-            button("music", d("pick-collection"), None, Box::new(move || actions.collection.set(true))),
-            button("upload", t("respack", "export"), None, Box::new(move || {
+            }))),
+            stagger(2, button("plus", d("pick-tags"), None, Box::new(move || actions.tags.set(true)))),
+            stagger(3, button("music", d("pick-collection"), None, Box::new(move || actions.collection.set(true)))),
+            stagger(4, button("upload", t("respack", "export"), None, Box::new(move || {
                 let n = library.picked.get_clone_untracked().len();
                 super::note_done(format!("{} · {n}", super::i18n::now("respack", "export")));
                 library.picked.set(Vec::new());
-            })),
-            button("close", t("common", "delete"), Some(red), Box::new(move || actions.delete.set(true))),
+            }))),
+            stagger(5, button("close", t("common", "delete"), Some(red), Box::new(move || actions.delete.set(true)))),
         ))
         .into_node()
 }
