@@ -1,5 +1,5 @@
 //! Messages: the announcements Phira sends signed-in players, in a list
-//! and a reader beside it.
+//! and a reader beside it, and the way into Feedback at the top right.
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, fade_scroll, notice, panel, skeleton};
@@ -116,8 +116,12 @@ pub fn view() -> Node {
         });
         flexbox().style(style! { position: absolute; inset: 0px; pointer-events: box-none; }).children(list).into_node()
     });
+    // Feedback, beside the messages whether signed in or not.
+    let feedback = flexbox()
+        .style(style! { position: absolute; flex-direction: row; right: {u(0.06)}; top: {u(0.055)}; })
+        .children(super::settings::action("help", d("feedback"), super::feedback::open));
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children(body)
+        .children((body, block(Page::Mail, 2, feedback)))
         .into_node()
 }

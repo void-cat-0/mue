@@ -25,6 +25,7 @@ mod collections;
 mod account;
 mod data;
 mod event;
+mod feedback;
 mod home;
 mod i18n;
 mod library;
@@ -441,6 +442,7 @@ pub enum Page {
     Collection,
     Ranking,
     Account,
+    Feedback,
 }
 
 impl Page {
@@ -458,6 +460,7 @@ impl Page {
             Self::Collection => i18n::d("collection-label"),
             Self::Ranking => i18n::d("ranking-label"),
             Self::Account => i18n::d("account-label"),
+            Self::Feedback => i18n::d("feedback-label"),
         }
     }
 }
@@ -922,6 +925,7 @@ impl PhiraScene {
         collection::reset();
         ranking::reset();
         account::reset();
+        feedback::reset();
         // The clock runs on from the last visit rather than starting at 0
         // again: every stored start time (a page's transition, a panel's
         // slide) stays in the past.
@@ -1086,6 +1090,7 @@ fn title_band() -> Node {
         Page::Collection,
         Page::Ranking,
         Page::Account,
+        Page::Feedback,
     ]
     .map(|page| {
         let offset = computed(move |_| {
@@ -1240,6 +1245,7 @@ fn screens() -> Node {
                         page(Page::Collection, collection::view),
                         page(Page::Ranking, ranking::view),
                         page(Page::Account, account::view),
+                        page(Page::Feedback, feedback::view),
                         title_band(),
                         back_button(),
                     ))

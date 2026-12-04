@@ -8,7 +8,7 @@ use mue_components::*;
 const STROKE: &str = r#"fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round""#;
 
-const STROKED: [(&str, &str); 44] = [
+const STROKED: [(&str, &str); 47] = [
     ("arrow-right", r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#),
     ("arrow-left", r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#),
     ("chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#),
@@ -53,6 +53,9 @@ const STROKED: [(&str, &str); 44] = [
     ("smartphone", r#"<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M11 17.5h2"/>"#),
     ("globe", r#"<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>"#),
     ("download", r#"<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>"#),
+    ("help", r#"<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>"#),
+    ("paperclip", r#"<path d="M20 11.5l-7.8 7.8a4.6 4.6 0 0 1-6.5-6.5l8.1-8.1a3 3 0 0 1 4.3 4.3l-8 8a1.5 1.5 0 0 1-2.1-2.1l7.3-7.3"/>"#),
+    ("message", r#"<path d="M5 18.5V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8.5z"/>"#),
 ];
 
 const FILLED: [(&str, &str); 3] = [
