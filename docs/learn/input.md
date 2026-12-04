@@ -87,7 +87,8 @@ field loses focus or you press Enter, and `.trim()` drops surrounding spaces.
 For numbers, `.model_parsed(signal)` parses the text into any `FromStr` type.
 `.kind(TextInputKind::Number)` and friends ask phones for a matching keyboard,
 and `.on_submit(|action| ...)` runs when you press Enter or the keyboard's
-action key. The [text input reference][text-input-reference] lists every
+action key; `.action(TextInputAction::Next)` makes that key move on to the
+next field. The [text input reference][text-input-reference] lists every
 option.
 
 ## Raw input in a scene

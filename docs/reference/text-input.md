@@ -32,7 +32,10 @@ key. `.kind(TextInputKind::Password)` masks the text and disables
 suggestions and composition. `.on_change(|text| ..)` runs with the new text
 after each edit, and `.on_submit(|action| ..)` runs on Enter or the soft
 keyboard's action key; it receives the `TextInputAction` (Done, Go, Search,
-Send, ...), and the text is in your model.
+Send, ...), and the text is in your model. With `.action(TextInputAction::Next)`
+(or `Previous`), Enter or the key then moves focus to the next (or previous)
+field in tab order, so a form fills in one pass and its last field's Go or
+Done submits it.
 
 ```rust
 use mue::components::{input, input_group};

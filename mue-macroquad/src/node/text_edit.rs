@@ -243,7 +243,9 @@ impl TextEditBuilder {
         self
     }
 
-    /// The soft keyboard's action key (and what Enter reports in a single-line field).
+    /// The soft keyboard's action key (and what Enter reports in a single-line
+    /// field). `Next` and `Previous` also move focus to the neighboring field
+    /// in tab order after the submit handlers run.
     pub fn action(mut self, action: TextInputAction) -> Self {
         self.config.action = action;
         self
@@ -636,6 +638,11 @@ impl Field {
         };
         for handler in &self.on_submit {
             handler(action);
+        }
+        // Next and Previous move to the neighboring field, as the soft
+        // keyboard's key promises, unless a handler already moved focus.
+        if matches!(action, TextInputAction::Next | TextInputAction::Previous) && self.state.borrow().focused {
+            crate::input::focus::move_focus(action == TextInputAction::Next);
         }
     }
 
