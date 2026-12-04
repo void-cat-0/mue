@@ -1,5 +1,5 @@
 //! Phira's interface rebuilt with mue: the home page, the chart library, a
-//! chart's song screen, and settings, kept close to the original at a
+//! chart's song screen, chart collections, player rankings, and settings, kept close to the original at a
 //! glance (layout, proportions, colors, fonts, icons, and motion) with a few
 //! additions where a component makes the screen better.
 //!
@@ -20,6 +20,8 @@
 //! reads: plays are set with sliders and never uploaded, and follows and
 //! reports stay on this device. The Local tab keeps a few demo charts with
 //! drawn covers, so the screens also work offline.
+mod collection;
+mod collections;
 mod data;
 mod event;
 mod home;
@@ -30,6 +32,7 @@ mod mail;
 mod net;
 mod play;
 mod profile;
+mod ranking;
 mod report;
 mod respack;
 mod settings;
@@ -237,7 +240,6 @@ pub struct Icons {
     pub search: SharedTexture,
     pub close: SharedTexture,
     pub order: SharedTexture,
-    pub plus: SharedTexture,
     pub star: SharedTexture,
     pub star_outline: SharedTexture,
     pub info: SharedTexture,
@@ -292,7 +294,6 @@ mue::core::local! {
         search: asset!("search.png"),
         close: asset!("close.png"),
         order: asset!("order.png"),
-        plus: asset!("plus.png"),
         star: asset!("star.png"),
         star_outline: asset!("star_outline.png"),
         info: asset!("info.png"),
@@ -442,6 +443,9 @@ pub enum Page {
     Event,
     Respack,
     Mail,
+    Collections,
+    Collection,
+    Ranking,
 }
 
 impl Page {
@@ -455,6 +459,9 @@ impl Page {
             Self::Event => i18n::t("event", "label"),
             Self::Respack => i18n::t("respack", "label"),
             Self::Mail => i18n::t("message", "label"),
+            Self::Collections => i18n::d("collections-label"),
+            Self::Collection => i18n::d("collection-label"),
+            Self::Ranking => i18n::d("ranking-label"),
         }
     }
 }
@@ -916,6 +923,8 @@ impl PhiraScene {
         login::close();
         report::close();
         profile::reset();
+        collection::reset();
+        ranking::reset();
         // The clock runs on from the last visit rather than starting at 0
         // again: every stored start time (a page's transition, a panel's
         // slide) stays in the past.
@@ -1067,7 +1076,20 @@ fn background() -> Node {
 /// while the old one rolls out (0.44 s, cubic out).
 fn title_band() -> Node {
     let s = shell();
-    let titles = [Page::Home, Page::Library, Page::Settings, Page::Profile, Page::Studio, Page::Event, Page::Respack, Page::Mail].map(|page| {
+    let titles = [
+        Page::Home,
+        Page::Library,
+        Page::Settings,
+        Page::Profile,
+        Page::Studio,
+        Page::Event,
+        Page::Respack,
+        Page::Mail,
+        Page::Collections,
+        Page::Collection,
+        Page::Ranking,
+    ]
+    .map(|page| {
         let offset = computed(move |_| {
             let (start, back) = s.transition.get();
             let stack = s.stack.get_clone();
@@ -1216,6 +1238,9 @@ fn screens() -> Node {
                         page(Page::Event, event::view),
                         page(Page::Respack, respack::view),
                         page(Page::Mail, mail::view),
+                        page(Page::Collections, collections::view),
+                        page(Page::Collection, collection::view),
+                        page(Page::Ranking, ranking::view),
                         title_band(),
                         back_button(),
                     ))

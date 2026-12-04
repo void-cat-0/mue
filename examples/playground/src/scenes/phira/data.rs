@@ -69,6 +69,8 @@ pub struct User {
     pub following_count: u32,
     pub following: bool,
     pub email: Option<String>,
+    /// The interface language the player chose ("zh-CN").
+    pub language: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -829,6 +831,19 @@ pub fn user(id: i32) -> Signal<Load<Rc<User>>> {
         });
     });
     slot
+}
+
+/// Keep `user`, read by another request (a list of players), as player
+/// `user.id`.
+pub fn offer_user(user: Rc<User>) {
+    let id = user.id;
+    match USERS.with_borrow(|users| users.get(&id).copied()) {
+        Some(slot) => slot.set(Load::Ready(user)),
+        None => {
+            let slot = Scope::null().run(|| signal(Load::Ready(user)));
+            USERS.with_borrow_mut(|users| users.insert(id, slot));
+        }
+    }
 }
 
 /// Whether the player follows `user`, with follows changed here. Tracked.

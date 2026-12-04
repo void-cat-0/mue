@@ -1,12 +1,13 @@
 //! The home page: the Play card with its rotating chart art, the Event,
-//! Respack, Message, and Settings tiles, and the player in the top right.
+//! Collections, Respack, and Studio tiles, and in the top right Rankings,
+//! Messages, Settings, and the player.
 //!
 //! The cards sit in Phira's 3D tilt (its `ThreeD`): each group is one plane
 //! turned about its own center, with a perspective one unit deep, so the
 //! side toward an anchor point recedes. The Play card's anchor follows the
 //! finger while it is pressed.
 use super::data::{self, local_charts};
-use super::widgets::{avatar, card, cover};
+use super::widgets::{avatar, card, cover, icon};
 use super::{Anim, Page, animate_for, block, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, shell, u, tile};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -161,8 +162,12 @@ fn play_card() -> Node {
     plane(rect, anchor, 0.08, surface).into_node()
 }
 
-/// Event and Respack: a label and a big icon cut off by the bottom edge.
-fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture, action: impl Fn() + 'static) -> Node {
+/// A tile with a label and a big icon cut off by its bottom edge: tall
+/// (Event, Collections) or half height (Respack, Studio).
+fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, action: impl Fn() + 'static) -> Node {
+    let (x, y, w, h) = rect;
+    let tall = h > 0.15;
+    let (size, side) = if tall { (0.7, 0.14) } else { (0.55, 0.1) };
     card()
         .style(style! {
             position: absolute; overflow: hidden;
@@ -171,50 +176,25 @@ fn text_and_icon(x: f32, w: f32, title: Prop<Rc<str>>, icon: &SharedTexture, act
             box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
         .inset_left(u(x))
-        .inset_top(u(0.4))
+        .inset_top(u(y))
         .width(u(w))
-        .height(u(0.23))
+        .height(u(h))
         .on_activate(action)
         .children((
-            label(title, 0.7).style(style! { position: absolute; }).inset_left(u(0.026)).inset_top(u(0.026)),
+            label(title, size).style(style! { position: absolute; }).inset_left(u(0.026)).inset_top(u(if tall { 0.026 } else { 0.02 })),
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(u(0.02))
-                .inset_top(u(0.23 - 0.08))
-                .children(glyph(icon, 0.14, paper(0.4))),
+                .inset_left(u(if tall { 0.02 } else { w - side - 0.012 }))
+                .inset_top(u(h - side * 0.58))
+                .children(icon),
         ))
         .into_node()
 }
 
-fn square(y: f32, icon: &SharedTexture, side: f32, dot: bool, action: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! {
-            position: absolute; align-items: center; justify-content: center;
-            border-radius: {u(0.008)};
-            background: {tile()};
-            box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
-        })
-        .inset_left(u(0.71))
-        .inset_top(u(y))
-        .width(u(0.11))
-        .height(u(0.11))
-        .on_activate(action)
-        .children((
-            glyph(icon, side, paper(1.)),
-            mue_macroquad::node::when(dot, || {
-                flexbox()
-                    .style(style! { position: absolute; border-radius: 999px; background: #e62938; })
-                    .inset_left(u(0.11 - 0.017 - 0.01))
-                    .inset_top(u(0.017 - 0.01))
-                    .width(u(0.02))
-                    .height(u(0.02))
-            }),
-        ))
-        .into_node()
-}
-
-/// The Event, Respack, Message, and Settings tiles: one plane turned toward
-/// (0.2, -0.2) by up to 0.14 radians, about the 0.83 × 0.23 box above them.
+/// The Event, Collections, Respack, and Studio tiles: one plane turned
+/// toward (0.2, -0.2) by up to 0.14 radians, about the 0.83 × 0.23 box
+/// above them. Event and Collections are tall; Respack and Studio share
+/// the last column.
 fn tiles() -> Node {
     let s = shell();
     let icons = icons();
@@ -224,21 +204,48 @@ fn tiles() -> Node {
         anchor,
         0.14,
         (
-            text_and_icon(0., 0.38, super::i18n::t("home", "event"), &icons.medal, move || s.push(Page::Event)),
-            text_and_icon(0.40, 0.29, super::i18n::t("home", "respack"), &icons.respack, move || s.push(Page::Respack)),
-            square(0.4, &icons.message, 0.09, true, move || s.push(Page::Mail)),
-            square(0.52, &icons.settings, 0.118, false, move || s.push(Page::Settings)),
+            tile_card((0., 0.4, 0.27, 0.23), super::i18n::t("home", "event"), glyph(&icons.medal, 0.14, paper(0.4)), move || s.push(Page::Event)),
+            tile_card((0.29, 0.4, 0.27, 0.23), super::i18n::d("collections"), icon("layers", 0.14, paper(0.4)), move || s.push(Page::Collections)),
+            tile_card((0.58, 0.4, 0.25, 0.105), super::i18n::t("home", "respack"), glyph(&icons.respack, 0.1, paper(0.4)), move || s.push(Page::Respack)),
+            tile_card((0.58, 0.525, 0.25, 0.105), super::i18n::d("studio"), icon("pencil", 0.1, paper(0.4)), move || s.push(Page::Studio)),
         ),
     )
     .into_node()
 }
 
+/// A small square in the top bar (Rankings, Messages, Settings), with an
+/// optional red dot.
+fn small_button(texture: &SharedTexture, side: f32, dot: bool, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! {
+            align-items: center; justify-content: center; flex-shrink: 0;
+            border-radius: {u(0.008)};
+            background: {tile()};
+            box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
+        })
+        .width(u(0.075))
+        .height(u(0.075))
+        .on_activate(action)
+        .children((
+            glyph(texture, side, paper(1.)),
+            mue_macroquad::node::when(dot, || {
+                flexbox()
+                    .style(style! { position: absolute; border-radius: 999px; background: #e62938; })
+                    .inset_right(u(0.008))
+                    .inset_top(u(0.008))
+                    .width(u(0.016))
+                    .height(u(0.016))
+            }),
+        ))
+        .into_node()
+}
+
 /// The player: name and RKS beside the avatar, or "Not logged in".
 fn user() -> Node {
     let me = data::store().me;
-    card()
-        .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
-        .style(style! { right: {u(0.03)}; top: {u(0.03)}; gap: {u(0.016)}; padding: {(u(0.02), u(0.006), u(0.006), u(0.006))}; })
+    let pill = card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+        .style(style! { gap: {u(0.016)}; padding: {(u(0.02), u(0.006), u(0.006), u(0.006))}; })
         .on_activate(move || match me.get_clone_untracked() {
             Some(me) => super::profile::open(me.id),
             None => super::login::open(),
@@ -264,7 +271,18 @@ fn user() -> Node {
                     avatar(picture, 0.045),
                 ))
                 .into_node()
-        }))
+        }));
+    let s = shell();
+    let icons = icons();
+    flexbox()
+        .style(style! { position: absolute; flex-direction: row; align-items: center; })
+        .style(style! { right: {u(0.03)}; top: {u(0.03)}; gap: {u(0.014)}; })
+        .children((
+            small_button(&icons.leaderboard, 0.05, false, move || s.push(Page::Ranking)),
+            small_button(&icons.message, 0.052, true, move || s.push(Page::Mail)),
+            small_button(&icons.settings, 0.066, false, move || s.push(Page::Settings)),
+            pill.into_node(),
+        ))
         .into_node()
 }
 

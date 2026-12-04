@@ -1,5 +1,5 @@
-//! The chart library: Phira's tab column, a toolbar (search, filters,
-//! favorites, Studio), a row of quick filters with the count and the
+//! The chart library: Phira's tab column, a toolbar (search, and filters
+//! with favorites), a row of quick filters with the count and the
 //! page, and a four-column grid of chart cards that rise in one after
 //! another.
 //!
@@ -75,7 +75,7 @@ const ONLINE_ORDERS: [Order; 4] = [Order::Updated, Order::Name, Order::Difficult
 
 /// What a card shows, and which quick filters the row shows.
 #[derive(Clone, Copy)]
-struct Show {
+pub(super) struct Show {
     state: Signal<bool>,
     composer: Signal<bool>,
     rating: Signal<bool>,
@@ -83,6 +83,21 @@ struct Show {
     best: Signal<bool>,
     quick_levels: Signal<bool>,
     quick_progress: Signal<bool>,
+}
+
+impl Show {
+    /// Everything shown.
+    pub(super) fn all() -> Self {
+        Self {
+            state: signal(true),
+            composer: signal(true),
+            rating: signal(true),
+            charter: signal(true),
+            best: signal(true),
+            quick_levels: signal(true),
+            quick_progress: signal(true),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -318,32 +333,39 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
     (state, more)
 }
 
-/// One chart card.
+/// One chart card in a grid cell that rises in after the cards before it.
 fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> Node {
-    super::on_art(move || chart_card_body(library, tab, chart, order))
-}
-
-fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> Node {
-    let handle = NodeHandle::new();
-    let show = library.show;
     // Rises 0.06 units and fades in, 40 ms after the card before it.
     let motion = computed(move |_| {
         let start = library.shown.get()[tab] + order.min(12) as f32 * 0.04;
         let e = cubic_out(progress(start, 0.7));
         (0.06 * (1. - e), e)
     });
+    let pick = (tab == 0).then_some(library);
+    frame(super::on_art(move || chart_tile_body(chart, library.show, pick)), motion)
+}
+
+/// A chart card filling its parent: the cover, the clear strip, state and
+/// level at the top, and the name with its credits at the bottom, showing
+/// what `show` asks for. Tapping it grows it into the song screen.
+pub(super) fn chart_tile(chart: Rc<Chart>, show: Show) -> Node {
+    super::on_art(move || chart_tile_body(chart, show, None))
+}
+
+/// The card; with `pick`, a long press starts picking local charts and
+/// taps then pick them.
+fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node {
+    let handle = NodeHandle::new();
     let opened = song::card_opacity(chart.id);
     let id = chart.id;
-    // Picking: long press a local card to start, then taps pick.
-    let local = tab == 0;
-    let picking = computed(move |_| local && library.picking());
-    let picked = computed(move |_| library.picked.get_clone().contains(&id));
+    let local = pick.is_some();
+    let picking = computed(move |_| pick.is_some_and(|library| library.picking()));
+    let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
     let mine = computed(move |_| if show.best.get() { data::best(id) } else { None });
     let open_chart = chart.clone();
     let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
     let state = state_badge(chart.state, 0.34);
-    frame(
-        card()
+    card()
             .node_handle(handle)
             .style(style! {
                 width: 100%; height: 100%;
@@ -353,14 +375,14 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
                 opacity: {opened};
             })
             .on_activate(move || {
-                if picking.get_untracked() {
+                if let Some(library) = pick.filter(|_| picking.get_untracked()) {
                     library.toggle_pick(id);
                 } else if let Some(rect) = handle.rect() {
                     song::open(open_chart.clone(), rect);
                 }
             })
             .on_long_press(move |_: &()| {
-                if local && !picking.get_untracked() {
+                if let Some(library) = pick.filter(|_| local && !picking.get_untracked()) {
                     library.toggle_pick(id);
                 }
             })
@@ -420,9 +442,8 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
                                 }),
                             )),
                     )),
-            )),
-        motion,
-    )
+            ))
+        .into_node()
 }
 
 /// The grid cell around a card, rising with `motion`.
@@ -1028,7 +1049,6 @@ fn toolbar(library: Library) -> Node {
     watch(*library.query, move |_| library.typed_at.set(now()));
     let open = library.panel_open;
     let active = computed(move |_| library.active());
-    let none = computed(|_| 0);
     flexbox()
         .style(style! { position: absolute; flex-direction: row; })
         .style(style! { right: {u(0.03)}; top: {u(0.035)}; gap: {u(0.02)}; })
@@ -1045,7 +1065,6 @@ fn toolbar(library: Library) -> Node {
             search,
             // Sorting and filters (favorites among them) in one menu.
             super::widgets::dropdown(tool(&icons.order, open, active, None), open, 0.62, move || filter_panel(library)),
-            tool(&icons.plus, false, none, Some(Box::new(|| super::shell().push(Page::Studio)))),
         ))
         .into_node()
 }
@@ -1070,15 +1089,7 @@ pub fn view() -> Node {
         shown: signal([now(); 5]),
         picked: signal(Vec::new()),
         removed: signal(Vec::new()),
-        show: Show {
-            state: signal(true),
-            composer: signal(true),
-            rating: signal(true),
-            charter: signal(true),
-            best: signal(true),
-            quick_levels: signal(true),
-            quick_progress: signal(true),
-        },
+        show: Show::all(),
     };
     let selected = library.tab;
     // The count beside the filter chips, for the tab shown.

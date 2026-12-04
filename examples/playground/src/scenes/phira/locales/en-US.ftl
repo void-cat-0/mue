@@ -91,3 +91,35 @@ theme-dark = Dark
 theme-light = Light
 respack-import = Import a respack
 mail-sign-in = Sign in to read Phira's messages.
+collections-label = COLLECTIONS
+collection-label = COLLECTION
+ranking-label = RANKINGS
+collections = Collections
+rankings = Rankings
+coll-all = All
+coll-liked = Liked
+coll-mine = Mine
+order-likes = Most liked
+order-created = Newest
+order-updated = Updated
+order-collection = Collection order
+collection-count = { $count ->
+    [one] 1 collection
+   *[other] { $count } collections
+}
+link-copied = Link copied
+private = Private
+hidden-chart = Hidden
+charts = Charts
+avg-difficulty = Avg difficulty
+played = Played
+level-spread = LEVELS
+difficulty-spread = DIFFICULTY
+completion = COMPLETION
+charters = CHARTERS
+rank-global = Global
+rank-following = Following
+rank-language = Language
+player = Player
+accuracy = Accuracy
+search-players = Search players

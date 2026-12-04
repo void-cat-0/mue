@@ -157,10 +157,17 @@ fn page_text(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::nod
     label(content, size).font_size(FontSize::Vw(0.08 * size / 1.362 * 50.)).line_height(pu(0.08 * size))
 }
 
-/// The hook for a collection on an event page: Phira opens the chart
-/// tapped in it; the demo has no collection page yet.
+/// The hook for a collection on an event page: its collection page.
 fn open_collection(cid: i32) {
-    super::note(format!("Collection #{cid} · {}", super::i18n::now("demo", "not-sent")));
+    // The event's page gives way to the collection's and comes back once
+    // that is popped.
+    let event = open_event().get_clone_untracked();
+    close();
+    super::collection::open_then(cid, move || {
+        if event.is_some() {
+            open_event().set(event);
+        }
+    });
 }
 
 /// What an event page's button does: `exit`, `join`, or `open:<url>`.
