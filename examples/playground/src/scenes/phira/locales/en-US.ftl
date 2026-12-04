@@ -22,6 +22,8 @@ chart-count = { $count ->
    *[other] { $count } charts
 }
 info = Info
+ldb-global = Global
+ldb-following = Following
 credits = Credits
 details = Details
 uploader = Uploader

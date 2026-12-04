@@ -15,7 +15,7 @@ use super::widgets::{
     avatar, card, caption, cover, fade_scroll, field, icon, icon_button, level_pill, notice, panel, player_avatar,
     player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
 };
-use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, slate, u};
+use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, u};
 use mue_components::{system::{ControlSize, Palette}, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -720,6 +720,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         .opacity(alpha)
         .transform_list(lift)
         .children((
+            my_standing(chart.clone()),
             best_card,
             presence(unranked, || {
                 flexbox()
@@ -856,6 +857,8 @@ fn rank_color(rank: u32) -> Brush {
 
 /// One leaderboard row that expands into its judgments. `name` is set for
 /// players without a profile (demo players, and you on a demo chart).
+/// Expanded, the row and its details share one quiet tint; nothing is
+/// boxed.
 fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, expanded: Signal<Option<i32>>, mine: bool) -> Node {
     let id = record.id;
     let open = expanded.map(move |e| e == Some(id));
@@ -876,63 +879,48 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                         .into_node()
                 })
                 .collect::<Vec<_>>();
-            // A value under its name, the name in small caps.
-            let cell = |name: Prop<Rc<str>>, value: Rc<str>, dot: Option<Color>| {
+            // A figure over its name, the name small and muted.
+            let cell = |name: Prop<Rc<str>>, value: Rc<str>, color: Option<Color>| {
                 flexbox()
-                    .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                    .gap(u(0.004))
+                    .style(style! { flex-direction: column; min-width: 0px; })
+                    .gap(u(0.002))
                     .children((
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.006)).children({
-                            let mut row: Vec<Node> = dot
-                                .map(|color| {
-                                    flexbox()
-                                        .style(style! { border-radius: 999px; flex-shrink: 0; })
-                                        .width(u(0.012))
-                                        .height(u(0.012))
-                                        .background(Brush::Solid(color))
-                                        .into_node()
-                                })
-                                .into_iter()
-                                .collect();
-                            row.push(label(name, 0.32).color(paper(0.55)).style(style! { text-overflow: ellipsis; min-width: 0px; }).into_node());
-                            row
-                        }),
-                        bold(value, 0.44).style(style! { text-overflow: ellipsis; }),
+                        bold(value, 0.46).color(color.map_or(paper(0.95), Brush::Solid)).style(style! { text-overflow: ellipsis; }),
+                        label(name, 0.3).color(paper(0.5)).style(style! { text-overflow: ellipsis; }),
                     ))
                     .into_node()
             };
-            let judgments = counts
+            let mut figures: Vec<Node> = counts
                 .iter()
                 .enumerate()
                 .map(|(k, &n)| cell(Rc::<str>::from(JUDGMENTS[k].0.to_uppercase()).into(), Rc::from(n.to_string()), Some(judgment_color(k))))
-                .collect::<Vec<_>>();
-            let purity_text: Rc<str> = Rc::from(record.std.map_or("–".to_string(), |std| format!("±{:.1} ms", std * 1000.)));
+                .collect();
+            let purity_text: Rc<str> = Rc::from(record.std.map_or("–".to_string(), |std| format!("±{:.1}ms", std * 1000.)));
             // The figure the row does not show: the score beside a purity,
             // the purity beside a score.
-            let other = if purity {
+            figures.push(if purity {
                 cell(t("song", "ldb-score"), Rc::from(format!("{:07}", record.score)), None)
             } else {
                 cell(t("song", "ldb-std"), purity_text, None)
-            };
+            });
+            figures.push(cell(t("ending", "max-combo"), Rc::from(format!("{}/{}", record.max_combo, notes.max(record.notes()))), None));
+            figures.push(cell(t("settings", "item-speed"), Rc::from(format!("{:.2}x", record.speed)), None));
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.012)}; })
-                .style(style! { margin: {(u(0.004), u(0.004), u(0.012), u(0.08))}; padding: {(u(0.02), u(0.018))}; gap: {u(0.016)}; })
-                .background(paper(0.05))
-                .outline(Size::Px(1.), paper(0.06), Size::Px(-1.))
+                .style(style! { flex-direction: column; width: 100%; })
+                .style(style! { padding-left: {u(0.092)}; padding-right: {u(0.02)}; padding-top: {u(0.002)}; padding-bottom: {u(0.02)}; gap: {u(0.014)}; })
                 .children((
-                    flexbox().style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; }).height(u(0.008)).children(bar),
-                    flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children(judgments),
-                    flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(paper(0.08)),
-                    flexbox().style(style! { flex-direction: row; }).gap(u(0.016)).children((
-                        other,
-                        cell(t("ending", "max-combo"), Rc::from(format!("{} / {}", record.max_combo, notes.max(record.notes()))), None),
-                        cell(t("settings", "item-speed"), Rc::from(format!("{:.2}x", record.speed)), None),
-                        flexbox().style(style! { flex: 1; }).into_node(),
-                    )),
+                    flexbox().style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; }).height(u(0.006)).children(bar),
+                    flexbox().style(style! { flex-direction: row; justify-content: space-between; }).gap(u(0.012)).children(figures),
                 ))
         })
-        .collapse(true)
+        .animation(PresenceAnimation::fade())
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2))
+        .style(style! { width: 100%; })
     };
+    // The height eases open and shut while the details fade.
+    let detail = auto_height(flexbox().style(style! { flex-direction: column; width: 100%; }).children(detail))
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+        .style(style! { width: 100%; });
     let player = record.player;
     let who: Node = match &name {
         Some(name) => flexbox()
@@ -951,9 +939,18 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
     } else {
         Rc::from(format!("{:07}", record.score))
     };
+    let tint = computed(move |_| {
+        let on = open.get();
+        match (mine, on) {
+            (true, true) => paper(0.16),
+            (true, false) => paper(0.1),
+            (false, true) => paper(0.06),
+            (false, false) => paper(0.),
+        }
+    });
     flexbox()
-        .style(style! { flex-direction: column; flex-shrink: 0; border-radius: {u(0.012)}; })
-        .background(if mine { slate(1.) } else { dim(0.) })
+        .style(style! { flex-direction: column; flex-shrink: 0; border-radius: {u(0.012)}; transition: 200ms ease-out; })
+        .background(tint)
         .children((
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
@@ -978,6 +975,116 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                 )),
             detail,
         ))
+        .into_node()
+}
+
+/// Which players a leaderboard lists.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Circle {
+    Global,
+    Following,
+}
+
+/// A leaderboard row: the record and, for players without a profile, a
+/// name; `mine` marks your best.
+type Row = (Record, Option<Rc<str>>, bool);
+
+/// The open chart's leaderboard in rank order, with your best placed by
+/// its score (or purity) and numbered, and only the players you follow
+/// (and you) under Following. The API has no Following board: it is the
+/// global one filtered, plus a few demo players followed on this device.
+fn standings(chart: &Chart, purity: bool, scope: Circle) -> Option<Rc<[Row]>> {
+    let rows = board().get_clone();
+    let Load::Ready(rows) = rows else { return None };
+    let names: Vec<(Rc<str>, Record)> = if chart.local() { data::demo_leaderboard(chart) } else { Vec::new() };
+    let me = data::store().me.get_clone();
+    let following = data::store().following.get_clone();
+    let followed = |record: &Record, index: usize| -> bool {
+        following.get(&record.player).copied().unwrap_or(index % 3 == 1)
+    };
+    let mut list: Vec<Row> = rows
+        .iter()
+        .enumerate()
+        .filter(|(i, record)| scope == Circle::Global || followed(record, *i))
+        .filter(|(_, record)| me.as_ref().is_none_or(|me| record.player != me.id || chart.local()))
+        .map(|(_, record)| (record.clone(), names.iter().find(|(_, r)| r.id == record.id).map(|(n, _)| n.clone()), false))
+        .collect();
+    if let Some(mut best) = data::best(chart.id) {
+        let online = me.is_some() && best.chart > 0;
+        if let Some(me) = &me {
+            best.player = me.id;
+        }
+        let name = if online { None } else { Some(me.as_ref().map_or(text_now("song", "guest"), |m| Rc::from(m.name.as_str()))) };
+        best.id = i32::MIN;
+        list.push((best, name, true));
+    }
+    let key = |r: &Record| if purity { -(r.std.unwrap_or(1.) as f64) } else { r.score as f64 };
+    list.sort_by(|a, b| key(&b.0).total_cmp(&key(&a.0)));
+    for (i, row) in list.iter_mut().enumerate() {
+        // The API's own rank when it has one (online, Global).
+        if scope == Circle::Following || row.0.rank.is_none() || chart.local() {
+            row.0.rank = Some(i as u32 + 1);
+        }
+    }
+    Some(list.into())
+}
+
+mue::core::local! {
+    /// Set to ask the leaderboard to bring your row into view when it opens.
+    static FOCUS_ME: Signal<f32> = Scope::null().run(|| signal(-10.));
+}
+
+fn focus_me() -> Signal<f32> {
+    FOCUS_ME.with(|f| *f)
+}
+
+/// Open the leaderboard at your row.
+fn show_my_rank() {
+    focus_me().set(now());
+    if side().get_untracked().is_none_or(|(open, _, closing)| open != Side::Leaderboard || closing) {
+        toggle_side(Side::Leaderboard);
+    }
+}
+
+/// Where you stand on the open chart, quietly above your best: the player
+/// just ahead, you, and the one just behind. Tapping it opens the
+/// leaderboard at your row.
+fn my_standing(chart: Rc<Chart>) -> Node {
+    let rows = computed(move |_| standings(&chart, false, Circle::Global));
+    let near = computed(move |_| {
+        let rows = rows.get_clone()?;
+        let at = rows.iter().position(|row| row.2)?;
+        Some((at > 0).then(|| rows[at - 1].clone()).into_iter().chain([rows[at].clone()]).chain(rows.get(at + 1).cloned()).collect::<Vec<_>>())
+    });
+    let line = |row: &Row| {
+        let (record, name, mine) = row;
+        let who: Node = match name {
+            Some(name) => label(name.clone(), 0.36).into_node(),
+            None => player_name(record.player, 0.36).into_node(),
+        };
+        let alpha = if *mine { 1. } else { 0.55 };
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; })
+            .gap(u(0.012))
+            .opacity(alpha)
+            .children((
+                digits(Rc::<str>::from(format!("#{}", record.rank.unwrap_or(0))), 0.38).width(u(0.07)),
+                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; }).children(who),
+                digits(Rc::<str>::from(format!("{:07}", record.score)), 0.38),
+            ))
+            .into_node()
+    };
+    flexbox()
+        .style(style! { flex-direction: column; })
+        .children(keyed(near, move |near| match near {
+            Some(near) if near.len() > 1 => card()
+                .style(style! { flex-direction: column; border-radius: {u(0.01)}; })
+                .style(style! { gap: {u(0.004)}; padding: {(u(0.014), u(0.01))}; margin-bottom: {u(0.012)}; })
+                .on_activate(show_my_rank)
+                .children(near.iter().map(line).collect::<Vec<_>>())
+                .into_node(),
+            _ => flexbox().into_node(),
+        }))
         .into_node()
 }
 
@@ -1008,10 +1115,12 @@ fn heading(title: Prop<Rc<str>>, extra: impl IntoChildren) -> Node {
         .into_node()
 }
 
-/// Leaderboard: score or purity, ranked rows that expand into a score
-/// breakdown, and your best pinned at the bottom.
+/// Leaderboard: everyone or the players you follow, by score or purity;
+/// ranked rows expand into their judgments, and your best sits among them
+/// at its rank. Opened from your standing, it scrolls to your row.
 fn leaderboard_panel(chart: Rc<Chart>) -> Node {
     let purity = signal(false);
+    let scope = signal(Circle::Global);
     let expanded: Signal<Option<i32>> = signal(None);
     {
         let chart = chart.clone();
@@ -1023,54 +1132,87 @@ fn leaderboard_panel(chart: Rc<Chart>) -> Node {
             }
         });
     }
-    let names: Rc<[(Rc<str>, Record)]> = if chart.local() { data::demo_leaderboard(&chart).into() } else { Rc::from([]) };
-    let local = chart.local();
     let notes_chart = chart.clone();
-    let rows = keyed(computed(move |_| (board().get_clone(), purity.get())), move |(rows, purity)| {
-        let notes = notes(&notes_chart);
-        match rows {
-            Load::Loading => flexbox()
-                .style(style! { flex-direction: column; width: 100%; })
-                .children((0..8).map(|_| skeleton_row()).collect::<Vec<_>>())
-                .into_node(),
-            Load::Failed(error) => notice("refresh", error.clone()),
-            Load::Ready(rows) if rows.is_empty() => notice("leaderboard", t("common", "list-empty")),
-            Load::Ready(rows) => fade_scroll()
-                .style(style! { flex: 1; min-height: 0px; width: 100%; })
-                .children(
-                    flexbox().style(style! { flex-direction: column; width: 100%; }).children(
+    let rows_chart = chart.clone();
+    let list = computed(move |_| (standings(&rows_chart, purity.get(), scope.get()), matches!(board().get_clone(), Load::Failed(_)), purity.get(), scope.get()));
+    let scroller = ScrollAreaHandle::new();
+    let mine = NodeHandle::new();
+    // Bring your row to the middle once it is laid out.
+    let focus = focus_me();
+    let pending = std::rc::Rc::new(std::cell::Cell::new(0_u8));
+    {
+        let pending = pending.clone();
+        watch(*focus, move |_| pending.set(3));
+    }
+    if focus.get_untracked() > now() - 1. {
+        pending.set(3);
+    }
+    // One list per board, scope, and order: switching cross-fades them.
+    let lists = computed(move |_| {
+        let (rows, failed, purity, scope) = list.get_clone();
+        Rc::<[(Option<Rc<[Row]>>, bool, bool, Circle)]>::from([(rows, failed, purity, scope)])
+    });
+    let content = transition_group(
+        lists,
+        |(rows, failed, purity, scope)| (rows.as_ref().map(|r| r.len()), *failed, *purity, *scope),
+        move |(rows, failed, purity, _)| {
+            let notes = notes(&notes_chart);
+            match rows {
+                None if *failed => notice("refresh", match board().get_clone_untracked() {
+                    Load::Failed(error) => error,
+                    _ => Rc::from(""),
+                }),
+                None => flexbox()
+                    .style(style! { flex-direction: column; width: 100%; })
+                    .children((0..8).map(|_| skeleton_row()).collect::<Vec<_>>())
+                    .into_node(),
+                Some(rows) if rows.is_empty() => notice("leaderboard", t("common", "list-empty")),
+                Some(rows) => flexbox()
+                    .style(style! { flex-direction: column; width: 100%; })
+                    .gap(u(0.004))
+                    .children(
                         rows.iter()
-                            .map(|record| {
-                                let name = local.then(|| names.iter().find(|(_, r)| r.id == record.id).map(|(n, _)| n.clone())).flatten();
-                                record_row(record.clone(), name, notes, *purity, expanded, false)
+                            .map(|(record, name, is_mine)| {
+                                let row = record_row(record.clone(), name.clone(), notes, *purity, expanded, *is_mine);
+                                if *is_mine { flexbox().node_handle(mine).style(style! { flex-direction: column; flex-shrink: 0; }).children(row).into_node() } else { row }
                             })
                             .collect::<Vec<_>>(),
-                    ),
-                )
-                .into_node(),
-        }
-    });
-    let id = chart.id;
-    let me = data::store().me;
-    let mine = keyed(computed(move |_| (data::best(id), purity.get(), me.get_clone())), move |(best, purity, me)| match best {
-        Some(best) => {
-            let mut best = best.clone();
-            let online = me.is_some() && best.chart > 0;
-            if let Some(me) = me {
-                best.player = me.id;
+                    )
+                    .into_node(),
             }
-            let name = if online { None } else { Some(me.as_ref().map_or(text_now("song", "guest"), |m| Rc::from(m.name.as_str()))) };
-            record_row(best, name, 0, *purity, expanded, true)
-        }
-        None => flexbox().into_node(),
-    });
+        },
+    )
+    .animation(PresenceAnimation::fade().slide(0., 8.))
+    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.22))
+    .animate_height(false)
+    .style(style! { width: 100%; });
     flexbox()
         .style(style! { flex: 1; min-height: 0px; flex-direction: column; })
         .style(style! { gap: {u(0.016)}; })
         .children((
-            heading(t("song", "ldb"), segmented(vec![(t("song", "ldb-score"), false), (t("song", "ldb-std"), true)], purity, 0.4)),
-            flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(rows),
-            mine,
+            heading(
+                t("song", "ldb"),
+                (
+                    segmented(vec![(d("ldb-global"), Circle::Global), (d("ldb-following"), Circle::Following)], scope, 0.4),
+                    segmented(vec![(t("song", "ldb-score"), false), (t("song", "ldb-std"), true)], purity, 0.4),
+                ),
+            ),
+            fade_scroll()
+                .handle(scroller.clone())
+                .style(style! { flex: 1; min-height: 0px; width: 100%; })
+                .on_update(move |_: &f32| {
+                    let left = pending.get();
+                    if left == 0 {
+                        return;
+                    }
+                    pending.set(left - 1);
+                    if left == 1
+                        && let Some(row) = mine.rect()
+                    {
+                        scroller.scroll_into_view(row, true);
+                    }
+                })
+                .children(content),
         ))
         .into_node()
 }
