@@ -29,6 +29,18 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 /// Rows built at a time; more as the table nears its end.
 const BATCH: usize = 20;
+/// The table's columns, in units: rank, movement, language, accuracy,
+/// plays, followers, RKS. The name takes what is left.
+const COL_RANK: f32 = 0.08;
+const COL_MOVE: f32 = 0.05;
+const COL_LANGUAGE: f32 = 0.13;
+const COL_ACCURACY: f32 = 0.12;
+const COL_PLAYS: f32 = 0.1;
+const COL_FOLLOWERS: f32 = 0.12;
+const COL_RKS: f32 = 0.14;
+/// The gap between columns, and the rows' side padding.
+const COL_GAP: f32 = 0.016;
+const ROW_PAD: f32 = 0.018;
 
 mue::core::local! {
     /// The players found on the charts' leaderboards.
@@ -239,7 +251,7 @@ fn movement_mark(change: i32) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .gap(u(0.002))
-        .width(u(0.05))
+        .width(u(COL_MOVE))
         .children((
             icon(name, 0.02, color.clone()),
             label(Rc::<str>::from(if change == 0 { String::new() } else { change.abs().to_string() }), 0.32).color(color),
@@ -271,7 +283,7 @@ fn podium_card(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>) ->
     let id = user.id;
     flexbox()
         .style(style! {
-            flex: 1; min-width: 0px; flex-direction: column;
+            flex: 1; min-width: 0px; flex-direction: column; max-width: {u(0.44)};
             opacity: {motion.map(|(_, a)| a)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
         })
@@ -283,9 +295,8 @@ fn podium_card(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>) ->
                 .background(linear_gradient(
                     (0.5, 0.),
                     (0.5, 1.),
-                    [ColorStop::new(0., Color { a: 0.28, ..medal }), ColorStop::new(1., Color::new(1., 1., 1., 0.04))],
+                    [ColorStop::new(0., Color { a: if rank == 1 { 0.34 } else { 0.24 }, ..medal }), ColorStop::new(1., Color { a: 0.04, ..medal })],
                 ))
-                .outline(Size::Px(1.), Brush::Solid(Color { a: 0.45, ..medal }), Size::Px(-1.))
                 .on_activate(move || super::profile::open(id))
                 .children((
                     flexbox().style(style! { position: relative; flex-shrink: 0; }).children((
@@ -308,15 +319,24 @@ fn podium_card(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>) ->
         .into_node()
 }
 
-fn stat_cell(value: ReadSignal<Option<Rc<str>>>, width: f32) -> Node {
+/// A right-aligned cell `width` units wide.
+fn right_cell(width: f32, content: impl IntoChildren) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; })
+        .style(style! { flex-direction: row; align-items: center; justify-content: flex-end; flex-shrink: 0; })
         .width(u(width))
-        .children(keyed(value, |value| match value {
+        .children(content)
+        .into_node()
+}
+
+/// A number, right-aligned; a placeholder while it loads.
+fn stat_cell(value: ReadSignal<Option<Rc<str>>>, width: f32) -> Node {
+    right_cell(
+        width,
+        keyed(value, |value| match value {
             Some(value) => label(value.clone(), 0.42).color(ink(0.8)).into_node(),
             None => skeleton(Some(0.06), 0.02),
-        }))
-        .into_node()
+        }),
+    )
 }
 
 /// A player's row: rank, movement, avatar, name, language, accuracy,
@@ -350,22 +370,19 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
         .children(
             card()
                 .style(style! { flex-direction: row; align-items: center; width: 100%; border-radius: {u(0.012)}; })
-                .style(style! { gap: {u(0.014)}; padding: {(u(0.01), u(0.018))}; })
+                .style(style! { gap: {u(COL_GAP)}; padding: {(u(ROW_PAD), u(0.01))}; })
                 .background(if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.2)) } else if rank % 2 == 0 { ink(0.03) } else { shade(0.) })
                 .on_activate(move || super::profile::open(id))
                 .children((
-                    digits(Rc::<str>::from(if rank == 0 { "–".to_string() } else { format!("#{rank}") }), 0.46).color(ink(if rank <= 3 { 1. } else { 0.6 })).width(u(0.07)),
+                    digits(Rc::<str>::from(if rank == 0 { "–".to_string() } else { format!("#{rank}") }), 0.5).color(ink(if rank <= 3 { 1. } else { 0.6 })).width(u(COL_RANK)),
                     movement_mark(if rank == 0 { 0 } else { movement(id, rank) }),
                     avatar(user.avatar.as_deref().map(Rc::from), 0.024),
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; }).gap(u(0.01)).children(name_row),
-                    label(language_name(&user.language), 0.36).color(ink(0.5)).style(style! { flex-shrink: 0; text-overflow: ellipsis; }).width(u(0.11)),
-                    stat_cell(accuracy, 0.12),
-                    stat_cell(plays, 0.1),
-                    flexbox()
-                        .style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; })
-                        .width(u(0.11))
-                        .children(label(data::compact(user.follower_count as u64), 0.42).color(ink(0.8))),
-                    flexbox().style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; }).width(u(0.11)).children(rks_pill(user.rks, 0.42)),
+                    label(language_name(&user.language), 0.36).color(ink(0.55)).style(style! { flex-shrink: 0; text-overflow: ellipsis; }).width(u(COL_LANGUAGE)),
+                    stat_cell(accuracy, COL_ACCURACY),
+                    stat_cell(plays, COL_PLAYS),
+                    right_cell(COL_FOLLOWERS, label(data::compact(user.follower_count as u64), 0.42).color(ink(0.8))),
+                    right_cell(COL_RKS, rks_pill(user.rks, 0.42)),
                 )),
         )
         .into_node()
@@ -373,20 +390,21 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
 
 /// The table's column names.
 fn columns() -> Node {
-    let right = |text: Prop<Rc<str>>, width: f32| {
-        flexbox().style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; }).width(u(width)).children(caption(text)).into_node()
-    };
+    // A caption's letter spacing trails its last letter: pulled back by
+    // that much, a right-aligned caption ends where the numbers do.
+    let right = |text: Prop<Rc<str>>, width: f32| right_cell(width, caption(text).style(style! { margin-right: {u(-0.003)}; }));
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
-        .style(style! { gap: {u(0.014)}; padding: {(u(0.006), u(0.018))}; })
+        .style(style! { gap: {u(COL_GAP)}; padding: {(u(ROW_PAD), u(0.008))}; })
         .children((
-            flexbox().width(u(0.07 + 0.05 + 0.048 + 0.028)).into_node(),
-            flexbox().style(style! { flex: 1; }).children(caption(d("player"))).into_node(),
-            flexbox().width(u(0.11)).children(caption(d("rank-language"))).into_node(),
-            right(d("accuracy"), 0.12),
-            right(d("plays"), 0.1),
-            right(d("followers"), 0.11),
-            right(Prop::Static("RKS".into()), 0.11),
+            // Rank, movement, and avatar: the name's caption starts at the avatar.
+            flexbox().style(style! { flex-shrink: 0; }).width(u(COL_RANK + COL_GAP + COL_MOVE)).into_node(),
+            flexbox().style(style! { flex: 1; min-width: 0px; }).children(caption(d("player"))).into_node(),
+            flexbox().style(style! { flex-shrink: 0; }).width(u(COL_LANGUAGE)).children(caption(d("rank-language"))).into_node(),
+            right(d("accuracy"), COL_ACCURACY),
+            right(d("plays"), COL_PLAYS),
+            right(d("followers"), COL_FOLLOWERS),
+            right(Prop::Static("RKS".into()), COL_RKS),
         ))
         .into_node()
 }
@@ -467,7 +485,7 @@ fn table(board: Board, players: ReadSignal<Load<Rc<[Rc<User>]>>>, filter: impl F
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
         .on_reach_end(400., move || limit.update(|l| *l += BATCH))
         .children(
-            flexbox().style(style! { flex-direction: column; width: 100%; padding: {(u(0.006), u(0.012), u(0.03), u(0.012))}; gap: {u(0.004)}; }).children((
+            flexbox().style(style! { flex-direction: column; width: 100%; padding: {(u(0.012), u(0.006), u(0.03), u(0.012))}; gap: {u(0.004)}; }).children((
                 keyed(podium, move |top| {
                     if top.is_empty() {
                         return flexbox().into_node();
@@ -478,8 +496,8 @@ fn table(board: Board, players: ReadSignal<Load<Rc<[Rc<User>]>>>, filter: impl F
                         slots.swap(0, 1);
                     }
                     flexbox()
-                        .style(style! { flex-direction: row; align-items: stretch; width: 100%; flex-shrink: 0; })
-                        .style(style! { gap: {u(0.02)}; padding: {(u(0.12), u(0.016))}; })
+                        .style(style! { flex-direction: row; align-items: stretch; justify-content: center; width: 100%; flex-shrink: 0; })
+                        .style(style! { gap: {u(0.024)}; padding: {(u(0.08), u(0.016), u(0.024), u(0.08))}; })
                         .height(u(0.3))
                         .children(slots.into_iter().enumerate().map(|(k, (rank, user))| podium_card(rank, user, k, shown)).collect::<Vec<_>>())
                         .into_node()
@@ -500,7 +518,7 @@ fn table(board: Board, players: ReadSignal<Load<Rc<[Rc<User>]>>>, filter: impl F
             keyed(my_row, |row| match row {
                 Some((rank, me)) => flexbox()
                     .style(style! { flex-shrink: 0; width: 100%; padding: {(u(0.012), u(0.008))}; })
-                    .background(ink(0.04))
+                    .background(shade(0.25))
                     .children(player_row(*rank, me.clone(), 0, signal(-10.), true))
                     .into_node(),
                 None => flexbox().into_node(),
@@ -569,7 +587,7 @@ fn followed(board: Board) -> Node {
                 .children((
                     flexbox()
                         .style(style! { flex-direction: row; justify-content: flex-end; flex-shrink: 0; })
-                        .style(style! { padding: {(u(0.024), u(0.012))}; })
+                        .style(style! { padding: {(u(0.03), u(0.012))}; })
                         .children(sign_in()),
                     flexbox().style(style! { flex: 1; min-height: 0px; position: relative; }).children(table(board, *players, |_| true)),
                 ))
@@ -604,7 +622,7 @@ fn by_language(board: Board) -> Node {
     let chips = keyed(languages, move |languages| {
         flexbox()
             .style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; })
-            .style(style! { gap: {u(0.008)}; padding: {(u(0.02), u(0.016), u(0.004), u(0.016))}; })
+            .style(style! { gap: {u(0.008)}; padding: {(u(0.03), u(0.012), u(0.004), u(0.03))}; })
             .children(
                 languages
                     .iter()
@@ -642,11 +660,32 @@ fn by_language(board: Board) -> Node {
         .into_node()
 }
 
+/// `build` once `page` is first on top: a segmented control placed while
+/// its page is still hidden keeps a highlight of no width.
+fn once_on_top(page: Page, build: impl FnOnce() -> Node + 'static) -> Node {
+    let s = super::shell();
+    let on_top = computed(move |_| s.stack.get_clone().last() == Some(&page));
+    let ever = signal(on_top.get_untracked());
+    watch(on_top, move |top| {
+        if top.get() {
+            ever.set(true);
+        }
+    });
+    let mut build = Some(build);
+    flexbox()
+        .style(style! { flex-direction: row; flex-shrink: 0; })
+        .children(keyed(ever, move |&on| match if on { build.take() } else { None } {
+            Some(build) => build(),
+            None => flexbox().into_node(),
+        }))
+        .into_node()
+}
+
 /// The search field and the order, over every tab.
 fn header(board: Board) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.024), u(0.02), u(0.004), u(0.024))}; height: {u(0.1)}; })
+        .style(style! { gap: {u(0.012)}; padding: {(u(0.03), u(0.02), u(0.004), u(0.03))}; height: {u(0.1)}; })
         .children((
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; })
@@ -665,7 +704,7 @@ fn header(board: Board) -> Node {
                     when(board.query.map(|q| !q.is_empty()), move || card().on_activate(move || board.query.set(String::new())).children(icon("close", 0.022, ink(0.7)))),
                 )),
             flexbox().style(style! { flex: 1; }),
-            segmented(vec![(Prop::Static("RKS".into()), Order::Rks), (d("followers"), Order::Followers)], board.order, 0.4),
+            once_on_top(Page::Ranking, move || segmented(vec![(Prop::Static("RKS".into()), Order::Rks), (d("followers"), Order::Followers)], board.order, 0.42)),
         ))
         .into_node()
 }
