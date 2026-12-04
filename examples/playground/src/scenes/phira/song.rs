@@ -881,7 +881,7 @@ const SIDES: [Side; 5] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Revie
 /// panel while one is open keeps the panel in place: the old content slides
 /// out toward the button it came from and the new one comes in from the
 /// other side. Each content is built the first time it shows, then kept.
-fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
+fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
     let side = side();
     let switch = switch();
     let p = computed(move |_| match side.get() {
@@ -976,10 +976,22 @@ fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
                     transform: {computed(move |_| Transform(vec![TransformOp::Translate(Size::Px((1. - p.get()) * (width.get() + 20.)), Size::Px(0.))]))};
                 })
                 .width(width.map(Size::Px))
-                .style(style! { backdrop-filter: blur(26px); })
-                .background(p.map(super::black_acrylic))
                 .outline(Size::Px(1.), paper(0.06), Size::Px(-1.))
-                .children(layers),
+                .children((
+                    // The glass: the chart's art blurred once on a worker
+                    // (as the results show it), kept where the art lies on
+                    // screen while the panel slides, under the black tint.
+                    // It reads as a backdrop blur at the cost of one quad.
+                    flexbox()
+                        .style(style! { position: absolute; top: 0px; pointer-events: none; })
+                        .inset_left(computed(move |_| Size::Px(-(viewport.get().width - width.get()) - (1. - p.get()) * (width.get() + 20.))))
+                        .width(viewport.map(|v| Size::Px(v.width)))
+                        .height(viewport.map(|v| Size::Px(v.height)))
+                        .opacity(p)
+                        .children(super::widgets::blurred_cover(&chart)),
+                    flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(p.map(|p| super::black_acrylic(p * 1.15))),
+                    flexbox().style(style! { position: absolute; inset: 0px; flex-direction: column; }).children(layers),
+                )),
         ))
         .into_node()
 }
@@ -2094,7 +2106,7 @@ pub fn view() -> Node {
                     .children((
                         info_block(chart.clone(), appeared),
                         play_block(chart.clone(), appeared),
-                        side_panels(vec![
+                        side_panels(chart.clone(), vec![
                             (Side::Leaderboard, Box::new(move || leaderboard_panel(a))),
                             (Side::Info, Box::new(move || info_panel(b))),
                             (Side::Mods, Box::new(mods_panel)),
