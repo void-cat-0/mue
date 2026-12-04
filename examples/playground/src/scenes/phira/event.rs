@@ -528,7 +528,7 @@ fn detail(event: Rc<Event>) -> Node {
     net::get_text(&format!("/event/{}/uml?version=0.6.7", event.id), move |text| {
         let parsed = text.and_then(|text| uml::parse(&text));
         if let Err(error) = &parsed {
-            super::note(format!("{}: {error}", super::i18n::now("event", "load-failed")));
+            super::note_error(format!("{}: {error}", super::i18n::now("event", "load-failed")));
         }
         let _ = doc.try_set(match parsed {
             Ok(parsed) => Load::Ready(Rc::new(parsed)),

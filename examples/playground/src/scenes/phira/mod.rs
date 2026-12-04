@@ -581,33 +581,133 @@ pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
 
 // Shared parts.
 
-/// A short message in Phira's top-right toast: a blue strip that slides
-/// in from the right edge, with a bar along its bottom that shrinks with
-/// the remaining time (`prpr`'s billboard). Tapping it closes it.
+/// What a toast says about what happened: its icon and color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Info,
+    Done,
+    Error,
+}
+
+impl Tone {
+    fn look(self) -> (&'static str, Color) {
+        match self {
+            Self::Info => ("info", Color::new(0.16, 0.71, 0.96, 1.)),
+            Self::Done => ("check-circle", Color::new(0.4, 0.8, 0.45, 1.)),
+            Self::Error => ("x-circle", Color::new(0.96, 0.33, 0.3, 1.)),
+        }
+    }
+}
+
+/// A short message in Phira's toast.
 pub fn note(message: impl Into<Rc<str>>) {
+    toast_with(Tone::Info, message);
+}
+
+/// A toast for something done (saved, added, signed in).
+pub fn note_done(message: impl Into<Rc<str>>) {
+    toast_with(Tone::Done, message);
+}
+
+/// A toast for something that failed.
+pub fn note_error(message: impl Into<Rc<str>>) {
+    toast_with(Tone::Error, message);
+}
+
+/// An acrylic pill at the bottom center with the tone's icon and Phira's
+/// countdown along its bottom edge. Tap it, or flick it down or sideways,
+/// to dismiss it early; let go short of that and it springs back.
+fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
+    let (icon_name, color) = tone.look();
     toast(message)
         .position(ToastPosition::Bottom)
-        .duration(Some(2.4))
-        .render(|view| {
+        .duration(Some(if tone == Tone::Error { 3.6 } else { 2.4 }))
+        .render(move |view| {
             let (title, remaining) = (view.title.clone(), view.remaining);
-            // Acrylic, built here: the toast lives in the app's overlay,
-            // outside the scene's tree.
+            let close = view.clone();
+            // The drag offset in pixels; let go past the point of
+            // dismissing, the toast keeps flying that way while it fades.
+            let offset = signal((0_f32, 0_f32));
+            let flung = signal(None::<(f32, f32)>);
+            let start = Rc::new(Cell::new(None::<(f32, f32)>));
+            let moved = Rc::new(Cell::new(false));
+            let back = Anim::new(1.);
+            let dragged = computed(move |_| {
+                let (x, y) = offset.get();
+                let k = back.get();
+                (x * k, y * k)
+            });
+            let fade = dragged.map(|(x, y)| (1. - (x.abs() / 160.).max(y / 90.)).clamp(0., 1.));
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; backdrop-filter: blur(26px); })
-                .style(style! { gap: {u(0.012)}; padding: {(u(0.03), Size::Px(0.))}; max-width: {u(1.2)}; })
+                .style(style! { gap: {u(0.012)}; padding-left: {u(0.016)}; padding-right: {u(0.03)}; max-width: {u(1.2)}; })
                 .height(u(0.075))
                 .background(acrylic_tint(1.))
                 .outline(Size::Px(1.), line(), Size::Px(-1.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
-                .on_activate(move || view.close())
+                .opacity(fade)
+                .transform(dragged.map(|(x, y)| Transform(vec![TransformOp::Translate(Size::Px(x), Size::Px(y))])))
+                .on_update(move |dt: &f32| {
+                    if let Some((vx, vy)) = flung.get_untracked() {
+                        offset.update(|(x, y)| {
+                            *x += vx * dt;
+                            *y += vy * dt;
+                        });
+                    }
+                })
+                .on_pointer_event(move |event| {
+                    use mue_macroquad::input::pointer::PointerAction;
+                    let at = event.position();
+                    match event.action() {
+                        PointerAction::Down => {
+                            start.set(Some((at.x, at.y)));
+                            moved.set(false);
+                            back.go(1., 0.);
+                        }
+                        PointerAction::Move => {
+                            if let Some((sx, sy)) = start.get() {
+                                let (dx, dy) = (at.x - sx, (at.y - sy).max(0.));
+                                if dx.abs() > 4. || dy > 4. {
+                                    moved.set(true);
+                                }
+                                // Sideways or down, whichever leads.
+                                offset.set(if dx.abs() > dy { (dx, 0.) } else { (0., dy) });
+                            }
+                        }
+                        PointerAction::Up | PointerAction::Cancel => {
+                            if start.take().is_none() {
+                                return;
+                            }
+                            let (x, y) = offset.get_untracked();
+                            if !moved.get() {
+                                close.close();
+                            } else if x.abs() > 70. {
+                                flung.set(Some((x.signum() * 900., 0.)));
+                                close.close();
+                            } else if y > 32. {
+                                flung.set(Some((0., 500.)));
+                                close.close();
+                            } else {
+                                // Spring back.
+                                back.go(0., 0.25);
+                            }
+                        }
+                    }
+                })
                 .children((
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                        .width(u(0.046))
+                        .height(u(0.046))
+                        .background(Brush::Solid(Color { a: 0.2, ..color }))
+                        .children(widgets::icon(icon_name, 0.028, Brush::Solid(color))),
                     label(title, 0.5).style(style! { text-overflow: ellipsis; min-width: 0px; }),
                     // Phira's countdown: what is left of the time, along the
                     // bottom edge, clipped by the rounded ends.
                     flexbox()
                         .style(style! { position: absolute; left: 0px; right: 0px; bottom: 0px; })
                         .height(u(0.004))
-                        .background(ink(0.45))
+                        .background(Brush::Solid(Color { a: 0.7, ..color }))
                         .transform_origin(mue_macroquad::style::TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
                         .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
                 ))

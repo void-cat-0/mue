@@ -8,7 +8,7 @@ use mue_components::*;
 const STROKE: &str = r#"fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round""#;
 
-const STROKED: [(&str, &str); 23] = [
+const STROKED: [(&str, &str); 27] = [
     ("arrow-right", r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#),
     ("arrow-left", r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#),
     ("chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#),
@@ -32,6 +32,10 @@ const STROKED: [(&str, &str); 23] = [
     ("pencil", r#"<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>"#),
     ("refresh", r#"<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/>"#),
     ("music", r#"<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>"#),
+    ("info", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.5v.5"/>"#),
+    ("check-circle", r#"<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#),
+    ("alert", r#"<path d="M12 4l9 15.5H3zM12 10v4M12 17v.5"/>"#),
+    ("x-circle", r#"<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>"#),
 ];
 
 const FILLED: [(&str, &str); 3] = [

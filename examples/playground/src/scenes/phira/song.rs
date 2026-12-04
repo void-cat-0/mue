@@ -545,11 +545,21 @@ fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             .children((icon("clock", 0.03, paper(1.)), label(t("song", "offset"), 0.46)))
             .into_node(),
     ];
+    let bar = NodeHandle::new();
     flexbox()
+        .node_handle(bar)
         .opacity(alpha)
         .transform_list(lift)
         .style(style! { position: absolute; flex-direction: row; align-items: center; })
         .style(style! { right: {u(0.03)}; top: {u(0.045)}; gap: {u(0.012)}; })
+        // Its left edge, for the side panel (see side_panels).
+        .on_update(move |_: &f32| {
+            if let Some(rect) = bar.rect()
+                && (rect.x - top_bar_left().get_untracked()).abs() > 0.5
+            {
+                top_bar_left().set(rect.x);
+            }
+        })
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children(pills),
             icon_button("flag", 0.07, move || super::report::open(super::report::Target::Chart(report_chart.clone()))),
@@ -560,7 +570,7 @@ fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
                 .on_activate(move || {
                     favorite.toggle();
                     if favorite.get_untracked() {
-                        super::note(text_now("song", "fav-added"));
+                        super::note_done(text_now("song", "fav-added"));
                     }
                 })
                 .children(keyed(favorite, |&on| {
@@ -739,9 +749,17 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         .into_node()
 }
 
-/// Every side panel's width: wide enough for the leaderboard, and covering
-/// the top bar's buttons whichever panel is open.
+/// The side panel's width in units before the top bar is laid out.
 const PANEL_WIDTH: f32 = 1.1;
+
+mue::core::local! {
+    /// The left edge of the top bar's buttons, in pixels (0 before layout).
+    static TOP_BAR_LEFT: Signal<f32> = Scope::null().run(|| signal(0.));
+}
+
+fn top_bar_left() -> Signal<f32> {
+    TOP_BAR_LEFT.with(|l| *l)
+}
 
 /// The panels in the order of their buttons, so a switch slides the way
 /// the buttons lie.
@@ -816,7 +834,7 @@ fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
                     position: absolute; inset: 0px; flex-direction: column;
                     display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
                 })
-                .style(style! { padding: {(u(0.04), u(0.15), u(0.03), u(0.04))}; })
+                .style(style! { padding-left: {u(0.03)}; padding-right: {u(0.03)}; padding-top: {u(0.15)}; padding-bottom: {u(0.03)}; })
                 .opacity(motion.map(|m| m.map_or(0., |(_, alpha)| alpha)))
                 .transform_list(motion.map(|m| Transform(vec![TransformOp::Translate(u(m.map_or(0., |(dx, _)| dx)), Size::Px(0.))])))
                 // Only the content arriving takes input.
@@ -825,6 +843,16 @@ fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
                 .into_node()
         })
         .collect::<Vec<_>>();
+    // The panel reaches from the right edge to just left of the top bar's
+    // buttons, so its edge lines up with them and follows when they widen
+    // (the mod count growing into Mods).
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let width = computed(move |_| {
+        let v = viewport.get();
+        let unit = super::unit_px(v);
+        let left = top_bar_left().get();
+        if left > 0. { (v.width - left + 0.03 * unit).max(PANEL_WIDTH * unit * 0.8) } else { PANEL_WIDTH * unit }
+    });
     flexbox()
         .style(style! { position: absolute; inset: 0px; display: {visible.map(|on| if on { Display::Flex } else { Display::None })}; })
         .children((
@@ -834,9 +862,9 @@ fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
             flexbox()
                 .style(style! {
                     position: absolute; top: 0px; bottom: 0px; right: 0px; overflow: hidden;
-                    transform: {p.map(move |p| Transform(vec![TransformOp::Translate(u((1. - p) * (PANEL_WIDTH + 0.04)), Size::Px(0.))]))};
+                    transform: {computed(move |_| Transform(vec![TransformOp::Translate(Size::Px((1. - p.get()) * (width.get() + 20.)), Size::Px(0.))]))};
                 })
-                .style(style! { width: {u(PANEL_WIDTH)}; })
+                .width(width.map(Size::Px))
                 .style(style! { backdrop-filter: blur(26px); })
                 .background(p.map(super::black_acrylic))
                 .outline(Size::Px(1.), paper(0.06), Size::Px(-1.))
@@ -907,7 +935,7 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
             figures.push(cell(t("settings", "item-speed"), Rc::from(format!("{:.2}x", record.speed)), None));
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { padding-left: {u(0.092)}; padding-right: {u(0.02)}; padding-top: {u(0.002)}; padding-bottom: {u(0.02)}; gap: {u(0.014)}; })
+                .style(style! { padding-left: {u(0.082)}; padding-right: {u(0.016)}; padding-top: {u(0.002)}; padding-bottom: {u(0.02)}; gap: {u(0.014)}; })
                 .children((
                     flexbox().style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; }).height(u(0.006)).children(bar),
                     flexbox().style(style! { flex-direction: row; justify-content: space-between; }).gap(u(0.012)).children(figures),
@@ -954,14 +982,13 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
         .children((
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
-                .style(style! { gap: {u(0.016)}; padding: {(u(0.016), Size::Px(0.))}; })
+                .style(style! { gap: {u(0.016)}; padding-left: {u(0.016)}; padding-right: {u(0.016)}; })
                 .height(u(0.11))
                 .on_activate(move || expanded.update(|e| *e = if *e == Some(id) { None } else { Some(id) }))
                 .children((
                     digits(Rc::<str>::from(if rank > 0 { format!("{rank}") } else { "–".into() }), 0.5)
                         .color(rank_color(rank))
-                        .style(style! { text-align: center; })
-                        .width(u(0.06)),
+                        .width(u(0.05)),
                     who,
                     rank_badge(record.grade(), 0.05),
                     flexbox().style(style! { flex-direction: column; align-items: flex-end; }).gap(u(0.002)).width(u(0.25)).children((
@@ -1091,10 +1118,10 @@ fn my_standing(chart: Rc<Chart>) -> Node {
 fn skeleton_row() -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {u(0.016)}; padding: {(u(0.016), Size::Px(0.))}; })
+        .style(style! { gap: {u(0.016)}; padding-left: {u(0.016)}; padding-right: {u(0.016)}; })
         .height(u(0.11))
         .children((
-            flexbox().width(u(0.06)),
+            flexbox().width(u(0.05)),
             skeleton_circle(0.032),
             flexbox().style(style! { flex: 1; }).children(skeleton(Some(0.18), 0.026)),
             skeleton(Some(0.05), 0.05),
@@ -1110,7 +1137,9 @@ fn skeleton_row() -> Node {
 fn heading(title: Prop<Rc<str>>, extra: impl IntoChildren) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {u(0.01)}; })
+        // In line with the text of the rows and cards below, which sit
+        // 0.016 inside their own edges.
+        .style(style! { gap: {u(0.01)}; padding-left: {u(0.016)}; })
         .children((bold(title, 0.85).style(style! { flex: 1; }), extra))
         .into_node()
 }
@@ -1359,15 +1388,26 @@ fn info_panel(chart: Rc<Chart>) -> Node {
 /// color's tint and a check. A conflict turns its partner off.
 fn mods_panel() -> Node {
     let active = mods();
+    // The mod a conflict last turned off, and when.
+    let bumped = signal((usize::MAX, -10_f32));
     let cards = MODS
         .iter()
         .enumerate()
         .map(|(k, &(_, [r, g, b]))| {
             let on = active.map(move |m| m[k]);
             let tint = Color::from_rgba(r, g, b, 255);
+            let shake = computed(move |_| {
+                let (which, at) = bumped.get();
+                if which != k {
+                    return 0.;
+                }
+                let x = progress(at, 0.45);
+                (x * std::f32::consts::TAU * 3.).sin() * (1. - x).powi(2)
+            });
             card()
                 .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
                 .style(style! { gap: {u(0.018)}; padding: {(u(0.02), u(0.016))}; })
+                .transform_list(shake.map(|s| Transform(vec![TransformOp::Translate(u(0.008 * s), Size::Px(0.))])))
                 .background(on.map(move |on| Brush::Solid(if on { Color { a: 0.2, ..tint } } else { Color::new(1., 1., 1., 0.05) })))
                 .outline(Size::Px(1.), on.map(move |on| Brush::Solid(if on { Color { a: 0.75, ..tint } } else { Color::new(1., 1., 1., 0.06) })), Size::Px(-1.))
                 .on_activate(move || {
@@ -1384,10 +1424,10 @@ fn mods_panel() -> Node {
                             }
                         }
                     });
+                    // The mod this one turned off gives a short shake.
                     if let Some(other) = turned_off {
-                        // A snapshot: a tracked message needs the view's
-                        // scope, which an input handler is outside of.
-                        super::note(format!("{} ✕", text_now("song", MOD_NAMES[other])));
+                        bumped.set((other, now()));
+                        animate_for(0.5);
                     }
                 })
                 .children((
@@ -1658,7 +1698,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
         edited.tags = all.into();
         edited.description = description.get_clone_untracked().trim().into();
         data::edit(Rc::new(edited));
-        super::note(text_now("song", "edit-saved"));
+        super::note_done(text_now("song", "edit-saved"));
         close();
     };
     let local = chart.local();

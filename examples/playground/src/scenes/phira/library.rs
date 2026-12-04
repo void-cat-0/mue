@@ -289,7 +289,7 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
                     } else {
                         // Try that page again the next time the end comes near.
                         fetched.set(None);
-                        super::note(error);
+                        super::note_error(error);
                     }
                 }
             }

@@ -52,7 +52,7 @@ fn sheet() -> Node {
                     password.set(String::new());
                     open_state().set(false);
                     if let Some(me) = data::store().me.get_clone_untracked() {
-                        super::note(format!("{} · {}", super::i18n::now("demo", "signed-in"), me.name));
+                        super::note_done(format!("{} · {}", super::i18n::now("demo", "signed-in"), me.name));
                     }
                 }
                 Err(message) => {
