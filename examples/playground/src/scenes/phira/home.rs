@@ -258,13 +258,17 @@ fn user() -> Node {
             None => super::login::open(),
         })
         .children(keyed(me, |me| {
-            let (name, rks, picture): (Prop<Rc<str>>, Option<Rc<str>>, Picture) = match me {
+            // Your name and avatar as edited on the account page.
+            let (name, rks, picture): (Prop<Rc<str>>, Option<Rc<str>>, Node) = match me {
                 Some(me) => (
-                    Prop::Static(me.name.as_str().into()),
+                    {
+                        let me = me.clone();
+                        computed(move |_| super::account::name_of(&me)).into()
+                    },
                     Some(Rc::from(format!("RKS {:.2}", me.rks))),
-                    me.avatar.as_deref().map(Rc::from),
+                    super::account::avatar_of(me, 0.0285),
                 ),
-                None => (super::i18n::t("home", "not-logged-in"), None, None),
+                None => (super::i18n::t("home", "not-logged-in"), None, avatar(None, 0.0285)),
             };
             let mut lines = vec![label(name, 0.5).color(paper(0.95)).into_node()];
             if let Some(rks) = rks {
@@ -275,7 +279,7 @@ fn user() -> Node {
                 .gap(u(0.016))
                 .children((
                     flexbox().style(style! { flex-direction: column; align-items: flex-end; }).children(lines),
-                    avatar(picture, 0.0285),
+                    picture,
                 ))
                 .into_node()
         }));
@@ -374,5 +378,3 @@ pub fn view() -> Node {
         .into_node()
 }
 
-/// An avatar's URL, or none for the placeholder.
-type Picture = Option<Rc<str>>;

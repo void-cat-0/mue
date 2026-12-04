@@ -30,7 +30,7 @@ const REGISTER: usize = 3;
 const ACTIVATE: usize = 4;
 
 /// Seconds before an email can be sent again.
-const RESEND_AFTER: u32 = 60;
+pub const RESEND_AFTER: u32 = 60;
 
 mue::core::local! {
     static OPEN: Signal<bool> = Scope::null().run(|| signal(false));
@@ -138,7 +138,7 @@ pub fn password_problem(password: &str, again: &str) -> Option<Rc<str>> {
 }
 
 /// A countdown in whole seconds, ticking while the sheet lives.
-fn countdown() -> Signal<u32> {
+pub fn countdown() -> Signal<u32> {
     let left = signal(0_u32);
     use_interval(1., move || {
         if left.get_untracked() > 0 {
@@ -150,7 +150,7 @@ fn countdown() -> Signal<u32> {
 
 /// "Check your email": the address it went to, why nothing arrives, and a
 /// resend button that counts down first.
-fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32>, back: impl Fn() + 'static) -> Node {
+pub fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32>, back: impl Fn() + 'static) -> Node {
     let resend = d("resend");
     let wait = tf("demo", "resend-in", move || {
         let mut args = mue_i18n::FluentArgs::new();

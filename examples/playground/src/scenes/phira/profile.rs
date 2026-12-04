@@ -175,9 +175,11 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
             .style(style! { flex-direction: row; })
             .gap(u(0.014))
             .children((
+                action("pencil", d("edit-profile"), || shell().push(Page::Account)),
                 action("upload", d("studio"), || shell().push(Page::Studio)),
                 action("log-out", t("profile", "logout"), || {
                     data::sign_out();
+                    super::account::reset();
                     super::note(super::i18n::now("profile", "logged-out"));
                     shell().pop();
                 }),
@@ -199,7 +201,13 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
             .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; })
             .gap(u(0.012))
             .children({
-                let mut row = vec![bold(user.name.as_str(), 0.95).into_node()];
+                let name: Prop<Rc<str>> = if mine {
+                    let user = user.clone();
+                    computed(move |_| super::account::name_of(&user)).into()
+                } else {
+                    Prop::Static(user.name.as_str().into())
+                };
+                let mut row = vec![bold(name, 0.95).into_node()];
                 row.extend(badges);
                 row
             })
@@ -227,7 +235,23 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
             ))
             .into_node(),
     ];
-    if let Some(bio) = bio_source(&user, mine) {
+    if mine {
+        // Your bio as edited on the account page, else the account's.
+        let user = user.clone();
+        lines.push(
+            flexbox()
+                .style(style! { flex-direction: column; min-width: 0px; })
+                .children(keyed(super::account::edits().bio, move |edited| {
+                    let bio = match edited {
+                        Some(bio) => (!bio.trim().is_empty()).then(|| bio.clone()),
+                        None => bio_source(&user, true),
+                    };
+                    let name = untracked(|| super::account::name_of(&user));
+                    bio.map_or_else(|| flexbox().into_node(), |bio| bio_line(name, bio))
+                }))
+                .into_node(),
+        );
+    } else if let Some(bio) = bio_source(&user, mine) {
         lines.push(bio_line(user.name.as_str().into(), bio));
     }
     flexbox()
@@ -248,7 +272,7 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
                 .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; })
                 .style(style! { gap: {u(0.03)}; padding: {(u(0.04), u(0.03))}; })
                 .children((
-                    avatar(user.avatar.as_deref().map(Rc::from), 0.075),
+                    if mine { super::account::avatar_of(&user, 0.075) } else { avatar(user.avatar.as_deref().map(Rc::from), 0.075) },
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.008)).children(lines),
                     actions,
                 )),

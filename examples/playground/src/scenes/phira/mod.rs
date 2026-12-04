@@ -16,12 +16,13 @@
 //! only ticks while one runs.
 //!
 //! Online charts, players, and records come from the live Phira API (see
-//! [`net`]); signing in shows your own bests and charts. The demo only
-//! reads: plays are set with sliders and never uploaded, and follows and
-//! reports stay on this device. The Local tab keeps a few demo charts with
+//! [`net`]); signing in shows your own bests and charts, and opens your
+//! account page. The demo only reads: plays are set with sliders and never
+//! uploaded, and follows, reports, and account changes stay on this device. The Local tab keeps a few demo charts with
 //! drawn covers, so the screens also work offline.
 mod collection;
 mod collections;
+mod account;
 mod data;
 mod event;
 mod home;
@@ -439,6 +440,7 @@ pub enum Page {
     Collections,
     Collection,
     Ranking,
+    Account,
 }
 
 impl Page {
@@ -455,6 +457,7 @@ impl Page {
             Self::Collections => i18n::d("collections-label"),
             Self::Collection => i18n::d("collection-label"),
             Self::Ranking => i18n::d("ranking-label"),
+            Self::Account => i18n::d("account-label"),
         }
     }
 }
@@ -918,6 +921,7 @@ impl PhiraScene {
         profile::reset();
         collection::reset();
         ranking::reset();
+        account::reset();
         // The clock runs on from the last visit rather than starting at 0
         // again: every stored start time (a page's transition, a panel's
         // slide) stays in the past.
@@ -1081,6 +1085,7 @@ fn title_band() -> Node {
         Page::Collections,
         Page::Collection,
         Page::Ranking,
+        Page::Account,
     ]
     .map(|page| {
         let offset = computed(move |_| {
@@ -1234,6 +1239,7 @@ fn screens() -> Node {
                         page(Page::Collections, collections::view),
                         page(Page::Collection, collection::view),
                         page(Page::Ranking, ranking::view),
+                        page(Page::Account, account::view),
                         title_band(),
                         back_button(),
                     ))

@@ -8,7 +8,7 @@ use mue_components::*;
 const STROKE: &str = r#"fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round""#;
 
-const STROKED: [(&str, &str); 40] = [
+const STROKED: [(&str, &str); 44] = [
     ("arrow-right", r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#),
     ("arrow-left", r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#),
     ("chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#),
@@ -49,6 +49,10 @@ const STROKED: [(&str, &str); 40] = [
     ("podium", r#"<path d="M9 20V9h6v11M3 20v-7h6M15 20v-4h6v4M2.5 20h19"/>"#),
     ("mail", r#"<rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M4 7l8 6 8-6"/>"#),
     ("x-circle", r#"<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>"#),
+    ("monitor", r#"<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>"#),
+    ("smartphone", r#"<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M11 17.5h2"/>"#),
+    ("globe", r#"<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>"#),
+    ("download", r#"<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>"#),
 ];
 
 const FILLED: [(&str, &str); 3] = [

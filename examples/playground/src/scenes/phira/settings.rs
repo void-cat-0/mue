@@ -1,6 +1,7 @@
 //! Settings: Phira's tab column and rows, each a title (and a short value
 //! where one helps) with its control on the right: a switch, a slider with
-//! its value, a choice, or an action.
+//! its value, a choice, or an action. General starts with your account,
+//! which opens the account page (or signs in).
 use super::i18n::{self, d, t};
 use super::widgets::{card, dropdown, fade_scroll, icon, range_slider, segmented, switch};
 use super::{Page, block, bold, digits, icons, ink, label, tabs_view, u};
@@ -18,7 +19,7 @@ fn s(key: &'static str) -> Prop<Rc<str>> {
 }
 
 /// A row: title (and a muted note) on the left, `control` on the right.
-fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
+pub fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
     let mut text: Vec<Node> = vec![label(title, 0.56).into_node()];
     if let Some(note) = note {
         text.push(label(note, 0.36).color(ink(0.55)).into_node());
@@ -40,7 +41,7 @@ fn toggle(on: bool) -> Node {
 }
 
 /// A quiet pill button with an icon.
-fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
+pub fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
@@ -65,7 +66,7 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
 }
 
 /// A group heading between rows.
-fn heading(title: Prop<Rc<str>>) -> Node {
+pub fn heading(title: Prop<Rc<str>>) -> Node {
     label(title, 0.34)
         .letter_spacing(u(0.004))
         .color(ink(0.45))
@@ -74,7 +75,7 @@ fn heading(title: Prop<Rc<str>>) -> Node {
         .into_node()
 }
 
-fn list(rows: impl IntoChildren) -> Node {
+pub fn list(rows: impl IntoChildren) -> Node {
     fade_scroll()
         .style(style! { position: absolute; inset: 0px; })
         .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(0.), u(0.01))}; }).children(rows))
@@ -133,8 +134,30 @@ fn theme_choice() -> Node {
     segmented(vec![(d("theme-dark"), Mode::Dark), (d("theme-light"), Mode::Light)], mode, 0.42)
 }
 
+/// Your account: name and email with a way into the account page, or a
+/// way to sign in.
+fn account_row() -> Node {
+    let me = super::data::store().me;
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; })
+        .children(keyed(me, |me| match me {
+            Some(user) => {
+                let name = {
+                    let user = user.clone();
+                    computed(move |_| super::account::name_of(&user))
+                };
+                let email: Option<Prop<Rc<str>>> = user.email.as_deref().map(|e| Prop::Static(Rc::from(e)));
+                row(name.into(), email, action("pencil", d("edit-account"), || super::shell().push(Page::Account)))
+            }
+            None => row(d("phira-account"), None, action("user-plus", t("login", "login"), super::login::open)),
+        }))
+        .into_node()
+}
+
 fn general() -> Node {
     list((
+        heading(d("account-label")),
+        account_row(),
         heading(d("interface")),
         row(s("item-lang"), None, language()),
         row(d("theme"), None, theme_choice()),
