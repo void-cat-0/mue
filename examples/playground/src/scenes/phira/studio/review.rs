@@ -443,7 +443,7 @@ fn votes(item: &Item) -> Node {
     let yours = presence(mine.map(|m| m.is_some()), move || {
         let (approve, comment) = mine.get_clone_untracked().unwrap_or((true, Rc::from("")));
         let comment = (!comment.trim().is_empty()).then_some(comment);
-        let vote = Cast { who: text_now("demo", "you"), approve, comment, day: super::super::data::today().into() };
+        let vote = Cast { who: text_now("demo", "review-you"), approve, comment, day: super::super::data::today().into() };
         line().item(entry(&vote))
     })
     .collapse(true)
