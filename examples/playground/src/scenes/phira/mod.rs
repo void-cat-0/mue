@@ -167,6 +167,17 @@ pub fn surface(alpha: f32) -> Brush {
     token("surface", alpha)
 }
 
+/// Tinted glass for the layers above the page (see [`widgets::acrylic`]).
+pub fn acrylic_tint(alpha: f32) -> Brush {
+    token("acrylic", alpha)
+}
+
+/// Black glass for layers over artwork (the song screen's side panel), in
+/// either theme: their text is white.
+pub fn black_acrylic(alpha: f32) -> Brush {
+    Brush::Solid(Color::new(0.03, 0.035, 0.045, 0.72 * alpha))
+}
+
 /// The outline of a surface.
 pub fn line() -> Brush {
     token("line", 1.)
@@ -575,21 +586,28 @@ pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
 /// the remaining time (`prpr`'s billboard). Tapping it closes it.
 pub fn note(message: impl Into<Rc<str>>) {
     toast(message)
-        .position(ToastPosition::TopRight)
-        .duration(Some(2.))
+        .position(ToastPosition::Bottom)
+        .duration(Some(2.4))
         .render(|view| {
             let (title, remaining) = (view.title.clone(), view.remaining);
+            // Acrylic, built here: the toast lives in the app's overlay,
+            // outside the scene's tree.
             flexbox()
-                .style(style! { flex-direction: column; max-width: {u(0.8)}; })
-                .background(Color::new(0.16, 0.71, 0.96, 1.))
+                .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; backdrop-filter: blur(26px); })
+                .style(style! { gap: {u(0.012)}; padding: {(u(0.03), Size::Px(0.))}; max-width: {u(1.2)}; })
+                .height(u(0.075))
+                .background(acrylic_tint(1.))
+                .outline(Size::Px(1.), line(), Size::Px(-1.))
+                .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
                 .on_activate(move || view.close())
                 .children((
-                    label(title, 0.64)
-                        .color(Color::WHITE)
-                        .style(style! { padding: {(u(0.014), u(0.01))}; }),
+                    label(title, 0.5).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                    // Phira's countdown: what is left of the time, along the
+                    // bottom edge, clipped by the rounded ends.
                     flexbox()
-                        .style(style! { height: {u(0.004)}; })
-                        .background(Color::new(1., 1., 1., 0.7))
+                        .style(style! { position: absolute; left: 0px; right: 0px; bottom: 0px; })
+                        .height(u(0.004))
+                        .background(ink(0.45))
                         .transform_origin(mue_macroquad::style::TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
                         .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
                 ))

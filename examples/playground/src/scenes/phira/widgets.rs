@@ -458,14 +458,21 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
 /// icon and title, a close button, and `content`. It scales up and fades
 /// in while `open`, and back out. Tapping outside, or Close, runs
 /// `dismiss`.
-/// The surface every overlay shares (dropdowns, dialogs, toasts): the
-/// theme's surface with its outline, rounded, raised.
-pub fn overlay_panel() -> FlexboxBuilder {
+/// Acrylic: the glass every layer above the page shares (dropdowns,
+/// dialogs, toasts, the song screen's panel). What lies below shows
+/// through blurred under a dark tint, with a hairline edge and a soft
+/// shadow, so every raised layer reads as one material.
+pub fn acrylic() -> FlexboxBuilder {
     flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.016)}; })
-        .background(super::surface(1.))
+        .style(style! { backdrop-filter: blur(26px); })
+        .background(super::acrylic_tint(1.))
         .outline(Size::Px(1.), super::line(), Size::Px(-1.))
-        .box_shadow(mue_macroquad::BoxShadows::elevation(14.))
+        .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
+}
+
+/// The panel of a dropdown: acrylic, rounded.
+pub fn overlay_panel() -> FlexboxBuilder {
+    acrylic().style(style! { flex-direction: column; border-radius: {u(0.016)}; })
 }
 
 /// `trigger` with a panel that drops down from it into the overlay layer
@@ -584,8 +591,8 @@ pub fn modal(
                 .style(style! { padding: {(u(0.036), u(0.034))}; })
                 .width(u(width))
                 // Neutral frosted glass: the page shows through, blurred.
-                .style(style! { backdrop-filter: blur(28px); })
-                .background(super::surface(0.8))
+                .style(style! { backdrop-filter: blur(26px); })
+                .background(super::acrylic_tint(1.))
                 .outline(Size::Px(1.), super::line(), Size::Px(-1.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
                 .opacity(p)

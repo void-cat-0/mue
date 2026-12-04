@@ -836,8 +836,8 @@ fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
                     transform: {p.map(move |p| Transform(vec![TransformOp::Translate(u((1. - p) * (PANEL_WIDTH + 0.04)), Size::Px(0.))]))};
                 })
                 .style(style! { width: {u(PANEL_WIDTH)}; })
-                .style(style! { backdrop-filter: blur(32px); })
-                .background(p.map(|p| Brush::Solid(Color::new(0.045, 0.05, 0.06, 0.78 * p))))
+                .style(style! { backdrop-filter: blur(26px); })
+                .background(p.map(super::black_acrylic))
                 .outline(Size::Px(1.), paper(0.06), Size::Px(-1.))
                 .children(layers),
         ))

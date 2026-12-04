@@ -29,8 +29,10 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 /// - `ink`: text and icons on the page (other alphas of it for quieter text,
 ///   tiles, and dividers).
 /// - `shade`: what recesses into the page (pills, wells, track grooves).
-/// - `surface`: overlays above the page (dialogs, menus, toasts), mostly
-///   opaque; `line` is their outline and `scrim` dims the page under a dialog.
+/// - `surface`: solid panels above the page (a chart's tooltip); `line` is
+///   the outline of what floats and `scrim` dims the page under a dialog.
+/// - `acrylic`: every layer above the page (dialogs, menus, toasts): dark
+///   tinted glass over a blur of what lies below.
 /// - `accent`: the chosen pill or the primary button; `on-accent` is text on it.
 /// - `bg-*`, `glow`, `stripe`: the page background's gradient, glow, and
 ///   blinds.
@@ -41,6 +43,7 @@ fn tokens(mode: Mode) -> TokenSet<Color> {
             ink: Color::new(1., 1., 1., 1.),
             shade: Color::new(0., 0., 0., 1.),
             surface: Color::new(0.075, 0.082, 0.095, 0.97),
+            acrylic: Color::new(0.04, 0.045, 0.058, 0.7),
             line: Color::new(1., 1., 1., 0.1),
             scrim: Color::new(0., 0., 0., 0.55),
             accent: Color::new(1., 1., 1., 1.),
@@ -56,6 +59,7 @@ fn tokens(mode: Mode) -> TokenSet<Color> {
             ink: rgb(24, 28, 38),
             shade: Color::new(1., 1., 1., 1.),
             surface: Color::new(0.985, 0.988, 0.995, 0.97),
+            acrylic: Color::new(0.97, 0.975, 0.985, 0.74),
             line: Color::new(0.09, 0.11, 0.16, 0.12),
             scrim: Color::new(0.08, 0.1, 0.14, 0.35),
             accent: rgb(24, 28, 38),
