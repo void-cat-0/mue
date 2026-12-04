@@ -250,6 +250,9 @@ pub struct Icons {
     pub proceed: SharedTexture,
     /// F, C, B, A, S, V, FC, φ.
     pub ranks: [SharedTexture; 8],
+    /// Each of the song screen's mods (see `song::MODS`); the Instant
+    /// Deaths have none.
+    pub mods: [Option<SharedTexture>; 9],
 }
 
 /// An icon texture. Icons are drawn far below their size (a 256-pixel
@@ -309,6 +312,17 @@ mue::core::local! {
             asset!("rank/V.png"),
             asset!("rank/FC.png"),
             asset!("rank/phi.png"),
+        ],
+        mods: [
+            Some(asset!("mod/autoplay.png")),
+            Some(asset!("mod/flip_x.png")),
+            Some(asset!("mod/fade_in.png")),
+            Some(asset!("mod/fade_out.png")),
+            None,
+            None,
+            Some(asset!("mod/nightcore.png")),
+            Some(asset!("mod/rainbow.png")),
+            Some(asset!("mod/no-shader.png")),
         ],
     });
 }

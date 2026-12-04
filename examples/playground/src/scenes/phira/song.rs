@@ -673,26 +673,102 @@ pub fn clear_chip(best: &Record, size: f32) -> Node {
     }
 }
 
+mue::core::local! {
+    /// Where the results screen shrinks into when it closes: your best's
+    /// card, or the Play pill before you have one (window pixels).
+    static LANDING: Signal<Rect> = Scope::null().run(|| signal(Rect::new(0., 0., 0., 0.)));
+    /// A new best to celebrate on its card: the chart, the score before,
+    /// and when.
+    static CELEBRATE: Signal<Option<(i32, u32, f32)>> = Scope::null().run(|| signal(None));
+}
+
+/// Where the results screen lands on the song screen (see `LANDING`).
+/// Tracked: the best's card appears once a first best is set.
+pub fn landing() -> ReadSignal<Rect> {
+    LANDING.with(|l| **l)
+}
+
+/// Celebrate a new best on `chart`'s card, counting up from `before`,
+/// `delay` seconds from now (the card shows `before` until then).
+pub fn celebrate(chart: i32, before: u32, delay: f32) {
+    CELEBRATE.with(|c| c.set(Some((chart, before, now() + delay))));
+    animate_for(delay + 2.6);
+}
+
+/// Keep `LANDING` on the node of `handle` while `active`.
+fn track_landing(handle: NodeHandle, active: impl Fn() -> bool + 'static) -> impl FnMut(&f32) + 'static {
+    move |_: &f32| {
+        if active()
+            && let Some(rect) = handle.rect()
+            && LANDING.with(|l| l.get_untracked()) != rect
+        {
+            LANDING.with(|l| l.set(rect));
+        }
+    }
+}
+
 /// Your best and the Play pill.
 fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let (alpha, lift) = rise(start, 0.16);
     let active = mods();
     let id = chart.id;
     let best = computed(move |_| data::best(id));
-    let best_card = keyed(best, |best| match best {
+    let best_card = keyed(best, move |best| match best {
         Some(best) => {
             let best = best.clone();
+            let handle = NodeHandle::new();
+            // A new best counts up from the old score while a band of light
+            // crosses the card and the badge pops; "+N" shows for a while.
+            let party = computed(move |_| CELEBRATE.with(|c| c.get()).filter(|(chart, _, _)| *chart == id));
+            let t = computed(move |_| party.get().map_or(1., |(_, _, at)| progress(at + 0.1, 1.)));
+            let score = best.score;
+            let shown_score = computed(move |_| {
+                let from = party.get().map_or(score, |(_, before, _)| before);
+                let e = cubic_out(t.get());
+                Rc::<str>::from(format!("{:07}", (from as f32 + (score as f32 - from as f32) * e).round() as u32))
+            });
+            let gain = computed(move |_| party.get().map(|(_, before, at)| (score.saturating_sub(before), at)));
+            let gain_alpha = computed(move |_| gain.get().map_or(0., |(_, at)| {
+                let x = progress(at, 3.) * 3.;
+                (x / 0.3).clamp(0., 1.) * (1. - ((x - 2.2) / 0.4).clamp(0., 1.))
+            }));
+            let sweep = computed(move |_| party.get().map_or(-1., |(_, _, at)| progress(at + 0.05, 0.9)));
+            let pop = computed(move |_| {
+                let x = party.get().map_or(1., |(_, _, at)| progress(at + 0.85, 0.35));
+                1. + 0.18 * (x * std::f32::consts::PI).sin() * (1. - x)
+            });
             panel()
-                .style(style! { flex-direction: row; align-items: center; })
+                .node_handle(handle)
+                .on_update(track_landing(handle, || true))
+                .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
                 .style(style! { gap: {u(0.022)}; padding: {(u(0.022), u(0.018))}; margin-bottom: {u(0.016)}; })
                 .children((
-                    rank_badge(best.grade(), 0.12),
+                    // The band of light.
+                    flexbox()
+                        .style(style! { position: absolute; top: -20%; bottom: -20%; width: 35%; pointer-events: none; })
+                        .opacity(sweep.map(|x| if (0. ..1.).contains(&x) { 1. } else { 0. }))
+                        .transform_list(sweep.map(|x| Transform(vec![TransformOp::Translate(Size::Percent(-100. + 400. * x.max(0.)), Size::Px(0.)), TransformOp::Rotate(0.3)])))
+                        .background(linear_gradient(
+                            (0., 0.5),
+                            (1., 0.5),
+                            [
+                                ColorStop::new(0., Color::new(1., 1., 1., 0.)),
+                                ColorStop::new(0.5, Color::new(1., 1., 1., 0.22)),
+                                ColorStop::new(1., Color::new(1., 1., 1., 0.)),
+                            ],
+                        )),
+                    flexbox()
+                        .transform_list(pop.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
+                        .children(rank_badge(best.grade(), 0.12)),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.004)).children((
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
                             caption(d("my-best")),
                             clear_chip(&best, 0.34),
+                            label(gain.map(|g| Rc::<str>::from(g.map_or(String::new(), |(n, _)| format!("+{n}")))), 0.36)
+                                .color(Brush::Solid(Color::from_rgba(0x8F, 0xE3, 0x9E, 255)))
+                                .opacity(gain_alpha),
                         )),
-                        digits(Rc::<str>::from(format!("{:07}", best.score)), 0.85),
+                        digits(shown_score, 0.85),
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.02)).children((
                             label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 0.42),
                             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.006)).children((
@@ -708,7 +784,17 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     });
     let unranked = active.map(|m| UNRANKED.iter().any(|&k| m[k]));
     let play_chart = chart.clone();
+    let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
+    // Unrated, the pill takes an amber ring and an UNRATED tag that grows
+    // in beside its label.
+    let tagged = Anim::new(if unranked.get_untracked() { 1. } else { 0. });
+    watch(unranked, move |on| tagged.go(if on.get() { 1. } else { 0. }, 0.28));
+    let tag_p = computed(move |_| tagged.get());
+    let play_handle = NodeHandle::new();
+    let has_best = best.map(|b| b.is_some());
     let play = card()
+        .node_handle(play_handle)
+        .on_update(track_landing(play_handle, move || !has_best.get_untracked()))
         .style(style! {
             flex-direction: row; align-items: center; justify-content: center;
             border-radius: 999px; background: {paper(1.)};
@@ -716,12 +802,26 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             hover { transform: scale(1.03); }
         })
         .style(style! { gap: {u(0.016)}; })
+        .outline(tag_p.map(|p| Size::Px(2.5 * p)), Brush::Solid(amber), Size::Px(0.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
         .height(u(0.11))
         .on_activate(move || super::play::start(play_chart.clone()))
         .children((
             glyph(&icons().play, 0.06, chosen_text()),
             bold(t("home", "play"), 0.7).letter_spacing(u(0.006)).color(chosen_text()),
+            flexbox()
+                .style(style! { flex-shrink: 0; overflow: hidden; flex-direction: row; })
+                .width(tag_p.map(|p| u(0.13 * p)))
+                .style(style! { margin-left: {tag_p.map(|p| u(-0.016 * (1. - p)))}; })
+                .opacity(tag_p)
+                .children(
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                        .width(u(0.13))
+                        .height(u(0.042))
+                        .background(Brush::Solid(amber))
+                        .children(bold("UNRATED", 0.36).color(chosen_text()).line_height(u(0.042))),
+                ),
         ));
     flexbox()
         .style(style! { position: absolute; flex-direction: column; align-items: stretch; })

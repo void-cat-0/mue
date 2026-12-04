@@ -6,7 +6,7 @@ open-source rhythm game whose interface the playground's Phira scene
 rebuilds. They are covered by Phira's license (GNU GPL v3), not by the
 playground's MIT license, except where noted.
 
-- *.png, rank/*.png: Phira's icons and rank badges.
+- *.png, rank/*.png, mod/*.png: Phira's icons, rank badges, and mod icons.
 - Onest-Bold.ttf (assets/bold.ttf upstream): Onest Bold, Copyright 2021
   The Onest Project Authors (https://github.com/simpals/onest), SIL Open
   Font License 1.1. Modified: the Han and kana glyphs are removed (with

@@ -276,10 +276,11 @@ fn recent() -> Node {
         .style(style! { position: absolute; left: {u(0.06)}; bottom: {u(0.06)}; pointer-events: box-none; })
         .children(keyed(latest, |latest| {
             let Some((chart, record)) = latest.clone() else { return flexbox().into_node() };
+            // The cover grows into the song screen and gives way to it.
             let handle = NodeHandle::new();
             let open_chart = chart.clone();
+            let shown = super::song::card_opacity(chart.id);
             card()
-                .node_handle(handle)
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
                 .style(style! { gap: {u(0.024)}; padding: {(u(0.016), u(0.016), u(0.016), u(0.016))}; border-radius: {u(0.012)}; })
                 .width(u(0.74))
@@ -291,9 +292,11 @@ fn recent() -> Node {
                 })
                 .children((
                     flexbox()
+                        .node_handle(handle)
                         .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
                         .width(u(0.2))
                         .height(u(0.12))
+                        .opacity(shown)
                         .children(super::widgets::cover(&chart, false)),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.006)).children((
                         super::widgets::caption(super::i18n::d("continue")),

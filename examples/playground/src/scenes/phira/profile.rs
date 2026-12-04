@@ -367,11 +367,12 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
 }
 
 fn play_row(index: usize, play: Play, best: bool) -> Node {
+    // The cover grows into the song screen and gives way to it.
     let handle = NodeHandle::new();
     let chart = play.chart.clone();
     let record = play.record.clone();
+    let shown = super::song::card_opacity(chart.id);
     card()
-        .node_handle(handle)
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.01)}; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.012), u(0.01))}; })
         .on_activate(move || {
@@ -382,9 +383,11 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
         .children((
             digits(Rc::<str>::from(if best { format!("{}", index + 1) } else { String::new() }), 0.42).color(ink(0.5)).width(u(0.045)),
             flexbox()
+                .node_handle(handle)
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.006)}; })
                 .width(u(0.13))
                 .height(u(0.074))
+                .opacity(shown)
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.006)).children((
                 bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),

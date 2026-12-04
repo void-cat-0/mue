@@ -71,7 +71,7 @@ fn leaving() -> Signal<Option<f32>> {
     LEAVING.with(|l| *l)
 }
 
-const LEAVE_TIME: f32 = 0.45;
+const LEAVE_TIME: f32 = 0.5;
 
 /// Close the results screen: it fades out over the song screen, which
 /// shows again beneath it, then the play ends.
@@ -457,17 +457,42 @@ fn results(p: &Play) -> Node {
         let edge = ct.1 + (1. - ct.0) * (sweep(reveal.get()) + center_angle).sin();
         ((top.get() - edge) * 8.).clamp(0., 1.)
     });
-    let grade_in = computed(move |_| progress(start + 1.7, 0.7));
     let mods = super::song::mods().get_untracked();
+    // Leaving, the screen shrinks into your best's card on the song screen
+    // as a chart's art shrinks into its card: the results fade to the art
+    // while the window closes in, the art then fades into the card, and a
+    // new best is celebrated there.
     let leave = {
         let leaving = leaving();
-        computed(move |_| leaving.get().map_or(0., |at| cubic_out(progress(at, LEAVE_TIME))))
+        computed(move |_| leaving.get().map_or(0., |at| progress(at, LEAVE_TIME)))
     };
-    watch(leave, |leave| {
-        if leave.get() >= 1. && play().get_clone_untracked().is_some() {
+    let landing = super::song::landing();
+    let celebrated = (p.rated).then(|| (chart.id, before.as_ref().map_or(0, |b| b.score), record.score));
+    let started = std::cell::Cell::new(false);
+    watch(leave, move |leave| {
+        let x = leave.get();
+        // The card keeps the old score from the start, and counts up once
+        // the screen has landed on it.
+        if x > 0. && !started.replace(true)
+            && let Some((id, before, after)) = celebrated
+            && after > before
+        {
+            super::song::celebrate(id, before, LEAVE_TIME);
+        }
+        if x >= 1. && play().get_clone_untracked().is_some() {
             play().set(None);
             leaving().set(None);
         }
+    });
+    let window = computed(move |_| {
+        let v = viewport.get();
+        let x = leave.get();
+        let full = mue_macroquad::math::Rect::new(0., 0., v.width, v.height);
+        let landing = landing.get();
+        let to = if landing.w > 0. { landing } else { full };
+        let p = (1. - x).powi(4);
+        let lerp = |a: f32, b: f32| b + (a - b) * p;
+        (mue_macroquad::math::Rect::new(lerp(full.x, to.x), lerp(full.y, to.y), lerp(full.w, to.w), lerp(full.h, to.h)), x)
     });
     let combo = count_up(start, 0.8, 1.8, record.max_combo as f32);
     let notes = p.notes.max(record.notes()).max(1);
@@ -556,21 +581,64 @@ fn results(p: &Play) -> Node {
                     )),
             ));
         }
-        // Unrated or practice: Phira's white slanted strip under the band.
-        if !rated {
-            let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
-            nodes.push(
-                flexbox()
-                    .style(style! { position: absolute; align-items: center; })
-                    .style(style! { padding: {(u(0.02), u(0.03), u(0.02), u(0.02))}; })
-                    .inset_left(u(-1.06))
-                    .inset_top(u(band_y + 0.34 - 0.02))
-                    .height(u(0.04))
-                    .background(paper(0.95))
-                    .transform_list(slanted())
-                    .children(bold(tag, 0.48).color(dim(0.6)).style(style! { margin-left: {u(0.06)}; }))
-                    .into_node(),
-            );
+        // Under the band, as Phira draws it: a white slanted strip saying
+        // UNRATED (or Practice) from the window's left edge, then a white
+        // parallelogram for each mod with its icon in dark gray.
+        {
+            let ty = band_y + 0.34;
+            let base = -0.55 + (1.2 - ty) / 1.9 * 0.4;
+            let h = 0.04;
+            let mut row: Vec<Node> = Vec::new();
+            if !rated {
+                let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
+                row.push(
+                    flexbox()
+                        .style(style! { align-items: center; flex-shrink: 0; })
+                        .style(style! { padding-left: {u(base + 1.08)}; padding-right: {u(0.03)}; margin-right: {u(0.02)}; })
+                        .height(u(h))
+                        .background(paper(0.95))
+                        .transform_list(slanted())
+                        .children(bold(tag, 0.48).color(dim(0.6)))
+                        .into_node(),
+                );
+            } else {
+                row.push(flexbox().style(style! { flex-shrink: 0; }).width(u(base + 1.08)).into_node());
+            }
+            for (k, &on) in mods.iter().enumerate() {
+                if !on {
+                    continue;
+                }
+                let content: Node = match &icons().mods[k] {
+                    Some(texture) => glyph(texture, h * 0.9, dim(0.6)),
+                    // The Instant Deaths have no icon: their initials.
+                    None => bold(if k == 4 { "AP" } else { "FC" }, 0.4).color(dim(0.6)).into_node(),
+                };
+                row.push(
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
+                        .style(style! { margin-right: {u(0.02)}; })
+                        .width(u(h + 0.02))
+                        .height(u(h))
+                        .background(paper(0.95))
+                        .transform_list(slanted())
+                        .children(content)
+                        .into_node(),
+                );
+            }
+            if row.len() > 1 || !rated {
+                // Each piece slides in from the left after the band.
+                let (alpha, shift) = stagger(start + 1.9);
+                nodes.push(
+                    flexbox()
+                        .style(style! { position: absolute; flex-direction: row; align-items: center; })
+                        .inset_left(u(-1.08))
+                        .inset_top(u(ty - h / 2.))
+                        .opacity(alpha)
+                        .transform_list(shift)
+                        .children(row)
+                        .into_node(),
+                );
+            }
         }
         // The judgments, down the slope.
         let mut y = -half + 0.4 + half * 0.3;
@@ -634,7 +702,8 @@ fn results(p: &Play) -> Node {
         center_layer(nodes)
     });
     let grade_chart = top;
-    flexbox()
+    let leave_chart = chart.clone();
+    let screen = flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 1.)))
         .children((
@@ -657,38 +726,65 @@ fn results(p: &Play) -> Node {
                         .style(style! { position: absolute; left: {u(-0.15)}; right: {u(-0.15)}; top: {u(-0.15)}; bottom: {u(-0.15)}; })
                         .children(cover(&chart, true)),
                 ),
-            // The grade, popping in.
+            // The grade, stamped in: it falls from 1.5x as it fades in,
+            // squashes a little on landing, and the landing sends out two
+            // thinning rings and a soft flash.
             keyed(grade_chart, move |&half: &f32| {
                 let cy = -half + 0.12 + 0.17;
                 let side = 0.26;
-                // A ring bursts out from the grade as it lands.
-                let burst = computed(move |_| progress(start + 2.05, 0.6));
-                let ring = mue_macroquad::node::circle()
-                    .stroke(paper(1.))
-                    .stroke_width(3.)
-                    .style(style! { position: absolute; })
-                    .inset_left(u(0.75 - side * 0.6))
-                    .inset_top(u(cy - side * 0.6))
-                    .width(u(side * 1.2))
-                    .height(u(side * 1.2))
-                    .opacity(burst.map(|p| if p <= 0. || p >= 1. { 0. } else { 0.7 * (1. - p).powi(2) }))
-                    .transform_list(burst.map(|p| {
-                        let s = 0.7 + 0.7 * cubic_out(p);
-                        Transform(vec![TransformOp::Scale(s, s)])
-                    }));
+                let land = start + 2.05;
+                let fall = computed(move |_| progress(land - 0.35, 0.35));
+                let settle = computed(move |_| progress(land, 0.18));
+                // A ring that grows from `from` to `to` badge widths over
+                // `time` seconds (exponential ease out), its line thinning
+                // from `width` pixels as it fades.
+                let ring = move |delay: f32, time: f32, from: f32, to: f32, width: f32, alpha: f32| {
+                    let t = computed(move |_| progress(land + delay, time));
+                    let size = t.map(move |t| {
+                        let e = if t >= 1. { 1. } else { 1. - 2_f32.powf(-10. * t) };
+                        side * (from + (to - from) * e)
+                    });
+                    flexbox()
+                        .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
+                        .inset_left(size.map(move |d| u(0.75 - d / 2.)))
+                        .inset_top(size.map(move |d| u(cy - d / 2.)))
+                        .width(size.map(u))
+                        .height(size.map(u))
+                        .outline(t.map(move |t| Size::Px(width * (1. - t) + 0.5)), paper(1.), Size::Px(0.))
+                        .opacity(t.map(move |t| if t <= 0. || t >= 1. { 0. } else { alpha * (t / 0.06).min(1.) * (1. - t).powf(1.6) }))
+                        .into_node()
+                };
+                let flash = computed(move |_| progress(land, 0.4));
                 flexbox()
                     .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; })
-                    .children((ring.into_node(),
+                    .children((
+                        flexbox()
+                            .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
+                            .inset_left(u(0.75 - side * 0.55))
+                            .inset_top(u(cy - side * 0.55))
+                            .width(u(side * 1.1))
+                            .height(u(side * 1.1))
+                            .background(paper(1.))
+                            .opacity(flash.map(|t| if t <= 0. || t >= 1. { 0. } else { 0.22 * (1. - t).powi(3) }))
+                            .transform_list(flash.map(|t| {
+                                let s = 0.6 + 0.5 * cubic_out(t);
+                                Transform(vec![TransformOp::Scale(s, s)])
+                            })),
+                        ring(0., 0.6, 0.55, 1.4, 4., 0.85),
+                        ring(0.07, 0.75, 0.6, 1.8, 2., 0.45),
                         flexbox()
                             .style(style! { position: absolute; })
                             .inset_left(u(0.75 - side / 2.))
                             .inset_top(u(cy - side / 2.))
-                            .opacity(grade_in.map(|p| p.powi(2)))
-                            .transform_list(grade_in.map(|p| {
-                                // Phira's: shrinks from 0.18 to 0.13 half
-                                // width as it fades in.
-                                let s = 1. + (1. - p.powi(2)) * 0.05 / 0.13;
-                                Transform(vec![TransformOp::Scale(s, s)])
+                            .opacity(fall.map(|p| cubic_out(p.min(1.) * 1.4).min(1.)))
+                            .transform_list(computed(move |_| {
+                                // Falling: accelerating toward 1x; then a
+                                // brief squash and back.
+                                let f = fall.get();
+                                let s = 1. + 0.5 * (1. - f * f);
+                                let q = settle.get();
+                                let squash = if f >= 1. && q < 1. { (q * std::f32::consts::PI).sin() * 0.06 } else { 0. };
+                                Transform(vec![TransformOp::Scale(s * (1. + squash * 0.5), s * (1. - squash))])
                             }))
                             .children(rank_badge(grade, side))
                             .into_node(),
@@ -706,7 +802,6 @@ fn results(p: &Play) -> Node {
                         .style(style! { gap: {u(0.02)}; padding: {(u(0.01), u(0.01), u(0.01), u(0.03))}; })
                         .background(dim(0.6))
                         .children((avatar(picture, 0.04), label(name, 0.6))),
-                    mods_row(mods),
                 )),
             // Retry and Proceed.
             flexbox()
@@ -718,9 +813,34 @@ fn results(p: &Play) -> Node {
                     result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results),
                 )),
         ))
-        // Leaving: fade out and settle back while the song screen shows.
-        .opacity(leave.map(|p| 1. - p))
-        .transform_list(leave.map(|p| Transform(vec![TransformOp::Scale(1. + 0.04 * p, 1. + 0.04 * p)])))
+        .opacity(leave.map(|x| 1. - (x / 0.45).min(1.)))
+        .into_node();
+    let window_part = move |f: fn(mue_macroquad::math::Rect) -> f32| window.map(move |(r, _)| Size::Px(f(r)));
+    flexbox()
+        .style(style! { position: absolute; overflow: hidden; })
+        .inset_left(window_part(|r| r.x))
+        .inset_top(window_part(|r| r.y))
+        .width(window_part(|r| r.w))
+        .height(window_part(|r| r.h))
+        .style(style! { border-radius: {window.map(|(_, x)| u(0.01 * x.min(1.) * 1.5))}; })
+        // The art over the card fades into it at the end.
+        .opacity(window.map(|(_, x)| 1. - ((x - 0.65) / 0.35).clamp(0., 1.)))
+        .children(
+            flexbox()
+                .style(style! { position: absolute; })
+                .inset_left(window_part(|r| -r.x))
+                .inset_top(window_part(|r| -r.y))
+                .width(viewport.map(|v| Size::Px(v.width)))
+                .height(viewport.map(|v| Size::Px(v.height)))
+                .children((
+                    // What the results fade to as the window closes in.
+                    flexbox().style(style! { position: absolute; inset: 0px; }).opacity(leave.map(|x| (x / 0.45).min(1.))).children((
+                        cover(&leave_chart, true),
+                        flexbox().style(style! { position: absolute; inset: 0px; }).background(dim(0.3)),
+                    )),
+                    screen,
+                )),
+        )
         .into_node()
 }
 
@@ -728,36 +848,6 @@ fn results(p: &Play) -> Node {
 fn stagger(at: f32) -> (ReadSignal<f32>, ReadSignal<Transform>) {
     let p = computed(move |_| cubic_out(progress(at, 0.4)));
     (p, p.map(|p| Transform(vec![TransformOp::Translate(u(-0.05 * (1. - p)), Size::Px(0.))])))
-}
-
-/// The mods a play was made with, as small pills in their group colors.
-fn mods_row(mods: [bool; 9]) -> Node {
-    let pills = super::song::MODS
-        .iter()
-        .enumerate()
-        .filter(|(k, _)| mods[*k])
-        .map(|(k, &(_, [r, g, b]))| {
-            flexbox()
-                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-                .style(style! { gap: {u(0.008)}; padding: {(u(0.014), u(0.006))}; })
-                .background(dim(0.55))
-                .outline(Size::Px(1.), Brush::Solid(Color::from_rgba(r, g, b, 140)), Size::Px(-1.))
-                .children((
-                    flexbox()
-                        .style(style! { border-radius: 999px; flex-shrink: 0; })
-                        .width(u(0.012))
-                        .height(u(0.012))
-                        .background(Brush::Solid(Color::from_rgba(r, g, b, 255))),
-                    label(super::song::mod_name(k), 0.34),
-                ))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    flexbox()
-        .style(style! { flex-direction: row; flex-wrap: wrap; })
-        .style(style! { gap: {u(0.008)}; max-width: {u(0.7)}; })
-        .children(pills)
-        .into_node()
 }
 
 /// Phira's pills, as on the song screen: the main action white, the other
