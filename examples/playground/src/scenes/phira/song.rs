@@ -12,7 +12,7 @@ use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, diffi
 use super::i18n::{d, now as text_now, t};
 use super::net::{self, Load};
 use super::widgets::{
-    avatar, card, caption, cover, fade_scroll, field, icon, icon_button, level_pill, notice, panel, player_avatar,
+    avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, player_avatar,
     player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
 };
 use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, u};
@@ -1734,7 +1734,12 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                                 vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
                                 vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
                             )).into_node(),
-                            field(comment, t("song", "stabilize-comment"), TextInputKind::Text),
+                            super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
+                                if !comment.get_clone_untracked().trim().is_empty() {
+                                    comment.set(String::new());
+                                    not_sent("stabilize-comment");
+                                }
+                            }))),
                             primary(t("song", "stabilize-comment"), comment.map(|c| !c.trim().is_empty()), computed(|_| false), move || {
                                 comment.set(String::new());
                                 not_sent("stabilize-comment");
@@ -1780,7 +1785,8 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; })
             .gap(u(0.008))
-            .children((caption(title), field(model, "", TextInputKind::Text)))
+            // Enter or the keyboard's Next moves on to the next field.
+            .children((caption(title), super::widgets::field_with(model, "", TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Next, None)))
             .into_node()
     };
     let save_chart = chart.clone();

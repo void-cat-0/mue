@@ -3,7 +3,7 @@
 //! builds the request but does not send it.
 use super::data::{Chart, User};
 use super::i18n::{d, t};
-use super::widgets::{avatar, card, caption, cover, field, icon, modal, primary};
+use super::widgets::{avatar, card, caption, cover, icon, modal, primary};
 use super::{bold, ink, label, on_accent, u};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -151,8 +151,15 @@ fn sheet(target: Target) -> Node {
                                 .color(ink(0.45))
                                 .style(style! { align-self: flex-end; }),
                         )),
-                    field(email, t("login", "email"), TextInputKind::Email),
-                    primary(d("report-submit"), ready, computed(|_| false), submit),
+                    super::widgets::field_with(email, t("login", "email"), TextInputKind::Email, mue_macroquad::input::text_input::TextInputAction::Go, Some({
+                        let submit = submit.clone();
+                        Rc::new(move || {
+                            if ready.get_untracked() {
+                                submit();
+                            }
+                        })
+                    })),
+                    primary(d("report-submit"), ready, computed(|_| false), move || submit()),
                 ))
                 .into_node()
         }

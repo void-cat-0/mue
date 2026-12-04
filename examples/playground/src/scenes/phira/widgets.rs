@@ -677,21 +677,41 @@ pub fn modal(
 
 /// A text field in Phira's dark style.
 pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind: mue_macroquad::input::text_input::TextInputKind) -> Node {
+    field_with(model, placeholder, kind, mue_macroquad::input::text_input::TextInputAction::Unspecified, None)
+}
+
+/// [`field`] with the keyboard's action key: `Next` moves on to the next
+/// field; another action (Go, Send, Done) runs `submit`, as Enter does.
+pub fn field_with(
+    model: Signal<String>,
+    placeholder: impl Into<Prop<Rc<str>>>,
+    kind: mue_macroquad::input::text_input::TextInputKind,
+    action: mue_macroquad::input::text_input::TextInputAction,
+    submit: Option<Rc<dyn Fn()>>,
+) -> Node {
+    use mue_macroquad::input::text_input::TextInputAction;
+    let mut entry = input()
+        .model(model)
+        .kind(kind)
+        .action(action)
+        .placeholder(placeholder)
+        .variant(InputVariant::Unstyled)
+        .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
+        .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; });
+    if let Some(submit) = submit {
+        entry = entry.on_submit(move |action| {
+            if !matches!(action, TextInputAction::Next | TextInputAction::Previous) {
+                submit();
+            }
+        });
+    }
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
         .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
         .height(u(0.085))
         .background(shade(0.35))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
-        .children(
-            input()
-                .model(model)
-                .kind(kind)
-                .placeholder(placeholder)
-                .variant(InputVariant::Unstyled)
-                .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
-                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
-        )
+        .children(entry)
         .into_node()
 }
 
