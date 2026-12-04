@@ -5,10 +5,11 @@ use super::i18n::t;
 use super::net::{self, Load};
 use super::uml::{self, Doc, Frame, Item, Placed, Var};
 use super::widgets::{card, fade_scroll, notice, skeleton};
-use super::{Page, block, bold, dim, icons, label, on_art, paper, u};
+use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
+    math::Rect,
     node::NodeHandle,
     paint::{color::Color, shader::Brush},
     style::{FontSize, Size, Styleable, StyleableExt, values::Display},
@@ -27,22 +28,84 @@ pub struct Event {
     pub locked: bool,
 }
 
-mue::core::local! {
-    /// The event whose page is open.
-    static OPEN: Signal<Option<Rc<Event>>> = Scope::null().run(|| signal(None));
+/// How long the card takes to grow into the page, or the page to shrink
+/// back into it.
+const TRANSIT: f32 = 0.4;
+/// How long the page takes to fade out toward a collection, or back in.
+const FADE: f32 = 0.3;
+
+/// How the open page is moving.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Motion {
+    /// Growing from its card, then open.
+    Grow,
+    /// Shrinking back into its card; gone after.
+    Shrink,
+    /// Fading out under a collection's page, kept as it was.
+    Leave,
+    /// Fading back in once that page is popped.
+    Return,
 }
 
-fn open_event() -> Signal<Option<Rc<Event>>> {
+/// The open event page: the event, its card's rect (window pixels), and
+/// how and since when it moves.
+#[derive(Clone, PartialEq)]
+struct Open {
+    event: Rc<Event>,
+    from: Rect,
+    start: f32,
+    motion: Motion,
+}
+
+mue::core::local! {
+    /// The event whose page is open.
+    static OPEN: Signal<Option<Open>> = Scope::null().run(|| signal(None));
+}
+
+fn state() -> Signal<Option<Open>> {
     OPEN.with(|o| *o)
 }
 
-/// Close an open event page; false when none is open.
-pub fn close() -> bool {
-    if open_event().get_clone_untracked().is_none() {
-        return false;
+/// Grow `event`'s card from `from` (window pixels) into its page.
+pub fn open(event: Rc<Event>, from: Rect) {
+    if state().get_clone_untracked().is_some() {
+        return;
     }
-    open_event().set(None);
-    true
+    state().set(Some(Open { event, from, start: now(), motion: Motion::Grow }));
+    animate_for(TRANSIT + 0.7);
+}
+
+/// Shrink an open event page back into its card; false when none is open
+/// (or it waits under a collection's page, which Back pops first).
+pub fn close() -> bool {
+    let Some(open) = state().get_clone_untracked() else { return false };
+    match open.motion {
+        Motion::Leave => false,
+        Motion::Shrink => true,
+        Motion::Grow | Motion::Return => {
+            state().set(Some(Open { start: now(), motion: Motion::Shrink, ..open }));
+            animate_for(TRANSIT + 0.1);
+            true
+        }
+    }
+}
+
+/// The opacity of `event`'s card: it gives way to the growing art (which
+/// lies over it) once that has faded in, and is whole again before the
+/// shrinking art fades out, so the two never show through each other.
+fn card_opacity(event: i32) -> ReadSignal<f32> {
+    let open = state();
+    computed(move |_| match open.get_clone() {
+        Some(open) if open.event.id == event => {
+            let x = progress(open.start, TRANSIT);
+            match open.motion {
+                Motion::Grow if x < 0.3 => 1.,
+                Motion::Shrink => ((x - 0.35) / 0.2).clamp(0., 1.),
+                _ => 0.,
+            }
+        }
+        _ => 1.,
+    })
 }
 
 /// Not started, ongoing, or ended, from the event's dates.
@@ -59,16 +122,24 @@ fn status(event: &Event) -> Prop<Rc<str>> {
 }
 
 fn event_card(event: Rc<Event>) -> Node {
-    let open = event.clone();
+    let open_event = event.clone();
     let texture = net::image(&event.illustration, 800);
+    let handle = NodeHandle::new();
+    let opacity = card_opacity(event.id);
     on_art(move || {
         card()
+            .node_handle(handle)
             .style(style! { flex-direction: column; justify-content: flex-end; border-radius: {u(0.012)}; overflow: hidden; })
+            .opacity(opacity)
             .style(style! { padding: {(u(0.022), u(0.018))}; gap: {u(0.006)}; })
             .width(u(0.8))
             .height(u(0.45))
             .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
-            .on_activate(move || open_event().set(Some(open.clone())))
+            .on_activate(move || {
+                if let Some(rect) = handle.rect() {
+                    open(open_event.clone(), rect);
+                }
+            })
             .children((
                 keyed(texture, |texture| match texture {
                     Some(texture) => image(texture.clone())
@@ -157,16 +228,19 @@ fn page_text(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::nod
     label(content, size).font_size(FontSize::Vw(0.08 * size / 1.362 * 50.)).line_height(pu(0.08 * size))
 }
 
-/// The hook for a collection on an event page: its collection page.
+/// The hook for a collection on an event page: its collection page. The
+/// event's page fades out over it, kept as it was (scrolled where it was),
+/// and fades back in once that page is popped.
 fn open_collection(cid: i32) {
-    // The event's page gives way to the collection's and comes back once
-    // that is popped.
-    let event = open_event().get_clone_untracked();
-    close();
+    let Some(open) = state().get_clone_untracked().filter(|o| matches!(o.motion, Motion::Grow | Motion::Return)) else { return };
+    state().set(Some(Open { start: now(), motion: Motion::Leave, ..open.clone() }));
+    animate_for(FADE + 0.1);
     super::collection::open_then(cid, move || {
-        if event.is_some() {
-            open_event().set(event);
-        }
+        let Some(left) = state().get_clone_untracked().filter(|o| o.motion == Motion::Leave && o.event.id == open.event.id) else { return };
+        // From as far as it had faded.
+        let gone = progress(left.start, FADE);
+        state().set(Some(Open { start: now() - FADE * (1. - gone), motion: Motion::Return, ..left }));
+        animate_for(FADE + 0.1);
     });
 }
 
@@ -472,31 +546,85 @@ fn element(k: usize, doc: &Doc, frame: ReadSignal<Rc<Frame>>, measured: Signal<V
     })
 }
 
+/// Where the page's art is, from the card's rect to the window: the rect,
+/// how far it has grown (0 to 1), and how much of the art shows over the
+/// card (it fades in over the card early in the grow, and back out into it
+/// late in the shrink). None once a shrink has ended.
+fn art_geometry(open: &Open, window: Rect) -> Option<(Rect, f32, f32)> {
+    let x = progress(open.start, TRANSIT);
+    let (p, share) = match open.motion {
+        Motion::Grow => (quart_out(x), (x / 0.3).clamp(0., 1.)),
+        Motion::Shrink if x >= 1. => return None,
+        Motion::Shrink => ((1. - x).powi(4), (1. - (x - 0.55) / 0.45).clamp(0., 1.)),
+        Motion::Leave | Motion::Return => (1., 1.),
+    };
+    let lerp = |a: f32, b: f32| a + (b - a) * p;
+    let from = open.from;
+    Some((Rect::new(lerp(from.x, window.x), lerp(from.y, window.y), lerp(from.w, window.w), lerp(from.h, window.h)), p, share))
+}
+
 /// An event's page over everything, with its UML drawn below a first
-/// screen that carries its name.
+/// screen that carries its name. It grows from its card: the art first,
+/// then the page fades in over it; closing, the page fades out quickly and
+/// the art shrinks back into the card.
 pub fn page_view() -> Node {
-    let open = open_event();
-    let key = open.map(|e| e.map(|e| e.id));
+    // A page the scene's last visit left open is gone.
+    state().set(None);
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let open = state();
+    let geometry = computed(move |_| {
+        let open = open.get_clone()?;
+        let v = viewport.get();
+        art_geometry(&open, Rect::new(0., 0., v.width, v.height))
+    });
+    // Clear the state once the shrink has ended.
+    watch(geometry, move |geometry| {
+        if geometry.get().is_none() && open.get_clone_untracked().is_some_and(|o| o.motion == Motion::Shrink) {
+            open.set(None);
+        }
+    });
+    // The whole page fades out toward a collection's page and back in.
+    let whole = computed(move |_| match open.get_clone() {
+        Some(o) if o.motion == Motion::Leave => 1. - cubic_out(progress(o.start, FADE)),
+        Some(o) if o.motion == Motion::Return => cubic_out(progress(o.start, FADE)),
+        _ => 1.,
+    });
+    // What lies over the art rises in once it has grown, and fades out
+    // quickly as it shrinks.
+    let content = computed(move |_| match open.get_clone() {
+        Some(o) if o.motion == Motion::Grow => cubic_out(progress(o.start + TRANSIT * 0.6, 0.3)),
+        Some(o) if o.motion == Motion::Shrink => 1. - cubic_out(progress(o.start, TRANSIT * 0.5)),
+        _ => 1.,
+    });
+    let live = computed(move |_| open.get_clone().is_some() && whole.get() > 0.);
+    let interactive = open.map(|o| o.is_some_and(|o| matches!(o.motion, Motion::Grow | Motion::Return)));
+    let key = open.map(|o| o.map(|o| o.event.id));
     flexbox()
-        .style(style! { position: absolute; inset: 0px; display: {open.map(|e| if e.is_some() { Display::Flex } else { Display::None })}; })
+        .style(style! { position: absolute; inset: 0px; display: {live.map(|on| if on { Display::Flex } else { Display::None })}; })
+        .style(style! { pointer-events: {interactive.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+        .opacity(whole)
         .children(keyed(key, move |key| {
             let Some(_) = key else { return flexbox().into_node() };
-            let Some(event) = open.get_clone_untracked() else { return flexbox().into_node() };
-            on_art(move || detail(event))
+            let Some(open) = open.get_clone_untracked() else { return flexbox().into_node() };
+            on_art(move || detail(open.event, geometry, content, live))
         }))
         .into_node()
 }
 
 /// The page's UML, drawn as nodes that follow its frames.
-fn layout(doc: Rc<Doc>, offset: ReadSignal<f32>, joined: ReadSignal<f32>) -> Node {
+fn layout(doc: Rc<Doc>, offset: ReadSignal<f32>, joined: ReadSignal<f32>, live: ReadSignal<bool>) -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     // Phira's `t` is its clock since launch; button presses read it too.
     let base = mue_macroquad::app::runtime::get_time();
     let time = if doc.reads_time { Some(use_time()) } else { None };
     let reads_offset = doc.reads_offset;
+    // The clock stands still while the page waits hidden under a
+    // collection's page: nothing there moves or is laid out again.
+    let last = Rc::new(std::cell::Cell::new(base));
     let inputs = move || {
         let v = viewport.get();
-        let t = time.map_or_else(mue_macroquad::app::runtime::get_time, |time| base + time.get());
+        let t = if live.get() { time.map_or_else(mue_macroquad::app::runtime::get_time, |time| base + time.get()) } else { last.get() };
+        last.set(t);
         let o = if reads_offset { offset.get() } else { 0. };
         [("t", t), ("o", o), ("top", v.height / v.width.max(1.)), ("joined", joined.get())]
     };
@@ -530,7 +658,7 @@ fn layout(doc: Rc<Doc>, offset: ReadSignal<f32>, joined: ReadSignal<f32>) -> Nod
         .into_node()
 }
 
-fn detail(event: Rc<Event>) -> Node {
+fn detail(event: Rc<Event>, geometry: ReadSignal<Option<(Rect, f32, f32)>>, content: ReadSignal<f32>, live: ReadSignal<bool>) -> Node {
     let doc: Signal<Load<Rc<Doc>>> = signal(Load::Loading);
     net::get_text(&format!("/event/{}/uml?version=0.6.7", event.id), move |text| {
         let parsed = text.and_then(|text| uml::parse(&text));
@@ -568,7 +696,7 @@ fn detail(event: Rc<Event>) -> Node {
     let background = net::image(&event.illustration, 1600);
     let header = viewport.map(|v| 2. * v.height / v.width.max(1.));
     let page = keyed(doc, move |doc| match doc {
-        Load::Ready(doc) => layout(doc.clone(), offset, joined),
+        Load::Ready(doc) => layout(doc.clone(), offset, joined, live),
         // Phira's loading wheel, under the name.
         Load::Loading => flexbox()
             .style(style! { position: absolute; left: 0px; width: 100%; align-items: center; })
@@ -603,7 +731,7 @@ fn detail(event: Rc<Event>) -> Node {
         });
     // "Scroll down for more...", pulsing from 2 s on until the page moves.
     let hint_alpha = computed(move |_| {
-        if scrolled.get() {
+        if scrolled.get() || !live.get() {
             return 0.;
         }
         let elapsed = time.get();
@@ -614,36 +742,56 @@ fn detail(event: Rc<Event>) -> Node {
         .inset_bottom(pu(0.03 - 0.08 * 0.4 * uml::DESCENT))
         .opacity(hint_alpha)
         .children(page_text(t("event", "scroll-down-for-more"), 0.4));
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; })
+    // The art, in the rect it grows through; the card's smaller picture
+    // stands in until the large one has loaded.
+    let small = net::image(&event.illustration, 800);
+    let picture = computed(move |_| background.get_clone().or_else(|| small.get_clone()));
+    let part = move |f: fn(Rect) -> f32| geometry.map(move |g| Size::Px(g.map_or(0., |(r, _, _)| f(r))));
+    let art = flexbox()
+        .style(style! {
+            position: absolute; overflow: hidden; pointer-events: none;
+            border-radius: {geometry.map(|g| u(0.012 * (1. - g.map_or(1., |(_, p, _)| p))))};
+        })
+        .inset_left(part(|r| r.x))
+        .inset_top(part(|r| r.y))
+        .width(part(|r| r.w))
+        .height(part(|r| r.h))
+        .opacity(geometry.map(|g| g.map_or(0., |(_, _, share)| share)))
         .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 1.)))
         .children((
-            keyed(background, |texture| match texture {
+            keyed(picture, |texture| match texture {
                 Some(texture) => image(texture.clone()).object_cover().style(style! { position: absolute; inset: 0px; }).into_node(),
                 None => flexbox().into_node(),
             }),
             flexbox().style(style! { position: absolute; inset: 0px; }).background(dim(0.4)),
-            arrow,
-            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(Brush::Solid(Color::BLACK)).opacity(offset.map(|o| (o / 0.3).clamp(0., 1.) * 0.7)),
-            scroll_area()
-                .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
-                .offset(scroll)
-                .style(style! { position: absolute; inset: 0px; })
-                .children(
-                    flexbox().style(style! { position: relative; width: 100%; flex-direction: column; }).children((
-                        // The name sits on the first screen's bottom, its
-                        // baseline 0.05 above it.
-                        page_text(Rc::<str>::from(event.name.as_str()), 1.5)
-                            .style(style! { position: absolute; })
-                            .inset_left(pu(0.05))
-                            .inset_top(header.map(|h| pu(h - 0.05 - 0.12 * (1. - uml::DESCENT)))),
-                        content_height,
-                        page,
-                    )),
-                ),
-            join_button(&event, status, chrome),
-            hint,
-            back,
+        ));
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; })
+        .children((
+            art,
+            flexbox().style(style! { position: absolute; inset: 0px; }).opacity(content).children((
+                arrow,
+                flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(Brush::Solid(Color::BLACK)).opacity(offset.map(|o| (o / 0.3).clamp(0., 1.) * 0.7)),
+                scroll_area()
+                    .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
+                    .offset(scroll)
+                    .style(style! { position: absolute; inset: 0px; })
+                    .children(
+                        flexbox().style(style! { position: relative; width: 100%; flex-direction: column; }).children((
+                            // The name sits on the first screen's bottom, its
+                            // baseline 0.05 above it.
+                            page_text(Rc::<str>::from(event.name.as_str()), 1.5)
+                                .style(style! { position: absolute; })
+                                .inset_left(pu(0.05))
+                                .inset_top(header.map(|h| pu(h - 0.05 - 0.12 * (1. - uml::DESCENT)))),
+                            content_height,
+                            page,
+                        )),
+                    ),
+                join_button(&event, status, chrome),
+                hint,
+                back,
+            )),
         ))
         .into_node()
 }
@@ -697,3 +845,4 @@ fn join_button(event: &Event, status: Signal<Load<Status>>, chrome: ReadSignal<f
         .children(content)
         .into_node()
 }
+
