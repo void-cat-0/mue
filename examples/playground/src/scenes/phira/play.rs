@@ -421,10 +421,7 @@ fn at(x: f32, y: f32, right: bool, content: impl IntoNode + 'static) -> Node {
     node.children(content.into_node()).into_node()
 }
 
-/// A parallelogram slanted like Phira's (0.4 across for 1.9 down).
-fn slanted() -> Transform {
-    Transform(vec![TransformOp::Skew(-(0.4_f32 / 1.9).atan(), 0.)])
-}
+
 
 /// Phira's results screen.
 fn results(p: &Play) -> Node {
@@ -534,8 +531,35 @@ fn results(p: &Play) -> Node {
                 .background(linear_gradient(
                     (0., 0.),
                     (1., 0.),
-                    [ColorStop::new(0., Color::new(0.04, 0.05, 0.08, 0.9)), ColorStop::new(1., Color::new(0.04, 0.05, 0.08, 0.25))],
+                    [ColorStop::new(0., Color::new(0.025, 0.03, 0.045, 0.94)), ColorStop::new(1., Color::new(0.025, 0.03, 0.045, 0.5))],
                 ))
+                .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
+                .into_node(),
+            // A hairline along its bottom edge.
+            flexbox()
+                .style(style! { position: absolute; })
+                .inset_left(u(-1.))
+                .inset_top(u(band_y + 0.34))
+                .width(u(2.))
+                .height(Size::Px(1.))
+                .background(paper(0.12))
+                .into_node(),
+            // The band brightens for a moment as the grade lands.
+            flexbox()
+                .style(style! { position: absolute; pointer-events: none; })
+                .inset_left(u(-1.))
+                .inset_top(u(band_y))
+                .width(u(2.))
+                .height(u(0.34))
+                .background(linear_gradient(
+                    (0., 0.5),
+                    (1., 0.5),
+                    [ColorStop::new(0.4, Color::new(1., 1., 1., 0.)), ColorStop::new(0.88, Color::new(1., 1., 1., 0.1)), ColorStop::new(1., Color::new(1., 1., 1., 0.))],
+                ))
+                .opacity(computed(move |_| {
+                    let t = progress(start + 2.05, 0.7);
+                    if t <= 0. || t >= 1. { 0. } else { (t / 0.1).min(1.) * (1. - t).powi(2) }
+                }))
                 .into_node(),
             // The chart's name and level on a thin band above.
             flexbox()
@@ -581,58 +605,52 @@ fn results(p: &Play) -> Node {
                     )),
             ));
         }
-        // Under the band, as Phira draws it: a white slanted strip saying
-        // UNRATED (or Practice) from the window's left edge, then a white
-        // parallelogram for each mod with its icon in dark gray.
+        // Under the band: what kind of play it was, then the mods, as dark
+        // chips with a hairline edge.
         {
-            let ty = band_y + 0.34;
-            let base = -0.55 + (1.2 - ty) / 1.9 * 0.4;
-            let h = 0.04;
+            let ty = band_y + 0.34 + 0.03;
+            let base = slope(ty, -0.53, 1.2);
+            let h = 0.044;
+            let chip = || {
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; border-radius: {u(0.01)}; })
+                    .height(u(h))
+                    .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.85)))
+                    .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
+                    .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+            };
             let mut row: Vec<Node> = Vec::new();
             if !rated {
+                let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
                 let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
                 row.push(
-                    flexbox()
-                        .style(style! { align-items: center; flex-shrink: 0; })
-                        .style(style! { padding-left: {u(base + 1.08)}; padding-right: {u(0.03)}; margin-right: {u(0.02)}; })
-                        .height(u(h))
-                        .background(paper(0.95))
-                        .transform_list(slanted())
-                        .children(bold(tag, 0.48).color(dim(0.6)))
+                    chip()
+                        .style(style! { gap: {u(0.008)}; padding-left: {u(0.014)}; padding-right: {u(0.016)}; })
+                        .outline(Size::Px(1.), Brush::Solid(Color { a: 0.5, ..amber }), Size::Px(-1.))
+                        .children((glyph(&icons().warn, 0.024, Brush::Solid(amber)), bold(tag, 0.4).color(Brush::Solid(amber))))
                         .into_node(),
                 );
-            } else {
-                row.push(flexbox().style(style! { flex-shrink: 0; }).width(u(base + 1.08)).into_node());
             }
             for (k, &on) in mods.iter().enumerate() {
                 if !on {
                     continue;
                 }
                 let content: Node = match &icons().mods[k] {
-                    Some(texture) => glyph(texture, h * 0.9, dim(0.6)),
+                    Some(texture) => glyph(texture, h * 0.62, paper(0.9)),
                     // The Instant Deaths have no icon: their initials.
-                    None => bold(if k == 4 { "AP" } else { "FC" }, 0.4).color(dim(0.6)).into_node(),
+                    None => bold(if k == 4 { "AP" } else { "FC" }, 0.36).color(paper(0.9)).into_node(),
                 };
-                row.push(
-                    flexbox()
-                        .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
-                        .style(style! { margin-right: {u(0.02)}; })
-                        .width(u(h + 0.02))
-                        .height(u(h))
-                        .background(paper(0.95))
-                        .transform_list(slanted())
-                        .children(content)
-                        .into_node(),
-                );
+                row.push(chip().width(u(h)).children(content).into_node());
             }
-            if row.len() > 1 || !rated {
-                // Each piece slides in from the left after the band.
+            if !row.is_empty() {
+                // They slide in from the left after the band.
                 let (alpha, shift) = stagger(start + 1.9);
                 nodes.push(
                     flexbox()
                         .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                        .inset_left(u(-1.08))
-                        .inset_top(u(ty - h / 2.))
+                        .gap(u(0.01))
+                        .inset_left(u(base))
+                        .inset_top(u(ty))
                         .opacity(alpha)
                         .transform_list(shift)
                         .children(row)
@@ -669,13 +687,13 @@ fn results(p: &Play) -> Node {
         let combo_text = combo.map(move |c| Rc::<str>::from(format!("{} / {notes}", c.round() as u32)));
         nodes.push(
             flexbox()
-                .style(style! { position: absolute; overflow: hidden; })
+                .style(style! { position: absolute; overflow: hidden; border-radius: 999px; })
                 .inset_left(u(mx + 0.03))
                 .inset_top(u(jy + 0.006))
                 .width(u(bar_w))
                 .height(u(0.048))
-                .transform_list(slanted())
-                .background(dim(0.4))
+                .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.75)))
+                .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
                 .children((
                     // White over the track...
                     flexbox()
@@ -683,7 +701,7 @@ fn results(p: &Play) -> Node {
                         .children(bold(combo_text, 0.4)),
                     // ...black over the fill, which clips a full-width copy.
                     flexbox()
-                        .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; overflow: hidden; })
+                        .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; overflow: hidden; border-radius: 999px; })
                         .width(fill.map(|f| Size::Percent(f * 100.)))
                         .background(paper(1.))
                         .children(
@@ -709,7 +727,7 @@ fn results(p: &Play) -> Node {
         .children((
             // The soft art behind everything.
             blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.45)}; }),
+            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.66)}; }),
             flexbox().style(style! { position: absolute; inset: 0px; }).opacity(uncovered).children(rows),
             // The illustration in its turning sectors: the full sweep, then
             // a narrower one trailing it with the art zoomed out past the
@@ -735,43 +753,41 @@ fn results(p: &Play) -> Node {
                 let land = start + 2.05;
                 let fall = computed(move |_| progress(land - 0.35, 0.35));
                 let settle = computed(move |_| progress(land, 0.18));
-                // A ring that grows from `from` to `to` badge widths over
-                // `time` seconds (exponential ease out), its line thinning
-                // from `width` pixels as it fades.
-                let ring = move |delay: f32, time: f32, from: f32, to: f32, width: f32, alpha: f32| {
-                    let t = computed(move |_| progress(land + delay, time));
-                    let size = t.map(move |t| {
-                        let e = if t >= 1. { 1. } else { 1. - 2_f32.powf(-10. * t) };
-                        side * (from + (to - from) * e)
-                    });
-                    flexbox()
-                        .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
-                        .inset_left(size.map(move |d| u(0.75 - d / 2.)))
-                        .inset_top(size.map(move |d| u(cy - d / 2.)))
-                        .width(size.map(u))
-                        .height(size.map(u))
-                        .outline(t.map(move |t| Size::Px(width * (1. - t) + 0.5)), paper(1.), Size::Px(0.))
-                        .opacity(t.map(move |t| if t <= 0. || t >= 1. { 0. } else { alpha * (t / 0.06).min(1.) * (1. - t).powf(1.6) }))
-                        .into_node()
-                };
-                let flash = computed(move |_| progress(land, 0.4));
+                // The landing blooms: a soft light behind the badge flares
+                // and settles into a faint halo that stays.
+                let bloom = computed(move |_| progress(land - 0.05, 0.9));
                 flexbox()
                     .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; })
                     .children((
                         flexbox()
-                            .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
-                            .inset_left(u(0.75 - side * 0.55))
-                            .inset_top(u(cy - side * 0.55))
-                            .width(u(side * 1.1))
-                            .height(u(side * 1.1))
-                            .background(paper(1.))
-                            .opacity(flash.map(|t| if t <= 0. || t >= 1. { 0. } else { 0.22 * (1. - t).powi(3) }))
-                            .transform_list(flash.map(|t| {
-                                let s = 0.6 + 0.5 * cubic_out(t);
+                            .style(style! { position: absolute; pointer-events: none; })
+                            .inset_left(u(0.75 - side))
+                            .inset_top(u(cy - side))
+                            .width(u(side * 2.))
+                            .height(u(side * 2.))
+                            .background(mue_macroquad::paint::shader::radial_gradient(
+                                (0.5, 0.5),
+                                0.5,
+                                [
+                                    ColorStop::new(0., Color::new(1., 1., 1., 0.55)),
+                                    ColorStop::new(0.35, Color::new(1., 1., 1., 0.16)),
+                                    ColorStop::new(1., Color::new(1., 1., 1., 0.)),
+                                ],
+                            ))
+                            .opacity(bloom.map(|t| {
+                                if t <= 0. {
+                                    0.
+                                } else {
+                                    // Up fast, down to a 15 % halo.
+                                    let rise = (t / 0.12).min(1.);
+                                    let fall = 0.15 + 0.85 * (1. - ((t - 0.12) / 0.88).clamp(0., 1.)).powi(2);
+                                    rise * fall
+                                }
+                            }))
+                            .transform_list(bloom.map(|t| {
+                                let s = 0.7 + 0.35 * cubic_out(t.clamp(0., 1.));
                                 Transform(vec![TransformOp::Scale(s, s)])
                             })),
-                        ring(0., 0.6, 0.55, 1.4, 4., 0.85),
-                        ring(0.07, 0.75, 0.6, 1.8, 2., 0.45),
                         flexbox()
                             .style(style! { position: absolute; })
                             .inset_left(u(0.75 - side / 2.))
