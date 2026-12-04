@@ -312,7 +312,7 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
         let e = cubic_out(progress(start, 0.7));
         (0.06 * (1. - e), e)
     });
-    let opened = song::opened_from(chart.id);
+    let opened = song::card_opacity(chart.id);
     let id = chart.id;
     let mine = computed(move |_| if show.best.get() { data::best(id) } else { None });
     let open_chart = chart.clone();
@@ -326,7 +326,7 @@ fn chart_card_body(library: Library, tab: usize, chart: Rc<Chart>, order: usize)
                 overflow: hidden;
                 border-radius: {u(0.008)};
                 background: #000000;
-                opacity: {opened.map(|open| if open { 0. } else { 1. })};
+                opacity: {opened};
             })
             .on_activate(move || {
                 if let Some(rect) = handle.rect() {

@@ -15,7 +15,7 @@ use super::widgets::{
     avatar, card, caption, cover, fade_scroll, field, icon, icon_button, level_pill, notice, panel, player_avatar,
     player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
 };
-use super::{animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, slate, u};
+use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, slate, u};
 use mue_components::{system::{ControlSize, Palette}, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -39,6 +39,8 @@ const SIDE_TIME: f32 = 0.32;
 struct Open {
     chart: Rc<Chart>,
     from: Rect,
+    /// When the screen opened; the content rises in from then.
+    opened: f32,
     start: f32,
     closing: bool,
 }
@@ -90,6 +92,8 @@ mue::core::local! {
     static OPEN: Signal<Option<Open>> = Scope::null().run(|| signal(None));
     /// The side panel, when it opened or started closing, and whether closing.
     static SIDE: Signal<Option<(Side, f32, bool)>> = Scope::null().run(|| signal(None));
+    /// When the open panel last changed to another, from which, to which.
+    static SWITCH: Signal<(f32, Option<Side>, Side)> = Scope::null().run(|| signal((-10., None, Side::Leaderboard)));
     static ACTIVE_MODS: Signal<[bool; 9]> = Scope::null().run(|| signal([false; 9]));
     /// Set while a page pushed over the song screen hides it: the depth of
     /// the page stack the screen comes back at.
@@ -104,6 +108,10 @@ fn state() -> Signal<Option<Open>> {
 
 fn side() -> Signal<Option<(Side, f32, bool)>> {
     SIDE.with(|side| *side)
+}
+
+fn switch() -> Signal<(f32, Option<Side>, Side)> {
+    SWITCH.with(|s| *s)
 }
 
 fn suspended() -> Signal<Option<usize>> {
@@ -170,7 +178,7 @@ pub fn open(chart: Rc<Chart>, from: Rect) {
         return;
     }
     let chart = data::edited(chart);
-    state().set(Some(Open { chart: chart.clone(), from, start: now(), closing: false }));
+    state().set(Some(Open { chart: chart.clone(), from, opened: now(), start: now(), closing: false }));
     load_board(&chart, false);
     if !chart.local() && net::token().is_some() {
         let id = chart.id;
@@ -245,23 +253,48 @@ pub fn covering() -> ReadSignal<bool> {
     computed(move |_| !hidden() && open.get_clone().is_some_and(|open| !open.closing && progress(open.start, TRANSIT) >= 1.))
 }
 
-/// Whether `chart`'s card is the one open as the song screen (its card is
-/// hidden meanwhile).
-pub fn opened_from(chart: i32) -> ReadSignal<bool> {
-    let open = state();
-    computed(move |_| open.get_clone().is_some_and(|open| open.chart.id == chart))
+/// How much of the growing art shows over its card, 0 to 1: it fades in
+/// over the card in the first part of the grow, and back out into the card
+/// in the last part of the shrink, so neither end swaps one for the other.
+fn art_share(open: &Open) -> f32 {
+    let x = progress(open.start, TRANSIT);
+    if open.closing { (1. - (x - 0.55) / 0.45).clamp(0., 1.) } else { (x / 0.3).clamp(0., 1.) }
 }
 
-/// Open `which`, or close it when it is the open one.
+/// The opacity of `chart`'s card: it gives way to its art while that is
+/// open as the song screen. The art lies over the card, so the card stays
+/// whole until the art has faded in, and is whole again before the art
+/// fades out: the two never show through each other.
+pub fn card_opacity(chart: i32) -> ReadSignal<f32> {
+    let open = state();
+    computed(move |_| match open.get_clone() {
+        Some(open) if open.chart.id == chart => {
+            let x = progress(open.start, TRANSIT);
+            if open.closing { ((x - 0.35) / 0.2).clamp(0., 1.) } else if x >= 0.3 { 0. } else { 1. }
+        }
+        _ => 1.,
+    })
+}
+
+/// Open `which`, or close it when it is the open one. With another panel
+/// open, the panel stays and its content slides over to `which`.
 fn toggle_side(which: Side) {
     match side().get_untracked() {
         Some((open, _, false)) if open == which => close(),
+        Some((open, start, false)) => {
+            side().set(Some((which, start, false)));
+            switch().set((now(), Some(open), which));
+            animate_for(SWITCH_TIME + 0.05);
+        }
         _ => {
             side().set(Some((which, now(), false)));
+            switch().set((-10., None, which));
             animate_for(SIDE_TIME);
         }
     }
 }
+
+const SWITCH_TIME: f32 = 0.36;
 
 /// The growing (or shrinking) art. At rest it drifts and pans slowly, a
 /// soft light sweeps across it, and the edges darken.
@@ -278,7 +311,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         let to = Rect::new(0., 0., v.width, v.height);
         let lerp = |a: f32, b: f32| a + (b - a) * p;
         let r = Rect::new(lerp(open.from.x, to.x), lerp(open.from.y, to.y), lerp(open.from.w, to.w), lerp(open.from.h, to.h));
-        Some((r, p))
+        Some((r, p, art_share(&open)))
     });
     // Clear the state once the shrink has finished.
     watch(geometry, move |geometry| {
@@ -288,7 +321,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
             side().set(None);
         }
     });
-    let part = move |f: fn(Rect) -> f32| geometry.map(move |g| Size::Px(g.map_or(0., |(r, _)| f(r))));
+    let part = move |f: fn(Rect) -> f32| geometry.map(move |g| Size::Px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
     // A slow drift and pan of the art (a 30 s loop), as on a cover.
     let time = use_time();
@@ -306,8 +339,9 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         .style(style! {
             position: absolute; overflow: hidden;
             display: {geometry.map(|g| if g.is_some() { Display::Flex } else { Display::None })};
-            border-radius: {geometry.map(|g| u(0.02 * (1. - g.map_or(1., |(_, p)| p))))};
+            border-radius: {geometry.map(|g| u(0.008 * (1. - g.map_or(1., |(_, p, _)| p))))};
         })
+        .opacity(geometry.map(|g| g.map_or(0., |(_, _, share)| share)))
         .inset_left(part(|r| r.x))
         .inset_top(part(|r| r.y))
         .width(part(|r| r.w))
@@ -351,44 +385,142 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         .into_node()
 }
 
-/// A pill that toggles a side panel; white while its panel is open.
-fn panel_toggle(text: Prop<Rc<str>>, which: Side, icon_node: Node) -> Node {
-    let on = side().map(move |s| s.is_some_and(|(open, _, closing)| open == which && !closing));
+/// The panel buttons as one segmented control: a white highlight slides
+/// to the open panel's button (and fades in on the first), and each label
+/// turns dark as the highlight covers it.
+fn panel_tabs() -> Node {
+    let set = icons();
+    let tabs: [(Prop<Rc<str>>, Side, Option<mue_macroquad::paint::shader::SharedTexture>); 3] = [
+        (t("song", "ldb"), Side::Leaderboard, Some(set.leaderboard.clone())),
+        (d("info"), Side::Info, Some(set.info.clone())),
+        (t("song", "mods"), Side::Mods, Some(set.r#mod.clone())),
+    ];
+    let row = NodeHandle::new();
+    let handles = [NodeHandle::new(), NodeHandle::new(), NodeHandle::new()];
+    let x = Anim::new(0.);
+    let w = Anim::new(0.);
+    let shown = Anim::new(0.);
+    // Where button `k` lies in the row, in pixels.
+    let place = move |k: usize| -> Option<(f32, f32)> {
+        let (r, b) = (row.rect()?, handles[k].rect()?);
+        Some((b.x - r.x, b.w))
+    };
+    let open_tab = computed(move |_| side().get().and_then(|(open, _, closing)| (!closing).then_some(open)).and_then(|open| [Side::Leaderboard, Side::Info, Side::Mods].iter().position(|s| *s == open)));
+    watch(open_tab, move |tab| match tab.get() {
+        Some(k) => {
+            let Some((px, pw)) = place(k) else { return };
+            if untracked(|| shown.get()) <= 0.01 {
+                // From nothing: appear on the button, no slide.
+                x.go(px, 0.);
+                w.go(pw, 0.);
+            } else {
+                x.go(px, SWITCH_TIME);
+                w.go(pw, SWITCH_TIME);
+            }
+            shown.go(1., 0.2);
+        }
+        None => shown.go(0., 0.2),
+    });
     let count = mods().map(|m| m.iter().filter(|on| **on).count());
-    card()
-        .style(style! {
-            flex-direction: row; align-items: center; border-radius: 999px;
-            background: {on.map(|on| if on { paper(1.) } else { dim(0.45) })};
-            color: {on.map(|on| if on { chosen_text() } else { paper(1.) })};
+    let buttons = tabs
+        .into_iter()
+        .enumerate()
+        .map(|(k, (text, which, texture))| {
+            // How much of this button the highlight covers, 0 to 1.
+            let covered = computed(move |_| {
+                // Read the highlight first: the buttons have no place yet
+                // the first time this runs.
+                let (hx, hw, alpha) = (x.get(), w.get(), shown.get());
+                let Some((px, pw)) = place(k) else { return 0. };
+                let overlap = ((px + pw).min(hx + hw) - px.max(hx)).max(0.);
+                overlap / pw.max(1.) * alpha
+            });
+            let ink = covered.map(|c| {
+                let (a, b) = (Color::new(1., 1., 1., 1.), Color::new(0.3, 0.3, 0.3, 1.));
+                let mix = |p: f32, q: f32| p + (q - p) * c;
+                Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), 1.))
+            });
+            let mut row: Vec<Node> = Vec::new();
+            if let Some(texture) = texture {
+                row.push(image(texture).object_fill().style(style! { flex-shrink: 0; }).width(u(0.034)).height(u(0.034)).color(ink.clone()).into_node());
+            }
+            row.push(label(text, 0.46).color(ink).into_node());
+            if which == Side::Mods {
+                row.push(mod_count(count));
+            }
+            card()
+                .node_handle(handles[k])
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
+                .height(u(0.07))
+                .on_activate(move || toggle_side(which))
+                .children(row)
+                .into_node()
         })
-        .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
-        .height(u(0.07))
-        .on_activate(move || toggle_side(which))
+        .collect::<Vec<_>>();
+    flexbox()
+        .node_handle(row)
+        .style(style! { position: relative; flex-direction: row; align-items: center; border-radius: 999px; background: {dim(0.45)}; })
         .children((
-            icon_node,
-            label(text, 0.46).color(on.map(|on| if on { chosen_text() } else { paper(1.) })),
-            // How many mods are on.
-            when(count.map(move |n| which == Side::Mods && n > 0), move || {
-                flexbox()
-                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                    .style(style! { padding: {(u(0.01), Size::Px(0.))}; })
-                    .height(u(0.036))
-                    .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
-                    .children(label(count.map(|n| Rc::<str>::from(n.to_string())), 0.36))
-            }),
+            flexbox()
+                .style(style! { position: absolute; top: 0px; bottom: 0px; border-radius: 999px; background: {paper(1.)}; pointer-events: none; })
+                .inset_left(computed(move |_| Size::Px(x.get())))
+                .width(computed(move |_| Size::Px(w.get())))
+                .opacity(computed(move |_| shown.get())),
+            buttons,
         ))
         .into_node()
 }
 
-/// A Phira icon texture tinted with the pill's state.
-fn texture_icon(texture: mue_macroquad::paint::shader::SharedTexture, which: Side) -> Node {
-    let on = side().map(move |s| s.is_some_and(|(open, _, closing)| open == which && !closing));
-    image(texture)
-        .object_fill()
-        .style(style! { flex-shrink: 0; })
-        .width(u(0.034))
-        .height(u(0.034))
-        .color(on.map(|on| if on { chosen_text() } else { paper(1.) }))
+/// The number of mods on, in a dot that grows into the pill when the first
+/// mod turns on (the pill widens with it), pops when the number changes,
+/// and shrinks away when the last turns off.
+fn mod_count(count: ReadSignal<usize>) -> Node {
+    let shown = Anim::new(if count.get_untracked() > 0 { 1. } else { 0. });
+    let popped = signal(-10_f32);
+    let last = std::cell::Cell::new(count.get_untracked());
+    watch(count, move |count| {
+        let n = count.get();
+        let before = last.replace(n);
+        shown.go(if n > 0 { 1. } else { 0. }, 0.28);
+        if n > 0 && before > 0 && n != before {
+            popped.set(now());
+            animate_for(0.3);
+        }
+    });
+    // While shrinking away the dot keeps the last number it showed.
+    let kept = std::cell::Cell::new(count.get_untracked().max(1));
+    let text = computed(move |_| {
+        let n = count.get();
+        if n > 0 {
+            kept.set(n);
+        }
+        Rc::<str>::from(kept.get().to_string())
+    });
+    let side = 0.036;
+    let p = computed(move |_| shown.get());
+    let pop = computed(move |_| {
+        let x = progress(popped.get(), 0.28);
+        if x >= 1. { 0. } else { (x * std::f32::consts::PI).sin() * (1. - x) }
+    });
+    flexbox()
+        .style(style! { flex-shrink: 0; align-items: center; justify-content: center; })
+        .width(p.map(move |p| u(side * p)))
+        .style(style! { margin-left: {p.map(|p| u(-0.01 * (1. - p)))}; })
+        .height(u(side))
+        .children(
+            flexbox()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                .width(u(side))
+                .height(u(side))
+                .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
+                .opacity(p)
+                .transform_list(computed(move |_| {
+                    let s = p.get() * (1. + 0.3 * pop.get());
+                    Transform(vec![TransformOp::Scale(s, s)])
+                }))
+                .children(label(text, 0.36)),
+        )
         .into_node()
 }
 
@@ -401,11 +533,8 @@ fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let favorite = signal(chart.id.rem_euclid(3) == 0);
     let (alpha, lift) = rise(start, 0.);
     let report_chart = chart.clone();
-    let set = icons();
     let pills = vec![
-        panel_toggle(t("song", "ldb"), Side::Leaderboard, texture_icon(set.leaderboard.clone(), Side::Leaderboard)),
-        panel_toggle(d("info"), Side::Info, texture_icon(set.info.clone(), Side::Info)),
-        panel_toggle(t("song", "mods"), Side::Mods, texture_icon(set.r#mod.clone(), Side::Mods)),
+        panel_tabs(),
         // Calibration is a tool for the player, not for this chart: it
         // sits with the screen's other tools instead of the chart's actions.
         card()
@@ -545,7 +674,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             let best = best.clone();
             panel()
                 .style(style! { flex-direction: row; align-items: center; })
-                .style(style! { gap: {u(0.022)}; padding: {(u(0.022), u(0.018))}; })
+                .style(style! { gap: {u(0.022)}; padding: {(u(0.022), u(0.018))}; margin-bottom: {u(0.016)}; })
                 .children((
                     rank_badge(best.grade(), 0.12),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.004)).children((
@@ -586,63 +715,115 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         ));
     flexbox()
         .style(style! { position: absolute; flex-direction: column; align-items: stretch; })
-        .style(style! { right: {u(0.06)}; bottom: {u(0.06)}; gap: {u(0.016)}; })
+        .style(style! { right: {u(0.06)}; bottom: {u(0.06)}; })
         .width(u(0.6))
         .opacity(alpha)
         .transform_list(lift)
         .children((
             best_card,
-            when(unranked, || {
+            presence(unranked, || {
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; justify-content: center; })
+                    .style(style! { flex-direction: row; align-items: center; justify-content: center; margin-bottom: {u(0.016)}; })
                     .gap(u(0.01))
                     .children((
                         glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
                         label(t("song", "warn-unrated"), 0.38).color(Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
                     ))
-            }),
+            })
+            .collapse(true)
+            .animation(PresenceAnimation::fade())
+            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24)),
             play,
         ))
         .into_node()
 }
 
-/// The side panel frame: a wash over the screen and a panel that slides in
-/// from the right.
 /// Every side panel's width: wide enough for the leaderboard, and covering
 /// the top bar's buttons whichever panel is open.
 const PANEL_WIDTH: f32 = 1.1;
 
-fn side_panel(which: Side, width: f32, content: impl FnOnce() -> Node + 'static) -> Node {
+/// The panels in the order of their buttons, so a switch slides the way
+/// the buttons lie.
+const SIDES: [Side; 5] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Review, Side::Edit];
+
+/// The side panel: a wash over the screen and one panel that slides in
+/// from the right with whichever content is open. Switching to another
+/// panel while one is open keeps the panel in place: the old content slides
+/// out toward the button it came from and the new one comes in from the
+/// other side. Each content is built the first time it shows, then kept.
+fn side_panels(contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
     let side = side();
+    let switch = switch();
     let p = computed(move |_| match side.get() {
-        Some((open, start, closing)) if open == which => {
+        Some((_, start, closing)) => {
             let e = cubic_out(progress(start, SIDE_TIME));
             if closing { 1. - e } else { e }
         }
-        _ => 0.,
+        None => 0.,
     });
     watch(p, move |p| {
-        if p.get() <= 0. && side.get_untracked().is_some_and(|(open, _, closing)| open == which && closing) {
+        if p.get() <= 0. && side.get_untracked().is_some_and(|(_, _, closing)| closing) {
             side.set(None);
         }
     });
     let visible = p.map(|p| p > 0.);
-    // Built the first time it opens, then kept.
-    let opened = signal(false);
-    watch(visible, move |visible| {
-        if visible.get() {
-            opened.set(true);
-        }
-    });
-    let mut content = Some(content);
-    let body = keyed(opened, move |&on| match (on, content.take()) {
-        (true, Some(build)) => build(),
-        (false, build) => {
-            content = build;
-            flexbox().into_node()
-        }
-        (true, None) => flexbox().into_node(),
-    });
+    let order = |which: Side| SIDES.iter().position(|s| *s == which).unwrap_or(0) as f32;
+    let layers = contents
+        .into_iter()
+        .map(|(which, build)| {
+            // Offset in units and opacity of this content.
+            let motion = computed(move |_| {
+                let current = side.get().map(|(open, _, _)| open);
+                let (start, from, to) = switch.get();
+                let e = cubic_out(progress(start, SWITCH_TIME));
+                let sign = match from {
+                    Some(from) if order(to) < order(from) => -1.,
+                    _ => 1.,
+                };
+                // The old content clears out in the first 40 % while the
+                // new one comes in over the rest, so the two never read
+                // through each other.
+                if from.is_some() && e < 1. {
+                    if which == to {
+                        let a = ((e - 0.25) / 0.75).clamp(0., 1.);
+                        return Some((0.1 * (1. - e) * sign, a));
+                    }
+                    if Some(which) == from {
+                        return Some((-0.1 * e * sign, (1. - e / 0.4).max(0.)));
+                    }
+                }
+                (current == Some(which)).then_some((0., 1.))
+            });
+            let shown = motion.map(|m| m.is_some());
+            let opened = signal(false);
+            watch(shown, move |shown| {
+                if shown.get() {
+                    opened.set(true);
+                }
+            });
+            let mut build = Some(build);
+            let body = keyed(opened, move |&on| match (on, build.take()) {
+                (true, Some(build)) => build(),
+                (false, kept) => {
+                    build = kept;
+                    flexbox().into_node()
+                }
+                (true, None) => flexbox().into_node(),
+            });
+            flexbox()
+                .style(style! {
+                    position: absolute; inset: 0px; flex-direction: column;
+                    display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
+                })
+                .style(style! { padding: {(u(0.04), u(0.15), u(0.03), u(0.04))}; })
+                .opacity(motion.map(|m| m.map_or(0., |(_, alpha)| alpha)))
+                .transform_list(motion.map(|m| Transform(vec![TransformOp::Translate(u(m.map_or(0., |(dx, _)| dx)), Size::Px(0.))])))
+                // Only the content arriving takes input.
+                .style(style! { pointer-events: {computed(move |_| if side.get().is_some_and(|(open, _, _)| open == which) { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+                .children(body)
+                .into_node()
+        })
+        .collect::<Vec<_>>();
     flexbox()
         .style(style! { position: absolute; inset: 0px; display: {visible.map(|on| if on { Display::Flex } else { Display::None })}; })
         .children((
@@ -651,14 +832,14 @@ fn side_panel(which: Side, width: f32, content: impl FnOnce() -> Node + 'static)
                 .on_activate(close),
             flexbox()
                 .style(style! {
-                    position: absolute; top: 0px; bottom: 0px; right: 0px; flex-direction: column;
-                    transform: {p.map(move |p| Transform(vec![TransformOp::Translate(u((1. - p) * (width + 0.04)), Size::Px(0.))]))};
+                    position: absolute; top: 0px; bottom: 0px; right: 0px; overflow: hidden;
+                    transform: {p.map(move |p| Transform(vec![TransformOp::Translate(u((1. - p) * (PANEL_WIDTH + 0.04)), Size::Px(0.))]))};
                 })
-                .style(style! { width: {u(width)}; padding: {(u(0.04), u(0.15), u(0.03), u(0.04))}; })
+                .style(style! { width: {u(PANEL_WIDTH)}; })
                 .style(style! { backdrop-filter: blur(32px); })
                 .background(p.map(|p| Brush::Solid(Color::new(0.045, 0.05, 0.06, 0.78 * p))))
                 .outline(Size::Px(1.), paper(0.06), Size::Px(-1.))
-                .children(body),
+                .children(layers),
         ))
         .into_node()
 }
@@ -1090,31 +1271,40 @@ fn mods_panel() -> Node {
         .collect::<Vec<_>>();
     let any = active.map(|m| m.iter().any(|on| *on));
     let unranked = active.map(|m| UNRANKED.iter().any(|&k| m[k]));
+    // No gap: the warning below the heading brings its own margin, so it
+    // can collapse to nothing.
     flexbox()
         .style(style! { flex: 1; min-height: 0px; flex-direction: column; })
-        .style(style! { gap: {u(0.016)}; })
         .children((
             heading(
                 t("song", "mods"),
-                when(any, move || {
+                presence(any, move || {
                     card()
                         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
                         .style(style! { gap: {u(0.008)}; padding: {(u(0.016), u(0.008))}; })
                         .background(dim(0.3))
                         .on_activate(move || active.set([false; 9]))
                         .children((icon("close", 0.022, paper(0.8)), label(d("all-off"), 0.4)))
-                }),
+                })
+                .animation(PresenceAnimation::fade().scale(0.9))
+                .transition(mue_macroquad::motion::transition::Transition::ease_out(0.18)),
             ),
-            when(unranked, || {
+            flexbox().style(style! { flex-shrink: 0; }).height(u(0.016)),
+            // Grows open and shut, so the cards below glide instead of
+            // jumping.
+            presence(unranked, || {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.01)}; })
-                    .style(style! { gap: {u(0.012)}; padding: {(u(0.018), u(0.012))}; })
+                    .style(style! { gap: {u(0.012)}; padding: {(u(0.018), u(0.012))}; margin-bottom: {u(0.016)}; })
                     .background(Brush::Solid(Color::new(1., 0.6, 0.3, 0.14)))
                     .children((
                         glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
                         label(t("song", "warn-unrated"), 0.4).color(Brush::Solid(Color::from_rgba(0xFF, 0xC8, 0xA0, 255))),
                     ))
-            }),
+            })
+            .collapse(true)
+            .animation(PresenceAnimation::fade().slide(0., -6.))
+            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24)),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
                 .children(flexbox().style(style! { flex-direction: column; width: 100%; }).style(style! { gap: {u(0.012)}; }).children(cards)),
@@ -1389,13 +1579,15 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
 pub fn view() -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let open = state();
-    // The screen appears once the art has grown, and goes at once when
-    // closing.
-    let content = computed(move |_| {
-        let open = open.get_clone()?;
-        (!open.closing).then_some(open.chart)
+    // The screen rises in once the art has grown; when closing it fades
+    // out quickly while the art shrinks back into its card.
+    let content = computed(move |_| open.get_clone().map(|o| (o.chart, o.opened.to_bits())));
+    let appeared = computed(move |_| open.get_clone().map_or(0., |o| o.opened + TRANSIT * 0.7));
+    let fade = computed(move |_| match open.get_clone() {
+        Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.5)),
+        _ => 1.,
     });
-    let appeared = computed(move |_| open.get_clone().map_or(0., |o| o.start + TRANSIT * 0.7));
+    let closing = open.map(|o| o.is_some_and(|o| o.closing));
     flexbox()
         .style(style! {
             position: absolute; inset: 0px;
@@ -1403,33 +1595,37 @@ pub fn view() -> Node {
         })
         // Hidden, but kept as it was, under a page pushed over it.
         .opacity(computed(|_| if hidden() { 0. } else { 1. }))
-        .style(style! { pointer-events: {computed(|_| if hidden() { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::Auto })}; })
+        .style(style! { pointer-events: {computed(move |_| if hidden() || closing.get() { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::Auto })}; })
         .children((
             transit(viewport),
-            keyed(content, move |chart| {
-                let Some(chart) = chart.clone() else { return flexbox().into_node() };
+            keyed(content, move |content| {
+                let Some((chart, _)) = content.clone() else { return flexbox().into_node() };
                 let (a, b, c, e, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone(), chart.clone());
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+                    .opacity(fade)
                     .children((
                         info_block(chart.clone(), appeared),
                         play_block(chart.clone(), appeared),
-                        side_panel(Side::Leaderboard, PANEL_WIDTH, move || leaderboard_panel(a)),
-                        side_panel(Side::Info, PANEL_WIDTH, move || info_panel(b)),
-                        side_panel(Side::Mods, PANEL_WIDTH, mods_panel),
-                        side_panel(Side::Review, PANEL_WIDTH, move || review_panel(c)),
-                        side_panel(Side::Edit, PANEL_WIDTH, move || edit_panel(e)),
+                        side_panels(vec![
+                            (Side::Leaderboard, Box::new(move || leaderboard_panel(a))),
+                            (Side::Info, Box::new(move || info_panel(b))),
+                            (Side::Mods, Box::new(mods_panel)),
+                            (Side::Review, Box::new(move || review_panel(c))),
+                            (Side::Edit, Box::new(move || edit_panel(e))),
+                        ]),
                         top_bar(f, appeared),
+                        // The back arrow, above everything on this screen.
+                        flexbox()
+                            .style(style! { position: absolute; })
+                            .inset_left(u(0.03))
+                            .inset_top(u(0.04))
+                            .opacity(computed(move |_| cubic_out(progress(appeared.get() - TRANSIT * 0.4, 0.3))))
+                            .on_activate(close)
+                            .children(glyph(&icons().back, 0.08, paper(1.))),
                     ))
                     .into_node()
             }),
-            // The back arrow, above everything on this screen.
-            flexbox()
-                .style(style! { position: absolute; display: {content.map(|c| if c.is_some() { Display::Flex } else { Display::None })}; })
-                .inset_left(u(0.03))
-                .inset_top(u(0.04))
-                .on_activate(close)
-                .children(glyph(&icons().back, 0.08, paper(1.))),
         ))
         .into_node()
 }
