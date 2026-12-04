@@ -38,6 +38,11 @@ fn target() -> Signal<Option<i32>> {
     TARGET.with(|t| *t)
 }
 
+/// Forget the profile a previous visit showed.
+pub fn reset() {
+    target().set(None);
+}
+
 /// Show player `id`'s profile.
 pub fn open(id: i32) {
     // The song screen waits under the profile and comes back with Back.

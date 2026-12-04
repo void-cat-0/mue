@@ -150,6 +150,14 @@ pub fn notes(chart: &Chart) -> u32 {
         .unwrap_or((600. + chart.difficulty * 60.) as u32)
 }
 
+/// Forget the song screen a previous visit left open.
+pub fn reset() {
+    state().set(None);
+    side().set(None);
+    suspended().set(None);
+    mods().set([false; 9]);
+}
+
 /// Grow `chart`'s card from `from` (window pixels) into its song screen.
 pub fn open(chart: Rc<Chart>, from: Rect) {
     // A suspended screen gives way to the new one.

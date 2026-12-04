@@ -751,17 +751,25 @@ impl PhiraScene {
         let s = shell();
         net::reset();
         data::reset();
+        // What the last visit left open.
         s.stack.set(vec![Page::Home]);
         s.leaving.set(None);
+        s.transition.set((-10., false));
         s.song.set(None);
-        NOW.set(0.);
-        BUSY_UNTIL.set(0.);
-        CLOCK.with(|clock| clock.set(0.));
+        song::reset();
+        play::reset();
+        event::close();
+        login::close();
+        report::close();
+        profile::reset();
+        // The clock runs on from the last visit rather than starting at 0
+        // again: every stored start time (a page's transition, a panel's
+        // slide) stays in the past.
         // Phira is laid out for a wide screen: phones stay sideways.
         macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Landscape);
         Self {
             root: themed_root(view),
-            time: 0.,
+            time: now(),
         }
     }
 }

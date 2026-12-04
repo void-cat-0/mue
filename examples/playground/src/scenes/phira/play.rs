@@ -102,6 +102,13 @@ fn begin(chart: Rc<Chart>, practice: bool) {
     animate_for(LOADING + 0.5);
 }
 
+/// Forget a play a previous visit left open.
+pub fn reset() {
+    play().set(None);
+    result().set(None);
+    leaving().set(None);
+}
+
 /// Play `chart`: the loading screen first.
 pub fn start(chart: Rc<Chart>) {
     begin(chart, false);

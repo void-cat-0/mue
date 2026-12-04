@@ -235,9 +235,12 @@ pub fn pump() {
     }
 }
 
-/// Forget pending callbacks (their signals are going away).
+/// Forget pending callbacks (their signals are going away). Images still
+/// loading lose their callbacks too, so they are forgotten as well and
+/// asked for again the next time they are shown.
 pub fn reset() {
     WAITING.with_borrow_mut(HashMap::clear);
+    IMAGES.with_borrow_mut(|images| images.retain(|_, slot| slot.get_clone_untracked().is_some()));
 }
 
 fn parse<T: serde::de::DeserializeOwned>(reply: Reply) -> Result<T, String> {
