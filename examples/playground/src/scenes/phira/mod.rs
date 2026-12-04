@@ -29,6 +29,7 @@ mod i18n;
 mod library;
 mod login;
 mod mail;
+mod md;
 mod net;
 mod play;
 mod profile;

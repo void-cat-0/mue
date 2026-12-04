@@ -1,5 +1,7 @@
 //! A player's profile, laid out like osu! and BeatLeader profiles: a banner
-//! with the avatar, name, badges, dates, and bio, and Follow and Report (or,
+//! with the avatar, name, badges, dates, and the bio's first line (the
+//! whole bio, Markdown with pictures, opens in a sheet), and Follow and
+//! Report (or,
 //! on your own, Studio and Sign out); a row of figures; the player's RKS
 //! over their recent plays, their plays per day, and the kinds of chart
 //! behind their best plays; and the best and recent plays, each opening its
@@ -119,6 +121,38 @@ fn action(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> 
         .into_node()
 }
 
+/// The bio a profile shows, in Markdown: the player's own, or on your
+/// own profile a made-up one while yours is plain (see [`data::demo_bio`]).
+fn bio_source(user: &User, mine: bool) -> Option<Rc<str>> {
+    let real = user.bio.as_deref().map(str::trim).filter(|b| !b.is_empty());
+    match real {
+        Some(real) if !mine || super::md::is_rich(real) => Some(real.into()),
+        _ if mine => Some(data::demo_bio(user)),
+        _ => None,
+    }
+}
+
+/// The bio's first line on the banner; tapping it opens the whole bio,
+/// pictures and all, in a sheet.
+fn bio_line(name: Rc<str>, bio: Rc<str>) -> Node {
+    let open = signal(false);
+    let preview: Rc<str> = super::md::first_line(&bio).into();
+    let sheet = {
+        let bio = bio.clone();
+        super::widgets::sheet(open, 1.1, "user-check", name, move || super::md::markdown(&bio, 0.46))
+    };
+    card()
+        .style(style! { flex-direction: row; align-items: center; align-self: flex-start; max-width: 100%; border-radius: {u(0.008)}; })
+        .style(style! { gap: {u(0.008)}; padding: {(u(0.008), u(0.004))}; margin-left: {u(-0.008)}; })
+        .on_activate(move || open.set(true))
+        .children((
+            label(preview, 0.42).color(ink(0.8)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
+            icon("chevron-right", 0.026, ink(0.6)),
+            sheet,
+        ))
+        .into_node()
+}
+
 /// The banner: art from the best play, the avatar, name, badges, dates,
 /// bio, and the actions.
 fn banner(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
@@ -193,8 +227,8 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
             ))
             .into_node(),
     ];
-    if let Some(bio) = user.bio.as_deref().filter(|b| !b.trim().is_empty()) {
-        lines.push(label(bio.trim(), 0.42).color(ink(0.8)).style(style! { text-overflow: ellipsis; }).into_node());
+    if let Some(bio) = bio_source(&user, mine) {
+        lines.push(bio_line(user.name.as_str().into(), bio));
     }
     flexbox()
         .style(style! { position: absolute; overflow: hidden; border-radius: {u(0.014)}; })

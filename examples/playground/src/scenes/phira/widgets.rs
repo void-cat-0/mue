@@ -674,6 +674,24 @@ pub fn modal(
         .into_node()
 }
 
+/// A [`modal`] raised into the dialog layer from anywhere on a page: it
+/// sits above the title and back arrow, closes with Back, and closes when
+/// the page changes or a song screen opens.
+pub fn sheet(
+    open: Signal<bool>,
+    width: f32,
+    icon_name: &'static str,
+    title: impl Into<Prop<Rc<str>>>,
+    content: impl FnMut() -> Node + 'static,
+) -> Node {
+    use mue_macroquad::{input::back::use_back_handler, overlay::layer::{Layer, teleport}};
+    use_back_handler(open, move || open.set(false));
+    let s = super::shell();
+    watch(computed(move |_| (s.stack.get_clone().len(), s.song.get())), move |_| open.set(false));
+    let title: Prop<Rc<str>> = title.into();
+    teleport(Layer::Modal, move || modal(*open, width, icon_name, title, move || open.set(false), content)).into_node()
+}
+
 /// A text field in Phira's dark style.
 pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind: mue_macroquad::input::text_input::TextInputKind) -> Node {
     field_with(model, placeholder, kind, mue_macroquad::input::text_input::TextInputAction::Unspecified, None)

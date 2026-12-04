@@ -1471,7 +1471,7 @@ fn info_panel(chart: Rc<Chart>) -> Node {
     }
     // The description last: some run long.
     if !chart.description.is_empty() {
-        sections.push(info_card(t("song", "info-desc"), vec![label(chart.description.clone(), 0.42).text_wrap(true).color(paper(0.85)).into_node()]));
+        sections.push(info_card(t("song", "info-desc"), vec![super::md::markdown(&chart.description, 0.42)]));
     }
     fade_scroll()
         .style(style! { flex: 1; min-height: 0px; width: 100%; })

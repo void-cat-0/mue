@@ -590,6 +590,103 @@ const DEMO_BESTS: [(i32, u32, f32, bool); 15] = [
     (-20, 887_655, 94.20, false),
 ];
 
+/// Descriptions of some demo charts, in Markdown as charters write them
+/// on the website (made up: the samples show headings, lists, quotes,
+/// code, and covers as pictures).
+const DEMO_DESCRIPTIONS: [(i32, &str); 7] = [
+    (-1, r#"
+## Aurora Line
+A **stream chart** built around the chorus: holds follow the synth pads, flicks land on every cymbal.
+
+![](cover:-1)
+
+- Speed changes at *0:42* and *1:58*
+- The last 16 bars are one long stream, so breathe before it
+- Plays best at `1.0×` with note size `1.05`
+
+> Thanks to Kaori Lune for the stems. Illustration by Mika Arai.
+
+[Original song](https://example.com/aurora-line)
+"#),
+    (-3, r#"
+# 玻璃之翼 · Glasswing
+技术向谱面，**AT 16.3**。副歌前判定线会碎成三条：
+
+1. 主线保持不动，负责节奏
+2. 左右两条随旋律交替出现
+3. 最后的 *glass break* 段三线合一
+
+![](cover:-3) ![](cover:-10)
+
+```
+BPM    174 / 87 / 174
+Offset +12 ms
+```
+
+有问题欢迎留言～
+"#),
+    (-4, r#"
+### Visual chart
+Neon judgment lines, CRT flicker, and a **boss stage** at the end.
+
+---
+
+*Lights off, volume up.*
+
+![](https://raw.githubusercontent.com/TeamFlos/phira/main/assets/abstract.jpg)
+"#),
+    (-5, "A gentle first chart. Tap with the vocals; nothing tricky."),
+    (-12, r#"
+**3/4 time** the whole way through, so count in threes.
+
+- Waltz: alternating holds
+  - left hand on the downbeat
+  - right hand on two and three
+- Bridge: drags over a rotating line
+
+> 谱师留言：第二段的旋转线可以开 *FadeOut* 试试。
+"#),
+    (-13, r#"
+Ribbons, ribbons, ribbons. Every judgment line is drawn as a *ribbon* that folds on the beat.
+
+![](cover:-13) ![](cover:-2) ![](cover:-7)
+"#),
+    (-17, r#"
+## SP Lv.17
+Not for the faint of heart: *every* line moves.
+
+![](cover:-17)
+
+Clear rate in testing: **3 of 40** players. Good luck.
+"#),
+];
+
+/// The bio your own profile shows while the account's real one is plain
+/// text or empty (made up, as no player has a Markdown bio yet): the real
+/// one, if any, leads it.
+pub fn demo_bio(user: &User) -> Rc<str> {
+    let real = user.bio.as_deref().map(str::trim).filter(|b| !b.is_empty());
+    let mut bio = String::new();
+    if let Some(real) = real {
+        bio.push_str(real);
+        bio.push_str("\n\n");
+    }
+    bio.push_str(&format!(
+        r#"## Hi, I'm {}
+Charting since **2023**, mostly *technical* and visual charts.
+
+- Favorite chart: [Glasswing](https://phira.moe/chart/-3)
+- Main game: Phira · also osu!mania
+- Open to collabs, send a message
+
+![](cover:-3) ![](cover:-12) ![](cover:-17)
+
+> 打歌要开心！"#,
+        user.name
+    ));
+    bio.into()
+}
+
 mue::core::local! {
     static LOCAL: Rc<[Rc<Chart>]> = DEMO
         .iter()
@@ -600,7 +697,7 @@ mue::core::local! {
                 composer: composer.into(),
                 charter: charter.into(),
                 illustrator: illustrator.into(),
-                description: Rc::from(""),
+                description: Rc::from(DEMO_DESCRIPTIONS.iter().find(|(d, _)| *d == id).map_or("", |(_, text)| text.trim())),
                 class: class.into(),
                 level: format!("Lv.{level}").into(),
                 difficulty,
