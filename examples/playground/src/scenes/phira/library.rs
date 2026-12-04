@@ -472,7 +472,7 @@ fn frame(content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> No
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
         })
-        .width(u(1.65 / 4.))
+        .width(card_width())
         .height(u(CARD_H))
         .children(content.into_node())
         .into_node()
@@ -507,12 +507,28 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
         .into_node()
 }
 
+/// A card's width: the grid's width split into as many columns as fit
+/// cards of at least a quarter of the usual panel, so a short or phone
+/// window fills its row instead of leaving a gap at the end.
+fn card_width() -> ReadSignal<Size> {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    computed(move |_| {
+        let v = viewport.get();
+        // The panel spans the window but its 0.33 units of margins and the
+        // grid's padding.
+        let unit = super::unit_px(v).max(1.);
+        let inner = v.width / unit - 0.33 - 0.02;
+        let columns = (inner / (1.65 / 4.) + 0.01).floor().max(4.);
+        Size::Px(inner * unit / columns)
+    })
+}
+
 /// A skeleton card: the card's frame with its badges and lines where the
 /// card puts them.
 fn skeleton_card() -> Node {
     flexbox()
         .style(style! { padding: {(u(0.013),)}; })
-        .width(u(1.65 / 4.))
+        .width(card_width())
         .height(u(CARD_H))
         .children(
             flexbox()
