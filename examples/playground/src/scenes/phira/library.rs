@@ -351,8 +351,7 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
     let f = computed(move |_| shrink.get());
     frame(
         flexbox()
-            .style(style! { width: 100%; height: 100%; overflow: hidden; })
-            .style(style! { border-radius: {f.map(|f| u(0.008 + 0.01 * f))}; })
+            .style(style! { width: 100%; height: 100%; })
             .transform_list(f.map(|f| {
                 let s = 1. - 0.02 * f;
                 Transform(vec![TransformOp::Scale(s, s)])
@@ -382,12 +381,16 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
     let open_chart = chart.clone();
     let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
     let state = state_badge(chart.state, 0.34);
+    // Picked, the corners round off with the white edge (see pick_mark).
+    let round = super::Anim::new(0.);
+    watch(picked, move |p| round.go(if p.get() { 1. } else { 0. }, 0.22));
+    let radius = computed(move |_| u(0.008 + 0.01 * round.get()));
     card()
             .node_handle(handle)
             .style(style! {
                 width: 100%; height: 100%;
                 overflow: hidden;
-                border-radius: {u(0.008)};
+                border-radius: {radius};
                 background: #000000;
                 opacity: {opened};
             })

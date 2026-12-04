@@ -154,8 +154,7 @@ fn loading(p: &Play) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
-            blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.5)}; }),
+            blurred_cover(&chart, 0.5),
             // The chart's card, rising in.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: flex-end; })
@@ -281,8 +280,7 @@ fn playing(p: &Play) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
-            blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.62)}; }),
+            blurred_cover(&chart, 0.62),
             // The chart, top left, and Quit.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
@@ -677,8 +675,7 @@ fn results(p: &Play) -> Node {
         .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 1.)))
         .children((
             // The soft art behind everything.
-            blurred_cover(&chart),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {dim(0.66)}; }),
+            blurred_cover(&chart, 0.66),
             flexbox().style(style! { position: absolute; inset: 0px; }).opacity(uncovered).children(rows),
             // The illustration in its turning sectors: the full sweep, then
             // a narrower one trailing it with the art zoomed out past the

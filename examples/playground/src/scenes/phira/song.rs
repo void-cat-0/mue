@@ -297,6 +297,60 @@ fn toggle_side(which: Side) {
 
 const SWITCH_TIME: f32 = 0.36;
 
+/// The art's shade: a soft band of white light that crosses it every 12
+/// seconds (while `live`), and the darkening toward the bottom and the
+/// left, as one shader pass instead of three translucent layers filled
+/// over the whole window.
+const ART_SHADE: &str = r#"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying highp vec2 v_pos;
+uniform vec4 u_rect;
+uniform vec3 u_sweep;
+void main() {
+    vec2 uv = (v_pos - u_rect.xy) / max(u_rect.zw, vec2(1.0));
+    // The band: 30 % of the width wide, turned 0.35 rad, centered at
+    // u_sweep.x pixels from the left, brightest along its middle.
+    vec2 n = vec2(cos(0.35), sin(0.35));
+    vec2 c = vec2(u_rect.x + u_sweep.x, u_rect.y + u_rect.w * 0.5);
+    float d = abs(dot(v_pos - c, n));
+    float light = u_sweep.z * clamp(1.0 - d / max(u_sweep.y, 1.0), 0.0, 1.0);
+    float down = uv.y < 0.55 ? mix(0.45, 0.5, uv.y / 0.55) : mix(0.5, 0.88, (uv.y - 0.55) / 0.45);
+    float left = 0.35 * clamp(1.0 - uv.x / 0.6, 0.0, 1.0);
+    float keep = (1.0 - down) * (1.0 - left);
+    float alpha = 1.0 - (1.0 - light) * keep;
+    gl_FragColor = vec4(vec3(light * keep / max(alpha, 0.0001)), alpha);
+}
+"#;
+
+fn art_shade(live: ReadSignal<bool>, time: ReadSignal<f32>) -> Node {
+    use macroquad::prelude::{UniformDesc, UniformType};
+    use mue_macroquad::paint::material::UiMaterial;
+    let material = Rc::new(
+        UiMaterial::new(ART_SHADE, vec![UniformDesc::new("u_sweep", UniformType::Float3)], Vec::new()).expect("the art shade compiles"),
+    );
+    let handle = NodeHandle::new();
+    let shader = material.clone();
+    let mut node = mue_macroquad::node::shader_box(material)
+        .node_handle(handle)
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; });
+    // A uniform, not a transform: moving the light changes no geometry.
+    node.style_mut().on_update.append(move |_: &f32| {
+        let w = handle.rect().map_or(0., |r| r.w);
+        let (x, alpha) = if live.get_untracked() {
+            let band = 0.3 * w;
+            (((time.get_untracked() / 12.).fract() * 1.8 - 0.4) * band + band / 2., 0.07)
+        } else {
+            (0., 0.)
+        };
+        shader.set_uniform("u_sweep", macroquad::math::vec3(x, 0.15 * w, alpha));
+    });
+    node.into_node()
+}
+
 /// The growing (or shrinking) art. At rest it drifts and pans slowly, a
 /// soft light sweeps across it, and the edges darken.
 fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node {
@@ -337,14 +391,6 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         let s = 1.06 + 0.03 * a.sin();
         Transform(vec![TransformOp::Translate(Size::Percent(1.6 * a.cos()), Size::Percent(1.2 * (a * 0.7).sin())), TransformOp::Scale(s, s)])
     });
-    // A soft band of light that crosses the art every 12 seconds.
-    let sweep = computed(move |_| {
-        if !live.get() {
-            return Transform(vec![TransformOp::Translate(Size::Percent(-100.), Size::Px(0.))]);
-        }
-        let x = ((time.get() / 12.).fract() * 1.8 - 0.4) * 100.;
-        Transform(vec![TransformOp::Translate(Size::Percent(x), Size::Px(0.)), TransformOp::Rotate(0.35)])
-    });
     flexbox()
         .style(style! {
             position: absolute; overflow: hidden;
@@ -364,33 +410,9 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                     Some(chart) => cover(chart, true),
                     None => flexbox().into_node(),
                 })),
-            flexbox()
-                .style(style! { position: absolute; top: -50%; bottom: -50%; left: 0px; width: 30%; pointer-events: none; })
-                .transform_list(sweep)
-                .background(linear_gradient(
-                    (0., 0.5),
-                    (1., 0.5),
-                    [
-                        ColorStop::new(0., Color::new(1., 1., 1., 0.)),
-                        ColorStop::new(0.5, Color::new(1., 1., 1., 0.07)),
-                        ColorStop::new(1., Color::new(1., 1., 1., 0.)),
-                    ],
-                )),
-            // Darker at the bottom and left, where the text sits.
-            flexbox().style(style! { position: absolute; inset: 0px; }).background(linear_gradient(
-                (0.5, 0.),
-                (0.5, 1.),
-                [
-                    ColorStop::new(0., Color::new(0., 0., 0., 0.45)),
-                    ColorStop::new(0.55, Color::new(0., 0., 0., 0.5)),
-                    ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
-                ],
-            )),
-            flexbox().style(style! { position: absolute; inset: 0px; }).background(linear_gradient(
-                (0., 0.5),
-                (1., 0.5),
-                [ColorStop::new(0., Color::new(0., 0., 0., 0.35)), ColorStop::new(0.6, Color::new(0., 0., 0., 0.))],
-            )),
+            // The light sweeping across and the darkening at the bottom and
+            // left, where the text sits, in one pass over the art.
+            art_shade(live, time),
         ))
         .into_node()
 }
@@ -967,8 +989,11 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn FnOnce() -> Node>)
     flexbox()
         .style(style! { position: absolute; inset: 0px; display: {visible.map(|on| if on { Display::Flex } else { Display::None })}; })
         .children((
+            // The dim only left of the panel: under it, it would be filled
+            // over by the panel's opaque glass anyway.
             flexbox()
-                .style(style! { position: absolute; inset: 0px; background: {p.map(|p| dim(0.5 * p))}; })
+                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; background: {p.map(|p| dim(0.5 * p))}; })
+                .inset_right(computed(move |_| Size::Px((width.get() - (1. - p.get()) * (width.get() + 20.)).max(0.))))
                 .on_activate(close),
             flexbox()
                 .style(style! {
@@ -988,8 +1013,8 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn FnOnce() -> Node>)
                         .width(viewport.map(|v| Size::Px(v.width)))
                         .height(viewport.map(|v| Size::Px(v.height)))
                         .opacity(p)
-                        .children(super::widgets::blurred_cover(&chart)),
-                    flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(p.map(|p| super::black_acrylic(p * 1.15))),
+                        // The black tint, as the image's own color.
+                        .children(super::widgets::blurred_cover(&chart, 0.83)),
                     flexbox().style(style! { position: absolute; inset: 0px; flex-direction: column; }).children(layers),
                 )),
         ))

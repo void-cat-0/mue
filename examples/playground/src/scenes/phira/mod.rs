@@ -180,12 +180,6 @@ pub fn acrylic_tint(alpha: f32) -> Brush {
     token("acrylic", alpha)
 }
 
-/// Black glass for layers over artwork (the song screen's side panel), in
-/// either theme: their text is white.
-pub fn black_acrylic(alpha: f32) -> Brush {
-    Brush::Solid(Color::new(0.03, 0.035, 0.045, 0.72 * alpha))
-}
-
 /// The outline of a surface.
 pub fn line() -> Brush {
     token("line", 1.)
