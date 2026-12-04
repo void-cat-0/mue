@@ -692,6 +692,98 @@ pub fn sheet(
     teleport(Layer::Modal, move || modal(*open, width, icon_name, title, move || open.set(false), content)).into_node()
 }
 
+/// Steps of a flow in one place (a sheet's sign-in, reset, and
+/// registration): the step `step` names is shown; switching slides the old
+/// one out and the new one in from the side it lies on, cross-fading, while
+/// the height eases to the new step's.
+pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
+    use std::cell::Cell;
+    let step: Prop<usize> = step.into();
+    let initial = step.get_untracked();
+    let switched = signal((-10_f32, initial, initial));
+    let previous = Rc::new(Cell::new(initial));
+    let current = computed(move |_| step.get());
+    watch(current, move |current| {
+        let to = current.get();
+        let from = previous.replace(to);
+        if from != to {
+            switched.set((super::now(), from, to));
+            super::animate_for(0.45);
+        }
+    });
+    let layers = panels
+        .into_iter()
+        .enumerate()
+        .map(|(index, panel)| {
+            // Offset in units, opacity, and whether it holds the height.
+            let motion = computed(move |_| {
+                let (start, from, to) = switched.get();
+                let p = super::cubic_out(super::progress(start, 0.38));
+                let sign = if to > from { 1. } else { -1. };
+                if index == to {
+                    (0.08 * (1. - p) * sign, p, true)
+                } else if index == from && p < 1. {
+                    (-0.08 * p * sign, 1. - p, false)
+                } else {
+                    (0., 0., false)
+                }
+            });
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; top: 0px; left: 0px; })
+                .position(motion.map(|(_, _, held)| if held { taffy::Position::Relative } else { taffy::Position::Absolute }))
+                .opacity(motion.map(|(_, alpha, _)| alpha))
+                .transform_list(motion.map(|(dx, _, _)| mue_macroquad::style::Transform(vec![mue_macroquad::style::TransformOp::Translate(u(dx), Size::Px(0.))])))
+                .display(motion.map(|(_, alpha, _)| if alpha > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None }))
+                .pointer_events(motion.map(|(_, _, held)| if held { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
+                .children(panel)
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    auto_height(flexbox().style(style! { position: relative; flex-direction: column; width: 100%; }).children(layers))
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
+        .style(style! { width: 100%; flex-shrink: 0; })
+        .into_node()
+}
+
+/// A warning line that grows in under a form while `message` holds one,
+/// and shrinks away (still showing the last one) when it clears.
+pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
+    let message: Prop<Option<Rc<str>>> = message.into();
+    let last = signal(Rc::<str>::from(""));
+    let current = computed(move |_| message.get_clone());
+    let shown = computed(move |_| current.get_clone().is_some());
+    watch(current, move |m| {
+        if let Some(text) = m.get_clone() {
+            last.set(text);
+        }
+    });
+    let warn = Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0xB0, 255));
+    presence(shown, move || {
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; width: 100%; })
+            .gap(u(0.01))
+            .children((
+                glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0x9A, 0x9A, 255))),
+                label(last, 0.4).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
+            ))
+    })
+    .collapse(true)
+    .animation(PresenceAnimation::fade().slide(0., -4.))
+    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.22))
+    .style(style! { width: 100%; flex-shrink: 0; })
+    .into_node()
+}
+
+/// A quiet text button (a link in a form): `text` in muted ink.
+pub fn text_link(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; flex-shrink: 0; })
+        .style(style! { padding: {(u(0.01), u(0.008))}; })
+        .on_activate(action)
+        .children(label(text, 0.42).color(ink(0.7)))
+        .into_node()
+}
+
 /// A text field in Phira's dark style.
 pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind: mue_macroquad::input::text_input::TextInputKind) -> Node {
     field_with(model, placeholder, kind, mue_macroquad::input::text_input::TextInputAction::Unspecified, None)

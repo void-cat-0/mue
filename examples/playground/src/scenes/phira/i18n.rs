@@ -116,6 +116,13 @@ pub fn now(ns: &'static str, key: &'static str) -> Rc<str> {
     translator(ns).format(key, None).text
 }
 
+/// A message with arguments, formatted now: for values computed from
+/// other state (a form's problem). Tracks the language.
+pub fn now_with(ns: &'static str, key: &'static str, args: &FluentArgs<'_>) -> Rc<str> {
+    let _ = language();
+    translator(ns).format(key, Some(args)).text
+}
+
 /// The chosen language's index in [`LANGUAGES`]. Tracked.
 pub fn language() -> usize {
     let locale = STATE.with(|state| state.i18n.locale()).get_clone().to_string();
