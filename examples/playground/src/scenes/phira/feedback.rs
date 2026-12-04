@@ -9,7 +9,7 @@
 use super::data;
 use super::i18n::{self, d, t};
 use super::widgets::{caption, card, fade_scroll, icon, panel, primary, problem, segmented, steps};
-use super::{Page, bold, digits, ink, label, note, on_accent, shade, u};
+use super::{Page, bold, digits, ink, label, note, on_accent, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -251,8 +251,7 @@ fn pill(text: Prop<Rc<str>>, color: Color) -> Node {
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: {(u(0.012), Size::Px(0.))}; gap: {u(0.006)}; })
         .height(u(0.036))
-        .background(Brush::Solid(Color { a: 0.16, ..color }))
-        .outline(Size::Px(1.), Brush::Solid(Color { a: 0.4, ..color }), Size::Px(-1.))
+        .background(Brush::Solid(Color { a: 0.2, ..color }))
         .children(label(text, 0.36).color(Brush::Solid(Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. })))
         .into_node()
 }
@@ -285,11 +284,18 @@ fn ticket_card(ticket: &Ticket, chosen: Signal<Option<i32>>) -> Node {
     let count = messages_count(ticket.records.len());
     let tail = computed(move |_| Rc::<str>::from(format!("{when} · {}", count.get_clone())));
     card()
-        .style(style! { flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
-        .style(style! { gap: {u(0.008)}; padding: {(u(0.02), u(0.016))}; })
-        .background(on.map(|on| if on { ink(0.12) } else { ink(0.04) }))
+        .style(style! { position: relative; flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
+        .style(style! { gap: {u(0.01)}; padding: {(u(0.022), u(0.018))}; })
+        .background(on.map(|on| if on { ink(0.09) } else { ink(0.) }))
         .on_activate(move || chosen.set(Some(id)))
         .children((
+            // The chosen ticket's slim bar, as the tab column marks its tab.
+            flexbox()
+                .style(style! { position: absolute; left: 0px; border-radius: 999px; transition: 160ms ease-out; })
+                .style(style! { top: {u(0.03)}; bottom: {u(0.03)}; })
+                .width(u(0.006))
+                .background(ink(0.9))
+                .opacity(on.map(|on| if on { 1. } else { 0. })),
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
                 digits(Rc::<str>::from(format!("#{id}")), 0.42).color(ink(0.5)),
                 bold(ticket.title.clone(), 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
@@ -321,8 +327,7 @@ fn file_chip(name: Rc<str>) -> Node {
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: {(u(0.014), Size::Px(0.))}; gap: {u(0.008)}; })
         .height(u(0.044))
-        .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
-        .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
+        .background(ink(0.08))
         .children((icon("paperclip", 0.022, ink(0.7)), label(name, 0.36).color(ink(0.85))))
         .into_node()
 }
@@ -365,13 +370,17 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
 }
 
 /// A Markdown editor: write, or preview it as it will show.
-fn markdown_editor(text: Signal<String>, placeholder: Prop<Rc<str>>, rows: usize, max: usize) -> Node {
+/// A caption over its control.
+fn group(title: Node, control: Node) -> Node {
+    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).gap(u(0.012)).children((title, control)).into_node()
+}
+
+fn markdown_editor(text: Signal<String>, title: Option<Prop<Rc<str>>>, placeholder: Prop<Rc<str>>, rows: usize, max: usize) -> Node {
     let preview = signal(0usize);
     let editor = flexbox()
         .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
-        .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
-        .background(shade(0.35))
-        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+        .style(style! { padding: {(u(0.02), u(0.016))}; gap: {u(0.006)}; })
+        .background(ink(0.07))
         .children((
             textarea()
                 .model(text)
@@ -396,11 +405,42 @@ fn markdown_editor(text: Signal<String>, placeholder: Prop<Rc<str>>, rows: usize
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
         .gap(u(0.01))
         .children((
-            flexbox()
-                .style(style! { flex-direction: row; justify-content: flex-end; })
-                .children(segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 0.36)),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).children((
+                match title {
+                    Some(title) => caption(title).style(style! { flex: 1; }).into_node(),
+                    None => flexbox().style(style! { flex: 1; }).into_node(),
+                },
+                segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 0.36),
+            )),
             steps(preview, vec![editor, rendered]),
         ))
+        .into_node()
+}
+
+/// A text field in the panel's tint; Enter runs `submit` when given.
+fn entry(model: Signal<String>, placeholder: Prop<Rc<str>>, kind: TextInputKind, submit: Option<Rc<dyn Fn()>>) -> Node {
+    use mue_macroquad::input::text_input::TextInputAction;
+    let action = if submit.is_some() { TextInputAction::Go } else { TextInputAction::Next };
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
+        .height(u(0.08))
+        .background(ink(0.07))
+        .children(
+            input()
+                .model(model)
+                .kind(kind)
+                .placeholder(placeholder)
+                .action(action)
+                .on_submit(move |pressed| {
+                    if let Some(submit) = submit.as_ref().filter(|_| !matches!(pressed, TextInputAction::Next | TextInputAction::Previous)) {
+                        submit();
+                    }
+                })
+                .variant(InputVariant::Unstyled)
+                .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
+                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+        )
         .into_node()
 }
 
@@ -434,8 +474,7 @@ fn record_card(record: &Record) -> Node {
     panel()
         .style(style! { flex-shrink: 0; width: 100%; })
         .style(style! { padding: {(u(0.022), u(0.018))}; gap: {u(0.012)}; })
-        .background(if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.12)) } else { Brush::Solid(Color::new(1., 1., 1., 0.05)) })
-        .outline(Size::Px(1.), if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.3)) } else { ink(0.06) }, Size::Px(-1.))
+        .background(if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.16)) } else { ink(0.06) })
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(u(0.01)).children(head),
             super::md::markdown(&record.text, 0.42),
@@ -514,7 +553,7 @@ fn detail(id: i32) -> Node {
             transition_group(records, |r: &Record| (r.time.clone(), r.text.clone()), record_card)
                 .animation(PresenceAnimation::fade().slide(0., 12.))
                 .style(style! { flex-direction: column; width: 100%; gap: {u(0.012)}; }),
-            markdown_editor(reply, d("reply-hint"), 3, 2000),
+            markdown_editor(reply, None, d("reply-hint"), 3, 2000),
             flexbox()
                 .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; })
                 .children(flexbox().width(u(0.3)).children(primary(d("send"), ready, computed(|_| false), send))),
@@ -679,15 +718,13 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
         let chips = chips.take().unwrap_or_default();
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.014))
+            .gap(u(0.026))
             .children((
-                caption(d("report-reason")),
-                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(u(0.01)).children(chips),
-                caption(d("target")),
-                flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(u(0.014)).children((
-                    segmented(TARGETS.iter().enumerate().map(|(k, key)| (d(key), k)).collect(), target_kind, 0.4),
-                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).children(super::login::next(target_id, d("target-id"), TextInputKind::Number)),
-                )),
+                group(caption(d("report-reason")).into_node(), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(u(0.01)).children(chips).into_node()),
+                group(caption(d("target")).into_node(), flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(u(0.014)).children((
+                    segmented(TARGETS.iter().enumerate().map(|(k, key)| (d(key), k)).collect(), target_kind, 0.42),
+                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).children(entry(target_id, d("target-id"), TextInputKind::Number, None)),
+                )).into_node()),
             ))
     })
     .collapse(true)
@@ -719,8 +756,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
             .style(style! { padding: {(u(0.014), Size::Px(0.))}; gap: {u(0.008)}; })
             .height(u(0.048))
-            .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
-            .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
+            .background(ink(0.08))
             .children((
                 flexbox().children(keyed(up, |&up| {
                     if up {
@@ -745,18 +781,20 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
     .style(style! { flex-direction: row; flex-wrap: wrap; gap: {u(0.01)}; width: 100%; });
     let body = flexbox()
         .style(style! { flex-direction: column; width: 100%; })
-        .style(style! { gap: {u(0.018)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.03), Size::Px(0.))}; })
+        .style(style! { gap: {u(0.026)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.03), Size::Px(0.))}; })
         .children((
             bold(d("new-ticket"), 0.8),
             flexbox().style(style! { flex-direction: row; width: 100%; }).gap(u(0.012)).children(intents),
             report_part,
-            caption(d("ticket-title")),
-            super::login::next(title, d("ticket-title"), TextInputKind::Text),
-            caption(d("details")),
-            markdown_editor(text, d("detail-hint"), 6, 2000),
-            caption(d("attachments")),
-            file_list,
-            flexbox().style(style! { flex-direction: row; }).children(super::settings::action("paperclip", d("attach"), attach)),
+            group(caption(d("ticket-title")).into_node(), entry(title, d("ticket-title"), TextInputKind::Text, None)),
+            markdown_editor(text, Some(d("details")), d("detail-hint"), 6, 2000),
+            group(
+                caption(d("attachments")).into_node(),
+                flexbox().style(style! { flex-direction: column; width: 100%; }).gap(u(0.012)).children((
+                    file_list,
+                    flexbox().style(style! { flex-direction: row; }).children(super::settings::action("paperclip", d("attach"), attach)),
+                )).into_node(),
+            ),
             disclosure(d("device-info"), device_open, {
                 let device = device.clone();
                 move || {
@@ -766,11 +804,14 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                         .into_node()
                 }
             }),
-            caption(d("contact")),
-            super::login::last(email, t("login", "email"), TextInputKind::Email, ready, {
+            group(caption(d("contact")).into_node(), entry(email, t("login", "email"), TextInputKind::Email, Some(Rc::new({
                 let submit = submit.clone();
-                move || submit()
-            }),
+                move || {
+                    if ready.get_untracked() {
+                        submit();
+                    }
+                }
+            })))),
             problem(issue),
             primary(d("submit-ticket"), ready, computed(|_| false), move || submit()),
         ))
@@ -821,12 +862,14 @@ pub fn view() -> Node {
     let chosen = signal(all.get_clone_untracked().first().map(|t| t.id));
     let list = transition_group(all, |t: &Ticket| t.id, move |t| ticket_card(t, chosen))
         .animation(PresenceAnimation::fade().slide(0., -12.))
-        .style(style! { flex-direction: column; width: 100%; gap: {u(0.008)}; });
-    let left = flexbox()
-        .style(style! { position: absolute; flex-direction: column; left: {u(0.06)}; top: {u(0.15)}; bottom: {u(0.03)}; width: {u(0.6)}; })
-        .gap(u(0.014))
+        .style(style! { flex-direction: column; width: 100%; gap: {u(0.004)}; padding-bottom: {u(0.012)}; });
+    // The list on a panel of its own, as the ticket is: its rows are
+    // quiet, the chosen one tinted and marked.
+    let left = panel()
+        .style(style! { position: absolute; left: {u(0.06)}; top: {u(0.15)}; bottom: {u(0.03)}; width: {u(0.6)}; })
+        .style(style! { padding: {(u(0.012), u(0.022), Size::Px(0.), u(0.012))}; gap: {u(0.012)}; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(u(0.018), Size::Px(0.))}; }).children((
                 caption(d("my-tickets")).style(style! { flex: 1; }),
                 super::settings::action("plus", d("new-ticket"), move || chosen.set(None)),
             )),
