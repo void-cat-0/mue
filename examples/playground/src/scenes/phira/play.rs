@@ -582,7 +582,7 @@ fn results(p: &Play) -> Node {
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.02)).children((
                     bold(t("ending", "accuracy"), 0.5).color(paper(0.6)),
                     bold(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 0.5).color(paper(0.9)),
-                    flexbox().width(Size::Px(1.)).height(u(0.03)).background(paper(0.35)),
+                    flexbox().width(u(0.02)),
                     bold(t("ending", "error"), 0.5).color(paper(0.6)),
                     bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(paper(0.9)),
                 )),
@@ -604,59 +604,6 @@ fn results(p: &Play) -> Node {
                         bold(Rc::<str>::from(format!("{improvement:+07}")), 0.5).color(paper(0.8)),
                     )),
             ));
-        }
-        // Under the band: what kind of play it was, then the mods, as dark
-        // chips with a hairline edge.
-        {
-            let ty = band_y + 0.34 + 0.03;
-            let base = slope(ty, -0.53, 1.2);
-            let h = 0.044;
-            let chip = || {
-                flexbox()
-                    .style(style! { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; border-radius: {u(0.01)}; })
-                    .height(u(h))
-                    .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.85)))
-                    .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
-                    .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
-            };
-            let mut row: Vec<Node> = Vec::new();
-            if !rated {
-                let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
-                let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
-                row.push(
-                    chip()
-                        .style(style! { gap: {u(0.008)}; padding-left: {u(0.014)}; padding-right: {u(0.016)}; })
-                        .outline(Size::Px(1.), Brush::Solid(Color { a: 0.5, ..amber }), Size::Px(-1.))
-                        .children((glyph(&icons().warn, 0.024, Brush::Solid(amber)), bold(tag, 0.4).color(Brush::Solid(amber))))
-                        .into_node(),
-                );
-            }
-            for (k, &on) in mods.iter().enumerate() {
-                if !on {
-                    continue;
-                }
-                let content: Node = match &icons().mods[k] {
-                    Some(texture) => glyph(texture, h * 0.62, paper(0.9)),
-                    // The Instant Deaths have no icon: their initials.
-                    None => bold(if k == 4 { "AP" } else { "FC" }, 0.36).color(paper(0.9)).into_node(),
-                };
-                row.push(chip().width(u(h)).children(content).into_node());
-            }
-            if !row.is_empty() {
-                // They slide in from the left after the band.
-                let (alpha, shift) = stagger(start + 1.9);
-                nodes.push(
-                    flexbox()
-                        .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                        .gap(u(0.01))
-                        .inset_left(u(base))
-                        .inset_top(u(ty))
-                        .opacity(alpha)
-                        .transform_list(shift)
-                        .children(row)
-                        .into_node(),
-                );
-            }
         }
         // The judgments, down the slope.
         let mut y = -half + 0.4 + half * 0.3;
@@ -716,7 +663,8 @@ fn results(p: &Play) -> Node {
         let ry = jy + 0.0812;
         let rx = mx - 0.0812 / 1.9 * 0.4;
         nodes.push(at(rx, ry, true, bold(t("ending", "rks-delta"), 0.64).color(paper(0.6))));
-        nodes.push(at(rx + 0.03, ry, false, bold(rks_text.clone(), 0.64)));
+        let rks_color = if rks_text.starts_with('+') { Brush::Solid(Color::from_rgba(0x8F, 0xE3, 0x9E, 255)) } else { paper(0.9) };
+        nodes.push(at(rx + 0.03, ry, false, bold(rks_text.clone(), 0.64).color(rks_color)));
         center_layer(nodes)
     });
     let grade_chart = top;
@@ -807,17 +755,22 @@ fn results(p: &Play) -> Node {
                     ))
                     .into_node()
             }),
-            // You, top left, and the mods you played with under it.
+            // You, top left, and beside you what kind of play it was and
+            // the mods it used: one place, whatever the window's shape.
             flexbox()
-                .style(style! { position: absolute; flex-direction: column; align-items: flex-start; })
-                .style(style! { left: {u(0.04)}; top: {u(0.04)}; gap: {u(0.014)}; })
+                .style(style! { position: absolute; flex-direction: row; align-items: center; })
+                .style(style! { left: {u(0.04)}; top: {u(0.04)}; gap: {u(0.012)}; })
                 .opacity(fade)
                 .children((
                     flexbox()
                         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-                        .style(style! { gap: {u(0.02)}; padding: {(u(0.01), u(0.01), u(0.01), u(0.03))}; })
-                        .background(dim(0.6))
-                        .children((avatar(picture, 0.04), label(name, 0.6))),
+                        .style(style! { gap: {u(0.016)}; padding-left: {u(0.01)}; padding-right: {u(0.028)}; })
+                        .height(u(0.1))
+                        .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
+                        .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
+                        .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
+                        .children((avatar(picture, 0.04), label(name, 0.56))),
+                    play_tags(rated, practice, mods),
                 )),
             // Retry and Proceed.
             flexbox()
@@ -860,6 +813,44 @@ fn results(p: &Play) -> Node {
         .into_node()
 }
 
+/// What kind of play it was (UNRATED, Practice) and the mods it used, as
+/// dark chips with a hairline edge; nothing for a plain rated play.
+fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
+    let h = 0.06;
+    let chip = || {
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
+            .height(u(h))
+            .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
+            .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
+            .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+    };
+    let mut row: Vec<Node> = Vec::new();
+    if !rated {
+        let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
+        let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
+        row.push(
+            chip()
+                .style(style! { gap: {u(0.008)}; padding-left: {u(0.016)}; padding-right: {u(0.02)}; })
+                .outline(Size::Px(1.), Brush::Solid(Color { a: 0.55, ..amber }), Size::Px(-1.))
+                .children((glyph(&icons().warn, 0.026, Brush::Solid(amber)), bold(tag, 0.4).color(Brush::Solid(amber))))
+                .into_node(),
+        );
+    }
+    for (k, &on) in mods.iter().enumerate() {
+        if !on {
+            continue;
+        }
+        let content: Node = match &icons().mods[k] {
+            Some(texture) => glyph(texture, h * 0.56, paper(0.92)),
+            // The Instant Deaths have no icon: their initials.
+            None => bold(if k == 4 { "AP" } else { "FC" }, 0.36).color(paper(0.92)).into_node(),
+        };
+        row.push(chip().width(u(h)).children(content).into_node());
+    }
+    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children(row).into_node()
+}
+
 /// Opacity and a slide from the left for a row appearing at `at`.
 fn stagger(at: f32) -> (ReadSignal<f32>, ReadSignal<Transform>) {
     let p = computed(move |_| cubic_out(progress(at, 0.4)));
@@ -875,8 +866,8 @@ fn result_button(text: Prop<Rc<str>>, main: bool, texture: mue_macroquad::paint:
         .style(style! { gap: {u(0.014)}; })
         .width(u(0.27))
         .height(u(0.095))
-        .background(if main { paper(1.) } else { dim(0.45) })
-        .outline(Size::Px(1.), paper(if main { 0. } else { 0.25 }), Size::Px(-1.))
+        .background(if main { paper(1.) } else { Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)) })
+        .outline(Size::Px(1.), paper(if main { 0. } else { 0.16 }), Size::Px(-1.))
         .on_activate(action)
         .children((glyph(&texture, 0.05, ink.clone()), bold(text, 0.44).color(ink)))
         .into_node()
