@@ -196,6 +196,11 @@ pub fn scrim(p: f32) -> Brush {
     token("scrim", p)
 }
 
+/// The chosen pill and the primary button.
+pub fn accent(alpha: f32) -> Brush {
+    token("accent", alpha)
+}
+
 /// Text on [`accent`].
 pub fn on_accent() -> Brush {
     token("on-accent", 1.)
@@ -797,50 +802,58 @@ pub fn tabs_view_with_header(
             animate_for(0.45);
         });
     }
-    // A quiet list: no cells, the labels muted until chosen. A soft
-    // highlight with a slim bar at its left slides to the chosen one, its
-    // leading edge ahead of its trailing one, and each label brightens as
-    // the highlight covers it.
     let cells = labels
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            let covered = computed(move |_| {
-                let (top, bottom) = (upper.get(), lower.get());
-                let (a, b) = (index as f32 * 0.125, index as f32 * 0.125 + 0.125);
-                ((bottom.min(b) - top.max(a)) / 0.125).clamp(0., 1.)
-            });
             flexbox()
-                .style(style! { align-items: center; flex-direction: row; })
-                .style(style! { padding-left: {u(0.03)}; })
+                .style(style! { align-items: center; justify-content: center; background: {shade(0.4)}; })
                 .width(u(0.2))
                 .height(u(0.125))
                 .on_activate(move || selected.set(index))
-                .children(label(name.clone(), 0.5).color(covered.map(|c| ink(0.5 + 0.5 * c))))
+                .children(label(name.clone(), 0.5))
                 .into_node()
         })
         .collect::<Vec<_>>();
-    let pill_top = computed(move |_| upper.get() + 0.02);
-    let pill_height = computed(move |_| lower.get() - upper.get() - 0.04);
+    // The pill clips a black copy of the labels, so the selected label is
+    // black on white.
+    let pill_labels = labels
+        .iter()
+        .map(|name| {
+            flexbox()
+                .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
+                .width(u(0.2))
+                .height(u(0.125))
+                .children(label(name.clone(), 0.5).color(on_accent()))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    let pill_top = computed(move |_| upper.get() + 0.012);
+    let pill_height = computed(move |_| lower.get() - upper.get() - 0.024);
     let pill = flexbox()
-        .style(style! { position: absolute; left: 0px; pointer-events: none; border-radius: {u(0.012)}; })
-        .width(u(0.2))
+        .style(style! {
+            position: absolute;
+            overflow: hidden;
+            border-radius: {u(0.008)};
+            background: {accent(1.)};
+            box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.5);
+        })
+        .inset_left(u(-0.007))
+        .width(u(0.214))
         .inset_top(pill_top.map(u))
         .height(pill_height.map(|h| u(h.max(0.))))
-        .background(ink(0.09))
         .children(
             flexbox()
-                .style(style! { position: absolute; left: 0px; border-radius: 999px; })
-                .inset_top(u(0.022))
-                .style(style! { bottom: {u(0.022)}; })
-                .width(u(0.006))
-                .background(ink(0.9)),
+                .style(style! { position: absolute; flex-direction: column; })
+                .inset_left(u(0.007))
+                .inset_top(pill_top.map(|y| u(-y)))
+                .children(pill_labels),
         );
     let column = flexbox()
         .style(style! { position: absolute; flex-direction: column; })
         .inset_left(u(0.06))
         .inset_top(u(0.16))
-        .children((pill, flexbox().style(style! { flex-direction: column; }).children(cells)));
+        .children((flexbox().style(style! { flex-direction: column; }).children(cells), pill));
     // Content panels: the old one slides out and fades while the new one
     // comes in from the other side.
     let panels = (0..count)
