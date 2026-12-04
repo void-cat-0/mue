@@ -63,14 +63,22 @@ pub(crate) struct VertexClip {
 }
 
 impl VertexClip {
-    /// Whether `rect` lies inside this clip's rounded shape, so the clip
-    /// does nothing to geometry clipped to `rect`.
-    fn contains(self, rect: Rect) -> bool {
+    /// Whether `inner`'s rounded shape lies inside this clip's, so this clip
+    /// does nothing to geometry clipped to `inner`. Checked at the ends and
+    /// middle of each of `inner`'s corner arcs (its corner itself when
+    /// square): a node clipped to the same rounded box as its parent, or to
+    /// a pill inside a card, is inside.
+    fn contains(self, inner: VertexClip) -> bool {
         let inset = 0.01;
-        let rect = Rect::new(rect.x + inset, rect.y + inset, rect.w - 2. * inset, rect.h - 2. * inset);
-        [rect.min(), rect.max(), Vector::new(rect.right(), rect.y), Vector::new(rect.x, rect.bottom())]
+        let rect = Rect::new(inner.rect.x + inset, inner.rect.y + inset, inner.rect.w - 2. * inset, inner.rect.h - 2. * inset);
+        let r = inner.radius.max(0.).min(rect.w.min(rect.h) * 0.5);
+        let diagonal = r * (1. - std::f32::consts::FRAC_1_SQRT_2);
+        [(rect.x, rect.y, 1., 1.), (rect.right(), rect.y, -1., 1.), (rect.x, rect.bottom(), 1., -1.), (rect.right(), rect.bottom(), -1., -1.)]
             .into_iter()
-            .all(|corner| contains_rounded(self.rect, self.radius, corner))
+            .flat_map(|(x, y, sx, sy)| {
+                [Vector::new(x + sx * r, y), Vector::new(x, y + sy * r), Vector::new(x + sx * diagonal, y + sy * diagonal)]
+            })
+            .all(|point| contains_rounded(self.rect, self.radius, point))
     }
 
     /// Put this clip in `vertex` (see the batch vertex shader).
@@ -227,7 +235,7 @@ fn with_clip_mask<R>(clip: ClipMask, vertex: Option<VertexClip>, draw: impl FnOn
     let outer = VERTEX_CLIP.get();
     // A vertex clip inside the outer vertex clip's shape makes the outer
     // one redundant: it takes its place, and the uniforms stay the same.
-    let replace = matches!((vertex, outer), (Some(inner), Some(outer)) if outer.contains(inner.rect));
+    let replace = matches!((vertex, outer), (Some(inner), Some(outer)) if outer.contains(inner));
     let replaced = CLIP_STACK.with_borrow_mut(|stack| {
         let replaced = if replace { stack.pop() } else { None };
         stack.push(clip);
