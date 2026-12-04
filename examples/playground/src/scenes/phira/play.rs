@@ -587,9 +587,9 @@ fn results(p: &Play) -> Node {
                     bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(paper(0.9)),
                 )),
             ),
-            // What kind of play it was and its mods, under the score they
-            // qualify.
-            at(lf - 0.012, digits_y + 0.205, false, play_tags(rated, practice, mods)),
+            // What kind of play it was and its mods, centered on the band's
+            // bottom edge, starting on the slope the score's lines follow.
+            at(slope(band_y + 0.34, -0.48, 1.2) - 0.017, band_y + 0.34 - 0.024, false, play_tags(rated, practice, mods)),
         ];
         if new_best {
             // Phira's plain line over the score's right end, fading in last.

@@ -8,7 +8,7 @@ use mue_components::*;
 const STROKE: &str = r#"fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round""#;
 
-const STROKED: [(&str, &str); 36] = [
+const STROKED: [(&str, &str); 40] = [
     ("arrow-right", r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#),
     ("arrow-left", r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#),
     ("chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#),
@@ -44,6 +44,10 @@ const STROKED: [(&str, &str); 36] = [
     ("info", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.5v.5"/>"#),
     ("check-circle", r#"<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#),
     ("alert", r#"<path d="M12 4l9 15.5H3zM12 10v4M12 17v.5"/>"#),
+    ("medal", r#"<path d="M8 3h8l-2.5 6h-3zM9.5 3L12 9M14.5 3L12 9"/><circle cx="12" cy="15" r="5.5"/><path d="M12 12.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>"#),
+    ("folder", r#"<path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v9.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/>"#),
+    ("podium", r#"<path d="M9 20V9h6v11M3 20v-7h6M15 20v-4h6v4M2.5 20h19"/>"#),
+    ("mail", r#"<rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M4 7l8 6 8-6"/>"#),
     ("x-circle", r#"<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>"#),
 ];
 

@@ -232,10 +232,6 @@ pub fn chosen_text() -> Brush {
 pub struct Icons {
     pub back: SharedTexture,
     pub play: SharedTexture,
-    pub medal: SharedTexture,
-    pub respack: SharedTexture,
-    pub message: SharedTexture,
-    pub settings: SharedTexture,
     pub user: SharedTexture,
     pub search: SharedTexture,
     pub close: SharedTexture,
@@ -286,10 +282,6 @@ mue::core::local! {
     static ICONS: Rc<Icons> = Rc::new(Icons {
         back: asset!("back.png"),
         play: asset!("resume.png"),
-        medal: asset!("medal.png"),
-        respack: asset!("respack.png"),
-        message: asset!("message.png"),
-        settings: asset!("settings.png"),
         user: asset!("user.png"),
         search: asset!("search.png"),
         close: asset!("close.png"),

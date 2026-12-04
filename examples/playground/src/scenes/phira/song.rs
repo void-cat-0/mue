@@ -1829,7 +1829,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
                         caption(t("chart_info", "tags")),
                         segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 0.4),
-                        super::widgets::tag_editor(tags, suggestions.clone(), 12),
+                        super::widgets::tag_editor(tags, suggestions.clone(), 64),
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
                         caption(t("chart_info", "intro")),

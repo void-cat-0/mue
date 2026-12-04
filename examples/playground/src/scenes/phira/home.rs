@@ -15,7 +15,7 @@ use mue_macroquad::{
     input::pointer::PointerAction,
     paint::{
         color::Color,
-        shader::{ColorStop, SharedTexture, linear_gradient},
+        shader::{Brush, ColorStop, linear_gradient},
     },
     style::{Size, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin},
 };
@@ -191,23 +191,28 @@ fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, actio
         .into_node()
 }
 
+/// The tiles' big icons: one line weight for all four, in an opaque gray
+/// (a translucent stroke would show darker where its lines cross).
+fn tile_ink() -> Brush {
+    Brush::Solid(Color::new(0.5, 0.53, 0.59, 1.))
+}
+
 /// The Event, Collections, Respack, and Studio tiles: one plane turned
 /// toward (0.2, -0.2) by up to 0.14 radians, about the 0.83 × 0.23 box
 /// above them. Event and Collections are tall; Respack and Studio share
 /// the last column.
 fn tiles() -> Node {
     let s = shell();
-    let icons = icons();
     let anchor = computed(|_| (0.2, -0.2));
     plane(
         (0., -0.23, 0.83, 0.23),
         anchor,
         0.14,
         (
-            tile_card((0., 0.4, 0.27, 0.23), super::i18n::t("home", "event"), glyph(&icons.medal, 0.14, paper(0.4)), move || s.push(Page::Event)),
-            tile_card((0.29, 0.4, 0.27, 0.23), super::i18n::d("collections"), icon("layers", 0.14, paper(0.4)), move || s.push(Page::Collections)),
-            tile_card((0.58, 0.4, 0.25, 0.105), super::i18n::t("home", "respack"), glyph(&icons.respack, 0.1, paper(0.4)), move || s.push(Page::Respack)),
-            tile_card((0.58, 0.525, 0.25, 0.105), super::i18n::d("studio"), icon("pencil", 0.1, paper(0.4)), move || s.push(Page::Studio)),
+            tile_card((0., 0.4, 0.27, 0.23), super::i18n::t("home", "event"), icon("medal", 0.14, tile_ink()), move || s.push(Page::Event)),
+            tile_card((0.29, 0.4, 0.27, 0.23), super::i18n::d("collections"), icon("layers", 0.14, tile_ink()), move || s.push(Page::Collections)),
+            tile_card((0.58, 0.4, 0.25, 0.105), super::i18n::t("home", "respack"), icon("folder", 0.1, tile_ink()), move || s.push(Page::Respack)),
+            tile_card((0.58, 0.525, 0.25, 0.105), super::i18n::d("studio"), icon("pencil", 0.1, tile_ink()), move || s.push(Page::Studio)),
         ),
     )
     .into_node()
@@ -215,7 +220,7 @@ fn tiles() -> Node {
 
 /// A small square in the top bar (Rankings, Messages, Settings), with an
 /// optional red dot.
-fn small_button(texture: &SharedTexture, side: f32, dot: bool, action: impl Fn() + 'static) -> Node {
+fn small_button(name: &str, dot: bool, action: impl Fn() + 'static) -> Node {
     card()
         .style(style! {
             align-items: center; justify-content: center; flex-shrink: 0;
@@ -227,7 +232,7 @@ fn small_button(texture: &SharedTexture, side: f32, dot: bool, action: impl Fn()
         .height(u(0.075))
         .on_activate(action)
         .children((
-            glyph(texture, side, paper(1.)),
+            icon(name, 0.036, paper(0.95)),
             mue_macroquad::node::when(dot, || {
                 flexbox()
                     .style(style! { position: absolute; border-radius: 999px; background: #e62938; })
@@ -243,9 +248,11 @@ fn small_button(texture: &SharedTexture, side: f32, dot: bool, action: impl Fn()
 /// The player: name and RKS beside the avatar, or "Not logged in".
 fn user() -> Node {
     let me = data::store().me;
+    // The same tile, height, and corners as the buttons beside it.
     let pill = card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-        .style(style! { gap: {u(0.016)}; padding: {(u(0.02), u(0.006), u(0.006), u(0.006))}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; background: {tile()}; box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7); })
+        .style(style! { padding-left: {u(0.02)}; padding-right: {u(0.009)}; })
+        .height(u(0.075))
         .on_activate(move || match me.get_clone_untracked() {
             Some(me) => super::profile::open(me.id),
             None => super::login::open(),
@@ -259,28 +266,27 @@ fn user() -> Node {
                 ),
                 None => (super::i18n::t("home", "not-logged-in"), None, None),
             };
-            let mut lines = vec![label(name, 0.55).color(ink(0.85)).into_node()];
+            let mut lines = vec![label(name, 0.5).color(paper(0.95)).into_node()];
             if let Some(rks) = rks {
-                lines.push(label(rks, 0.38).color(ink(0.6)).into_node());
+                lines.push(label(rks, 0.36).color(paper(0.6)).into_node());
             }
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
                 .gap(u(0.016))
                 .children((
                     flexbox().style(style! { flex-direction: column; align-items: flex-end; }).children(lines),
-                    avatar(picture, 0.045),
+                    avatar(picture, 0.0285),
                 ))
                 .into_node()
         }));
     let s = shell();
-    let icons = icons();
     flexbox()
         .style(style! { position: absolute; flex-direction: row; align-items: center; })
         .style(style! { right: {u(0.03)}; top: {u(0.03)}; gap: {u(0.014)}; })
         .children((
-            small_button(&icons.leaderboard, 0.05, false, move || s.push(Page::Ranking)),
-            small_button(&icons.message, 0.052, true, move || s.push(Page::Mail)),
-            small_button(&icons.settings, 0.066, false, move || s.push(Page::Settings)),
+            small_button("podium", false, move || s.push(Page::Ranking)),
+            small_button("mail", true, move || s.push(Page::Mail)),
+            small_button("settings", false, move || s.push(Page::Settings)),
             pill.into_node(),
         ))
         .into_node()
