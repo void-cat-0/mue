@@ -123,3 +123,116 @@ rank-language = Language
 player = Player
 accuracy = Accuracy
 search-players = Search players
+
+# Studio.
+studio-mapper = Mapper
+studio-reviewer = Reviewer
+studio-mine = MY CHARTS
+studio-charts = Charts
+studio-slots = Slots
+upload-chart = Upload chart
+upload-version = Upload new version
+upload-changes = What changed
+upload-ldb-reset = Resets the leaderboard
+upload-sent = Uploaded
+file-choose = Choose chart file
+slots-left = { $n ->
+    [one] 1 slot left
+   *[other] { $n } slots left
+}
+slot-rule-stable = +2 slots for each stable chart
+slot-rule-loved = +2 slots for each Loved chart
+rule-own = Only charts you made, or have every author's permission for
+rule-copyright = A track the content policy allows
+rule-offset = Offset aligned with the audio
+rule-duplicate = A chart already up? Upload a new version of it
+filter-all = All
+hidden-short = Hidden
+hide-from-library = Hide
+show-in-library = Show
+deny-reason = Changes requested
+deny-in-inbox = The reason is in your inbox.
+coauthors = Co-authors
+loved = Loved
+ladder-uploaded = Uploaded
+ladder-community = Community
+ladder-stable = Stable vote
+days-left = { $n ->
+    [one] 1 day left
+   *[other] { $n } days left
+}
+versions = Versions
+version-current = Live
+vs-published = Published
+vs-pending = In review
+vs-rejected = Rejected
+vs-superseded = Replaced
+vs-coauthors = Waiting for co-authors
+vs-yanked = Withdrawn
+tl-uploaded = Version { $n } uploaded
+tl-version = Version { $n }
+tl-approved = Approved by { $who }
+tl-denied = Changes requested by { $who }
+tl-comment = Comment from { $who }
+tl-published = Published
+tl-waiting = Waiting for reviewers
+tl-votes = { $n } of { $total } votes
+tl-coauthors = Waiting for co-authors
+tl-unconfirmed = { $who } has not confirmed
+sample-queue = SAMPLE QUEUE
+queue = Queue
+my-votes = My votes
+avg-wait = Avg wait
+approval-rate = Approved
+kind-new = New
+kind-edit = Edit
+kind-stable = Stable
+sort-oldest = Oldest first
+sort-newest = Newest first
+sort-votes = Fewest votes
+today = today
+days-short = { $n }d
+voted = Voted
+checks = CHECKS
+check-stolen = Stolen file
+check-duplicate = Duplicate upload
+check-copyright = Copyright
+check-words = Blocked words
+check-offset = Offset
+check-info = Info fields
+found-nothing = Nothing found
+offset-aligned = Aligned with the audio
+found-same-file = Same file as #{ $id } by { $who }
+found-own-file = Same file as their chart #{ $id }
+found-restricted = { $track } is restricted
+found-in-fields = Found in { $fields }
+found-offset = { $ms } ms off the audio
+found-composer-uk = Composer left as UK
+ignore = Ignore
+checklist = CHECKLIST
+cl-sync = Audio and chart in sync
+cl-art = Illustration is appropriate
+cl-full = Played through the whole chart
+cl-file = File downloads and plays
+review-votes = VOTES
+no-votes = No votes yet
+you = you
+decision = DECISION
+templates = Templates
+review-message = Tell the uploader what to fix
+finish-checklist = Tick every checklist item
+findings-open = { $n ->
+    [one] 1 problem to fix or ignore
+   *[other] { $n } problems to fix or ignore
+}
+vote-approve = Approve this version
+vote-deny = Send back
+vote-final = Votes are final
+voted-approve = You approved
+voted-deny = You sent it back
+tpl-stolen = This file is identical to another uploader's chart. Upload only charts you made.
+tpl-duplicate = This file is identical to a chart you already uploaded. Upload a new version of that chart instead.
+tpl-copyright = The track is restricted by the content policy. Replace it and upload again.
+tpl-words = The info contains blocked words. Revise it and upload again.
+tpl-offset = The chart is not aligned with the audio. Fix the offset and upload again.
+tpl-info = Fill in the composer, charter, and illustrator.
