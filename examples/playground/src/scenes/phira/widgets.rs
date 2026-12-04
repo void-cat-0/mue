@@ -69,21 +69,21 @@ pub fn cover(chart: &Chart, full: bool) -> Node {
     }
 }
 
-/// A chart's cover filling its parent, softly blurred: a 40-pixel copy
-/// of the illustration stretched with linear filtering, so the blur costs
-/// nothing to draw. Drawn covers are soft already.
+/// A chart's cover filling its parent, blurred as Phira's ending screen
+/// blurs it: the illustration is blurred once on a worker, so drawing it
+/// is one textured quad. Drawn covers are soft already.
 pub fn blurred_cover(chart: &Chart) -> Node {
     match &chart.cover {
         Cover::Drawn(hue, art) => drawn(*hue, *art),
         Cover::Url(url) => {
-            let texture = net::image(&format!("{url}.thumbnail"), 40);
+            let texture = net::blurred(&format!("{url}.thumbnail"), 480);
             flexbox()
                 .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
                 .background(Brush::Solid(Color::from_rgba(30, 34, 44, 255)))
                 .children(keyed(texture, |texture| match texture {
                     Some(texture) => image(texture.clone())
                         .object_cover()
-                        .style(style! { position: absolute; left: -4%; top: -4%; width: 108%; height: 108%; pointer-events: none; })
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                         .into_node(),
                     None => flexbox().into_node(),
                 }))

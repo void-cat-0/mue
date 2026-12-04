@@ -51,6 +51,8 @@ mod worker {
         Post(String),
         /// Decode, shrinking to at most this width.
         Image(u32),
+        /// Decode, shrink to this width, and blur.
+        Blurred(u32),
     }
 
     pub struct Job {
@@ -131,7 +133,7 @@ mod worker {
                     .map_err(error)
                     .and_then(|r| r.into_string().map_err(|e| e.to_string())),
             ),
-            Kind::Image(width) => SendReply::Image((|| {
+            Kind::Image(width) | Kind::Blurred(width) => SendReply::Image((|| {
                 // Downloaded files are kept in a cache folder, so the next
                 // launch shows them without waiting for the network.
                 let cached = cache_path(&job.url);
@@ -154,7 +156,13 @@ mod worker {
                 } else {
                     image
                 };
-                let rgba = image.to_rgba8();
+                let mut rgba = image.to_rgba8();
+                if matches!(job.kind, Kind::Blurred(_)) {
+                    // As Phira's ending screen: a Gaussian of radius 50 on
+                    // a full-size illustration, here scaled to this copy.
+                    let radius = (rgba.width() as f32 * 50. / 2048.).round().max(2.) as usize;
+                    super::blur(&mut rgba, radius);
+                }
                 Ok((rgba.width() as u16, rgba.height() as u16, rgba.into_raw()))
             })()),
         }
@@ -206,6 +214,7 @@ fn enqueue(url: String, kind: Kind, callback: Callback) {
             Kind::Get => worker::Kind::Get,
             Kind::Post(body) => worker::Kind::Post(body),
             Kind::Image(width) => worker::Kind::Image(width),
+            Kind::Blurred(width) => worker::Kind::Blurred(width),
         },
     });
     #[cfg(target_arch = "wasm32")]
@@ -223,6 +232,7 @@ enum Kind {
     Get,
     Post(String),
     Image(u32),
+    Blurred(u32),
 }
 
 /// Run the callbacks of finished requests. Call once a frame.
@@ -311,7 +321,63 @@ pub fn fetch<T: serde::de::DeserializeOwned + Clone + PartialEq + 'static>(path:
 /// An image from `url`, shrunk to at most `width` pixels wide, once it has
 /// loaded. Loaded once per URL and kept for the scene.
 pub fn image(url: &str, width: u32) -> ReadSignal<Option<SharedTexture>> {
-    let key: Rc<str> = Rc::from(format!("{url}#{width}"));
+    load_image(url, Kind::Image(width))
+}
+
+/// An image from `url` shrunk to `width` pixels and blurred on a worker
+/// (a Gaussian, as Phira's ending screen), so drawing it costs one quad.
+pub fn blurred(url: &str, width: u32) -> ReadSignal<Option<SharedTexture>> {
+    load_image(url, Kind::Blurred(width))
+}
+
+/// Three box blurs of `radius` across and down, close to a Gaussian.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn blur(image: &mut image::RgbaImage, radius: usize) {
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    let mut pixels: Vec<[f32; 3]> = image.pixels().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
+    let mut line: Vec<[f32; 3]> = Vec::new();
+    // One pass of a running sum over a line of `n` pixels `step` apart,
+    // starting at `first`, with the edges extended.
+    let mut pass = |pixels: &mut Vec<[f32; 3]>, first: usize, step: usize, n: usize| {
+        line.clear();
+        line.extend((0..n).map(|i| pixels[first + i * step]));
+        let at = |i: isize| line[i.clamp(0, n as isize - 1) as usize];
+        let r = radius as isize;
+        let scale = 1. / (2 * r + 1) as f32;
+        let mut sum = [0_f32; 3];
+        for i in -r..=r {
+            let p = at(i);
+            for c in 0..3 {
+                sum[c] += p[c];
+            }
+        }
+        for i in 0..n as isize {
+            pixels[first + i as usize * step] = [sum[0] * scale, sum[1] * scale, sum[2] * scale];
+            let (add, sub) = (at(i + r + 1), at(i - r));
+            for c in 0..3 {
+                sum[c] += add[c] - sub[c];
+            }
+        }
+    };
+    for _ in 0..3 {
+        for y in 0..h {
+            pass(&mut pixels, y * w, 1, w);
+        }
+        for x in 0..w {
+            pass(&mut pixels, x, w, h);
+        }
+    }
+    for (p, value) in image.pixels_mut().zip(pixels) {
+        *p = image::Rgba([value[0] as u8, value[1] as u8, value[2] as u8, 255]);
+    }
+}
+
+fn load_image(url: &str, kind: Kind) -> ReadSignal<Option<SharedTexture>> {
+    let key: Rc<str> = match kind {
+        Kind::Blurred(width) => Rc::from(format!("{url}#blur{width}")),
+        Kind::Image(width) => Rc::from(format!("{url}#{width}")),
+        _ => Rc::from(url),
+    };
     if let Some(found) = IMAGES.with_borrow(|images| images.get(&key).copied()) {
         return *found;
     }
@@ -319,7 +385,7 @@ pub fn image(url: &str, width: u32) -> ReadSignal<Option<SharedTexture>> {
     IMAGES.with_borrow_mut(|images| images.insert(key, slot));
     enqueue(
         url.to_string(),
-        Kind::Image(width),
+        kind,
         Box::new(move |reply| {
             if let Reply::Image(Ok((w, h, bytes))) = reply {
                 let texture = macroquad::texture::Texture2D::from_rgba8(w, h, &bytes);
