@@ -22,6 +22,9 @@ chart-count = { $count ->
    *[other] { $count } charts
 }
 info = Info
+board = Board
+board-vote = Stable vote
+review-note = Note to the uploader
 tips-again = Tips
 tips-again-button = Show again
 tips-again-done = Tips show again on each page

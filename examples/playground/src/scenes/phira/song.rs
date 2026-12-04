@@ -641,7 +641,7 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             None => flexbox().into_node(),
         },
         pill_button("play", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
-        pill_button("check", d("review"), || toggle_side(Side::Review)),
+        pill_button("check", d(if chart.state == State::Unreviewed { "review" } else { "board" }), || toggle_side(Side::Review)),
     ];
     if editable(&chart) {
         actions.push(pill_button("pencil", t("chart_info", "edit-chart"), || toggle_side(Side::Edit)));
@@ -1733,34 +1733,45 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                 .style(style! { flex-direction: column; width: 100%; })
                 .style(style! { gap: {u(0.024)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
                 .children((
-                    heading(d("review"), flexbox().into_node()),
+                    heading(d(if chart.state == State::Unreviewed { "review" } else { "board" }), flexbox().into_node()),
                     progress_row,
-                    // Review actions only until the chart is published;
-                    // after that, objections (see objection_card).
+                    // The first review, until the chart is published: approve
+                    // or deny it, with a note to the uploader.
                     when(chart.state == State::Unreviewed, move || {
-                    info_card(
-                        d("review-actions"),
-                        vec![
-                            flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
-                                vote_button("check", t("song", "review-approve"), green, || not_sent("review-approve")),
-                                vote_button("close", t("song", "review-deny"), red, || not_sent("review-deny")),
-                            )).into_node(),
-                            flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
-                                vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
-                                vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
-                            )).into_node(),
-                            super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
-                                if !comment.get_clone_untracked().trim().is_empty() {
-                                    comment.set(String::new());
-                                    not_sent("stabilize-comment");
-                                }
-                            }))),
-                            primary(t("song", "stabilize-comment"), comment.map(|c| !c.trim().is_empty()), computed(|_| false), move || {
-                                comment.set(String::new());
-                                not_sent("stabilize-comment");
-                            }),
-                        ],
-                    )
+                        info_card(
+                            d("review-actions"),
+                            vec![
+                                flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
+                                    vote_button("check", t("song", "review-approve"), green, || not_sent("review-approve")),
+                                    vote_button("close", t("song", "review-deny"), red, || not_sent("review-deny")),
+                                )).into_node(),
+                                super::widgets::field_with(comment, d("review-note"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
+                                    if !comment.get_clone_untracked().trim().is_empty() {
+                                        comment.set(String::new());
+                                        not_sent("review-note");
+                                    }
+                                }))),
+                            ],
+                        )
+                    }),
+                    // The board's stable vote, once published and until it
+                    // is decided: request it, vote, and comment.
+                    when(chart.state == State::Unstable, move || {
+                        info_card(
+                            d("board-vote"),
+                            vec![
+                                flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
+                                    vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
+                                    vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
+                                )).into_node(),
+                                super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
+                                    if !comment.get_clone_untracked().trim().is_empty() {
+                                        comment.set(String::new());
+                                        not_sent("stabilize-comment");
+                                    }
+                                }))),
+                            ],
+                        )
                     }),
                     objection_card(chart.clone()),
                     caption(d("history")).style(style! { padding-left: {u(0.016)}; }).into_node(),
