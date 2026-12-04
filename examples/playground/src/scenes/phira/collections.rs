@@ -11,7 +11,7 @@ use super::collection::{self, Summary, art, sheets};
 use super::data::{self, Page as ApiPage};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{avatar, card, fade_scroll, icon, notice, skeleton};
+use super::widgets::{avatar, card, fade_scroll, icon, notice, segmented, skeleton};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, tabs_view_with_header, u};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -25,10 +25,14 @@ use mue_macroquad::{
 };
 use std::rc::Rc;
 
-/// Collections per page: eight rows of three.
+/// Collections per page.
 const PER_PAGE: u64 = 24;
+/// The narrowest a card gets, and its width over its height.
 const CARD_W: f32 = 1.65 / 3.;
-const CARD_H: f32 = 0.38;
+const CARD_ASPECT: f32 = CARD_W / 0.38;
+/// What lies beside the grid: the tab column, the panel's margin, and the
+/// grid's padding, in units.
+const BESIDE: f32 = 0.3 + 0.03 + 0.02;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Order {
@@ -74,6 +78,8 @@ struct Browse {
     totals: [Signal<Option<u64>>; 3],
     /// When each tab's cards were last (re)shown, for their rise.
     shown: Signal<[f32; 3]>,
+    /// Cards in a row: as many as fit, the cards widening to fill it.
+    columns: ReadSignal<usize>,
 }
 
 impl Browse {
@@ -215,7 +221,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
     let body = super::on_art(move || {
         card()
             .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: {u(0.012)}; })
-            .style(style! { top: {u(0.022)}; })
+            .style(style! { top: {u(STACK_PEEK)}; })
             .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
             .on_activate(move || collection::open(id))
             .children((
@@ -272,27 +278,32 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
             ))
             .into_node()
     });
-    flexbox()
+    cell(browse)
         .style(style! {
-            padding: {(u(0.014),)};
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
         })
-        .width(u(CARD_W))
-        .height(u(CARD_H))
-        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(0.008).into_node(), body)))
+        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK), body)))
         .into_node()
 }
 
-fn skeleton_card() -> Node {
+/// A grid cell: a column's width, the card's shape.
+fn cell(browse: Browse) -> FlexboxBuilder {
     flexbox()
-        .style(style! { padding: {(u(0.014),)}; })
-        .width(u(CARD_W))
-        .height(u(CARD_H))
+        .style(style! { padding: {(u(0.014),)}; flex-shrink: 0; })
+        .width(browse.columns.map(|n| Size::Percent(100. / n as f32)))
+        .aspect_ratio(Some(CARD_ASPECT))
+}
+
+/// How far the stack's sheets show above a card.
+const STACK_PEEK: f32 = 0.028;
+
+fn skeleton_card(browse: Browse) -> Node {
+    cell(browse)
         .children(
             flexbox()
                 .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
-                .style(style! { margin-top: {u(0.022)}; })
+                .style(style! { margin-top: {u(STACK_PEEK)}; })
                 .radius(u(0.012))
                 .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                 .children((
@@ -387,7 +398,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
                     padding: {(u(0.01),)};
                     display: {showing_skeleton.map(|l| if l { Display::Flex } else { Display::None })};
                 })
-                .children((0..6).map(|_| skeleton_card()).collect::<Vec<_>>()),
+                .children((0..6).map(|_| skeleton_card(browse)).collect::<Vec<_>>()),
             when(is_empty, || centered(notice("layers", t("common", "list-empty")))),
             when(signed_out, || {
                 centered((
@@ -410,32 +421,39 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
         .into_node()
 }
 
+/// `build` once `page` is first on top: a segmented control placed while
+/// its page is still hidden keeps a highlight of no width.
+fn once_on_top(page: Page, build: impl FnOnce() -> Node + 'static) -> Node {
+    let s = super::shell();
+    let on_top = computed(move |_| s.stack.get_clone().last() == Some(&page));
+    let ever = signal(on_top.get_untracked());
+    watch(on_top, move |top| {
+        if top.get() {
+            ever.set(true);
+        }
+    });
+    let mut build = Some(build);
+    flexbox()
+        .style(style! { flex-direction: row; flex-shrink: 0; })
+        .children(keyed(ever, move |&on| match if on { build.take() } else { None } {
+            Some(build) => build(),
+            None => flexbox().into_node(),
+        }))
+        .into_node()
+}
+
 /// The orders and the count.
 fn header(browse: Browse) -> Node {
     let count = computed(move |_| browse.totals[browse.tab.get()].get());
-    let orders = ORDERS
-        .iter()
-        .map(|&order| {
-            let on = browse.order.map(move |o| o == order);
-            card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-                .style(style! { padding: {(u(0.018), Size::Px(0.))}; })
-                .height(u(0.055))
-                .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
-                .on_activate(move || browse.order.set(order))
-                .children(label(order.text(), 0.42).color(on.map(|on| if on { super::on_accent() } else { ink(0.78) })))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
+    let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 0.42));
     // The liked tab keeps its own order.
     let online = browse.tab.map(|tab| tab != 1);
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {u(0.008)}; padding: {(u(0.024), u(0.016), u(0.004), u(0.024))}; height: {u(0.1)}; })
+        .style(style! { gap: {u(0.008)}; padding: {(u(0.024), u(0.018), u(0.004), u(0.024))}; height: {u(0.1)}; })
         .children((
             flexbox()
                 .style(style! { flex-direction: row; transition: 200ms ease-out; })
-                .gap(u(0.008))
                 .opacity(online.map(|on| if on { 1. } else { 0.3 }))
                 .pointer_events(online.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
                 .children(orders),
@@ -446,9 +464,9 @@ fn header(browse: Browse) -> Node {
                     args.set("count", count.get().unwrap_or(0) as i64);
                     args
                 }),
-                0.4,
+                0.36,
             )
-            .color(ink(0.6))
+            .color(ink(0.55))
             .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
         ))
         .into_node()
@@ -498,6 +516,13 @@ pub fn view() -> Node {
         pages: std::array::from_fn(|_| signal(0)),
         totals: std::array::from_fn(|_| signal(None)),
         shown: signal([now(); 3]),
+        columns: {
+            let viewport = mue_macroquad::app::viewport::use_viewport();
+            computed(move |_| {
+                let v = viewport.get();
+                ((v.width / super::unit_px(v) - BESIDE) / CARD_W).floor().max(1.) as usize
+            })
+        },
     };
     let selected = browse.tab;
     watch(*selected, move |selected| browse.restart(selected.get()));

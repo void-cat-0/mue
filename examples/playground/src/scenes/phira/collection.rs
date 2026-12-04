@@ -237,20 +237,25 @@ pub fn art(info: &Summary, collection: Signal<Load<Rc<Collection>>>) -> Node {
     .into_node()
 }
 
-/// Two sheets peeking out above a cover, so it reads as a stack.
-pub fn sheets(radius: f32) -> Node {
-    let sheet = |inset: f32, top: f32, alpha: f32| {
+/// Two cards stacked behind a cover, showing `peek` units above it (the
+/// nearer one half that): solid, a step darker each, so a collection
+/// reads as several charts at a glance. Fills its parent, under the cover
+/// placed `peek` below its top.
+pub fn sheets(peek: f32) -> Node {
+    let sheet = |inset: f32, top: f32, color: Color| {
         flexbox()
-            .style(style! { position: absolute; pointer-events: none; })
+            .style(style! { position: absolute; pointer-events: none; border-radius: {u(0.012)}; })
             .style(style! { left: {u(inset)}; right: {u(inset)}; top: {u(top)}; })
-            .height(u(0.03))
-            .radius(u(radius))
-            .background(ink(alpha))
+            .height(u(0.06))
+            .background(Brush::Solid(color))
             .into_node()
     };
     flexbox()
-        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; height: 0px; pointer-events: none; })
-        .children((sheet(0.03, -0.016, 0.08), sheet(0.015, -0.008, 0.16)))
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .children((
+            sheet(peek * 1.5, 0., Color::from_rgba(52, 58, 72, 255)),
+            sheet(peek * 0.75, peek * 0.5, Color::from_rgba(84, 92, 110, 255)),
+        ))
         .into_node()
 }
 
@@ -529,11 +534,11 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
                     flexbox()
                         .style(style! { position: relative; flex-shrink: 0; })
                         .width(u(0.2))
-                        .height(u(0.2))
+                        .height(u(0.2 + 0.02))
                         .children((
-                            sheets(0.008),
+                            sheets(0.02),
                             flexbox()
-                                .style(style! { position: absolute; inset: 0px; overflow: hidden; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.5); })
+                                .style(style! { position: absolute; inset: 0px; top: {u(0.02)}; overflow: hidden; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.5); })
                                 .radius(u(0.012))
                                 .children(art(&info, collection)),
                         )),
