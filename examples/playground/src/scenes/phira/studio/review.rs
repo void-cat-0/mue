@@ -16,7 +16,7 @@ use super::super::i18n::{d, now as text_now, t};
 use super::super::widgets::{card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, stat};
 use super::super::{Page, block, bold, ink, label, on_accent, shade, u};
 use super::super::super::super::icons::ico;
-use super::{ArgValue, amber, crossfade, green, icon_line, initial, pick, pill, red, slides, solid, switcher, tf1, tf2, tf_live};
+use super::{ArgValue, amber, crossfade, green, icon_line, initial, pick, pill, red, section, slides, solid, switcher, tabs, SECTION_GAP, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -363,8 +363,7 @@ fn checks(item: &Item) -> Node {
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 200ms ease-out; })
                 .style(style! { gap: {u(0.014)}; padding: {(u(0.014), u(0.016))}; })
-                .background(solid(color, 0.1))
-                .outline(Size::Px(1.), solid(color, 0.25), Size::Px(-1.))
+                .background(solid(color, 0.12))
                 .opacity(is_ignored.map(|on| if on { 0.5 } else { 1. }))
                 .children((
                     level_icon(f.level, 0.03),
@@ -534,7 +533,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
         .style(style! { flex-direction: column; width: 100%; })
         .gap(u(0.016))
         .children((
-            switcher(choice, vec![t("song", "review-approve"), t("song", "review-deny")], 0.17, 0.4),
+            switcher(choice, vec![t("song", "review-approve"), t("song", "review-deny")], 0.42),
             templates,
             flexbox()
                 .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
@@ -594,21 +593,17 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
         .into_node();
     let sections: Vec<Node> = vec![
         header,
-        caption(d("checks")).into_node(),
-        checks(&item),
-        caption(d("checklist")).into_node(),
-        checklist(&item),
-        caption(d("review-votes")).into_node(),
-        votes(&item),
-        caption(d("decision")).into_node(),
-        flexbox().style(style! { position: relative; width: 100%; flex-shrink: 0; }).children(decision_flow(&item, cast_count)).into_node(),
+        section(caption(d("checks")), checks(&item)),
+        section(caption(d("checklist")), checklist(&item)),
+        section(caption(d("review-votes")), votes(&item)),
+        section(caption(d("decision")), flexbox().style(style! { position: relative; width: 100%; flex-shrink: 0; }).children(decision_flow(&item, cast_count))),
     ];
     fade_scroll()
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {u(0.02)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
+                .style(style! { gap: {u(SECTION_GAP)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; })
                 .children(sections),
         )
         .into_node()
@@ -780,12 +775,15 @@ pub fn view() -> Node {
                     .style(style! { position: absolute; })
                     .style(style! { left: {u(0.06)}; top: {u(0.16)}; bottom: {u(0.03)}; width: {u(0.78)}; padding: {(u(0.02), u(0.016))}; gap: {u(0.016)}; })
                     .children((
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                            .gap(u(0.012))
-                            .children((caption(d("sample-queue")).style(style! { flex: 1; }), sort_menu(sort))),
-                        stats,
-                        switcher(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit"), d("kind-stable")], 0.13, 0.36),
+                        // Aligned with the rows' content below.
+                        flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: {u(0.02)}; padding: {(Size::Px(0.), u(0.012))}; }).children((
+                            flexbox()
+                                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+                                .gap(u(0.012))
+                                .children((caption(d("sample-queue")).style(style! { flex: 1; }), sort_menu(sort))),
+                            stats,
+                            tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit"), d("kind-stable")]),
+                        )),
                         fade_scroll()
                             .style(style! { flex: 1; min-height: 0px; width: 100%; })
                             .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),

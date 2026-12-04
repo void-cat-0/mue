@@ -30,6 +30,7 @@ use mue_core::prelude::*;
 use mue_i18n::FluentArgs;
 use mue_macroquad::{
     input::hit_test::PointerEvents,
+    node::NodeHandle,
     paint::{color::Color, shader::Brush},
     style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
 };
@@ -150,7 +151,6 @@ pub(super) fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled
         .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
         .height(u(0.055))
         .background(ink(0.08))
-        .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
         .opacity(enabled.map(|on| if on { 1. } else { 0.4 }))
         .on_activate(move || {
             if on.get_untracked() {
@@ -174,58 +174,144 @@ pub(super) fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, ac
         .into_node()
 }
 
-/// A choice among `labels`, each `width` units wide: a white pill slides to
-/// the chosen one (0.3 s), clipping a dark copy of the labels as Phira's
-/// tabs do, so the chosen label reads dark on white throughout.
-pub(super) fn switcher(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, width: f32, size: f32) -> Node {
-    let height = size * 0.11;
-    let pad = 0.004;
-    let x = Anim::new(selected.get_untracked() as f32);
-    watch(*selected, move |selected| {
-        let to = selected.get() as f32;
-        x.go(to, 0.3);
-    });
-    let cell = move |name: Prop<Rc<str>>, color: Brush| {
-        flexbox()
-            .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
-            .width(u(width))
-            .height(u(height))
-            .children(label(name, size).color(color))
-            .into_node()
+/// A bar or highlight that follows the chosen one of `handles` (laid out
+/// in `row`): it slides there in 0.3 s when the choice changes, and jumps
+/// when the layout moves them (the first layout, a new window size). The
+/// position and width, in pixels from the row's left, and an update to run
+/// every frame.
+fn follower(row: NodeHandle, handles: Rc<[NodeHandle]>, selected: Signal<usize>) -> (Anim, Anim, impl Fn(&f32) + 'static, impl Fn(usize) -> Option<(f32, f32)> + Clone + 'static) {
+    let x = Anim::new(0.);
+    let w = Anim::new(0.);
+    let place = move |k: usize| -> Option<(f32, f32)> {
+        let (r, b) = (row.rect()?, handles.get(k)?.rect()?);
+        // Not laid out yet.
+        (b.w > 0.5).then_some((b.x - r.x, b.w))
     };
+    let target = Rc::new(Cell::new(None::<(f32, f32)>));
+    {
+        let (place, target) = (place.clone(), target.clone());
+        watch(*selected, move |selected| {
+            let Some(to) = place(selected.get()) else { return };
+            let time = if target.get().is_some() { 0.3 } else { 0. };
+            x.go(to.0, time);
+            w.go(to.1, time);
+            target.set(Some(to));
+        });
+    }
+    let update = {
+        let place = place.clone();
+        move |_: &f32| {
+            let Some(to) = place(selected.get_untracked()) else { return };
+            if target.get().is_none_or(|(tx, tw)| (tx - to.0).abs() > 0.5 || (tw - to.1).abs() > 0.5) {
+                x.go(to.0, 0.);
+                w.go(to.1, 0.);
+                target.set(Some(to));
+            }
+        }
+    };
+    (x, w, update, place)
+}
+
+/// How much of the span `(px, pw)` the span `(hx, hw)` covers, 0 to 1.
+fn coverage((px, pw): (f32, f32), hx: f32, hw: f32) -> f32 {
+    ((px + pw).min(hx + hw) - px.max(hx)).max(0.) / pw.max(1.)
+}
+
+/// A choice among `labels`: a compact pill sized to its labels, the white
+/// highlight sliding to the chosen one and each label darkening as the
+/// highlight covers it.
+pub(super) fn switcher(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, size: f32) -> Node {
+    let row = NodeHandle::new();
+    let handles: Rc<[NodeHandle]> = labels.iter().map(|_| NodeHandle::new()).collect();
+    let (x, w, update, place) = follower(row, handles.clone(), selected);
     let cells = labels
-        .iter()
+        .into_iter()
         .enumerate()
-        .map(|(index, name)| {
-            card()
-                .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
-                .width(u(width))
-                .height(u(height))
-                .on_activate(move || selected.set(index))
-                .children(label(name.clone(), size).color(ink(0.8)))
+        .map(|(k, name)| {
+            let place = place.clone();
+            let covered = computed(move |_| {
+                let (hx, hw) = (x.get(), w.get());
+                place(k).map_or(if selected.get() == k { 1. } else { 0. }, |p| coverage(p, hx, hw))
+            });
+            let tint = covered.map(|c| {
+                let (a, b) = (on_accent(), ink(0.8));
+                match (a, b) {
+                    (Brush::Solid(a), Brush::Solid(b)) => {
+                        let mix = |p: f32, q: f32| q + (p - q) * c;
+                        Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)))
+                    }
+                    (a, b) => if c > 0.5 { a } else { b },
+                }
+            });
+            super::widgets::card()
+                .node_handle(handles[k])
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                .style(style! { padding: {(u(size * 0.045), Size::Px(0.))}; })
+                .height(u(size * 0.11))
+                .on_activate(move || selected.set(k))
+                .children(label(name, size).color(tint))
                 .into_node()
         })
         .collect::<Vec<_>>();
-    let left = computed(move |_| x.get() * width);
-    let pill = flexbox()
-        .style(style! { position: absolute; overflow: hidden; border-radius: 999px; pointer-events: none; })
-        .style(style! { box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.35); })
-        .inset_top(u(pad))
-        .inset_left(left.map(move |l| u(pad + l)))
-        .width(u(width))
-        .height(u(height))
-        .background(ink(1.))
-        .children(
-            flexbox()
-                .style(style! { position: absolute; top: 0px; flex-direction: row; })
-                .inset_left(left.map(|l| u(-l)))
-                .children(labels.iter().map(|name| cell(name.clone(), on_accent())).collect::<Vec<_>>()),
-        );
     flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; border-radius: 999px; position: relative; })
-        .style(style! { padding: {(u(pad),)}; })
-        .background(shade(0.4))
-        .children((flexbox().style(style! { flex-direction: row; }).children(cells), pill))
+        .node_handle(row)
+        .style(style! { position: relative; flex-direction: row; flex-shrink: 0; align-self: flex-start; border-radius: 999px; })
+        .style(style! { padding: {(u(0.004),)}; gap: {u(0.004)}; })
+        .background(ink(0.07))
+        .on_update(update)
+        .children((
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
+                .style(style! { top: {u(0.004)}; bottom: {u(0.004)}; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.3); })
+                .background(ink(1.))
+                .opacity(computed(move |_| if w.get() > 0. { 1. } else { 0. }))
+                .inset_left(computed(move |_| Size::Px(x.get())))
+                .width(computed(move |_| Size::Px(w.get()))),
+            cells,
+        ))
+        .into_node()
+}
+
+/// Text tabs over what they switch: the chosen label in full ink, the others
+/// muted, and a short bar under the chosen one that slides (and stretches)
+/// to the next as the choice changes. The first label starts at the left
+/// edge, aligned with the content below.
+pub(super) fn tabs(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>) -> Node {
+    let row = NodeHandle::new();
+    let handles: Rc<[NodeHandle]> = labels.iter().map(|_| NodeHandle::new()).collect();
+    let (x, w, update, place) = follower(row, handles.clone(), selected);
+    let cells = labels
+        .into_iter()
+        .enumerate()
+        .map(|(k, name)| {
+            let place = place.clone();
+            let covered = computed(move |_| {
+                let (hx, hw) = (x.get(), w.get());
+                place(k).map_or(if selected.get() == k { 1. } else { 0. }, |p| coverage(p, hx, hw))
+            });
+            super::widgets::card()
+                .node_handle(handles[k])
+                .style(style! { align-items: center; flex-shrink: 0; border-radius: {u(0.008)}; })
+                .style(style! { padding: {(Size::Px(0.), u(0.01))}; })
+                .on_activate(move || selected.set(k))
+                .children(bold(name, 0.42).opacity(covered.map(|c| 0.45 + 0.55 * c)))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    flexbox()
+        .node_handle(row)
+        .style(style! { position: relative; flex-direction: row; align-items: center; flex-shrink: 0; })
+        .gap(u(0.032))
+        .on_update(update)
+        .children((
+            cells,
+            flexbox()
+                .style(style! { position: absolute; bottom: 0px; border-radius: 999px; pointer-events: none; })
+                .height(u(0.005))
+                .background(ink(1.))
+                .inset_left(computed(move |_| Size::Px(x.get())))
+                .width(computed(move |_| Size::Px(w.get()))),
+        ))
         .into_node()
 }
 
@@ -955,7 +1041,6 @@ fn callout(name: &'static str, color: Color, title: Prop<Rc<str>>, body: Node) -
         .style(style! { flex-direction: row; align-items: flex-start; flex-shrink: 0; border-radius: {u(0.012)}; })
         .style(style! { gap: {u(0.014)}; padding: {(u(0.016), u(0.018))}; })
         .background(solid(color, 0.12))
-        .outline(Size::Px(1.), solid(color, 0.3), Size::Px(-1.))
         .children((
             icon(name, 0.03, solid(color, 1.)),
             flexbox()
@@ -965,6 +1050,19 @@ fn callout(name: &'static str, color: Color, title: Prop<Rc<str>>, body: Node) -
         ))
         .into_node()
 }
+
+/// A part of a detail pane: its caption (or tabs) over its content, closer
+/// to each other than to the parts around them.
+pub(super) fn section(head: impl IntoNode, content: impl IntoNode) -> Node {
+    flexbox()
+        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
+        .gap(u(0.012))
+        .children((head.into_node(), content.into_node()))
+        .into_node()
+}
+
+/// The gap between the parts of a detail pane.
+pub(super) const SECTION_GAP: f32 = 0.032;
 
 fn detail(entry: Entry, actions: Actions) -> Node {
     entry.fetch_versions();
@@ -994,7 +1092,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 super::song::open(open_chart.clone(), rect);
             }
         })
-        .height(u(0.24))
+        .height(u(0.22))
         .children((
             cover(&chart, true),
             flexbox().style(style! { position: absolute; inset: 0px; background: {shade(0.45)}; }),
@@ -1044,7 +1142,6 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
                 .height(u(0.055))
                 .background(ink(0.08))
-                .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
                 .on_activate(move || {
                     hide_entry.hidden.update(|h| *h = !*h);
                     let not_sent = super::i18n::now("demo", "not-sent");
@@ -1099,23 +1196,25 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         let entry = entry.clone();
         slides(tab, 2, true, move |i| if i == 0 { history(&entry, votes) } else { versions(&entry) })
     };
+    // The cover with its numbers and actions under it, as one part.
+    let top = flexbox()
+        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
+        .gap(u(0.016))
+        .children((header, stats, buttons.into_node()))
+        .into_node();
     let sections: Vec<Node> = vec![
-        header,
-        stats,
-        buttons.into_node(),
+        top,
         rejection.into_node(),
         coauthor_box.into_node(),
-        caption(d("progress")).into_node(),
-        ladder(&entry, tally),
-        switcher(tab, vec![d("history"), d("versions")], 0.17, 0.38),
-        pages,
+        section(caption(d("progress")), ladder(&entry, tally)),
+        section(tabs(tab, vec![d("history"), d("versions")]), pages),
     ];
     fade_scroll()
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {u(0.022)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.03), Size::Px(0.))}; })
+                .style(style! { gap: {u(SECTION_GAP)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.03), Size::Px(0.))}; })
                 .children(sections),
         )
         .into_node()
@@ -1256,9 +1355,11 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
                     .style(style! { position: absolute; })
                     .style(style! { left: {u(0.06)}; top: {u(0.16)}; bottom: {u(0.03)}; width: {u(0.78)}; padding: {(u(0.02), u(0.016))}; gap: {u(0.016)}; })
                     .children((
-                        header,
-                        overview,
-                        switcher(filter, vec![d("filter-all"), d("state-in-review"), d("state-published")], 0.16, 0.36),
+                        // Aligned with the rows' content below.
+                        flexbox()
+                            .style(style! { flex-direction: column; flex-shrink: 0; })
+                            .style(style! { gap: {u(0.02)}; padding: {(Size::Px(0.), u(0.012))}; })
+                            .children((header, overview, tabs(filter, vec![d("filter-all"), d("state-in-review"), d("state-published")]))),
                         fade_scroll()
                             .style(style! { flex: 1; min-height: 0px; width: 100%; })
                             .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
@@ -1328,7 +1429,7 @@ pub fn view() -> Node {
                     .style(style! { position: absolute; flex-direction: row; align-items: center; })
                     .style(style! { right: {u(0.06)}; top: {u(0.048)}; })
                     .height(u(0.08))
-                    .children(switcher(role, vec![d("studio-mapper"), d("studio-reviewer")], 0.17, 0.42)),
+                    .children(switcher(role, vec![d("studio-mapper"), d("studio-reviewer")], 0.42)),
             ),
         ))
         .into_node()

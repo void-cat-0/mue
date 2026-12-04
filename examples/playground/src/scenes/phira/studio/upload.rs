@@ -172,8 +172,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     let file_card = super::super::widgets::card()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
         .style(style! { gap: {u(0.016)}; padding: {(u(0.018), u(0.02))}; })
-        .background(file.map(|f| if f.is_some() { ink(0.1) } else { ink(0.04) }))
-        .outline(Size::Px(1.), file.map(|f| if f.is_some() { ink(0.2) } else { ink(0.14) }), Size::Px(-1.))
+        .background(file.map(|f| if f.is_some() { ink(0.12) } else { ink(0.06) }))
         .on_activate(move || {
             // A new chart's info comes from its file, as in the client.
             if is_new {
