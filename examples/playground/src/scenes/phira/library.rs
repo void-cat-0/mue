@@ -344,13 +344,19 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
     let pick = (tab == 0).then_some(library);
     let id = chart.id;
     let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
-    let shrink = super::Anim::new(1.);
-    watch(picked, move |p| shrink.go(if p.get() { 0.95 } else { 1. }, 0.2));
-    let scale = computed(move |_| shrink.get());
+    // A picked card shrinks the slightest bit, its corners rounding off
+    // with its edge (see pick_mark).
+    let shrink = super::Anim::new(0.);
+    watch(picked, move |p| shrink.go(if p.get() { 1. } else { 0. }, 0.22));
+    let f = computed(move |_| shrink.get());
     frame(
         flexbox()
-            .style(style! { width: 100%; height: 100%; })
-            .transform_list(scale.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
+            .style(style! { width: 100%; height: 100%; overflow: hidden; })
+            .style(style! { border-radius: {f.map(|f| u(0.008 + 0.01 * f))}; })
+            .transform_list(f.map(|f| {
+                let s = 1. - 0.02 * f;
+                Transform(vec![TransformOp::Scale(s, s)])
+            }))
             .children(super::on_art(move || chart_tile_body(chart, library.show, pick))),
         motion,
     )
@@ -472,31 +478,31 @@ fn frame(content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> No
         .into_node()
 }
 
-/// While picking: every card dims a little and shows a ring; a picked
-/// card lights up again with a blue edge and a filled check. Both ease.
+/// While picking: every card dims a little and shows a thin ring; a
+/// picked card lights up again, its white edge thickens as its corners
+/// round off, and the ring fills with a check. All of it eases.
 fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
     let on = super::Anim::new(0.);
     let full = super::Anim::new(0.);
     watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.22));
-    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.18));
+    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.22));
     let shown = computed(move |_| on.get());
     let fill = computed(move |_| full.get());
-    let blue = Color::from_rgba(0x5C, 0x7C, 0xFA, 255);
     flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: none; border-radius: {u(0.008)}; })
-        .outline(fill.map(|f| Size::Px(2. * f)), Brush::Solid(blue), Size::Px(-2.))
-        .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.38 * (1. - f)))))
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .style(style! { border-radius: {fill.map(|f| u(0.008 + 0.01 * f))}; })
+        .outline(fill.map(|f| Size::Px(2.5 * f)), paper(0.95), Size::Px(-1.))
+        .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
         .opacity(shown)
         .children(
             flexbox()
                 .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
                 .style(style! { left: {u(0.014)}; top: {u(0.01)}; })
-                .width(u(0.04))
-                .height(u(0.04))
-                .background(fill.map(move |f| Brush::Solid(Color { a: f, ..blue })))
-                .outline(fill.map(|f| Size::Px(1.5 * (1. - f) + 0.01)), paper(0.85), Size::Px(-1.5))
-                .box_shadow(mue_macroquad::BoxShadows::elevation(4.))
-                .children(icon("check", 0.022, fill.map(|f| paper(f)))),
+                .width(u(0.038))
+                .height(u(0.038))
+                .background(fill.map(|f| paper(0.95 * f)))
+                .outline(Size::Px(1.), paper(0.8), Size::Px(-1.))
+                .children(icon("check", 0.02, fill.map(|f| Brush::Solid(Color::new(0.16, 0.17, 0.2, f))))),
         )
         .into_node()
 }
