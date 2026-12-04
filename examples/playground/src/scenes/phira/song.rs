@@ -1359,7 +1359,8 @@ fn fact(name: Prop<Rc<str>>, value: impl IntoNode + 'static) -> Node {
 fn info_card(title: Prop<Rc<str>>, content: Vec<Node>) -> Node {
     panel()
         .style(style! { flex-shrink: 0; })
-        .style(style! { padding: {(u(0.022), u(0.02))}; gap: {u(0.008)}; })
+        // Its text 0.016 in, in line with the panel's heading.
+        .style(style! { padding-left: {u(0.016)}; padding-right: {u(0.016)}; padding-top: {u(0.02)}; padding-bottom: {u(0.02)}; gap: {u(0.008)}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
         .children({
             let mut children = vec![caption(title).style(style! { margin-bottom: {u(0.006)}; }).into_node()];
@@ -1633,7 +1634,7 @@ fn review_panel(chart: Rc<Chart>) -> Node {
         (t("common", "chart-ranked"), chart.state == State::Ranked),
     ];
     let progress_row = flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; padding-left: {u(0.016)}; padding-right: {u(0.016)}; })
         .gap(u(0.012))
         .children(
             steps
@@ -1723,6 +1724,9 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                 .children((
                     heading(d("review"), flexbox().into_node()),
                     progress_row,
+                    // Review actions only until the chart is published;
+                    // after that, objections (see objection_card).
+                    when(chart.state == State::Unreviewed, move || {
                     info_card(
                         d("review-actions"),
                         vec![
@@ -1745,10 +1749,11 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                                 not_sent("stabilize-comment");
                             }),
                         ],
-                    ),
+                    )
+                    }),
                     objection_card(chart.clone()),
-                    caption(d("history")).into_node(),
-                    history,
+                    caption(d("history")).style(style! { padding-left: {u(0.016)}; }).into_node(),
+                    flexbox().style(style! { flex-direction: column; padding-left: {u(0.016)}; padding-right: {u(0.016)}; }).children(history).into_node(),
                 )),
         )
         .into_node()
@@ -1759,7 +1764,7 @@ fn review_panel(chart: Rc<Chart>) -> Node {
 /// the chart goes to a final review once objections lead by two. Charts
 /// tagged Legacy are exempt. Nothing is sent: the votes stay here.
 fn objection_card(chart: Rc<Chart>) -> Node {
-    if !matches!(chart.state, State::Ranked | State::Special) {
+    if chart.state == State::Unreviewed {
         return flexbox().into_node();
     }
     let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
