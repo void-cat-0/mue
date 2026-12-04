@@ -415,7 +415,7 @@ pub fn page() -> Node {
                     "Undo after an IME commit removes the whole word",
                     "Emoji and CJK insert and delete as whole characters",
                     "Phones open the matching keyboard",
-                    "The keyboard action key submits",
+                    "Enter or the keyboard action key submits (see the event log); on the Text field (Next) it moves on to the next field",
                     "A focused field scrolls above the soft keyboard",
                     "Password shows no suggestions or plain text",
                     "Caret, selection, and placeholder colors apply; the empty multiline field is three lines tall",
