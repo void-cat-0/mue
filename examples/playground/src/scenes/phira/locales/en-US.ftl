@@ -28,6 +28,7 @@ pick-tags = Add tags
 pick-tags-apply = Add to charts
 pick-collection = Add to collection
 pick-delete-title = Delete from this device
+pick-delete-short = Delete
 pick-delete-note = Removes them from this device
 pick-delete = Delete { $count ->
     [one] 1 chart

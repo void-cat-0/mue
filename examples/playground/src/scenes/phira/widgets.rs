@@ -635,7 +635,6 @@ pub fn modal(
                         bold(title.clone(), 0.72).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
                         icon_button("close", 0.064, move || close()),
                     )),
-                flexbox().style(style! { width: 100%; flex-shrink: 0; }).height(Size::Px(1.)).background(ink(0.08)),
                 // The body scrolls when the dialog would not fit (a short
                 // screen, the keyboard open): the buttons at its end stay
                 // reachable.
@@ -712,6 +711,22 @@ pub fn field_with(
         .background(shade(0.35))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
         .children(entry)
+        .into_node()
+}
+
+/// A destructive action's pill: red, with a warning icon, so it never
+/// reads as the usual white main action.
+pub fn danger(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> Node {
+    let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
+    card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
+        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
+        .height(u(0.085))
+        .background(Brush::Solid(red))
+        .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+        .ripple_color(paper(1.))
+        .on_activate(action)
+        .children((icon("close", 0.026, paper(1.)), bold(text, 0.5).color(paper(1.))))
         .into_node()
 }
 

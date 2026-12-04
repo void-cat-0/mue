@@ -491,7 +491,7 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
         .style(style! { border-radius: {fill.map(|f| u(0.008 + 0.01 * f))}; })
-        .outline(fill.map(|f| Size::Px(2.5 * f)), paper(0.95), Size::Px(-1.))
+        .outline(fill.map(|f| Size::Px(3.5 * f)), paper(0.95), Size::Px(-1.))
         .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
         .opacity(shown)
         .children(
@@ -699,7 +699,7 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
                 super::note_done(format!("{} · {n}", super::i18n::now("respack", "export")));
                 library.picked.set(Vec::new());
             }))),
-            stagger(5, button("close", t("common", "delete"), Some(red), Box::new(move || actions.delete.set(true)))),
+            stagger(5, button("close", d("pick-delete-short"), Some(red), Box::new(move || actions.delete.set(true)))),
         ))
         .into_node()
 }
@@ -772,7 +772,7 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
             .into_node()
     });
     let count = computed(move |_| library.picked.get_clone().len() as i64);
-    let delete_dialog = super::widgets::modal(*actions.delete, 0.8, "close", d("pick-delete-title"), move || actions.delete.set(false), move || {
+    let delete_dialog = super::widgets::modal(*actions.delete, 0.8, "alert", d("pick-delete-title"), move || actions.delete.set(false), move || {
         flexbox()
             .style(style! { flex-direction: column; })
             .gap(u(0.024))
@@ -781,14 +781,12 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                     .style(style! { flex-direction: row; align-items: center; })
                     .gap(u(0.012))
                     .children((glyph(&super::icons().warn, 0.03, ink(0.7)), label(d("pick-delete-note"), 0.44).color(ink(0.75)))),
-                super::widgets::primary(
+                super::widgets::danger(
                     tf("demo", "pick-delete", move || {
                         let mut args = mue_i18n::FluentArgs::new();
                         args.set("count", count.get());
                         args
                     }),
-                    computed(|_| true),
-                    computed(|_| false),
                     move || {
                         let picked = library.picked.get_clone_untracked();
                         library.removed.update(|removed| removed.extend(picked));

@@ -25,6 +25,7 @@ pick-tags = 添加标签
 pick-tags-apply = 添加到谱面
 pick-collection = 加入合集
 pick-delete-title = 从本设备删除
+pick-delete-short = 删除
 pick-delete-note = 将从本设备移除
 pick-delete = 删除 { $count } 张谱面
 ldb-global = 全球
