@@ -1,6 +1,6 @@
-//! First-run tips: the first time a page opens, a spotlight walks through
-//! a few of its parts, each with a short card. Settings can show every
-//! tip again, as if each page were opened for the first time.
+//! Tips: once Settings asks for them, the next time each page opens a
+//! spotlight walks through a few of its parts, each with a short card, as
+//! on a first visit. They do not show by themselves.
 //!
 //! Pages mark what a tip points at with [`spot`], a node handle kept by
 //! name; a tip whose part is not on screen is skipped.
@@ -23,6 +23,9 @@ struct Tip {
     title: &'static str,
     lines: &'static [(&'static str, &'static str)],
 }
+
+/// Every tour.
+const ALL: [&str; 4] = ["home", "library", "song", "profile"];
 
 /// The tips of each tour.
 fn tips(tour: &str) -> &'static [Tip] {
@@ -49,8 +52,9 @@ fn tips(tour: &str) -> &'static [Tip] {
 
 mue::core::local! {
     static SPOTS: RefCell<HashMap<&'static str, NodeHandle>> = RefCell::default();
-    /// Tours already shown.
-    static SEEN: Signal<Vec<&'static str>> = Scope::null().run(|| signal(Vec::new()));
+    /// Tours already shown, or not to show: all of them until Settings
+    /// asks for the tips again.
+    static SEEN: Signal<Vec<&'static str>> = Scope::null().run(|| signal(ALL.to_vec()));
     /// The tour showing and its tip, and when it last changed.
     static ACTIVE: Signal<Option<(&'static str, usize)>> = Scope::null().run(|| signal(None));
     static CHANGED: Signal<f32> = Scope::null().run(|| signal(-10.));
