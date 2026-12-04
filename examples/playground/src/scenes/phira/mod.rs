@@ -42,6 +42,7 @@ mod settings;
 mod song;
 mod studio;
 mod theme;
+mod tour;
 mod uml;
 mod widgets;
 
@@ -957,6 +958,7 @@ impl Scene for PhiraScene {
         self.time += ctx.frame.dt;
         tick(self.time);
         net::pump();
+        tour::pump();
         apply_requests(ctx);
         Ok(())
     }
@@ -1256,6 +1258,7 @@ fn screens() -> Node {
             event::page_view(),
             report::view(),
             login::view(),
+            tour::view(),
         ))
         .into_node()
 }

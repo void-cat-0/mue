@@ -114,7 +114,7 @@ fn play_card() -> Node {
     let anchor_x = Anim::new(0.);
     let anchor_y = Anim::new(0.);
     let anchor = computed(move |_| (anchor_x.get(), anchor_y.get()));
-    let handle = NodeHandle::new();
+    let handle = super::tour::spot("home.play");
     let state: Board = signal((0usize, None::<usize>, -10_f32, false));
     let rect = (0., -0.33, 0.83, 0.45);
     let surface = card()
@@ -213,6 +213,14 @@ fn tiles() -> Node {
             tile_card((0.29, 0.4, 0.27, 0.23), super::i18n::d("collections"), icon("layers", 0.14, tile_ink()), move || s.push(Page::Collections)),
             tile_card((0.58, 0.4, 0.25, 0.105), super::i18n::t("home", "respack"), icon("folder", 0.1, tile_ink()), move || s.push(Page::Respack)),
             tile_card((0.58, 0.525, 0.25, 0.105), super::i18n::d("studio"), icon("pencil", 0.1, tile_ink()), move || s.push(Page::Studio)),
+            // What the tip about the tiles points at: the row of them.
+            flexbox()
+                .node_handle(super::tour::spot("home.tiles"))
+                .style(style! { position: absolute; pointer-events: none; })
+                .inset_left(u(0.))
+                .inset_top(u(0.4))
+                .width(u(0.83))
+                .height(u(0.23)),
         ),
     )
     .into_node()
@@ -250,6 +258,7 @@ fn user() -> Node {
     let me = data::store().me;
     // The same tile, height, and corners as the buttons beside it.
     let pill = card()
+        .node_handle(super::tour::spot("home.player"))
         .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; background: {tile()}; box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7); })
         .style(style! { padding-left: {u(0.02)}; padding-right: {u(0.009)}; })
         .height(u(0.075))
@@ -309,6 +318,7 @@ fn recent() -> Node {
             let open_chart = chart.clone();
             let shown = super::song::card_opacity(chart.id);
             card()
+                .node_handle(super::tour::spot("home.continue"))
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
                 .style(style! { gap: {u(0.024)}; padding: {(u(0.016), u(0.016), u(0.016), u(0.016))}; border-radius: {u(0.012)}; })
                 .width(u(0.74))

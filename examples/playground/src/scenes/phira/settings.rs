@@ -159,6 +159,10 @@ fn general() -> Node {
         heading(d("account-label")),
         account_row(),
         heading(d("interface")),
+        row(d("tips-again"), None, action("refresh", d("tips-again-button"), || {
+            super::tour::reset();
+            super::note_done(super::i18n::now("demo", "tips-again-done"));
+        })),
         row(s("item-lang"), None, language()),
         row(d("theme"), None, theme_choice()),
         row(s("item-prefer-reduced-motion"), Some(s("item-prefer-reduced-motion-sub")), toggle(false)),

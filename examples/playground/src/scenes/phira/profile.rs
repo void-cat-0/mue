@@ -300,6 +300,7 @@ fn figures(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
         move |_| Rc::<str>::from((base + i64::from(data::follows(&user))).to_string())
     });
     flexbox()
+        .node_handle(super::tour::spot("profile.rks"))
         .style(style! { position: absolute; flex-direction: row; })
         .style(style! { left: {u(0.06)}; right: {u(0.06)}; top: {u(0.41)}; height: {u(0.115)}; gap: {u(0.016)}; })
         .children((

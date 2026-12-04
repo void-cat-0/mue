@@ -850,7 +850,7 @@ fn grid(library: Library, tab: usize) -> Node {
             .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
             .children((
                 flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
-                    fade_scroll().style(style! { position: absolute; inset: 0px; }).children(local_cards(library, list)),
+                    fade_scroll().node_handle(super::tour::spot("library.grid")).style(style! { position: absolute; inset: 0px; }).children(local_cards(library, list)),
                     when(is_empty, move || empty(library)),
                 )),
             ))
@@ -1086,6 +1086,7 @@ fn toolbar(library: Library) -> Node {
     let open = library.panel_open;
     let active = computed(move |_| library.active());
     flexbox()
+        .node_handle(super::tour::spot("library.tools"))
         .style(style! { position: absolute; flex-direction: row; })
         .style(style! { right: {u(0.03)}; top: {u(0.035)}; gap: {u(0.02)}; })
         .on_update(move |_: &f32| {

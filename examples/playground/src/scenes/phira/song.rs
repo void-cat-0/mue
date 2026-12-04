@@ -395,7 +395,7 @@ fn panel_tabs() -> Node {
         (d("info"), Side::Info, Some(set.info.clone())),
         (t("song", "mods"), Side::Mods, Some(set.r#mod.clone())),
     ];
-    let row = NodeHandle::new();
+    let row = super::tour::spot("song.tabs");
     let handles = [NodeHandle::new(), NodeHandle::new(), NodeHandle::new()];
     let x = Anim::new(0.);
     let w = Anim::new(0.);
@@ -652,6 +652,7 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
                 .style(style! { gap: {u(0.03)}; })
                 .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()))),
             flexbox()
+                .node_handle(super::tour::spot("song.tools"))
                 .style(style! { flex-direction: row; align-items: center; })
                 .style(style! { gap: {u(0.012)}; margin-top: {u(0.008)}; })
                 .children(actions),
@@ -790,7 +791,7 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let tagged = Anim::new(if unranked.get_untracked() { 1. } else { 0. });
     watch(unranked, move |on| tagged.go(if on.get() { 1. } else { 0. }, 0.28));
     let tag_p = computed(move |_| tagged.get());
-    let play_handle = NodeHandle::new();
+    let play_handle = super::tour::spot("song.play");
     let has_best = best.map(|b| b.is_some());
     let play = card()
         .node_handle(play_handle)
