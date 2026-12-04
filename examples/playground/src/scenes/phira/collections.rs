@@ -6,12 +6,13 @@
 //! Collections come from the Phira API (`/collection`, sorted by likes,
 //! creation, update, or name, and searched by name); each card then loads
 //! its collection for the chart count and, without a cover, the covers of
-//! its first charts. Likes stay on this device.
+//! its first charts. Likes stay on this device. Mine starts with a card
+//! that makes a collection, then yours (stand-ins while signed out).
 use super::collection::{self, Summary, art, sheets};
 use super::data::{self, Page as ApiPage};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{avatar, card, fade_scroll, icon, notice, segmented, skeleton};
+use super::widgets::{card, fade_scroll, icon, notice, segmented, skeleton};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, tabs_view_with_header, u};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -21,7 +22,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+    style::{Size, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::rc::Rc;
 
@@ -80,6 +81,8 @@ struct Browse {
     shown: Signal<[f32; 3]>,
     /// Cards in a row: as many as fit, the cards widening to fill it.
     columns: ReadSignal<usize>,
+    /// Your collections kept here, beside those the API counts.
+    mine_extra: Signal<u64>,
 }
 
 impl Browse {
@@ -217,8 +220,14 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
     let owner = summary.owner;
     let loaded = collection::detail(id);
     let count = loaded.map(|c| c.ready().map(|c| c.charts.len()));
-    let user = data::user(owner);
-    let body = super::on_art(move || {
+    // The card follows edits made here.
+    let info = {
+        let summary = summary.clone();
+        computed(move |_| loaded.get_clone().ready().map_or_else(|| summary.clone(), |c| c.info.clone()))
+    };
+    let face = move |summary: &Rc<Summary>| {
+        let summary = summary.clone();
+        super::on_art(move || {
         card()
             .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: {u(0.012)}; })
             .style(style! { top: {u(STACK_PEEK)}; })
@@ -246,6 +255,11 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                             icon("layers", 0.02, paper(0.9)),
                             super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 0.36),
                         ))),
+                        if summary.public {
+                            flexbox().into_node()
+                        } else {
+                            flexbox().style(style! { margin-left: {u(0.008)}; }).children(pill(icon("lock", 0.02, paper(0.9)))).into_node()
+                        },
                         flexbox().style(style! { flex: 1; }),
                         pill({
                             let summary = summary.clone();
@@ -268,8 +282,8 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                     .children((
                         bold(summary.name.as_str(), 0.6).style(style! { text-overflow: ellipsis; }),
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
-                            keyed(user.map(|u| u.ready().and_then(|u| u.avatar.clone())), |picture| avatar(picture.as_deref().map(Rc::from), 0.014)),
-                            super::widgets::player_name(owner, 0.36).color(paper(0.75)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
+                            collection::owner_avatar(owner, 0.014),
+                            collection::owner_name(owner, 0.36).color(paper(0.75)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
                             flexbox().style(style! { flex: 1; }),
                             icon("clock", 0.02, paper(0.5)),
                             label(data::ago(&summary.updated), 0.36).color(paper(0.6)),
@@ -277,13 +291,14 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                     )),
             ))
             .into_node()
-    });
+        })
+    };
     cell(browse)
         .style(style! {
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
         })
-        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK), body)))
+        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK), keyed(info, face))))
         .into_node()
 }
 
@@ -320,9 +335,10 @@ fn skeleton_card(browse: Browse) -> Node {
         .into_node()
 }
 
-fn cards(browse: Browse, tab: usize, list: ReadSignal<Rc<[Rc<Summary>]>>) -> ChildrenPlan {
+/// The cards of `list`, rising after `skip` cells before them.
+fn cards(browse: Browse, tab: usize, list: ReadSignal<Rc<[Rc<Summary>]>>, skip: usize) -> ChildrenPlan {
     map_keyed(
-        list.map(|list| list.iter().cloned().enumerate().collect::<Rc<[(usize, Rc<Summary>)]>>()),
+        list.map(move |list| list.iter().cloned().enumerate().map(|(k, s)| (k + skip, s)).collect::<Rc<[(usize, Rc<Summary>)]>>()),
         |(order, summary)| (*order, summary.id),
         move |(order, summary)| collection_card(browse, tab, summary.clone(), *order),
     )
@@ -345,69 +361,86 @@ fn liked_grid(browse: Browse) -> Node {
         let liked = collection::liked_map().get_clone();
         let mut ids: Vec<i32> = liked.iter().filter(|(_, on)| **on).map(|(id, _)| *id).collect();
         ids.sort_unstable();
-        ids.into_iter().filter_map(collection::summary).collect::<Rc<[Rc<Summary>]>>()
+        ids.into_iter().filter(|id| !collection::is_deleted(*id)).filter_map(collection::summary).collect::<Rc<[Rc<Summary>]>>()
     });
     let is_empty = list.map(|l| l.is_empty());
     watch(list.map(|l| l.len()), move |_| browse.totals[1].set(Some(untracked(|| list.get_clone().len() as u64))));
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
-            fade_scroll().style(style! { position: absolute; inset: 0px; }).children(wrap().children(cards(browse, 1, list))),
-            when(is_empty, || centered(notice("heart-line", t("common", "list-empty")))),
+            fade_scroll().style(style! { position: absolute; inset: 0px; }).children(wrap().children(cards(browse, 1, list, 0))),
+            presence(is_empty, || centered(notice("heart-line", t("common", "list-empty"))))
+                .animation(PresenceAnimation::fade())
+                .style(style! { position: absolute; inset: 0px; }),
         ))
         .into_node()
 }
 
-/// All collections, or the player's own (`tab` 2).
+/// All collections, or the player's own (`tab` 2): with those made here
+/// first, and while signed out the stand-ins for yours.
 fn online_grid(browse: Browse, tab: usize) -> Node {
     let me = data::store().me;
     let owner = me.map(|me| me.map(|me| me.id));
     let (page, more) = online(browse, tab, owner);
-    let list = page.map(|p| p.ready().cloned().unwrap_or_else(|| Rc::from([])));
-    let loading = page.map(|p| matches!(p, Load::Loading));
+    let signed_in = me.map(|me| me.is_some());
+    let remote = page.map(|p| p.ready().cloned().unwrap_or_else(|| Rc::from([])));
+    let list = computed(move |_| {
+        let local: Rc<[Rc<Summary>]> = if tab == 2 { collection::mine(signed_in.get()) } else { Rc::from([]) };
+        local
+            .iter()
+            .cloned()
+            .chain(remote.get_clone().iter().filter(|s| !collection::is_deleted(s.id) && !local.iter().any(|l| l.id == s.id)).cloned())
+            .collect::<Rc<[Rc<Summary>]>>()
+    });
+    let loading = computed(move |_| matches!(page.get_clone(), Load::Loading) && (tab != 2 || signed_in.get()));
     let failed = page.map(|p| match p {
         Load::Failed(error) => Some(error),
         _ => None,
     });
-    let signed_out = computed(move |_| tab == 2 && me.get_clone().is_none());
-    let is_empty = computed(move |_| !signed_out.get() && !loading.get() && failed.get_clone().is_none() && list.get_clone().is_empty());
-    let showing_skeleton = computed(move |_| loading.get() && !signed_out.get());
+    if tab == 2 {
+        // The count takes in what is kept here.
+        let local = computed(move |_| collection::mine(signed_in.get()).len() as u64);
+        browse.mine_extra.set(untracked(|| local.get()));
+        watch(local, move |n| browse.mine_extra.set(n.get()));
+    }
+    let is_empty = computed(move |_| tab != 2 && !loading.get() && failed.get_clone().is_none() && list.get_clone().is_empty());
+    let create_open = signal(false);
+    let first: Node = if tab == 2 { create_card(browse, create_open) } else { flexbox().into_node() };
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
             fade_scroll()
-                .style(style! { position: absolute; inset: 0px; display: {showing_skeleton.map(|l| if l { Display::None } else { Display::Flex })}; })
+                .style(style! { position: absolute; inset: 0px; })
+                .opacity(loading.map(|l| if l { 0. } else { 1. }))
                 .on_reach_end(600., move || {
-                    let loaded = list.get_clone_untracked().len() as u64;
+                    let loaded = remote.get_clone_untracked().len() as u64;
                     let has_more = browse.totals[tab].get_untracked().is_some_and(|total| loaded < total);
                     if has_more && !more.get_untracked() {
                         browse.pages[tab].update(|page| *page += 1);
                     }
                 })
                 .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children((
-                    wrap().children(cards(browse, tab, list)),
+                    wrap().children((first, cards(browse, tab, list, if tab == 2 { 1 } else { 0 }))),
                     when(more, || {
                         flexbox()
                             .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(u(0.03),)}; })
                             .children(spinner().size(mue_components::system::ControlSize::Sm))
                     }),
                 ))),
-            flexbox()
-                .style(style! {
-                    position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
-                    padding: {(u(0.01),)};
-                    display: {showing_skeleton.map(|l| if l { Display::Flex } else { Display::None })};
-                })
-                .children((0..6).map(|_| skeleton_card(browse)).collect::<Vec<_>>()),
-            when(is_empty, || centered(notice("layers", t("common", "list-empty")))),
-            when(signed_out, || {
-                centered((
-                    icon("user-plus", 0.06, ink(0.5)),
-                    super::text_button(t("login", "login"), 0.5, true)
-                        .style(style! { padding: {(u(0.04), u(0.014))}; })
-                        .on_activate(super::login::open),
-                ))
-            }),
+            presence(loading, move || {
+                flexbox()
+                    .style(style! {
+                        position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
+                        padding: {(u(0.01),)};
+                    })
+                    .children((0..6).map(|_| skeleton_card(browse)).collect::<Vec<_>>())
+            })
+            .animation(PresenceAnimation::fade())
+            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+            .style(style! { position: absolute; inset: 0px; }),
+            presence(is_empty, || centered(notice("layers", t("common", "list-empty"))))
+                .animation(PresenceAnimation::fade())
+                .style(style! { position: absolute; inset: 0px; }),
             keyed(failed, move |failed| match failed {
                 Some(error) => centered((
                     notice("refresh", error.clone()),
@@ -417,7 +450,38 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
                 )),
                 None => flexbox().into_node(),
             }),
+            collection::create_sheet(create_open),
         ))
+        .into_node()
+}
+
+/// The first cell of your collections: makes a new one.
+fn create_card(browse: Browse, open: Signal<bool>) -> Node {
+    let motion = computed(move |_| {
+        let e = cubic_out(progress(browse.shown.get()[2], 0.7));
+        (0.06 * (1. - e), e)
+    });
+    cell(browse)
+        .style(style! {
+            opacity: {motion.map(|(_, alpha)| alpha)};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+        })
+        .children(
+            card()
+                .style(style! { width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; border-radius: {u(0.012)}; })
+                .style(style! { margin-top: {u(STACK_PEEK)}; gap: {u(0.016)}; })
+                .background(ink(0.06))
+                .on_activate(move || open.set(true))
+                .children((
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                        .width(u(0.08))
+                        .height(u(0.08))
+                        .background(ink(0.08))
+                        .children(icon("plus", 0.036, ink(0.9))),
+                    label(d("coll-new"), 0.5).color(ink(0.85)),
+                )),
+        )
         .into_node()
 }
 
@@ -444,7 +508,10 @@ fn once_on_top(page: Page, build: impl FnOnce() -> Node + 'static) -> Node {
 
 /// The orders and the count.
 fn header(browse: Browse) -> Node {
-    let count = computed(move |_| browse.totals[browse.tab.get()].get());
+    let count = computed(move |_| match browse.tab.get() {
+        2 => Some(browse.totals[2].get().unwrap_or(0) + browse.mine_extra.get()),
+        tab => browse.totals[tab].get(),
+    });
     let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 0.42));
     // The liked tab keeps its own order.
     let online = browse.tab.map(|tab| tab != 1);
@@ -506,6 +573,7 @@ fn toolbar(browse: Browse) -> Node {
 }
 
 pub fn view() -> Node {
+    collection::register_icons();
     let browse = Browse {
         tab: signal(0usize),
         query: signal(String::new()),
@@ -516,6 +584,7 @@ pub fn view() -> Node {
         pages: std::array::from_fn(|_| signal(0)),
         totals: std::array::from_fn(|_| signal(None)),
         shown: signal([now(); 3]),
+        mine_extra: signal(0),
         columns: {
             let viewport = mue_macroquad::app::viewport::use_viewport();
             computed(move |_| {

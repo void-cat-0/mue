@@ -410,3 +410,21 @@ detail-hint = Describe what happened…
 detail-length = Write at least 10 characters
 submit-ticket = Submit ticket
 ticket-submitted = Ticket submitted
+
+# Your collections.
+coll-new = New collection
+coll-create = Create
+coll-name = Name
+coll-description = Description
+coll-description-hint = What ties these charts together
+coll-visibility = Who can see it
+coll-public = Everyone
+coll-edit = Edit collection
+coll-cover = Cover
+coll-delete = Delete collection
+coll-delete-forever = { $name } and its chart list are deleted for good
+coll-deleted = Collection deleted
+coll-created = Collection created
+coll-saved = Collection saved
+coll-arrange = Arrange
+coll-removed = Chart removed

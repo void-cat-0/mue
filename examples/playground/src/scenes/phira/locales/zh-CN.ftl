@@ -389,3 +389,21 @@ detail-hint = 描述具体情况…
 detail-length = 至少写 10 个字
 submit-ticket = 提交工单
 ticket-submitted = 工单已提交
+
+# Your collections.
+coll-new = 新建合集
+coll-create = 创建
+coll-name = 名称
+coll-description = 简介
+coll-description-hint = 这些谱面的共同点
+coll-visibility = 谁能看到
+coll-public = 所有人
+coll-edit = 编辑合集
+coll-cover = 封面
+coll-delete = 删除合集
+coll-delete-forever = { $name } 及其谱面列表将被永久删除
+coll-deleted = 合集已删除
+coll-created = 合集已创建
+coll-saved = 合集已保存
+coll-arrange = 排列
+coll-removed = 已移除谱面
