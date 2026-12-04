@@ -350,6 +350,10 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
         move |animated: bool| {
             let Some(k) = chosen.get_untracked() else { return };
             let Some((px, pw)) = place(k) else { return };
+            // A control built on a hidden page has no size yet: wait.
+            if pw <= 0. {
+                return;
+            }
             let time = if animated && placed.get() { 0.3 } else { 0. };
             x.go(px, time);
             w.go(pw, time);
