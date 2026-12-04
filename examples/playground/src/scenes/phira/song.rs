@@ -1509,7 +1509,7 @@ fn mods_panel() -> Node {
                 .style(style! { gap: {u(0.018)}; padding: {(u(0.02), u(0.016))}; })
                 .transform_list(shake.map(|s| Transform(vec![TransformOp::Translate(u(0.008 * s), Size::Px(0.))])))
                 .background(on.map(move |on| Brush::Solid(if on { Color { a: 0.2, ..tint } } else { Color::new(1., 1., 1., 0.05) })))
-                .outline(Size::Px(1.), on.map(move |on| Brush::Solid(if on { Color { a: 0.75, ..tint } } else { Color::new(1., 1., 1., 0.06) })), Size::Px(-1.))
+                .outline(Size::Px(1.), on.map(move |on| Brush::Solid(if on { Color { a: 0.75, ..tint } } else { Color::TRANSPARENT })), Size::Px(-1.))
                 .on_activate(move || {
                     let mut turned_off = None;
                     active.update(|m| {
@@ -1531,11 +1531,17 @@ fn mods_panel() -> Node {
                     }
                 })
                 .children((
+                    // Phira's icon for the mod (the Instant Deaths have
+                    // none: their initials) on its group's color.
                     flexbox()
-                        .style(style! { border-radius: 999px; flex-shrink: 0; })
-                        .width(u(0.022))
-                        .height(u(0.022))
-                        .background(Brush::Solid(tint)),
+                        .style(style! { align-items: center; justify-content: center; border-radius: {u(0.012)}; flex-shrink: 0; transition: 160ms ease-out; })
+                        .width(u(0.056))
+                        .height(u(0.056))
+                        .background(on.map(move |on| Brush::Solid(Color { a: if on { 0.35 } else { 0.16 }, ..tint })))
+                        .children(match &icons().mods[k] {
+                            Some(texture) => glyph(texture, 0.034, Brush::Solid(tint)),
+                            None => bold(if k == 4 { "AP" } else { "FC" }, 0.38).color(Brush::Solid(tint)).into_node(),
+                        }),
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).style(style! { gap: {u(0.004)}; }).children((
                         bold(mod_name(k), 0.5),
                         label(mod_about(k), 0.36).text_wrap(true).color(paper(0.6)),
