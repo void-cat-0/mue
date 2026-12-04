@@ -3,18 +3,18 @@
 //! draws with mue nodes placed again every frame.
 use super::i18n::t;
 use super::net::{self, Load};
-use super::uml::{self, Doc, Item, Placed, Var};
+use super::uml::{self, Doc, Frame, Item, Placed, Var};
 use super::widgets::{card, fade_scroll, notice, skeleton};
-use super::{Page, block, bold, dim, glyph, icons, label, now, on_art, paper, u};
+use super::{Page, block, bold, dim, icons, label, on_art, paper, u};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     node::NodeHandle,
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt, values::Display},
+    style::{FontSize, Size, Styleable, StyleableExt, values::Display},
 };
 use serde::Deserialize;
-use std::{cell::RefCell, rc::Rc};
+use std::rc::Rc;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -138,30 +138,231 @@ pub fn view() -> Node {
         .into_node()
 }
 
+// An event's page.
+
+/// A length on an event page, in Phira units of a page always 2 wide:
+/// Phira lays event pages out by the window's width, even on a short
+/// window where [`u`] takes its units from the height.
+fn pu(value: f32) -> Size {
+    Size::Vw(value * 50.)
+}
+
+/// One page unit in pixels.
+fn unit(viewport: mue_macroquad::app::viewport::Viewport) -> f32 {
+    (viewport.width / 2.).max(1.)
+}
+
+/// Phira's text at `size` on an event page (line box 0.08·size units).
+fn page_text(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
+    label(content, size).font_size(FontSize::Vw(0.08 * size / 1.362 * 50.)).line_height(pu(0.08 * size))
+}
+
+/// The hook for a collection on an event page: Phira opens the chart
+/// tapped in it; the demo has no collection page yet.
+fn open_collection(cid: i32) {
+    super::note(format!("Collection #{cid} · {}", super::i18n::now("demo", "not-sent")));
+}
+
+/// What an event page's button does: `exit`, `join`, or `open:<url>`.
+fn act(action: &str) {
+    match action {
+        "exit" => {
+            close();
+        }
+        "join" => join(),
+        other => {
+            let what = other.strip_prefix("open:").unwrap_or(other);
+            super::note(format!("{what} · {}", super::i18n::now("demo", "not-sent")));
+        }
+    }
+}
+
+/// Joining (or, once joined, the leaderboard) is not sent from the demo.
+fn join() {
+    super::note(format!("{} · {}", super::i18n::now("event", "btn-join"), super::i18n::now("demo", "not-sent")));
+}
+
+/// The signed-in player's place in an event (`/event/{id}/status`).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+struct Status {
+    joined: bool,
+    rank: Option<i32>,
+}
+
+/// A collection as `/collection/{id}` sends it, with its charts.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+struct Collection {
+    charts: Vec<super::data::ApiChart>,
+}
+
+/// The cell padding of Phira's chart grid.
+const CHART_PADDING: f32 = 0.013;
+
+/// One chart of a collection, as Phira's chart grid draws it: its
+/// illustration darkened toward the bottom, its level on a slate tag at the
+/// top right, and its name at the bottom left. Text sizes follow the cell
+/// width, read once.
+fn chart_cell(cid: i32, chart: &super::data::ApiChart, scale: f32) -> Node {
+    let mut level = chart.level.clone();
+    if !level.contains("Lv.") {
+        level = format!("{level} Lv.{}", chart.difficulty as i32);
+    }
+    let texture = net::thumbnail(&chart.illustration);
+    let (level_size, name_size) = (0.52 * scale, 0.6 * scale);
+    card()
+        .style(style! { position: absolute; overflow: hidden; })
+        .inset_left(pu(CHART_PADDING))
+        .inset_right(pu(CHART_PADDING))
+        .inset_top(pu(CHART_PADDING))
+        .inset_bottom(pu(CHART_PADDING))
+        .radius(pu(0.005))
+        .background(dim(1.))
+        .on_activate(move || open_collection(cid))
+        .children((
+            keyed(texture, |texture| match texture {
+                Some(texture) => image(texture.clone())
+                    .object_cover()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                    .into_node(),
+                None => flexbox().into_node(),
+            }),
+            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(
+                mue_macroquad::paint::shader::linear_gradient(
+                    (0.5, 0.),
+                    (0.5, 1.),
+                    [
+                        mue_macroquad::paint::shader::ColorStop::new(0., Color::new(0., 0., 0., 0.4)),
+                        mue_macroquad::paint::shader::ColorStop::new(1., Color::new(0., 0., 0., 0.8)),
+                    ],
+                ),
+            ),
+            // The tag reaches from 0.008 above the text's ascent to its
+            // baseline plus 0.008.
+            flexbox()
+                .style(style! { position: absolute; pointer-events: none; overflow: visible; })
+                .inset_right(pu(0.008))
+                .inset_top(pu(0.008))
+                .style(style! { padding: {(pu(0.008),)}; })
+                .height(pu(0.08 * level_size * (1. - uml::DESCENT) + 0.016))
+                .radius(pu(0.01))
+                .background(super::slate(0.7))
+                .children(page_text(Rc::<str>::from(level), level_size).style(style! { text-overflow: ellipsis; min-width: 0px; })),
+            page_text(Rc::<str>::from(chart.name.as_str()), name_size)
+                .style(style! { position: absolute; text-overflow: ellipsis; pointer-events: none; })
+                .inset_left(pu(0.01))
+                .inset_right(pu(0.))
+                .inset_bottom(pu(0.02 - 0.08 * name_size * uml::DESCENT)),
+        ))
+        .into_node()
+}
+
+/// A `col` element: Phira's chart grid of a collection in its rectangle,
+/// `rn` charts a row, rows `rh` tall, scrolling inside when they do not
+/// fit. Only the rows in view are built.
+fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let load: Signal<Load<Collection>> = net::fetch(&format!("/collection/{cid}"));
+    let first = placed.get_untracked();
+    let cell = first.rect[2] / columns as f32;
+    let scale = if cell > 0. { ((cell - 2. * CHART_PADDING) / cell).max(0.) } else { 1. };
+    let row_height = placed.map(|p| p.extra.max(0.001));
+    let grid = keyed(load, move |load| match load {
+        Load::Loading => flexbox()
+            .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
+            .children(spinner().color(paper(1.)))
+            .into_node(),
+        Load::Failed(error) => {
+            log_failure(cid, error);
+            flexbox().into_node()
+        }
+        Load::Ready(found) if found.charts.is_empty() => flexbox()
+            .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
+            .children(page_text(t("common", "list-empty"), 1.))
+            .into_node(),
+        Load::Ready(found) => {
+            let charts: Rc<[super::data::ApiChart]> = found.charts.clone().into();
+            let inner = signal(mue_macroquad::math::Vector::ZERO);
+            let rows = charts.len().div_ceil(columns);
+            // The charts of the rows in view.
+            let shown = computed(move |_| {
+                let k = unit(viewport.get());
+                let p = placed.get();
+                let rh = p.extra.max(0.001) * k;
+                let top = inner.get().y.max(0.);
+                let from = (top / rh).floor() as usize;
+                let to = (((top + p.rect[3] * k) / rh).ceil() as usize).min(rows);
+                Rc::from((from * columns..(to * columns).min(charts.len())).collect::<Vec<usize>>())
+            });
+            let charts_for_cells = found.charts.clone();
+            scroll_area()
+                .options(ScrollOptions { touch: true, scrollbars: false, chain: true, ..Default::default() })
+                .offset(inner)
+                .style(style! { position: absolute; inset: 0px; })
+                .children(
+                    flexbox()
+                        .style(style! { position: relative; width: 100%; flex-shrink: 0; })
+                        .height(row_height.map(move |rh| pu(rh * rows as f32)))
+                        .children(map_keyed(
+                            shown.map(|s: Rc<[usize]>| s),
+                            |k| *k,
+                            move |&k| {
+                                let (row, column) = (k / columns, k % columns);
+                                flexbox()
+                                    .style(style! { position: absolute; })
+                                    .inset_left(Size::Percent(100. * column as f32 / columns as f32))
+                                    .width(Size::Percent(100. / columns as f32))
+                                    .inset_top(row_height.map(move |rh| pu(rh * row as f32)))
+                                    .height(row_height.map(pu))
+                                    .children(chart_cell(cid, &charts_for_cells[k], scale))
+                                    .into_node()
+                            },
+                        )),
+                )
+                .into_node()
+        }
+    });
+    flexbox().style(style! { position: absolute; inset: 0px; }).children(grid).into_node()
+}
+
+/// A collection that did not load stays empty, as in Phira (which keeps
+/// loading); debug builds say why.
+fn log_failure(cid: i32, error: &str) {
+    #[cfg(debug_assertions)]
+    eprintln!("event page: collection {cid}: {error}");
+    let _ = (cid, error);
+}
+
 /// One element of a page, drawn as a node that follows its frame.
-fn element(
-    k: usize,
-    item: &Item,
-    frame: ReadSignal<Rc<(Vec<Placed>, f32)>>,
-    measured: Rc<RefCell<Vec<Option<[f32; 2]>>>>,
-    buttons: Rc<RefCell<Vec<Var>>>,
-    start: f32,
-    header: f32,
-) -> Option<Node> {
-    let placed = frame.map(move |f| f.0.get(k).copied().unwrap_or_default());
+fn element(k: usize, doc: &Doc, frame: ReadSignal<Rc<Frame>>, measured: Signal<Vec<Option<[f32; 2]>>>, buttons: Signal<Vec<Var>>) -> Option<Node> {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let item = &doc.items[k];
+    let count = doc.items.len();
+    let placed = frame.map(move |f| f.placed.get(k).copied().unwrap_or_default());
     let shown = placed.map(|p| if p.visible { Display::Flex } else { Display::None });
-    let left = placed.map(|p| u(p.rect[0]));
-    let top = placed.map(move |p| u(p.rect[1] + header));
+    let left = placed.map(|p| pu(p.rect[0]));
+    let top = placed.map(|p| pu(p.rect[1]));
+    let width = placed.map(|p| pu(p.rect[2]));
+    let height = placed.map(|p| pu(p.rect[3]));
     let alpha = placed.map(|p| p.alpha);
-    let box_of = || {
-        flexbox()
-            .style(style! { position: absolute; display: {shown}; })
-            .inset_left(left)
-            .inset_top(top)
-            .width(placed.map(|p| u(p.rect[2].max(0.))))
-            .height(placed.map(|p| u(p.rect[3].max(0.))))
-            .opacity(alpha)
+    // A rotation or mirror, as a matrix around the node's center: the
+    // page's map (around its origin, in units) moved to that center.
+    let transformed = doc.turned[k] || placed.get_untracked().matrix.is_some();
+    let positioned = move |node: FlexboxBuilder| {
+        let node = node.style(style! { position: absolute; display: {shown}; }).inset_left(left).inset_top(top).opacity(alpha);
+        if !transformed {
+            return node;
+        }
+        node.transform(computed(move |_| {
+            let p = placed.get();
+            let Some(m) = p.matrix else { return mue_macroquad::math::Matrix::IDENTITY };
+            let k = unit(viewport.get());
+            let center = [p.rect[0] + p.rect[2] / 2., p.rect[1] + p.rect[3] / 2.];
+            let [x, y] = uml::apply(m, center);
+            mue_macroquad::math::Matrix::from_cols_array(&[m[0], m[1], 0., m[2], m[3], 0., (x - center[0]) * k, (y - center[1]) * k, 1.])
+        }))
     };
+    let sized = move |node: FlexboxBuilder| positioned(node).width(width).height(height);
     let color_of = |config: &uml::Config| {
         let [r, g, b, a] = uml::str_of(config, "c").map_or([1., 1., 1., 1.], uml::color);
         Brush::Solid(Color::new(r, g, b, a))
@@ -169,43 +370,53 @@ fn element(
     Some(match item {
         Item::Text(config, text) => {
             let handle = NodeHandle::new();
-            let first = placed.get_untracked();
-            let size = if first.size > 0. { first.size } else { 1. };
             let multiline = uml::bool_of(config, "ml").unwrap_or(false);
-            let mut words = label(text.clone(), size).color(color_of(config));
-            if multiline {
-                words = words.text_wrap(true);
-            }
-            if let Some(width) = first.max_width {
-                words = words.width(u(width.max(0.)));
-            }
-            // Its size, in units, for the next frame's rectangle.
-            let rect = computed(move |_| handle.rect());
-            watch(rect, move |rect| {
-                if let Some(r) = rect.get_clone() {
-                    let unit = super::unit_px(mue_macroquad::app::viewport::use_viewport().get_untracked()).max(1.);
-                    let mut measured = measured.borrow_mut();
-                    if measured.len() <= k {
-                        measured.resize(k + 1, None);
-                    }
-                    measured[k] = Some([r.w / unit, r.h / unit]);
+            let limited = placed.get_untracked().max_width.is_some();
+            let size = placed.map(|p| if p.size > 0. { p.size } else { 1. });
+            // Phira wraps multiline text at its maximum width and cuts a
+            // single line there with an ellipsis; without one, only line
+            // breaks break lines.
+            let words = label(text.clone(), 1.)
+                .node_handle(handle)
+                .font_size(size.map(|s| FontSize::Vw(0.08 * s / 1.362 * 50.)))
+                .line_height(size.map(|s| pu(0.08 * s)))
+                .color(color_of(config))
+                .text_wrap(multiline && limited)
+                .style(if limited && multiline {
+                    style! { flex-shrink: 1; min-width: 0px; }
+                } else if limited {
+                    style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }
+                } else {
+                    style! { flex-shrink: 0; }
+                });
+            // Its size, in units, for the next frame's rectangle (its
+            // bounds move with every scroll; only a new size is written).
+            let size = computed(move |_| {
+                let r = handle.get()?.rect()?.get();
+                let px = unit(viewport.get());
+                Some([r.w / px, r.h / px])
+            });
+            watch(size, move |size| {
+                let size = size.get();
+                if size.is_some() {
+                    measured.update(|m| {
+                        m.resize(count, None);
+                        m[k] = size;
+                    });
                 }
             });
-            flexbox()
-                .node_handle(handle)
-                .style(style! { position: absolute; display: {shown}; pointer-events: none; })
-                .inset_left(left)
-                .inset_top(top)
-                .opacity(alpha)
+            positioned(flexbox())
+                .style(style! { flex-direction: row; align-items: flex-start; pointer-events: none; })
+                .width(placed.map(|p| p.max_width.map_or(Size::Auto, |w| pu(w.max(0.)))))
                 .children(words)
                 .into_node()
         }
         Item::Image(config) => {
             let url = uml::str_of(config, "url").unwrap_or("").to_string();
             let fit = uml::str_of(config, "t").unwrap_or("cropCenter").to_string();
-            let texture = net::image(&url, 1600);
+            let texture = net::image(&url, 2048);
             let tint = color_of(config);
-            box_of()
+            sized(flexbox())
                 .style(style! { pointer-events: none; })
                 .children(keyed(texture, move |texture| match texture {
                     Some(texture) => {
@@ -221,53 +432,34 @@ fn element(
                 }))
                 .into_node()
         }
-        Item::Rect(config) => {
-            let radius = uml::expr_of(config, "rad")
-                .and_then(|e| uml::eval(&e, &uml::Vars::new()).ok())
-                .and_then(|v| if let Var::Num(n) = v { Some(n) } else { None })
-                .unwrap_or(0.);
-            box_of()
-                .style(style! { pointer-events: none; border-radius: {u(radius)}; })
-                .background(color_of(config))
-                .into_node()
-        }
+        Item::Rect(config) => sized(flexbox())
+            .style(style! { pointer-events: none; })
+            .radius(placed.map(|p| pu(p.extra.max(0.))))
+            .background(color_of(config))
+            .into_node(),
         Item::Button(config) => {
             let action = uml::str_of(config, "action").map(str::to_string);
-            box_of()
+            // Phira asks the elements in order: the first button wins.
+            sized(flexbox())
+                .z_index((count - k) as i32)
                 .on_activate(move || {
-                    let mut buttons = buttons.borrow_mut();
-                    if buttons.len() <= k {
-                        buttons.resize(k + 1, Var::Button { last: -1., count: 0., touching: 0. });
-                    }
-                    if let Var::Button { last, count, .. } = &mut buttons[k] {
-                        *last = now() - start;
-                        *count += 1.;
-                    }
-                    match action.as_deref() {
-                        Some("exit") => {
-                            close();
+                    buttons.update(|buttons| {
+                        buttons.resize(count, Var::BUTTON);
+                        if let Var::Button { last, count, .. } = &mut buttons[k] {
+                            *last = mue_macroquad::app::runtime::get_time();
+                            *count += 1.;
                         }
-                        Some(other) => super::note(format!("{other} · {}", super::i18n::now("demo", "not-sent"))),
-                        None => {}
+                    });
+                    if let Some(action) = &action {
+                        act(action);
                     }
                 })
                 .into_node()
         }
         Item::Collection(config) => {
-            let cid = uml::expr_of(config, "cid")
-                .and_then(|e| uml::eval(&e, &uml::Vars::new()).ok())
-                .and_then(|v| if let Var::Num(n) = v { Some(n as i32) } else { None })
-                .unwrap_or(0);
-            box_of()
-                .style(style! { align-items: center; justify-content: center; border-radius: {u(0.012)}; flex-direction: column; })
-                .style(style! { gap: {u(0.01)}; })
-                .background(dim(0.5))
-                .outline(Size::Px(1.), paper(0.12), Size::Px(-1.))
-                .children((
-                    glyph(&icons().respack, 0.06, paper(0.8)),
-                    label(Rc::<str>::from(format!("Collection #{cid}")), 0.42).color(paper(0.8)),
-                ))
-                .into_node()
+            let cid = uml::int_of(config, "cid").unwrap_or(0);
+            let columns = uml::int_of(config, "rn").unwrap_or(4).max(1) as usize;
+            sized(flexbox()).children(collection(cid, columns, placed)).into_node()
         }
         _ => return None,
     })
@@ -288,72 +480,133 @@ pub fn page_view() -> Node {
         .into_node()
 }
 
+/// The page's UML, drawn as nodes that follow its frames.
+fn layout(doc: Rc<Doc>, offset: ReadSignal<f32>, joined: ReadSignal<f32>) -> Node {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    // Phira's `t` is its clock since launch; button presses read it too.
+    let base = mue_macroquad::app::runtime::get_time();
+    let time = if doc.reads_time { Some(use_time()) } else { None };
+    let reads_offset = doc.reads_offset;
+    let inputs = move || {
+        let v = viewport.get();
+        let t = time.map_or_else(mue_macroquad::app::runtime::get_time, |time| base + time.get());
+        let o = if reads_offset { offset.get() } else { 0. };
+        [("t", t), ("o", o), ("top", v.height / v.width.max(1.)), ("joined", joined.get())]
+    };
+    let mut globals = untracked(|| uml::globals(&doc, &inputs()));
+    let measured: Signal<Vec<Option<[f32; 2]>>> = signal(Vec::new());
+    let buttons: Signal<Vec<Var>> = signal(Vec::new());
+    let frame = {
+        let doc = doc.clone();
+        computed(move |_| {
+            let inputs = inputs();
+            let frame = uml::frame(&doc, &mut globals, &inputs, &measured.get_clone(), &buttons.get_clone());
+            #[cfg(debug_assertions)]
+            for (k, error) in &frame.errors {
+                eprintln!("event page: element {k}: {error}");
+            }
+            Rc::new(frame)
+        })
+    };
+    let header = viewport.map(|v| 2. * v.height / v.width.max(1.));
+    let nodes: Vec<Node> = (0..doc.items.len()).filter_map(|k| element(k, &doc, frame, measured, buttons)).collect();
+    // The content: Phira's first screen, the page, and a little more.
+    flexbox()
+        .style(style! { position: relative; width: 100%; flex-shrink: 0; })
+        .height(computed(move |_| pu(header.get() + frame.get_clone().bottom.max(0.) + 0.02)))
+        .children(
+            flexbox()
+                .style(style! { position: absolute; left: 0px; width: 100%; height: 0px; })
+                .inset_top(header.map(pu))
+                .children(nodes),
+        )
+        .into_node()
+}
+
 fn detail(event: Rc<Event>) -> Node {
     let doc: Signal<Load<Rc<Doc>>> = signal(Load::Loading);
     net::get_text(&format!("/event/{}/uml?version=0.6.7", event.id), move |text| {
-        let _ = doc.try_set(match text.and_then(|text| uml::parse(&text)) {
+        let parsed = text.and_then(|text| uml::parse(&text));
+        if let Err(error) = &parsed {
+            super::note(format!("{}: {error}", super::i18n::now("event", "load-failed")));
+        }
+        let _ = doc.try_set(match parsed {
             Ok(parsed) => Load::Ready(Rc::new(parsed)),
             Err(error) => Load::Failed(error.into()),
         });
     });
-    let start = now();
+    // Signed in, the player's status; -1 until it is known, as in Phira.
+    let status: Signal<Load<Status>> = if net::token().is_some() {
+        net::fetch(&format!("/event/{}/status", event.id))
+    } else {
+        signal(Load::Failed("".into()))
+    };
+    let joined = status.map(|s| match s {
+        Load::Ready(s) => f32::from(u8::from(s.joined)),
+        _ => -1.,
+    });
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    let offset = signal(mue_macroquad::math::Vector::ZERO);
+    let scroll = signal(mue_macroquad::math::Vector::ZERO);
+    let offset = computed(move |_| scroll.get().y / unit(viewport.get()));
     let time = use_time();
-    let background = net::image(&event.illustration, 800);
-    let page = keyed(doc, move |doc| match doc {
-        Load::Loading => flexbox().style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; }).children(spinner()).into_node(),
-        Load::Failed(error) => notice("refresh", error.clone()),
-        Load::Ready(doc) => {
-            let doc = doc.clone();
-            let inputs = move || {
-                let v = viewport.get();
-                let unit = super::unit_px(v).max(1.);
-                let top = v.height / 2. / unit;
-                [("t", time.get() - start), ("o", offset.get().y / unit), ("top", top), ("joined", -1.)]
-            };
-            let mut globals = uml::globals(&doc, &inputs());
-            let measured: Rc<RefCell<Vec<Option<[f32; 2]>>>> = Rc::default();
-            let buttons: Rc<RefCell<Vec<Var>>> = Rc::default();
-            let frame = {
-                let (doc, measured, buttons) = (doc.clone(), measured.clone(), buttons.clone());
-                computed(move |_| {
-                    let inputs = inputs();
-                    Rc::new(uml::frame(&doc, &mut globals, &inputs, &measured.borrow(), &buttons.borrow()))
-                })
-            };
-            // The page's first screen is the header; the layout starts below.
-            let header = viewport.get_untracked().height / super::unit_px(viewport.get_untracked()).max(1.);
-            let mut nodes: Vec<Node> = doc
-                .items
-                .iter()
-                .enumerate()
-                .filter_map(|(k, item)| element(k, item, frame, measured.clone(), buttons.clone(), start, header))
-                .collect();
-            // The content's height, for scrolling.
-            nodes.push(
-                flexbox()
-                    .style(style! { width: 1px; })
-                    .height(frame.map(move |f| u(f.1 + header + 0.04)))
-                    .into_node(),
-            );
-            fade_scroll()
-                .offset(offset)
-                .style(style! { position: absolute; inset: 0px; })
-                .children(
-                    flexbox()
-                        .style(style! { position: relative; width: 100%; })
-                        .children((
-                            bold(Rc::<str>::from(event.name.as_str()), 1.5)
-                                .style(style! { position: absolute; })
-                                .inset_left(u(0.08))
-                                .inset_top(u(header - 0.25)),
-                            flexbox().style(style! { position: relative; width: 100%; }).children(nodes),
-                        )),
-                )
-                .into_node()
+    // Toward the page, the back arrow and join button fade out and the
+    // artwork darkens.
+    let chrome = offset.map(|o| 1. - (o / 0.4).clamp(0., 1.));
+    let scrolled = signal(false);
+    watch(offset, move |o| {
+        if o.get().abs() > 1e-3 {
+            scrolled.set(true);
         }
     });
+    let background = net::image(&event.illustration, 1600);
+    let header = viewport.map(|v| 2. * v.height / v.width.max(1.));
+    let page = keyed(doc, move |doc| match doc {
+        Load::Ready(doc) => layout(doc.clone(), offset, joined),
+        // Phira's loading wheel, under the name.
+        Load::Loading => flexbox()
+            .style(style! { position: absolute; left: 0px; width: 100%; align-items: center; })
+            .inset_top(header.map(|h| pu(h + 0.06)))
+            .children(spinner().color(paper(1.)))
+            .into_node(),
+        Load::Failed(_) => flexbox().into_node(),
+    });
+    let content_height = keyed(doc, move |doc| match doc {
+        Load::Ready(_) => flexbox().into_node(),
+        _ => flexbox().style(style! { width: 1px; flex-shrink: 0; }).height(header.map(|h| pu(h + 0.22))).into_node(),
+    });
+    // Phira's back arrow, under the page (its artwork may cover it); its
+    // touch area is above.
+    let arrow = flexbox()
+        .style(style! { position: absolute; pointer-events: none; })
+        .inset_left(pu(0.03))
+        .inset_top(pu(0.04))
+        .width(pu(0.08))
+        .height(pu(0.08))
+        .opacity(chrome)
+        .children(image(icons().back.clone()).object_contain().style(style! { width: 100%; height: 100%; }));
+    let back = flexbox()
+        .style(style! { position: absolute; })
+        .style(style! { pointer-events: {offset.map(|o| if o < 0.3 { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+        .inset_left(pu(0.03))
+        .inset_top(pu(0.04))
+        .width(pu(0.08))
+        .height(pu(0.08))
+        .on_activate(|| {
+            close();
+        });
+    // "Scroll down for more...", pulsing from 2 s on until the page moves.
+    let hint_alpha = computed(move |_| {
+        if scrolled.get() {
+            return 0.;
+        }
+        let elapsed = time.get();
+        if elapsed < 2. { 0. } else { (((elapsed - 2.) * 1.5 - std::f32::consts::FRAC_PI_2).sin() + 1.) / 2. }
+    });
+    let hint = flexbox()
+        .style(style! { position: absolute; left: 0px; width: 100%; justify-content: center; pointer-events: none; })
+        .inset_bottom(pu(0.03 - 0.08 * 0.4 * uml::DESCENT))
+        .opacity(hint_alpha)
+        .children(page_text(t("event", "scroll-down-for-more"), 0.4));
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 1.)))
@@ -362,16 +615,78 @@ fn detail(event: Rc<Event>) -> Node {
                 Some(texture) => image(texture.clone()).object_cover().style(style! { position: absolute; inset: 0px; }).into_node(),
                 None => flexbox().into_node(),
             }),
-            flexbox().style(style! { position: absolute; inset: 0px; }).background(dim(0.55)),
-            page,
-            flexbox()
-                .style(style! { position: absolute; })
-                .inset_left(u(0.03))
-                .inset_top(u(0.04))
-                .on_activate(|| {
-                    close();
-                })
-                .children(glyph(&icons().back, 0.08, paper(1.))),
+            flexbox().style(style! { position: absolute; inset: 0px; }).background(dim(0.4)),
+            arrow,
+            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(Brush::Solid(Color::BLACK)).opacity(offset.map(|o| (o / 0.3).clamp(0., 1.) * 0.7)),
+            scroll_area()
+                .options(ScrollOptions { touch: true, scrollbars: false, ..Default::default() })
+                .offset(scroll)
+                .style(style! { position: absolute; inset: 0px; })
+                .children(
+                    flexbox().style(style! { position: relative; width: 100%; flex-direction: column; }).children((
+                        // The name sits on the first screen's bottom, its
+                        // baseline 0.05 above it.
+                        page_text(Rc::<str>::from(event.name.as_str()), 1.5)
+                            .style(style! { position: absolute; })
+                            .inset_left(pu(0.05))
+                            .inset_top(header.map(|h| pu(h - 0.05 - 0.12 * (1. - uml::DESCENT)))),
+                        content_height,
+                        page,
+                    )),
+                ),
+            join_button(&event, status, chrome),
+            hint,
+            back,
         ))
+        .into_node()
+}
+
+/// Phira's join button at the bottom right: a wheel until the status is
+/// known, then Join, Not Started, Ended, or (joined and running) the
+/// player's rank. Signed out, the demo offers Join.
+fn join_button(event: &Event, status: Signal<Load<Status>>, chrome: ReadSignal<f32>) -> Node {
+    let today = super::data::today();
+    let day = |time: &str| time.get(..10).unwrap_or("").to_string();
+    let (before, after) = (today < day(&event.time_start), today > day(&event.time_end));
+    let content = keyed(status, move |status| {
+        let pill = |background: Brush, child: Node| {
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; flex-direction: row; })
+                .radius(pu(0.005))
+                .background(background)
+                .gap(pu(0.01))
+                .children(child)
+                .into_node()
+        };
+        let words = |key: &'static str| page_text(t("event", key), 0.8).into_node();
+        match status {
+            Load::Loading => pill(dim(0.4), spinner().color(paper(1.)).into_node()),
+            Load::Ready(s) if s.joined && after => pill(dim(0.4), words("btn-ended")),
+            Load::Ready(s) if s.joined && before => pill(Brush::Solid(Color::from_rgba(0xe3, 0xf2, 0xfd, 255)), words("btn-not-started")),
+            Load::Ready(s) if s.joined => pill(
+                Brush::Solid(Color::from_rgba(0xf5, 0x7c, 0x00, 255)),
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; })
+                    .gap(pu(0.01))
+                    .children((
+                        image(icons().leaderboard.clone()).object_contain().width(pu(0.1)).height(pu(0.1)),
+                        page_text(Rc::<str>::from(format!("#{}", s.rank.unwrap_or(0))), 0.7),
+                    ))
+                    .into_node(),
+            ),
+            _ => pill(super::slate(1.), words("btn-join")),
+        }
+    });
+    card()
+        .style(style! { position: absolute; })
+        .style(style! { pointer-events: {chrome.map(|p| if p > 0.25 { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+        .inset_right(pu(0.05))
+        .inset_bottom(pu(0.05))
+        .width(pu(0.38))
+        .height(pu(0.14))
+        .radius(pu(0.005))
+        .opacity(chrome)
+        .on_activate(join)
+        .children(content)
         .into_node()
 }
