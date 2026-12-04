@@ -22,6 +22,20 @@ chart-count = { $count ->
    *[other] { $count } charts
 }
 info = Info
+objection = Objection
+objection-legacy = Legacy charts are exempt
+objection-gameplay = Gameplay
+objection-offset = Offset
+objection-quality = Quality
+objection-copyright = Copyright
+objection-other = Other
+objection-what = What's wrong
+objection-raise = Raise objection
+objection-object = Object
+objection-none = No objection
+objection-voted-object = You objected
+objection-voted-none = You voted no objection
+objection-final = Goes to final review
 picked = picked
 pick-all = Select all
 pick-tags = Add tags

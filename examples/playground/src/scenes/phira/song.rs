@@ -1746,11 +1746,182 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                             }),
                         ],
                     ),
+                    objection_card(chart.clone()),
                     caption(d("history")).into_node(),
                     history,
                 )),
         )
         .into_node()
+}
+
+/// Objections to a published chart (the review board's flow): anyone
+/// can raise one with a reason; others vote objection or no objection, and
+/// the chart goes to a final review once objections lead by two. Charts
+/// tagged Legacy are exempt. Nothing is sent: the votes stay here.
+fn objection_card(chart: Rc<Chart>) -> Node {
+    if !matches!(chart.state, State::Ranked | State::Special) {
+        return flexbox().into_node();
+    }
+    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
+    let green = Color::from_rgba(0x6B, 0xD6, 0x8A, 255);
+    if chart.tags.iter().any(|t| t.eq_ignore_ascii_case("legacy")) {
+        return info_card(
+            d("objection"),
+            vec![
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; })
+                    .gap(u(0.01))
+                    .children((icon("check", 0.026, paper(0.6)), label(d("objection-legacy"), 0.42).color(paper(0.7))))
+                    .into_node(),
+            ],
+        );
+    }
+    // A demo: some charts already have an objection open.
+    let seed = chart.id.unsigned_abs();
+    let open = signal(seed % 3 == 0);
+    let tally = signal(if seed % 3 == 0 { (2 + seed % 3, 1 + seed % 2) } else { (0, 0) });
+    let mine = signal(None::<bool>);
+    let raising = signal(false);
+    let reason = signal(None::<usize>);
+    let note = signal(String::new());
+    const REASONS: [&str; 5] = ["objection-gameplay", "objection-offset", "objection-quality", "objection-copyright", "objection-other"];
+    let vote = move |object: bool| {
+        if mine.get_untracked() == Some(object) {
+            return;
+        }
+        tally.update(|(yes, no)| {
+            match mine.get_untracked() {
+                Some(true) => *yes -= 1,
+                Some(false) => *no -= 1,
+                None => {}
+            }
+            if object { *yes += 1 } else { *no += 1 }
+        });
+        mine.set(Some(object));
+    };
+    let raise = move || {
+        if reason.get_untracked().is_none() {
+            return;
+        }
+        raising.set(false);
+        open.set(true);
+        tally.set((1, 0));
+        mine.set(Some(true));
+        not_sent("objection");
+    };
+    // The tally: objection on the left in red, none on the right in green,
+    // and the line two votes past even where a final review starts.
+    let bar = {
+        let share = computed(move |_| {
+            let (yes, no) = tally.get();
+            let total = (yes + no).max(1) as f32;
+            yes as f32 / total
+        });
+        let lead = computed(move |_| {
+            let (yes, no) = tally.get();
+            yes as i32 - no as i32
+        });
+        let shown = Anim::new(share.get_untracked());
+        watch(share, move |s| shown.go(s.get(), 0.3));
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.008))
+            .children((
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; })
+                    .children((
+                        label(tally.map(|(yes, _)| Rc::<str>::from(yes.to_string())), 0.42).color(Brush::Solid(red)),
+                        flexbox().style(style! { flex: 1; }),
+                        label(
+                            lead.map(|l| Rc::<str>::from(if l >= 2 { "≥ +2".to_string() } else { format!("{:+}", l) })),
+                            0.36,
+                        )
+                        .color(paper(0.55)),
+                        flexbox().style(style! { flex: 1; }),
+                        label(tally.map(|(_, no)| Rc::<str>::from(no.to_string())), 0.42).color(Brush::Solid(green)),
+                    )),
+                flexbox()
+                    .style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; })
+                    .height(u(0.01))
+                    .background(Brush::Solid(Color { a: 0.5, ..green }))
+                    .children(
+                        flexbox()
+                            .style(style! { height: 100%; })
+                            .width(computed(move |_| Size::Percent(shown.get() * 100.)))
+                            .background(Brush::Solid(red)),
+                    ),
+                presence(lead.map(|l| l >= 2), move || {
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; })
+                        .gap(u(0.008))
+                        .children((glyph(&icons().warn, 0.024, Brush::Solid(red)), label(d("objection-final"), 0.38).color(paper(0.75))))
+                })
+                .collapse(true),
+            ))
+            .into_node()
+    };
+    let voting = flexbox()
+        .style(style! { flex-direction: column; })
+        .gap(u(0.014))
+        .children((
+            bar,
+            flexbox().style(style! { flex-direction: row; }).gap(u(0.012)).children((
+                vote_button("flag", d("objection-object"), red, move || vote(true)),
+                vote_button("check", d("objection-none"), green, move || vote(false)),
+            )),
+            presence(mine.map(|m| m.is_some()), move || {
+                flexbox().children(keyed(mine, |m| label(d(if *m == Some(true) { "objection-voted-object" } else { "objection-voted-none" }), 0.38).color(paper(0.55)).into_node()))
+            })
+            .collapse(true),
+        ))
+        .into_node();
+    let chips = REASONS
+        .iter()
+        .enumerate()
+        .map(|(k, key)| {
+            let on = reason.map(move |r| r == Some(k));
+            card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
+                .style(style! { padding-left: {u(0.018)}; padding-right: {u(0.018)}; })
+                .height(u(0.052))
+                .background(on.map(|on| if on { paper(1.) } else { paper(0.08) }))
+                .on_activate(move || reason.set(Some(k)))
+                .children(label(d(key), 0.4).color(on.map(|on| if on { chosen_text() } else { paper(0.85) })))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    let form = flexbox()
+        .style(style! { flex-direction: column; })
+        .gap(u(0.014))
+        .children((
+            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.008)).children(chips),
+            super::widgets::field_with(note, d("objection-what"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(raise))),
+            primary(d("objection-raise"), reason.map(|r| r.is_some()), computed(|_| false), raise),
+        ))
+        .into_node();
+    let start = card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
+        .style(style! { gap: {u(0.01)}; })
+        .height(u(0.07))
+        .background(Brush::Solid(Color { a: 0.14, ..red }))
+        .outline(Size::Px(1.), Brush::Solid(Color { a: 0.5, ..red }), Size::Px(-1.))
+        .on_activate(move || raising.toggle())
+        .children((icon("flag", 0.026, Brush::Solid(red)), label(d("objection-raise"), 0.42)))
+        .into_node();
+    let mut form = Some(form);
+    let mut start = Some(start);
+    let mut voting = Some(voting);
+    info_card(
+        d("objection"),
+        vec![
+            presence(open, move || voting.take().unwrap_or_else(|| flexbox().into_node())).collapse(true).keep_mounted(true).into_node(),
+            presence(open.map(|o| !o), move || start.take().unwrap_or_else(|| flexbox().into_node())).collapse(true).keep_mounted(true).into_node(),
+            presence(computed(move |_| raising.get() && !open.get()), move || form.take().unwrap_or_else(|| flexbox().into_node()))
+                .collapse(true)
+                .keep_mounted(true)
+                .into_node(),
+        ],
+    )
 }
 
 /// Edit: the chart's info. Saving keeps it for the session (and does not
