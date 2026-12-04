@@ -570,9 +570,31 @@ pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
 
 // Shared parts.
 
-/// A short message in Phira's top-right toast.
+/// A short message in Phira's top-right toast: a blue strip that slides
+/// in from the right edge, with a bar along its bottom that shrinks with
+/// the remaining time (`prpr`'s billboard). Tapping it closes it.
 pub fn note(message: impl Into<Rc<str>>) {
-    toast(message).duration(Some(2.)).show();
+    toast(message)
+        .position(ToastPosition::TopRight)
+        .duration(Some(2.))
+        .render(|view| {
+            let (title, remaining) = (view.title.clone(), view.remaining);
+            flexbox()
+                .style(style! { flex-direction: column; max-width: {u(0.8)}; })
+                .background(Color::new(0.16, 0.71, 0.96, 1.))
+                .on_activate(move || view.close())
+                .children((
+                    label(title, 0.64)
+                        .color(Color::WHITE)
+                        .style(style! { padding: {(u(0.014), u(0.01))}; }),
+                    flexbox()
+                        .style(style! { height: {u(0.004)}; })
+                        .background(Color::new(1., 1., 1., 0.7))
+                        .transform_origin(mue_macroquad::style::TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
+                        .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
+                ))
+        })
+        .show();
 }
 
 /// Phira's pressable surface: shrinks to 96 % over 0.2 s while pressed.

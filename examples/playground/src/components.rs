@@ -618,17 +618,61 @@ fn alerts_card() -> Node {
     )
 }
 
+/// A card of the app's own, as `ToastBuilder::render` draws it: a dark
+/// strip with a bar that shrinks with the remaining time, closed by a tap.
+fn custom_toast(view: ToastView) -> mue_macroquad::node::FlexboxBuilder {
+    use mue_macroquad::{paint::color::Color, style::{StyleableExt, Transform, TransformOp, TransformOrigin}};
+    let accent = system::accent(view.status.palette());
+    let remaining = view.remaining;
+    let title = view.title.clone();
+    let line = match &view.description {
+        Some(description) => Rc::from(format!("{title}: {description}")),
+        None => title,
+    };
+    mue_macroquad::node::flexbox()
+        .flex_column()
+        .max_width(Size::Rem(20.))
+        .background(Color::new(0.08, 0.08, 0.1, 0.92))
+        .color(Color::WHITE)
+        .on_activate(move || view.close())
+        .children((
+            mue_macroquad::node::text(line).style(style! {
+                padding: {(Size::Rem(0.75), Size::Rem(0.5))};
+                font-size: 0.875rem;
+            }),
+            mue_macroquad::node::flexbox()
+                .height(Size::Px(3.))
+                .background(accent)
+                .transform_origin(TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
+                .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
+        ))
+}
+
 fn toasts_card() -> Node {
     let position = signal(ToastPosition::Bottom);
-    let variant = signal(AlertVariant::Solid);
+    let variant = signal(AlertVariant::Surface);
+    let side = signal(None::<ToastSide>);
+    let countdown = signal(true);
+    let custom = signal(false);
+    let pill = signal(true);
+    // Every option of the card, applied to a toast.
+    let configure = move |builder: ToastBuilder| {
+        let mut builder = builder
+            .variant(variant.get_untracked())
+            .position(position.get_untracked())
+            .countdown(countdown.get_untracked())
+            .pill(pill.get_untracked());
+        if let Some(side) = side.get_untracked() {
+            builder = builder.enter_from(side);
+        }
+        if custom.get_untracked() {
+            builder = builder.render(custom_toast);
+        }
+        builder
+    };
     let show = move |status: AlertStatus, title: &'static str, description: &'static str| {
         move || {
-            toast(title)
-                .description(description)
-                .status(status)
-                .variant(variant.get_untracked())
-                .position(position.get_untracked())
-                .show();
+            configure(toast(title).description(description).status(status)).show();
         }
     };
     // A toast that stays until closed from code.
@@ -636,11 +680,10 @@ fn toasts_card() -> Node {
     let sticky_row = row((
         button("Sticky toast").size(ControlSize::Sm).variant(ButtonVariant::Outline).on_activate(move || {
             if sticky.get_untracked().is_none() {
-                let id = toast("Sticky")
+                let id = configure(toast("Sticky"))
                     .description("duration(None): it stays until closed.")
                     .closable(false)
                     .duration(None)
-                    .position(position.get_untracked())
                     .show();
                 sticky.set(Some(id));
             }
@@ -656,10 +699,33 @@ fn toasts_card() -> Node {
             sticky.set(None);
         }),
     ));
+    // Three toasts within 100 ms, a tall one, and one closed while it
+    // is still entering.
+    let stress_row = row((
+        button("Three at once").size(ControlSize::Sm).variant(ButtonVariant::Outline).on_activate(move || {
+            configure(toast("First of three")).show();
+            mue_macroquad::app::runtime::set_timeout(0.05, move || {
+                configure(toast("Second of three")).status(AlertStatus::Success).show();
+            });
+            mue_macroquad::app::runtime::set_timeout(0.1, move || {
+                configure(toast("Third of three")).status(AlertStatus::Warning).show();
+            });
+        }),
+        button("Long text").size(ControlSize::Sm).variant(ButtonVariant::Outline).on_activate(move || {
+            configure(toast("A long toast")).description(
+                "Its description wraps over several lines, so the stack makes room for its measured height and closes the gap by the same amount.",
+            ).show();
+        }),
+        button("Close while entering").size(ControlSize::Sm).variant(ButtonVariant::Outline).on_activate(move || {
+            let id = configure(toast("Gone at once")).status(AlertStatus::Error).show();
+            mue_macroquad::app::runtime::set_timeout(0.12, move || close_toast(id));
+        }),
+    ));
     card(
         "Toasts",
         groups((
             sticky_row,
+            stress_row,
             field(
                 "Position",
                 picker(
@@ -675,9 +741,23 @@ fn toasts_card() -> Node {
                 ),
             ),
             field(
+                "Enter from",
+                picker(
+                    vec![
+                        ("Position", None),
+                        ("Top", Some(ToastSide::Top)),
+                        ("Bottom", Some(ToastSide::Bottom)),
+                        ("Left", Some(ToastSide::Left)),
+                        ("Right", Some(ToastSide::Right)),
+                    ],
+                    side,
+                ),
+            ),
+            field(
                 "Variant",
                 picker(
                     vec![
+                        ("Surface", AlertVariant::Surface),
                         ("Solid", AlertVariant::Solid),
                         ("Subtle", AlertVariant::Subtle),
                         ("Left accent", AlertVariant::LeftAccent),
@@ -685,6 +765,11 @@ fn toasts_card() -> Node {
                     variant,
                 ),
             ),
+            row((
+                switch().checked(pill).label("Pill").size(ControlSize::Sm),
+                switch().checked(countdown).label("Countdown bar").size(ControlSize::Sm),
+                switch().checked(custom).label("Custom card (render)").size(ControlSize::Sm),
+            )),
             row((
                 button("Info").size(ControlSize::Sm).on_activate(show(
                     AlertStatus::Info,
@@ -1032,8 +1117,12 @@ pub fn page() -> Node {
                     "Popovers toggle on their button and close on an outside press or Escape",
                     "The drawer slides in from each edge and closes on the backdrop",
                     "The dismissed alert fades out and returns",
-                    "Toasts slide in at the chosen position, close by themselves, and the stack closes the gap",
-                    "The sticky toast stays until Close sticky; Close all empties every stack",
+                    "Toasts slide in from their side (corners) or edge (centers) after the stack makes room, and leave before it closes the gap",
+                    "Three at once slide in one after another without overlapping; Long text makes room for its height",
+                    "Close while entering turns back from where it is drawn; Close all empties every stack",
+                    "Pill cards are capsules as wide as their text; the countdown bar follows the capsule's bottom curve",
+                    "The countdown bar shrinks over the duration; the custom card closes on a tap",
+                    "The sticky toast stays until Close sticky; toasts stay put while the window resizes",
                     "Slow close lingers a second; Stays open keeps its menu open after a pick",
                     "The charts draw in on mount and on Draw again; their tooltips follow the pointer",
                     "Timeline indicators change with the variant; the last item has no connector",
