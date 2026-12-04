@@ -556,7 +556,7 @@ fn detail(id: i32) -> Node {
             markdown_editor(reply, None, d("reply-hint"), 3, 2000),
             flexbox()
                 .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; })
-                .children(flexbox().width(u(0.3)).children(primary(d("send"), ready, computed(|_| false), send))),
+                .children(flexbox().style(style! { flex-direction: column; }).width(u(0.3)).children(primary(d("send"), ready, computed(|_| false), send))),
         ))
         .into_node();
     fade_scroll().style(style! { position: absolute; inset: 0px; }).children(body).into_node()
