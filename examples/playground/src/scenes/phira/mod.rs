@@ -829,6 +829,7 @@ uniform vec3 u_a;
 uniform vec3 u_b;
 uniform vec3 u_c;
 uniform vec3 u_glow;
+uniform vec3 u_glow_at;
 uniform vec4 u_stripe;
 void main() {
     vec2 uv = (v_pos - u_rect.xy) / max(u_rect.zw, vec2(1.0));
@@ -838,10 +839,9 @@ void main() {
     vec3 b = u_b;
     vec3 c = u_c;
     vec3 color = t < 0.55 ? mix(a, b, t / 0.55) : mix(b, c, (t - 0.55) / 0.45);
-    // The glow: an ellipse 70 % wide and 120 % tall around (90 %, 30 %).
-    vec2 radius = u_rect.zw * vec2(0.35, 0.6);
-    vec2 q = (v_pos - (u_rect.xy + u_rect.zw * vec2(0.9, 0.3))) / radius;
-    float edge = (1.0 - length(q)) * min(radius.x, radius.y) * u_dpi;
+    // The glow: a circle (center and radius in u_glow_at), kept round and
+    // in proportion to the layout whatever the window's shape.
+    float edge = (u_glow_at.z - length(v_pos - (u_rect.xy + u_glow_at.xy))) * u_dpi;
     color = mix(color, u_glow, clamp(edge + 0.5, 0.0, 1.0) * 40.0 / 255.0);
     // The blinds at 0.66 rad, 60 % filled, white at 7 %.
     vec2 dir = vec2(cos(0.66), sin(0.66));
@@ -868,6 +868,7 @@ fn background() -> Node {
                 UniformDesc::new("u_b", UniformType::Float3),
                 UniformDesc::new("u_c", UniformType::Float3),
                 UniformDesc::new("u_glow", UniformType::Float3),
+                UniformDesc::new("u_glow_at", UniformType::Float3),
                 UniformDesc::new("u_stripe", UniformType::Float4),
             ],
             Vec::new(),
@@ -879,11 +880,16 @@ fn background() -> Node {
     let mut offset = 0_f32;
     let shader = material.clone();
     let mut upload = move |dt: f32| {
-        let width = viewport.get_untracked().width;
+        let v = viewport.get_untracked();
+        let width = v.width;
         let period = (width * 0.01).max(1.);
         offset = (offset + dt * width * 0.0125).rem_euclid(period);
         shader.set_uniform("u_period", period);
         shader.set_uniform("u_offset", offset);
+        // In Phira units, from the top right corner: the same circle behind
+        // the home cards on any window.
+        let unit = unit_px(v);
+        shader.set_uniform("u_glow_at", macroquad::math::vec3(v.width - 0.25 * unit, 0.3 * unit, 0.72 * unit));
     };
     upload(0.);
     // The colors from the theme's tokens.
