@@ -64,7 +64,7 @@ Do not read or write the same signal from inside its `update` callback. Use the 
 
 ### Derived values, side effects, and context
 
-Use `computed` or `map` to publish a value. `computed` receives an optional reference to the previous result and suppresses downstream updates when the result compares equal. `computed_always` publishes on each evaluation. Keep derivations free of writes and other side effects so pulling a derived value during layout or input cannot change unrelated state.
+Use `computed` or `map` to publish a value. `computed` receives an optional reference to the previous result and suppresses downstream updates when the result compares equal. `computed_always` publishes on each evaluation. Derived values are lazy: a change marks them stale, and they run again only when something reads them (an effect, a getter, a render), so a derivation nobody reads costs nothing. Effects (`watch`, `watch_effect`) run on their own after each change, in the order they subscribed. Keep derivations free of writes and other side effects: when they run depends on who reads them.
 
 Use `watch` when a source change should run a side effect after setup. Use `watch_immediate` to run the callback once at setup as well, or `watch_effect` to track the reads made by the effect body. `on_cleanup` registers work for before a tracked callback reruns and when its owner releases it. A scope both owns resources and provides a context lookup site. `OwnedScope::new` starts without inherited context, and `new_inherited` also keeps the current scope as its context parent.
 

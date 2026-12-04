@@ -1,0 +1,1182 @@
+//! The chart library: Phira's tab column, a toolbar (search, and filters
+//! with favorites), a row of quick filters with the count and the
+//! page, and a four-column grid of chart cards that rise in one after
+//! another.
+//!
+//! Every filter and the sort order live in one panel under the filter
+//! button; its Display section picks which quick filters the row shows and
+//! what each card shows.
+//!
+//! Local holds the demo charts; Ranked, Special, Unstable, and Popular are
+//! read from the Phira API a page at a time, with skeleton cards in the
+//! cards' exact layout while a page loads. A card grows into its song
+//! screen; its left edge shows your clear (AP, FC, or played).
+use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
+use super::i18n::{d, t, tf};
+use super::net::{self, Load};
+use super::widgets::{card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
+use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, tabs_view_with_header, u};
+use mue_components::*;
+use mue_core::prelude::*;
+use mue_macroquad::{
+    node::{NodeHandle, when},
+    paint::{
+        color::Color,
+        shader::{Brush, ColorStop, linear_gradient},
+    },
+    style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+};
+use std::rc::Rc;
+
+const CLASSES: [&str; 5] = ["EZ", "HD", "IN", "AT", "SP"];
+/// Charts per online page: six rows of four.
+const PER_PAGE: u64 = 24;
+const CARD_H: f32 = 0.3;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Order {
+    Updated,
+    Name,
+    Difficulty,
+    Rating,
+    Best,
+}
+
+impl Order {
+    fn text(self) -> Prop<Rc<str>> {
+        match self {
+            Self::Updated => t("chart_order", "time"),
+            Self::Name => t("chart_order", "name"),
+            Self::Difficulty => t("chart_order", "difficulty"),
+            Self::Rating => t("chart_order", "rating"),
+            Self::Best => d("order-best"),
+        }
+    }
+
+    /// Whether the order runs high to low unless reversed (names run A
+    /// to Z).
+    fn falls(self) -> bool {
+        self != Self::Name
+    }
+
+    /// The API's name for the order (Best is local only).
+    fn api(self) -> &'static str {
+        match self {
+            Self::Updated | Self::Best => "updated",
+            Self::Name => "name",
+            Self::Difficulty => "difficulty",
+            Self::Rating => "rating",
+        }
+    }
+}
+
+const LOCAL_ORDERS: [Order; 4] = [Order::Name, Order::Difficulty, Order::Rating, Order::Best];
+const ONLINE_ORDERS: [Order; 4] = [Order::Updated, Order::Name, Order::Difficulty, Order::Rating];
+
+/// What a card shows, and which quick filters the row shows.
+#[derive(Clone, Copy)]
+pub(super) struct Show {
+    state: Signal<bool>,
+    composer: Signal<bool>,
+    rating: Signal<bool>,
+    charter: Signal<bool>,
+    best: Signal<bool>,
+    quick_levels: Signal<bool>,
+    quick_progress: Signal<bool>,
+}
+
+impl Show {
+    /// Everything shown.
+    pub(super) fn all() -> Self {
+        Self {
+            state: signal(true),
+            composer: signal(true),
+            rating: signal(true),
+            charter: signal(true),
+            best: signal(true),
+            quick_levels: signal(true),
+            quick_progress: signal(true),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Library {
+    tab: Signal<usize>,
+    query: Signal<String>,
+    /// The query the online tabs searched for (the typed one, once typing
+    /// pauses).
+    searched: Signal<String>,
+    typed_at: Signal<f32>,
+    order: [Signal<Order>; 2],
+    /// Whether each side's order runs the other way.
+    reversed: [Signal<bool>; 2],
+    /// Bumped by Try again.
+    retry: Signal<u32>,
+    panel_open: Signal<bool>,
+    favorites_only: Signal<bool>,
+    favorites: Signal<Vec<i32>>,
+    classes: [Signal<bool>; 5],
+    not_played: Signal<bool>,
+    not_fc: Signal<bool>,
+    /// The page of each online tab (0-based), and how many there are.
+    pages: [Signal<u64>; 5],
+    totals: [Signal<u64>; 5],
+    /// When each tab's cards were last (re)shown, for their rise.
+    shown: Signal<[f32; 5]>,
+    show: Show,
+    /// The local charts picked for a batch action (long press a card).
+    picked: Signal<Vec<i32>>,
+    /// Local charts removed from this device in this session.
+    removed: Signal<Vec<i32>>,
+}
+
+impl Library {
+    fn side(self, tab: usize) -> usize {
+        usize::from(tab != 0)
+    }
+
+    /// Whether `side`'s list runs high to low (Z to A for names). Tracked.
+    fn descending(self, side: usize) -> bool {
+        self.order[side].get().falls() != self.reversed[side].get()
+    }
+
+    fn restart(self, tab: usize) {
+        self.shown.update(|shown| shown[tab] = now());
+        animate_for(0.7 + 0.04 * 12.);
+    }
+
+    /// How many filters are on (besides the search). Tracked.
+    fn active(self) -> usize {
+        self.classes.iter().filter(|c| c.get()).count()
+            + usize::from(self.not_played.get())
+            + usize::from(self.not_fc.get())
+            + usize::from(self.favorites_only.get())
+    }
+
+    fn clear_filters(self) {
+        self.query.set(String::new());
+        self.searched.set(String::new());
+        for class in self.classes {
+            class.set(false);
+        }
+        self.not_played.set(false);
+        self.not_fc.set(false);
+        self.favorites_only.set(false);
+    }
+
+    /// Whether charts are being picked for a batch action. Tracked.
+    fn picking(self) -> bool {
+        !self.picked.get_clone().is_empty()
+    }
+
+    fn toggle_pick(self, id: i32) {
+        self.picked.update(|picked| match picked.iter().position(|p| *p == id) {
+            Some(at) => {
+                picked.remove(at);
+            }
+            None => picked.push(id),
+        });
+    }
+
+    /// Whether a chart passes the filters.
+    fn passes(self, chart: &Chart) -> bool {
+        let classes: Vec<bool> = self.classes.iter().map(|c| c.get()).collect();
+        let any_class = classes.iter().any(|on| *on);
+        let class_ok = !any_class || CLASSES.iter().position(|c| **c == *chart.class).is_some_and(|k| classes[k]);
+        let best = data::best(chart.id);
+        class_ok
+            && (!self.not_played.get() || best.is_none())
+            && (!self.not_fc.get() || best.is_none_or(|b| !b.full_combo))
+            && (!self.favorites_only.get() || self.favorites.get_clone().contains(&chart.id))
+    }
+}
+
+/// The demo charts, filtered and ordered.
+fn local_list(library: Library) -> ReadSignal<Rc<[Rc<Chart>]>> {
+    computed(move |_| {
+        let query = library.query.get_clone().to_lowercase();
+        let removed = library.removed.get_clone();
+        let mut list: Vec<Rc<Chart>> = local_charts()
+            .iter()
+            .filter(|chart| !removed.contains(&chart.id))
+            .filter(|chart| {
+                let text = query.is_empty()
+                    || chart.name.to_lowercase().contains(&query)
+                    || chart.composer.to_lowercase().contains(&query)
+                    || chart.charter.to_lowercase().contains(&query);
+                text && library.passes(chart)
+            })
+            .cloned()
+            .collect();
+        let order = library.order[0].get();
+        let key = |chart: &Chart| -> f32 {
+            match order {
+                Order::Difficulty => chart.difficulty,
+                Order::Rating => chart.rating.unwrap_or(0.),
+                Order::Best => data::best(chart.id).map_or(0, |b| b.score) as f32,
+                _ => 0.,
+            }
+        };
+        if order == Order::Name {
+            list.sort_by(|a, b| a.name.cmp(&b.name));
+        } else {
+            list.sort_by(|a, b| key(a).total_cmp(&key(b)));
+        }
+        if library.descending(0) {
+            list.reverse();
+        }
+        list.into()
+    })
+}
+
+/// A page of charts and how many there are in all.
+type ChartPage = Load<(Rc<[Rc<Chart>]>, u64)>;
+
+/// One online tab's charts, a page at a time: the first page is fetched
+/// again when the order or search changes, and `library.pages[tab]` asks
+/// for more (see [`grid`], which bumps it near the end of the list). The
+/// second signal is set while a further page loads.
+fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>) {
+    let state: Signal<ChartPage> = signal(Load::Loading);
+    let more = signal(false);
+    // What the list is of: a change starts again from the first page.
+    let query = computed(move |_| {
+        if library.tab.get() != tab {
+            return None;
+        }
+        let retry = library.retry.get();
+        let path = if tab == 4 {
+            "/chart/popular?".to_string()
+        } else {
+            let order = library.order[1].get().api();
+            let order = if library.descending(1) { format!("-{order}") } else { order.to_string() };
+            let search: String = library
+                .searched
+                .get_clone()
+                .bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+                    _ => format!("%{b:02X}"),
+                })
+                .collect();
+            format!("/chart?type={}&order={order}&search={search}&division=regular&", tab - 1)
+        };
+        Some((path, retry))
+    });
+    let current = Rc::new(std::cell::RefCell::new(None::<(String, u32)>));
+    {
+        let current = current.clone();
+        watch(query, move |query| {
+            let Some(query) = query.get_clone() else { return };
+            if current.borrow().as_ref() == Some(&query) {
+                return;
+            }
+            *current.borrow_mut() = Some(query);
+            state.set(Load::Loading);
+            more.set(false);
+            // A new list: its first page (a changed page also fetches).
+            if library.pages[tab].get_untracked() == 0 {
+                library.pages[tab].set(u64::MAX);
+            }
+            library.pages[tab].set(0);
+        });
+    }
+    let fetched = Rc::new(std::cell::Cell::new(None::<u64>));
+    watch(*library.pages[tab], move |page| {
+        let page = page.get();
+        let Some((query, _)) = current.borrow().clone() else { return };
+        if page == u64::MAX || fetched.get() == Some(page) && page > 0 {
+            return;
+        }
+        fetched.set(Some(page));
+        if page > 0 {
+            more.set(true);
+        }
+        let current = current.clone();
+        let fetched = fetched.clone();
+        let asked = query.clone();
+        net::get(&format!("{query}page={}&pageNum={PER_PAGE}", page + 1), move |result: Result<ApiPage<data::ApiChart>, String>| {
+            // The list changed meanwhile.
+            if current.borrow().as_ref().map(|(q, _)| q) != Some(&asked) {
+                return;
+            }
+            let _ = more.try_set(false);
+            match result {
+                Ok(fresh) => {
+                    let charts: Vec<Rc<Chart>> = fresh.results.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
+                    data::remember(charts.iter().cloned());
+                    let _ = library.totals[tab].try_set(fresh.count);
+                    let before: Vec<Rc<Chart>> = match (page, state.get_clone_untracked()) {
+                        (0, _) => Vec::new(),
+                        (_, Load::Ready((list, _))) => list.to_vec(),
+                        _ => Vec::new(),
+                    };
+                    let all: Rc<[Rc<Chart>]> = before.into_iter().chain(charts).collect();
+                    let _ = state.try_set(Load::Ready((all, fresh.count)));
+                    if page == 0 {
+                        library.restart(tab);
+                    }
+                }
+                Err(error) => {
+                    if page == 0 {
+                        let _ = state.try_set(Load::Failed(error.into()));
+                    } else {
+                        // Try that page again the next time the end comes near.
+                        fetched.set(None);
+                        super::note_error(error);
+                    }
+                }
+            }
+        });
+    });
+    (state, more)
+}
+
+/// One chart card in a grid cell that rises in after the cards before it.
+fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> Node {
+    // Rises 0.06 units and fades in, 40 ms after the card before it.
+    let motion = computed(move |_| {
+        let start = library.shown.get()[tab] + order.min(12) as f32 * 0.04;
+        let e = cubic_out(progress(start, 0.7));
+        (0.06 * (1. - e), e)
+    });
+    let pick = (tab == 0).then_some(library);
+    let id = chart.id;
+    let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
+    // A picked card shrinks the slightest bit, its corners rounding off
+    // with its edge (see pick_mark).
+    let shrink = super::Anim::new(0.);
+    watch(picked, move |p| shrink.go(if p.get() { 1. } else { 0. }, 0.22));
+    let f = computed(move |_| shrink.get());
+    frame(
+        flexbox()
+            .style(style! { width: 100%; height: 100%; })
+            .transform_list(f.map(|f| {
+                let s = 1. - 0.02 * f;
+                Transform(vec![TransformOp::Scale(s, s)])
+            }))
+            .children(super::on_art(move || chart_tile_body(chart, library.show, pick))),
+        motion,
+    )
+}
+
+/// A chart card filling its parent: the cover, the clear strip, state and
+/// level at the top, and the name with its credits at the bottom, showing
+/// what `show` asks for. Tapping it grows it into the song screen.
+pub(super) fn chart_tile(chart: Rc<Chart>, show: Show) -> Node {
+    super::on_art(move || chart_tile_body(chart, show, None))
+}
+
+/// The card; with `pick`, a long press starts picking local charts and
+/// taps then pick them.
+fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node {
+    let handle = NodeHandle::new();
+    let opened = song::card_opacity(chart.id);
+    let id = chart.id;
+    let local = pick.is_some();
+    let picking = computed(move |_| pick.is_some_and(|library| library.picking()));
+    let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
+    let mine = computed(move |_| if show.best.get() { data::best(id) } else { None });
+    let open_chart = chart.clone();
+    let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
+    let state = state_badge(chart.state, 0.34);
+    // Picked, the corners round off with the white edge (see pick_mark).
+    let round = super::Anim::new(0.);
+    watch(picked, move |p| round.go(if p.get() { 1. } else { 0. }, 0.22));
+    let radius = computed(move |_| u(0.008 + 0.01 * round.get()));
+    card()
+            .node_handle(handle)
+            .style(style! {
+                width: 100%; height: 100%;
+                overflow: hidden;
+                border-radius: {radius};
+                background: #000000;
+                opacity: {opened};
+            })
+            .on_activate(move || {
+                if let Some(library) = pick.filter(|_| picking.get_untracked()) {
+                    library.toggle_pick(id);
+                } else if let Some(rect) = handle.rect() {
+                    song::open(open_chart.clone(), rect);
+                }
+            })
+            .on_long_press(move |_: &()| {
+                if let Some(library) = pick.filter(|_| local && !picking.get_untracked()) {
+                    library.toggle_pick(id);
+                }
+            })
+            .children((
+                cover(&chart, false),
+                // Darker toward the bottom, where the text sits.
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                    .background(linear_gradient(
+                        (0.5, 0.),
+                        (0.5, 1.),
+                        [
+                            ColorStop::new(0., Color::new(0., 0., 0., 0.15)),
+                            ColorStop::new(0.45, Color::new(0., 0., 0., 0.3)),
+                            ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
+                        ],
+                    )),
+                clear_strip(chart.id, 0.008),
+                pick_mark(picking, picked),
+                // Top row: state and level.
+                flexbox()
+                    .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
+                    .style(style! { left: {u(0.018)}; right: {u(0.012)}; top: {u(0.012)}; })
+                    .children((
+                        flexbox().style(style! { display: {visible(show.state)}; }).opacity(picking.map(|p| if p { 0. } else { 1. })).style(style! { transition: 200ms ease-out; }).children(state),
+                        flexbox().style(style! { flex: 1; }),
+                        level_pill(&chart, 0.36, false),
+                    )),
+                // Bottom: composer, name, and the meta row.
+                flexbox()
+                    .style(style! { position: absolute; flex-direction: column; gap: {u(0.002)}; pointer-events: none; })
+                    .style(style! { left: {u(0.018)}; right: {u(0.012)}; bottom: {u(0.01)}; })
+                    .children((
+                        label(chart.composer.clone(), 0.36)
+                            .color(paper(0.72))
+                            .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
+                        bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; height: {u(0.03)}; })
+                            .gap(u(0.008))
+                            .children((
+                                flexbox().style(style! { display: {visible(show.rating)}; }).children(rating(&chart, 0.34, false)),
+                                label(Rc::<str>::from(format!("by {}", chart.charter)), 0.36)
+                                    .color(paper(0.6))
+                                    .style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })
+                                    .opacity(show.charter.map(|on| if on { 1. } else { 0. })),
+                                keyed(mine, |mine| match mine {
+                                    Some(best) => flexbox()
+                                        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+                                        .gap(u(0.004))
+                                        .children((
+                                            rank_badge(best.grade(), 0.034),
+                                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 0.36).color(paper(0.85)),
+                                        ))
+                                        .into_node(),
+                                    None => flexbox().into_node(),
+                                }),
+                            )),
+                    )),
+            ))
+        .into_node()
+}
+
+/// The grid cell around a card, rising with `motion`.
+fn frame(content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> Node {
+    flexbox()
+        .style(style! {
+            padding: {(u(0.013),)};
+            flex-shrink: 0;
+            opacity: {motion.map(|(_, alpha)| alpha)};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+        })
+        .width(card_width())
+        .height(u(CARD_H))
+        .children(content.into_node())
+        .into_node()
+}
+
+/// While picking: every card dims a little and shows a thin ring; a
+/// picked card lights up again, its white edge thickens as its corners
+/// round off, and the ring fills with a check. All of it eases.
+fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
+    let on = super::Anim::new(0.);
+    let full = super::Anim::new(0.);
+    watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.22));
+    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.22));
+    let shown = computed(move |_| on.get());
+    let fill = computed(move |_| full.get());
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .style(style! { border-radius: {fill.map(|f| u(0.008 + 0.01 * f))}; })
+        .outline(fill.map(|f| Size::Px(3.5 * f)), paper(0.95), Size::Px(-1.))
+        .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
+        .opacity(shown)
+        .children(
+            flexbox()
+                .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
+                .style(style! { left: {u(0.014)}; top: {u(0.01)}; })
+                .width(u(0.038))
+                .height(u(0.038))
+                .background(fill.map(|f| paper(0.95 * f)))
+                .outline(Size::Px(1.), paper(0.8), Size::Px(-1.))
+                .children(icon("check", 0.02, fill.map(|f| Brush::Solid(Color::new(0.16, 0.17, 0.2, f))))),
+        )
+        .into_node()
+}
+
+/// A card's width: the grid's width split into as many columns as fit
+/// cards of at least a quarter of the usual panel, so a short or phone
+/// window fills its row instead of leaving a gap at the end.
+fn card_width() -> ReadSignal<Size> {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    computed(move |_| {
+        let v = viewport.get();
+        // The panel spans the window but its 0.33 units of margins and the
+        // grid's padding.
+        let unit = super::unit_px(v).max(1.);
+        let inner = v.width / unit - 0.33 - 0.02;
+        let columns = (inner / (1.65 / 4.) + 0.01).floor().max(4.);
+        Size::Px(inner * unit / columns)
+    })
+}
+
+/// A skeleton card: the card's frame with its badges and lines where the
+/// card puts them.
+fn skeleton_card() -> Node {
+    flexbox()
+        .style(style! { padding: {(u(0.013),)}; })
+        .width(card_width())
+        .height(u(CARD_H))
+        .children(
+            flexbox()
+                .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
+                .radius(u(0.008))
+                .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
+                .children((
+                    flexbox()
+                        .style(style! { position: absolute; flex-direction: row; align-items: center; justify-content: space-between; })
+                        .style(style! { left: {u(0.018)}; right: {u(0.012)}; top: {u(0.012)}; })
+                        .children((skeleton(Some(0.075), 0.0255), skeleton(Some(0.085), 0.027))),
+                    flexbox()
+                        .style(style! { position: absolute; flex-direction: column; gap: {u(0.006)}; })
+                        .style(style! { left: {u(0.018)}; right: {u(0.012)}; bottom: {u(0.014)}; })
+                        .children((skeleton(Some(0.12), 0.02), skeleton(Some(0.22), 0.032), skeleton(Some(0.17), 0.02))),
+                )),
+        )
+        .into_node()
+}
+
+/// how many charts match, and (online) the page.
+/// `content` in a box whose width grows from nothing to the content's
+/// own width while `on` (and shrinks back), clipping it, so what follows
+/// in the row glides along instead of jumping.
+fn reveal_x(on: ReadSignal<bool>, height: f32, content: Node) -> Node {
+    let p = super::Anim::new(if on.get_untracked() { 1. } else { 0. });
+    watch(on, move |on| p.go(if on.get() { 1. } else { 0. }, 0.28));
+    let inner = NodeHandle::new();
+    let natural = signal(0_f32);
+    let shown = computed(move |_| p.get());
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; })
+        .height(u(height))
+        .width(computed(move |_| Size::Px(natural.get() * shown.get())))
+        .opacity(shown)
+        .on_update(move |_: &f32| {
+            if let Some(rect) = inner.rect()
+                && (rect.w - natural.get_untracked()).abs() > 0.5
+            {
+                natural.set(rect.w);
+            }
+        })
+        .children(
+            flexbox()
+                .node_handle(inner)
+                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; flex-direction: row; align-items: center; })
+                .children(content),
+        )
+        .into_node()
+}
+
+/// The row over the cards: the quick filters with the count, or, while
+/// picking charts, the batch actions. It collapses when it has nothing to
+/// show, and the two cross-fade as picking starts and ends.
+fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) -> Node {
+    let show = library.show;
+    let levels = CLASSES
+        .iter()
+        .enumerate()
+        .map(|(k, class)| chip(*class, library.classes[k], Some(class_color(class))))
+        .collect::<Vec<_>>();
+    let picking = computed(move |_| library.tab.get() == 0 && library.picking());
+    let quick = computed(move |_| show.quick_levels.get() || show.quick_progress.get());
+    let open = super::Anim::new(if quick.get_untracked() { 1. } else { 0. });
+    let mode = super::Anim::new(0.);
+    watch(computed(move |_| quick.get() || picking.get()), move |any| open.go(if any.get() { 1. } else { 0. }, 0.3));
+    watch(picking, move |p| mode.go(if p.get() { 1. } else { 0. }, 0.26));
+    let height = computed(move |_| open.get());
+    let to_bar = computed(move |_| mode.get());
+    let filters = flexbox()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
+        .style(style! { padding-left: {u(0.024)}; padding-right: {u(0.024)}; padding-top: {u(0.016)}; })
+        .height(u(0.1))
+        .opacity(to_bar.map(|m| 1. - m))
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), u(-0.03 * m))])))
+        .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
+        .children((
+            reveal_x(*show.quick_levels, 0.055, flexbox().style(style! { flex-direction: row; padding-right: {u(0.012)}; }).gap(u(0.008)).children(levels).into_node()),
+            reveal_x(
+                *show.quick_progress,
+                0.055,
+                flexbox().style(style! { flex-direction: row; }).gap(u(0.008)).children((
+                    chip(d("not-played"), library.not_played, None),
+                    chip(d("no-fc"), library.not_fc, None),
+                )).into_node(),
+            ),
+            flexbox().style(style! { flex: 1; }),
+            label(
+                tf("demo", "chart-count", move || {
+                    let mut args = mue_i18n::FluentArgs::new();
+                    args.set("count", count.get().unwrap_or(0) as i64);
+                    args
+                }),
+                0.4,
+            )
+            .color(ink(0.6))
+            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
+        ));
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; })
+        .height(height.map(|h| u(0.1 * h)))
+        .children((filters, batch_bar(library, picking, to_bar, actions)))
+        .into_node()
+}
+
+/// The dialogs a batch action opens.
+#[derive(Clone, Copy)]
+struct Batch {
+    tags: Signal<bool>,
+    collection: Signal<bool>,
+    delete: Signal<bool>,
+}
+
+/// While picking: how many are picked, Select all, and the batch actions.
+fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32>, actions: Batch) -> Node {
+    let count = computed(move |_| library.picked.get_clone().len());
+    let button = |name: &'static str, text: Prop<Rc<str>>, tint: Option<Color>, run: Box<dyn Fn()>| {
+        let ink_color = tint.map_or(ink(0.92), Brush::Solid);
+        card()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: {u(0.008)}; padding-left: {u(0.016)}; padding-right: {u(0.018)}; })
+            .height(u(0.055))
+            .background(tint.map_or(Brush::Solid(Color::new(1., 1., 1., 0.07)), |c| Brush::Solid(Color { a: 0.16, ..c })))
+            .on_activate(move || run())
+            .children((icon(name, 0.024, ink_color.clone()), label(text, 0.42).color(ink_color)))
+            .into_node()
+    };
+    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
+    // The actions come in one after another from the right as picking
+    // starts, and leave the same way.
+    let changed = signal(-10_f32);
+    watch(picking, move |_| {
+        changed.set(super::now());
+        animate_for(0.6);
+    });
+    let stagger = move |index: usize, node: Node| -> Node {
+        let p = computed(move |_| {
+            let e = super::cubic_out(progress(changed.get() + index as f32 * 0.03, 0.24));
+            if picking.get() { e } else { 1. - e }
+        });
+        flexbox()
+            .style(style! { flex-direction: row; flex-shrink: 0; })
+            .opacity(p)
+            .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(u(0.03 * (1. - p)), Size::Px(0.))])))
+            .children(node)
+            .into_node()
+    };
+    flexbox()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
+        .style(style! { padding-left: {u(0.016)}; padding-right: {u(0.024)}; padding-top: {u(0.016)}; gap: {u(0.01)}; })
+        .height(u(0.1))
+        .opacity(to_bar)
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), u(0.03 * (1. - m)))])))
+        .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+        .children((
+            card()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                .width(u(0.055))
+                .height(u(0.055))
+                .on_activate(move || library.picked.set(Vec::new()))
+                .children(icon("close", 0.026, ink(0.9))),
+            super::digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 0.5),
+            label(d("picked"), 0.42).color(ink(0.65)),
+            flexbox().style(style! { flex: 1; }),
+            stagger(0, button("check", d("pick-all"), None, Box::new(move || {
+                let all: Vec<i32> = untracked(|| local_list(library).get_clone()).iter().map(|c| c.id).collect();
+                library.picked.set(all);
+            }))),
+            stagger(1, button("star", t("common", "favorites"), None, Box::new(move || {
+                let picked = library.picked.get_clone_untracked();
+                library.favorites.update(|favorites| {
+                    let all_in = picked.iter().all(|id| favorites.contains(id));
+                    favorites.retain(|id| !picked.contains(id));
+                    if !all_in {
+                        favorites.extend(picked.iter().copied());
+                    }
+                });
+                library.picked.set(Vec::new());
+            }))),
+            stagger(2, button("plus", d("pick-tags"), None, Box::new(move || actions.tags.set(true)))),
+            stagger(3, button("music", d("pick-collection"), None, Box::new(move || actions.collection.set(true)))),
+            stagger(4, button("upload", t("respack", "export"), None, Box::new(move || {
+                let n = library.picked.get_clone_untracked().len();
+                super::note_done(format!("{} · {n}", super::i18n::now("respack", "export")));
+                library.picked.set(Vec::new());
+            }))),
+            stagger(5, button("close", d("pick-delete-short"), Some(red), Box::new(move || actions.delete.set(true)))),
+        ))
+        .into_node()
+}
+
+/// The batch dialogs: tags to add to every picked chart, a collection to
+/// add them to, and deleting them from this device.
+fn batch_dialogs(library: Library, actions: Batch) -> Node {
+    let tags = signal(Vec::<Rc<str>>::new());
+    let tag_dialog = super::widgets::modal(*actions.tags, 0.9, "plus", d("pick-tags"), move || actions.tags.set(false), move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.02))
+            .children((
+                tags_input(tags)
+                    .placeholder(t("tags", "edit"))
+                    .max(12)
+                    .size(mue_components::system::ControlSize::Lg)
+                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: {u(0.012)}; min-height: {u(0.085)}; }),
+                super::widgets::primary(d("pick-tags-apply"), tags.map(|t| !t.is_empty()), computed(|_| false), move || {
+                    let added = tags.get_clone_untracked();
+                    let picked = library.picked.get_clone_untracked();
+                    for chart in local_charts().iter().filter(|c| picked.contains(&c.id)) {
+                        let mut edited = (**chart).clone();
+                        let mut all: Vec<Rc<str>> = edited.tags.to_vec();
+                        for tag in &added {
+                            if !all.contains(tag) {
+                                all.push(tag.clone());
+                            }
+                        }
+                        edited.tags = all.into();
+                        data::edit(Rc::new(edited));
+                    }
+                    super::note_done(super::i18n::now("song", "edit-saved"));
+                    tags.set(Vec::new());
+                    actions.tags.set(false);
+                    library.picked.set(Vec::new());
+                }),
+            ))
+            .into_node()
+    });
+    // Collections are mocked: Phira keeps them online.
+    const MINE: [(&str, u32); 3] = [("Late-night stream", 14), ("Ranked practice", 32), ("Sightread queue", 7)];
+    let collection_dialog = super::widgets::modal(*actions.collection, 0.8, "music", d("pick-collection"), move || actions.collection.set(false), move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.008))
+            .children(
+                MINE.iter()
+                    .map(|&(name, n)| {
+                        card()
+                            .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
+                            .style(style! { gap: {u(0.016)}; padding-left: {u(0.02)}; padding-right: {u(0.02)}; })
+                            .height(u(0.085))
+                            .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
+                            .on_activate(move || {
+                                let added = library.picked.get_clone_untracked().len();
+                                super::note_done(format!("{name} · +{added}"));
+                                actions.collection.set(false);
+                                library.picked.set(Vec::new());
+                            })
+                            .children((
+                                icon("music", 0.028, ink(0.7)),
+                                label(name, 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                                super::digits(Rc::<str>::from(n.to_string()), 0.4).color(ink(0.5)),
+                            ))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .into_node()
+    });
+    let count = computed(move |_| library.picked.get_clone().len() as i64);
+    let delete_dialog = super::widgets::modal(*actions.delete, 0.8, "alert", d("pick-delete-title"), move || actions.delete.set(false), move || {
+        flexbox()
+            .style(style! { flex-direction: column; })
+            .gap(u(0.024))
+            .children((
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; })
+                    .gap(u(0.012))
+                    .children((glyph(&super::icons().warn, 0.03, ink(0.7)), label(d("pick-delete-note"), 0.42).color(ink(0.75)))),
+                super::widgets::danger(
+                    tf("demo", "pick-delete", move || {
+                        let mut args = mue_i18n::FluentArgs::new();
+                        args.set("count", count.get());
+                        args
+                    }),
+                    move || {
+                        let picked = library.picked.get_clone_untracked();
+                        library.removed.update(|removed| removed.extend(picked));
+                        actions.delete.set(false);
+                        library.picked.set(Vec::new());
+                    },
+                ),
+            ))
+            .into_node()
+    });
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((tag_dialog, collection_dialog, delete_dialog))
+        .into_node()
+}
+
+fn cards(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>) -> ChildrenPlan {
+    map_keyed(
+        list.map(|list| list.iter().cloned().enumerate().collect::<Rc<[(usize, Rc<Chart>)]>>()),
+        |(order, chart)| (*order, chart.id),
+        move |(order, chart)| chart_card(library, tab, chart.clone(), *order),
+    )
+}
+
+/// The local cards: those a filter or a deletion takes away fade out
+/// while the rest slide into their new places.
+fn local_cards(library: Library, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Node {
+    transition_group(
+        list.map(|list| list.iter().cloned().enumerate().collect::<Rc<[(usize, Rc<Chart>)]>>()),
+        |(_, chart)| chart.id,
+        move |(order, chart)| chart_card(library, 0, chart.clone(), *order),
+    )
+    .animation(PresenceAnimation::fade().scale(0.92))
+    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+    .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
+    .animate_height(false)
+    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(u(0.01),)}; })
+    .into_node()
+}
+
+/// Nothing matches: clear the filters.
+fn empty(library: Library) -> Node {
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
+        .style(style! { gap: {u(0.02)}; })
+        .children((
+            notice("search", t("common", "list-empty")),
+            super::text_button(d("clear-filters"), 0.5, true)
+                .style(style! { padding: {(u(0.03), u(0.012))}; })
+                .on_activate(move || library.clear_filters()),
+        ))
+        .into_node()
+}
+
+fn grid(library: Library, tab: usize) -> Node {
+    let wrap = || flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(u(0.01),)}; });
+    if tab == 0 {
+        let list = local_list(library);
+        let is_empty = list.map(|l| l.is_empty());
+        return flexbox()
+            .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
+            .children((
+                flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
+                    fade_scroll().node_handle(super::tour::spot("library.grid")).style(style! { position: absolute; inset: 0px; }).children(local_cards(library, list)),
+                    when(is_empty, move || empty(library)),
+                )),
+            ))
+            .into_node();
+    }
+    let (page, more) = online_page(library, tab);
+    let list = computed(move |_| match page.get_clone() {
+        Load::Ready((charts, _)) => charts.iter().filter(|c| library.passes(c)).cloned().collect(),
+        _ => Rc::from([]),
+    });
+    let count = page.map(|p| p.ready().map(|(_, count)| *count));
+    let loaded = page.map(|p| p.ready().map_or(0, |(charts, _)| charts.len() as u64));
+    let loading = page.map(|p| matches!(p, Load::Loading));
+    let failed = page.map(|p| match p {
+        Load::Failed(error) => Some(error),
+        _ => None,
+    });
+    let is_empty = computed(move |_| !loading.get() && failed.get_clone().is_none() && list.get_clone().is_empty());
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
+        .children((
+            flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
+                fade_scroll()
+                    .style(style! { position: absolute; inset: 0px; display: {loading.map(|l| if l { Display::None } else { Display::Flex })}; })
+                    // Near the end, the next page: the list scrolls on
+                    // instead of being paged.
+                    .on_reach_end(600., move || {
+                        let has_more = count.get_untracked().is_some_and(|total| loaded.get_untracked() < total);
+                        if has_more && !more.get_untracked() {
+                            library.pages[tab].update(|page| *page += 1);
+                        }
+                    })
+                    .children(
+                        flexbox().style(style! { flex-direction: column; width: 100%; }).children((
+                            wrap().children(cards(library, tab, list)),
+                            when(more, || {
+                                flexbox()
+                                    .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(u(0.03),)}; })
+                                    .children(spinner().size(mue_components::system::ControlSize::Sm))
+                            }),
+                        )),
+                    ),
+                // While loading: the grid's shape, shimmering.
+                flexbox()
+                    .style(style! {
+                        position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
+                        padding: {(u(0.01),)};
+                        display: {loading.map(|l| if l { Display::Flex } else { Display::None })};
+                    })
+                    .children((0..12).map(|_| skeleton_card()).collect::<Vec<_>>()),
+                when(is_empty, move || empty(library)),
+                keyed(failed, move |failed| match failed {
+                    Some(error) => flexbox()
+                        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
+                        .style(style! { gap: {u(0.02)}; })
+                        .children((
+                            notice("refresh", error.clone()),
+                            super::text_button(d("try-again"), 0.5, true)
+                                .style(style! { padding: {(u(0.03), u(0.012))}; })
+                                .on_activate(move || library.retry.update(|r| *r += 1)),
+                        ))
+                        .into_node(),
+                    None => flexbox().into_node(),
+                }),
+            )),
+        ))
+        .into_node()
+}
+
+/// A 0.09-unit toolbar square with an icon, and a count badge.
+fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Prop<bool>>, badge: ReadSignal<usize>, action: Option<Box<dyn Fn()>>) -> Node {
+    let on: Prop<bool> = on.into();
+    card()
+        .style(style! {
+            align-items: center; justify-content: center; flex-shrink: 0;
+            border-radius: {u(0.008)};
+            background: {on.map(|on| if on { ink(1.) } else { shade(0.4) })};
+        })
+        .width(u(0.09))
+        .height(u(0.09))
+        .on_activate(move || if let Some(action) = &action { action() })
+        .children((
+            image(texture.clone())
+                .object_fill()
+                .width(u(0.065))
+                .height(u(0.065))
+                .color(on.map(|on| if on { super::on_accent() } else { ink(1.) })),
+            when(badge.map(|n| n > 0), move || {
+                flexbox()
+                    .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
+                    .style(style! { right: {u(-0.008)}; top: {u(-0.008)}; })
+                    .width(u(0.034))
+                    .height(u(0.034))
+                    .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
+                    .children(label(badge.map(|n| Rc::<str>::from(n.to_string())), 0.34))
+            }),
+        ))
+        .into_node()
+}
+
+/// A section of the filter panel: a caption over its controls.
+fn section(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; })
+        .gap(u(0.01))
+        .children((super::widgets::caption(title), flexbox().style(style! { flex-direction: column; }).children(content)))
+        .into_node()
+}
+
+/// A row with a label and a switch.
+fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .height(u(0.06))
+        .children((label(text, 0.42).style(style! { flex: 1; }), switch(on)))
+        .into_node()
+}
+
+/// Sort, filters, and display, in one panel under the filter button.
+fn filter_panel(library: Library) -> Node {
+    let side = library.tab.map(move |tab| library.side(tab));
+    let orders = keyed(side, move |&side| {
+        let orders = if side == 0 { LOCAL_ORDERS } else { ONLINE_ORDERS };
+        flexbox()
+            .style(style! { flex-direction: row; flex-wrap: wrap; })
+            .gap(u(0.008))
+            .children(
+                orders
+                    .iter()
+                    .map(|&order| {
+                        let current = library.order[side].map(move |o| o == order);
+                        let reversed = library.reversed[side];
+                        card()
+                            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+                            .style(style! { gap: {u(0.006)}; padding: {(u(0.018), Size::Px(0.))}; })
+                            .height(u(0.055))
+                            .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
+                            .on_activate(move || {
+                                if library.order[side].get_untracked() == order {
+                                    reversed.toggle();
+                                } else {
+                                    library.order[side].set(order);
+                                    reversed.set(false);
+                                }
+                                for page in library.pages {
+                                    page.set(0);
+                                }
+                            })
+                            .children((
+                                label(order.text(), 0.42).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
+                                keyed(computed(move |_| current.get().then(|| library.descending(side))), |state| match state {
+                                    Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 0.024, super::on_accent()),
+                                    None => flexbox().into_node(),
+                                }),
+                            ))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .into_node()
+    });
+    let levels = CLASSES
+        .iter()
+        .enumerate()
+        .map(|(k, class)| chip(*class, library.classes[k], Some(class_color(class))))
+        .collect::<Vec<_>>();
+    let show = library.show;
+    flexbox()
+            .style(style! { flex-direction: column; padding: {(u(0.026), u(0.024))}; gap: {u(0.022)}; })
+            .children((
+                section(d("sort"), orders),
+                section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.008)).children(levels)),
+                section(
+                    d("progress"),
+                    flexbox().style(style! { flex-direction: column; }).children((
+                        toggle_row(d("not-played"), library.not_played),
+                        toggle_row(d("no-fc"), library.not_fc),
+                        toggle_row(t("common", "favorites"), library.favorites_only),
+                    )),
+                ),
+                section(
+                    d("display"),
+                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.008)).children((
+                        chip(d("show-state"), show.state, None),
+                        chip(t("chart_info", "composer"), show.composer, None),
+                        chip(t("song", "info-rating"), show.rating, None),
+                        chip(t("song", "info-charter"), show.charter, None),
+                        chip(d("show-best"), show.best, None),
+                        chip(d("quick-levels"), show.quick_levels, None),
+                        chip(d("quick-progress"), show.quick_progress, None),
+                    )),
+                ),
+                flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(
+                    card()
+                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                        .style(style! { gap: {u(0.008)}; padding: {(u(0.02), Size::Px(0.))}; })
+                        .height(u(0.055))
+                        .background(ink(0.08))
+                        .on_activate(move || library.clear_filters())
+                        .children((icon("close", 0.022, ink(0.85)), label(d("clear-filters"), 0.42))),
+                ),
+            ))
+            .into_node()
+}
+
+fn toolbar(library: Library) -> Node {
+    let icons = icons();
+    let search = flexbox()
+        .style(style! {
+            flex-direction: row; align-items: center;
+            border-radius: {u(0.008)};
+            background: {shade(0.4)};
+        })
+        .style(style! { gap: {u(0.012)}; padding: {(u(0.016), Size::Px(0.))}; })
+        .width(u(0.6))
+        .height(u(0.09))
+        .children((
+            glyph(&icons.search, 0.055, ink(0.8)),
+            input()
+                .model(library.query)
+                .placeholder(d("search"))
+                .variant(InputVariant::Unstyled)
+                .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
+                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+            when(library.query.map(|q| !q.is_empty()), move || {
+                card()
+                    .on_activate(move || library.query.set(String::new()))
+                    .children(glyph(&super::icons().close, 0.05, ink(0.8)))
+            }),
+        ));
+    // Online tabs search once typing pauses for half a second.
+    watch(*library.query, move |_| library.typed_at.set(now()));
+    let open = library.panel_open;
+    let active = computed(move |_| library.active());
+    flexbox()
+        .node_handle(super::tour::spot("library.tools"))
+        .style(style! { position: absolute; flex-direction: row; })
+        .style(style! { right: {u(0.03)}; top: {u(0.035)}; gap: {u(0.02)}; })
+        .on_update(move |_: &f32| {
+            let typed = library.query.get_clone_untracked();
+            if typed != library.searched.get_clone_untracked() && now() - library.typed_at.get_untracked() > 0.5 {
+                library.searched.set(typed);
+                for page in library.pages {
+                    page.set(0);
+                }
+            }
+        })
+        .children((
+            search,
+            // Sorting and filters (favorites among them) in one menu.
+            super::widgets::dropdown(tool(&icons.order, open, active, None), open, 0.62, move || filter_panel(library)),
+        ))
+        .into_node()
+}
+
+pub fn view() -> Node {
+    let library = Library {
+        tab: signal(0usize),
+        query: signal(String::new()),
+        searched: signal(String::new()),
+        typed_at: signal(0.),
+        order: [signal(Order::Name), signal(Order::Updated)],
+        reversed: [signal(false), signal(false)],
+        retry: signal(0),
+        panel_open: signal(false),
+        favorites_only: signal(false),
+        favorites: signal(local_charts().iter().filter(|c| c.id % 3 == 0).map(|c| c.id).collect()),
+        classes: std::array::from_fn(|_| signal(false)),
+        not_played: signal(false),
+        not_fc: signal(false),
+        pages: std::array::from_fn(|_| signal(0)),
+        totals: std::array::from_fn(|_| signal(0)),
+        shown: signal([now(); 5]),
+        picked: signal(Vec::new()),
+        removed: signal(Vec::new()),
+        show: Show::all(),
+    };
+    let selected = library.tab;
+    // The count beside the filter chips, for the tab shown.
+    let local = local_list(library);
+    let chart_count = computed(move |_| match library.tab.get() {
+        0 => Some(local.get_clone().len() as u64),
+        tab => Some(library.totals[tab].get()).filter(|&total| total > 0),
+    });
+    watch(*selected, move |selected| library.restart(selected.get()));
+    let s = super::shell();
+    watch(*s.stack, move |stack| {
+        if stack.get_clone().last() == Some(&Page::Library) {
+            library.restart(selected.get_untracked());
+        }
+    });
+    // Picking ends when the tab or the page changes.
+    watch(*selected, move |_| library.picked.set(Vec::new()));
+    let batch = Batch { tags: signal(false), collection: signal(false), delete: signal(false) };
+    let tabs = vec![
+        t("library", "local"),
+        t("common", "chart-ranked"),
+        t("common", "chart-special"),
+        t("common", "chart-unstable"),
+        t("library", "popular"),
+    ];
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((
+            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count, batch)), move |tab| grid(library, tab))),
+            block(Page::Library, 1, toolbar(library)),
+            batch_dialogs(library, batch),
+        ))
+        .into_node()
+}

@@ -1,0 +1,1269 @@
+//! Phira's interface rebuilt with mue: the home page, the chart library, a
+//! chart's song screen, chart collections, player rankings, and settings, kept close to the original at a
+//! glance (layout, proportions, colors, fonts, icons, and motion) with a few
+//! additions where a component makes the screen better.
+//!
+//! Layout follows Phira's units: one unit is half the window width (50 vw),
+//! so everything scales with the width and a taller window only gains room.
+//! Text sizes use Phira's `size` scale, where a size of 1 is a line 0.08
+//! units tall.
+//!
+//! Motion follows Phira's timing: pages fade and rise 0.2 units over 0.7 s
+//! (cubic out) while the page below sinks 0.12, each block 40 ms after the
+//! previous one; the page title rolls through a clipped band; tabs move a
+//! white pill whose edges travel at different speeds; a chart card grows
+//! into its song screen. A small clock drives these curves exactly, and
+//! only ticks while one runs.
+//!
+//! Online charts, players, and records come from the live Phira API (see
+//! [`net`]); signing in shows your own bests and charts, and opens your
+//! account page. The demo only reads: plays are set with sliders and never
+//! uploaded, and follows, reports, and account changes stay on this device. The Local tab keeps a few demo charts with
+//! drawn covers, so the screens also work offline.
+mod collection;
+mod collections;
+mod account;
+mod data;
+mod event;
+mod feedback;
+mod home;
+mod i18n;
+mod library;
+mod login;
+mod mail;
+mod md;
+mod net;
+mod play;
+mod profile;
+mod ranking;
+mod report;
+mod respack;
+mod settings;
+mod song;
+mod studio;
+mod theme;
+mod timeline;
+mod tour;
+mod uml;
+mod widgets;
+
+use super::super::themed_root;
+use super::{apply_requests, pop, push, request};
+use macroquad::prelude::Texture2D;
+use mue_components::*;
+use mue_core::prelude::*;
+use mue_macroquad::{
+    CallbackResult, Scene, SceneContext, SceneEvent, SceneFrame, SceneRender, SceneRoot,
+    font::FamilyOwned,
+    input::back::use_back_handler,
+    paint::{
+        color::Color,
+        shader::{Brush, SharedTexture},
+    },
+    style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+};
+use std::{cell::Cell, rc::Rc};
+
+// Units and text.
+
+/// How tall the screens are laid out, in units: a window shorter than
+/// this (a phone held sideways is about 0.9 units tall at half its width
+/// per unit) takes its units from its height instead.
+const DESIGN_HEIGHT: f32 = 1.15;
+
+mue::core::local! {
+    /// Whether units come from the window's height (see [`u`]). Set when
+    /// the screens are built, which happens again when it changes.
+    static FROM_HEIGHT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a window this size is too short for the screens at half its
+/// width per unit. Tracked.
+fn short_window() -> bool {
+    let v = mue_macroquad::app::viewport::use_viewport().get();
+    v.width > v.height * 2. / DESIGN_HEIGHT
+}
+
+/// A length in Phira units: half the window width, or on a short window
+/// (wider than 2 : 1.15) the window height over 1.15, so everything fits
+/// its height and the extra width opens between the parts.
+pub fn u(value: f32) -> Size {
+    if FROM_HEIGHT.get() {
+        Size::Vh(value * 100. / DESIGN_HEIGHT)
+    } else {
+        Size::Vw(value * 50.)
+    }
+}
+
+/// A font size in Phira units.
+pub fn uf(value: f32) -> FontSize {
+    if FROM_HEIGHT.get() {
+        FontSize::Vh(value * 100. / DESIGN_HEIGHT)
+    } else {
+        FontSize::Vw(value * 50.)
+    }
+}
+
+/// One unit in pixels for a window of `viewport`'s size.
+pub fn unit_px(viewport: mue_macroquad::app::viewport::Viewport) -> f32 {
+    if FROM_HEIGHT.get() { viewport.height / DESIGN_HEIGHT } else { viewport.width / 2. }
+}
+
+/// Text in the regular face at Phira `size` (line box 0.08·size units).
+pub fn label(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
+    // Noto Sans: ascent − descent is 1.362 em.
+    text(content)
+        .font_size(uf(0.08 * size / 1.362))
+        .line_height(u(0.08 * size))
+        .color(text_color())
+        .text_wrap(false)
+}
+
+/// The color text takes unless told otherwise: the theme's ink on the page,
+/// white inside [`on_art`].
+pub fn text_color() -> Prop<Brush> {
+    mue_macroquad::inherit::inherited_foreground().unwrap_or_else(|| ink(1.).into())
+}
+
+/// Build `view` as content on artwork (a cover, the song screen): its text
+/// is white by default, in either theme.
+pub fn on_art<T: IntoNode>(view: impl FnOnce() -> T) -> Node {
+    mue_macroquad::inherit::provide_foreground(paper(1.), view).into_node()
+}
+
+/// Text in Onest Bold, Phira's title face.
+pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
+    // Onest: ascent − descent is 1.275 em.
+    text(content)
+        .font_family(FamilyOwned::Name("Onest".into()))
+        .font_size(uf(0.08 * size / 1.275))
+        .line_height(u(0.08 * size))
+        .color(text_color())
+        .text_wrap(false)
+}
+
+/// Digits in Phira's score face.
+pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
+    text(content)
+        .font_family(FamilyOwned::Name("Untitled2".into()))
+        .font_size(uf(0.08 * size))
+        .line_height(u(0.08 * size))
+        .color(text_color())
+        .text_wrap(false)
+}
+
+/// A theme token as a brush, its alpha scaled by `alpha`. Tracked inside
+/// a computed value; elsewhere it is read once, and switching the theme
+/// rebuilds the screens (see [`view`]).
+fn token(key: &'static str, alpha: f32) -> Brush {
+    let c = theme::color(key).get();
+    Brush::Solid(Color { a: c.a * alpha, ..c })
+}
+
+/// Text and icons on the page (see [`theme`]).
+pub fn ink(alpha: f32) -> Brush {
+    token("ink", alpha)
+}
+
+/// What recesses into the page: pills, wells, grooves.
+pub fn shade(alpha: f32) -> Brush {
+    token("shade", alpha)
+}
+
+/// Dialogs, menus, and toasts above the page.
+pub fn surface(alpha: f32) -> Brush {
+    token("surface", alpha)
+}
+
+/// Tinted glass for the layers above the page (see [`widgets::acrylic`]).
+pub fn acrylic_tint(alpha: f32) -> Brush {
+    token("acrylic", alpha)
+}
+
+/// The outline of a surface.
+pub fn line() -> Brush {
+    token("line", 1.)
+}
+
+/// The page dimmed under a dialog, at `p` of its full strength.
+pub fn scrim(p: f32) -> Brush {
+    token("scrim", p)
+}
+
+/// The chosen pill and the primary button.
+pub fn accent(alpha: f32) -> Brush {
+    token("accent", alpha)
+}
+
+/// Text on [`accent`].
+pub fn on_accent() -> Brush {
+    token("on-accent", 1.)
+}
+
+/// The home page's glass tiles (white text on them in either theme).
+pub fn tile() -> Brush {
+    token("tile", 1.)
+}
+
+/// White on artwork, in either theme.
+pub fn paper(alpha: f32) -> Brush {
+    Brush::Solid(Color::new(1., 1., 1., alpha))
+}
+
+/// Black over artwork, in either theme.
+pub fn dim(alpha: f32) -> Brush {
+    Brush::Solid(Color::new(0., 0., 0., alpha))
+}
+
+/// Phira's dialog surface over artwork, `#2a323c`.
+pub fn slate(alpha: f32) -> Brush {
+    Brush::Solid(Color::new(42. / 255., 50. / 255., 60. / 255., alpha))
+}
+
+/// The gray of text on a white ("chosen") pill over artwork.
+pub fn chosen_text() -> Brush {
+    Brush::Solid(Color::new(0.3, 0.3, 0.3, 1.))
+}
+
+// Icons.
+
+/// Phira's icons and rank badges, decoded once.
+pub struct Icons {
+    pub back: SharedTexture,
+    pub play: SharedTexture,
+    pub user: SharedTexture,
+    pub search: SharedTexture,
+    pub close: SharedTexture,
+    pub order: SharedTexture,
+    pub star: SharedTexture,
+    pub star_outline: SharedTexture,
+    pub info: SharedTexture,
+    pub r#mod: SharedTexture,
+    pub leaderboard: SharedTexture,
+    pub language: SharedTexture,
+    pub icon: SharedTexture,
+    pub warn: SharedTexture,
+    pub retry: SharedTexture,
+    pub proceed: SharedTexture,
+    /// F, C, B, A, S, V, FC, φ.
+    pub ranks: [SharedTexture; 8],
+    /// Each of the song screen's mods (see `song::MODS`); the Instant
+    /// Deaths have none.
+    pub mods: [Option<SharedTexture>; 9],
+}
+
+/// An icon texture. Icons are drawn far below their size (a 256-pixel
+/// rank badge at 40), which aliases without mipmaps: square power-of-two
+/// icons get a mipmap chain and trilinear filtering.
+fn texture(bytes: &[u8]) -> SharedTexture {
+    let texture = Texture2D::from_file_with_format(bytes, None);
+    let (w, h) = (texture.width() as u32, texture.height() as u32);
+    if w.is_power_of_two() && h.is_power_of_two() {
+        let id = texture.raw_miniquad_id();
+        let gl = unsafe { macroquad::window::get_internal_gl() };
+        gl.quad_context.texture_generate_mipmaps(id);
+        gl.quad_context.texture_set_min_filter(
+            id,
+            macroquad::miniquad::FilterMode::Linear,
+            macroquad::miniquad::MipmapFilterMode::Linear,
+        );
+    }
+    texture.into()
+}
+
+macro_rules! asset {
+    ($name:literal) => {
+        texture(include_bytes!(concat!("../../../assets/phira/", $name)))
+    };
+}
+
+mue::core::local! {
+    static ICONS: Rc<Icons> = Rc::new(Icons {
+        back: asset!("back.png"),
+        play: asset!("resume.png"),
+        user: asset!("user.png"),
+        search: asset!("search.png"),
+        close: asset!("close.png"),
+        order: asset!("order.png"),
+        star: asset!("star.png"),
+        star_outline: asset!("star_outline.png"),
+        info: asset!("info.png"),
+        r#mod: asset!("mod.png"),
+        leaderboard: asset!("leaderboard.png"),
+        language: asset!("language.png"),
+        icon: asset!("icon.png"),
+        warn: asset!("warn.png"),
+        retry: asset!("retry.png"),
+        proceed: asset!("proceed.png"),
+        ranks: [
+            asset!("rank/F.png"),
+            asset!("rank/C.png"),
+            asset!("rank/B.png"),
+            asset!("rank/A.png"),
+            asset!("rank/S.png"),
+            asset!("rank/V.png"),
+            asset!("rank/FC.png"),
+            asset!("rank/phi.png"),
+        ],
+        mods: [
+            Some(asset!("mod/autoplay.png")),
+            Some(asset!("mod/flip_x.png")),
+            Some(asset!("mod/fade_in.png")),
+            Some(asset!("mod/fade_out.png")),
+            None,
+            None,
+            Some(asset!("mod/nightcore.png")),
+            Some(asset!("mod/rainbow.png")),
+            Some(asset!("mod/no-shader.png")),
+        ],
+    });
+}
+
+pub fn icons() -> Rc<Icons> {
+    ICONS.with(Rc::clone)
+}
+
+/// An icon square of `side` units, tinted `tint`.
+pub fn glyph(texture: &SharedTexture, side: f32, tint: impl Into<Prop<Brush>>) -> Node {
+    image(texture.clone())
+        .object_fill()
+        .style(style! { flex-shrink: 0; })
+        .width(u(side))
+        .height(u(side))
+        .color(tint)
+        .into_node()
+}
+
+// Animation.
+
+mue::core::local! {
+    /// Seconds since the scene opened, written only while an animation runs.
+    static CLOCK: Signal<f32> = Scope::null().run(|| signal(0.));
+    static NOW: Cell<f32> = const { Cell::new(0.) };
+    static BUSY_UNTIL: Cell<f32> = const { Cell::new(0.) };
+}
+
+/// The current time, untracked.
+pub fn now() -> f32 {
+    NOW.get()
+}
+
+/// Keep the clock ticking for `seconds` from now.
+pub fn animate_for(seconds: f32) {
+    let until = now() + seconds;
+    if until > BUSY_UNTIL.get() {
+        BUSY_UNTIL.set(until);
+    }
+}
+
+fn tick(time: f32) {
+    NOW.set(time);
+    // One extra frame past the end lands every curve exactly on 1.
+    if time <= BUSY_UNTIL.get() + 0.05 {
+        CLOCK.with(|clock| clock.set(time));
+    }
+}
+
+/// Progress 0..1 of a run that started at `start` and lasts `duration`
+/// seconds. Tracks the clock only while running.
+pub fn progress(start: f32, duration: f32) -> f32 {
+    if duration <= 0. || now() - start >= duration + 0.05 {
+        return 1.;
+    }
+    let t = CLOCK.with(|clock| clock.get());
+    ((t - start) / duration).clamp(0., 1.)
+}
+
+pub fn cubic_out(x: f32) -> f32 {
+    1. - (1. - x).powi(3)
+}
+
+pub fn quart_out(x: f32) -> f32 {
+    1. - (1. - x).powi(4)
+}
+
+/// A value that eases to its target (Phira's `Anim`, cubic out).
+#[derive(Clone, Copy)]
+pub struct Anim {
+    from: Signal<f32>,
+    to: Signal<f32>,
+    start: Signal<f32>,
+    duration: Signal<f32>,
+}
+
+impl Anim {
+    pub fn new(value: f32) -> Self {
+        Self {
+            from: signal(value),
+            to: signal(value),
+            start: signal(-10.),
+            duration: signal(0.),
+        }
+    }
+
+    /// The current value. Tracked.
+    pub fn get(self) -> f32 {
+        let (from, to) = (self.from.get(), self.to.get());
+        let p = progress(self.start.get(), self.duration.get());
+        from + (to - from) * cubic_out(p)
+    }
+
+    /// Ease from the current value to `to` over `duration` seconds.
+    pub fn go(self, to: f32, duration: f32) {
+        let current = untracked(|| self.get());
+        batch(|| {
+            self.from.set(current);
+            self.to.set(to);
+            self.start.set(now());
+            self.duration.set(duration);
+        });
+        animate_for(duration);
+    }
+}
+
+// Pages.
+
+/// The pages of the shell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Home,
+    Library,
+    Settings,
+    Profile,
+    Studio,
+    Event,
+    Respack,
+    Mail,
+    Collections,
+    Collection,
+    Ranking,
+    Account,
+    Feedback,
+}
+
+impl Page {
+    fn title(self) -> Prop<Rc<str>> {
+        match self {
+            Self::Home => Prop::Static("PHIRA".into()),
+            Self::Library => i18n::t("library", "label"),
+            Self::Settings => i18n::t("settings", "label"),
+            Self::Profile => i18n::d("profile-label"),
+            Self::Studio => i18n::d("studio-label"),
+            Self::Event => i18n::t("event", "label"),
+            Self::Respack => i18n::t("respack", "label"),
+            Self::Mail => i18n::t("message", "label"),
+            Self::Collections => i18n::d("collections-label"),
+            Self::Collection => i18n::d("collection-label"),
+            Self::Ranking => i18n::d("ranking-label"),
+            Self::Account => i18n::d("account-label"),
+            Self::Feedback => i18n::d("feedback-label"),
+        }
+    }
+}
+
+/// The page stack and its transition.
+#[derive(Clone, Copy)]
+pub struct Shell {
+    pub stack: Signal<Vec<Page>>,
+    /// The page that is leaving during a pop, drawn until the pop ends.
+    leaving: Signal<Option<Page>>,
+    /// When the last push or pop started, and whether it was a pop.
+    transition: Signal<(f32, bool)>,
+    /// The chart whose song screen is open, if any.
+    pub song: Signal<Option<i32>>,
+}
+
+const PAGE_TIME: f32 = 0.7;
+const STAGGER: f32 = 0.04;
+
+impl Shell {
+    pub fn push(self, page: Page) {
+        if self.busy() {
+            return;
+        }
+        self.stack.update(|stack| stack.push(page));
+        self.transition.set((now(), false));
+        animate_for(PAGE_TIME + 0.4);
+    }
+
+    /// Pop the top page; false on the home page.
+    pub fn pop(self) -> bool {
+        if self.busy() {
+            return true;
+        }
+        let mut top = None;
+        if self.stack.get_clone_untracked().len() > 1 {
+            self.stack.update(|stack| top = stack.pop());
+        }
+        let Some(top) = top else { return false };
+        self.leaving.set(Some(top));
+        self.transition.set((now(), true));
+        animate_for(PAGE_TIME + 0.4);
+        true
+    }
+
+    fn busy(self) -> bool {
+        now() - self.transition.get_untracked().0 < PAGE_TIME
+    }
+}
+
+mue::core::local! {
+    static SHELL: Shell = Scope::null().run(|| Shell {
+        stack: signal(vec![Page::Home]),
+        leaving: signal(None),
+        transition: signal((-10., false)),
+        song: signal(None),
+    });
+}
+
+pub fn shell() -> Shell {
+    SHELL.with(|shell| *shell)
+}
+
+/// How a page is placed during the current transition: its vertical
+/// offset in units and its opacity, for the block at `index`.
+fn page_motion(page: Page, index: usize) -> (f32, f32) {
+    let s = shell();
+    let (start, back) = s.transition.get();
+    let stack = s.stack.get_clone();
+    let top = *stack.last().unwrap();
+    let below = stack.len().checked_sub(2).map(|i| stack[i]);
+    let p = progress(start + index as f32 * STAGGER, PAGE_TIME);
+    let e = cubic_out(p);
+    let q = (1. - p).powi(3);
+    if !back {
+        if page == top {
+            (0.2 * q, e)
+        } else if Some(page) == below {
+            (0.12 * e, 1. - e)
+        } else {
+            (0., 0.)
+        }
+    } else if Some(page) == s.leaving.get() {
+        (0.2 * e, 1. - e)
+    } else if page == top {
+        (0.12 * q, 1. - q)
+    } else {
+        (0., 0.)
+    }
+}
+
+/// One block of a page that enters and leaves with the page, `index`
+/// blocks (40 ms each) after its first.
+pub fn block(page: Page, index: usize, child: impl IntoNode + 'static) -> Node {
+    let motion = computed(move |_| page_motion(page, index));
+    flexbox()
+        .style(style! {
+            position: absolute; inset: 0px;
+            pointer-events: box-none;
+            opacity: {motion.map(|(_, alpha)| alpha)};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+        })
+        .children(child.into_node())
+        .into_node()
+}
+
+/// Whether `page` takes part in the frame: on the stack top, or in a
+/// transition.
+fn page_shown(page: Page) -> ReadSignal<bool> {
+    let s = shell();
+    computed(move |_| {
+        let stack = s.stack.get_clone();
+        let (start, _) = s.transition.get();
+        let running = progress(start, PAGE_TIME + 6. * STAGGER) < 1.;
+        stack.last() == Some(&page)
+            || (running && (stack.iter().rev().nth(1) == Some(&page) || s.leaving.get() == Some(page)))
+    })
+}
+
+// Chart data lives in `data`.
+
+/// A color from hue (degrees), saturation, and lightness.
+pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
+    let h = hue.rem_euclid(360.) / 60.;
+    let c = (1. - (2. * lightness - 1.).abs()) * saturation;
+    let x = c * (1. - (h % 2. - 1.).abs());
+    let (r, g, b) = match h as u32 {
+        0 => (c, x, 0.),
+        1 => (x, c, 0.),
+        2 => (0., c, x),
+        3 => (0., x, c),
+        4 => (x, 0., c),
+        _ => (c, 0., x),
+    };
+    let m = lightness - c / 2.;
+    Color::new(r + m, g + m, b + m, alpha)
+}
+
+// Shared parts.
+
+/// What a toast says about what happened: its icon and color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Info,
+    Done,
+    Error,
+}
+
+impl Tone {
+    fn look(self) -> (&'static str, Color) {
+        match self {
+            Self::Info => ("info", Color::new(0.16, 0.71, 0.96, 1.)),
+            Self::Done => ("check-circle", Color::new(0.4, 0.8, 0.45, 1.)),
+            Self::Error => ("x-circle", Color::new(0.96, 0.33, 0.3, 1.)),
+        }
+    }
+}
+
+/// A short message in Phira's toast.
+pub fn note(message: impl Into<Rc<str>>) {
+    toast_with(Tone::Info, message);
+}
+
+/// A toast for something done (saved, added, signed in).
+pub fn note_done(message: impl Into<Rc<str>>) {
+    toast_with(Tone::Done, message);
+}
+
+/// A toast for something that failed.
+pub fn note_error(message: impl Into<Rc<str>>) {
+    toast_with(Tone::Error, message);
+}
+
+/// An acrylic pill at the bottom center with the tone's icon and Phira's
+/// countdown along its bottom edge. Tap it, or flick it down or sideways,
+/// to dismiss it early; let go short of that and it springs back.
+fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
+    let (icon_name, color) = tone.look();
+    toast(message)
+        .position(ToastPosition::Bottom)
+        .duration(Some(if tone == Tone::Error { 3.6 } else { 2.4 }))
+        .render(move |view| {
+            let (title, remaining) = (view.title.clone(), view.remaining);
+            let close = view.clone();
+            // The drag offset in pixels; let go past the point of
+            // dismissing, the toast keeps flying that way while it fades.
+            let offset = signal((0_f32, 0_f32));
+            let flung = signal(None::<(f32, f32)>);
+            let start = Rc::new(Cell::new(None::<(f32, f32)>));
+            let moved = Rc::new(Cell::new(false));
+            let back = Anim::new(1.);
+            let dragged = computed(move |_| {
+                let (x, y) = offset.get();
+                let k = back.get();
+                (x * k, y * k)
+            });
+            let fade = dragged.map(|(x, y)| (1. - (x.abs() / 160.).max(y / 90.)).clamp(0., 1.));
+            flexbox()
+                .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; backdrop-filter: blur(26px); })
+                .style(style! { gap: {u(0.012)}; padding-left: {u(0.016)}; padding-right: {u(0.03)}; max-width: {u(1.2)}; })
+                .height(u(0.075))
+                .background(acrylic_tint(1.))
+                .outline(Size::Px(1.), line(), Size::Px(-1.))
+                .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
+                .opacity(fade)
+                .transform(dragged.map(|(x, y)| Transform(vec![TransformOp::Translate(Size::Px(x), Size::Px(y))])))
+                .on_update(move |dt: &f32| {
+                    if let Some((vx, vy)) = flung.get_untracked() {
+                        offset.update(|(x, y)| {
+                            *x += vx * dt;
+                            *y += vy * dt;
+                        });
+                    }
+                })
+                .on_pointer_event(move |event| {
+                    use mue_macroquad::input::pointer::PointerAction;
+                    let at = event.position();
+                    match event.action() {
+                        PointerAction::Down => {
+                            start.set(Some((at.x, at.y)));
+                            moved.set(false);
+                            back.go(1., 0.);
+                        }
+                        PointerAction::Move => {
+                            if let Some((sx, sy)) = start.get() {
+                                let (dx, dy) = (at.x - sx, (at.y - sy).max(0.));
+                                if dx.abs() > 4. || dy > 4. {
+                                    moved.set(true);
+                                }
+                                // Sideways or down, whichever leads.
+                                offset.set(if dx.abs() > dy { (dx, 0.) } else { (0., dy) });
+                            }
+                        }
+                        PointerAction::Up | PointerAction::Cancel => {
+                            if start.take().is_none() {
+                                return;
+                            }
+                            let (x, y) = offset.get_untracked();
+                            if !moved.get() {
+                                close.close();
+                            } else if x.abs() > 70. {
+                                flung.set(Some((x.signum() * 900., 0.)));
+                                close.close();
+                            } else if y > 32. {
+                                flung.set(Some((0., 500.)));
+                                close.close();
+                            } else {
+                                // Spring back.
+                                back.go(0., 0.25);
+                            }
+                        }
+                    }
+                })
+                .children((
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                        .width(u(0.046))
+                        .height(u(0.046))
+                        .background(Brush::Solid(Color { a: 0.2, ..color }))
+                        .children(widgets::icon(icon_name, 0.028, Brush::Solid(color))),
+                    label(title, 0.5).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                    // Phira's countdown: what is left of the time, along the
+                    // bottom edge, clipped by the rounded ends.
+                    flexbox()
+                        .style(style! { position: absolute; left: 0px; right: 0px; bottom: 0px; })
+                        .height(u(0.004))
+                        .background(Brush::Solid(Color { a: 0.7, ..color }))
+                        .transform_origin(mue_macroquad::style::TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
+                        .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
+                ))
+        })
+        .show();
+}
+
+/// Phira's pressable surface: shrinks to 96 % over 0.2 s while pressed.
+pub fn pressable() -> FlexboxBuilder {
+    flexbox().style(style! {
+        transition: 200ms linear;
+        pressed { transform: scale(0.96); }
+    })
+}
+
+/// Phira's "text button": white with gray text when `chosen`, otherwise 40 %
+/// black with white text.
+pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl Into<Prop<bool>>) -> FlexboxBuilder {
+    let chosen: Prop<bool> = chosen.into();
+    pressable()
+        .style(style! {
+            align-items: center;
+            justify-content: center;
+            border-radius: {u(0.008)};
+            background: {chosen.map(|on| if on { ink(1.) } else { shade(0.4) })};
+        })
+        .children(label(content, size).color(chosen.map(|on| if on { on_accent() } else { ink(1.) })))
+}
+
+/// Phira's tab column and content panel (Library, Settings): dark cells,
+/// a white pill whose leading edge moves in 0.24 s and trailing edge in
+/// 0.35 s, and content that slides 0.06 units while it cross-fades.
+pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: impl Fn(usize) -> Node) -> Node {
+    tabs_view_with_header(selected, labels, None, content)
+}
+
+/// [`tabs_view`] with `header` fixed at the top of the content panel: it
+/// stays in place while the tabs' contents slide past under it.
+pub fn tabs_view_with_header(
+    selected: Signal<usize>,
+    labels: Vec<Prop<Rc<str>>>,
+    header: Option<Node>,
+    content: impl Fn(usize) -> Node,
+) -> Node {
+    let count = labels.len();
+    let upper = Anim::new(selected.get_untracked() as f32 * 0.125);
+    let lower = Anim::new(selected.get_untracked() as f32 * 0.125 + 0.125);
+    let previous = Rc::new(Cell::new(selected.get_untracked()));
+    let initial = selected.get_untracked();
+    let switched = signal((-10_f32, initial, initial));
+    {
+        let previous = previous.clone();
+        watch(*selected, move |selected| {
+            let to = selected.get();
+            let from = previous.replace(to);
+            if from == to {
+                return;
+            }
+            let (top, bottom) = (to as f32 * 0.125, to as f32 * 0.125 + 0.125);
+            // The edge in the direction of travel leads.
+            let (fast, slow) = (0.24, 0.35);
+            if to > from {
+                lower.go(bottom, fast);
+                upper.go(top, slow);
+            } else {
+                upper.go(top, fast);
+                lower.go(bottom, slow);
+            }
+            switched.set((now(), from, to));
+            animate_for(0.45);
+        });
+    }
+    let cells = labels
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            flexbox()
+                .style(style! { align-items: center; justify-content: center; background: {shade(0.4)}; })
+                .width(u(0.2))
+                .height(u(0.125))
+                .on_activate(move || selected.set(index))
+                .children(label(name.clone(), 0.5))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    // The pill clips a black copy of the labels, so the selected label is
+    // black on white.
+    let pill_labels = labels
+        .iter()
+        .map(|name| {
+            flexbox()
+                .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
+                .width(u(0.2))
+                .height(u(0.125))
+                .children(label(name.clone(), 0.5).color(on_accent()))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    let pill_top = computed(move |_| upper.get() + 0.012);
+    let pill_height = computed(move |_| lower.get() - upper.get() - 0.024);
+    let pill = flexbox()
+        .style(style! {
+            position: absolute;
+            overflow: hidden;
+            border-radius: {u(0.008)};
+            background: {accent(1.)};
+            box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.5);
+        })
+        .inset_left(u(-0.007))
+        .width(u(0.214))
+        .inset_top(pill_top.map(u))
+        .height(pill_height.map(|h| u(h.max(0.))))
+        .children(
+            flexbox()
+                .style(style! { position: absolute; flex-direction: column; })
+                .inset_left(u(0.007))
+                .inset_top(pill_top.map(|y| u(-y)))
+                .children(pill_labels),
+        );
+    let column = flexbox()
+        .style(style! { position: absolute; flex-direction: column; })
+        .inset_left(u(0.06))
+        .inset_top(u(0.16))
+        .children((flexbox().style(style! { flex-direction: column; }).children(cells), pill));
+    // Content panels: the old one slides out and fades while the new one
+    // comes in from the other side.
+    let panels = (0..count)
+        .map(|index| {
+            let motion = computed(move |_| {
+                let (start, from, to) = switched.get();
+                let p = cubic_out(progress(start, 0.4));
+                let sign = if to > from { 1. } else { -1. };
+                if index == to {
+                    (0.06 * (1. - p) * sign, p)
+                } else if index == from && p < 1. {
+                    (-0.06 * p * sign, 1. - p)
+                } else if index == selected.get() {
+                    (0., 1.)
+                } else {
+                    (0., 0.)
+                }
+            });
+            flexbox()
+                .style(style! {
+                    position: absolute; inset: 0px;
+                    opacity: {motion.map(|(_, alpha)| alpha)};
+                    transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+                    display: {motion.map(|(_, alpha)| if alpha > 0. { Display::Flex } else { Display::None })};
+                })
+                .children(content(index))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    let panel = flexbox()
+        .style(style! {
+            position: absolute;
+            overflow: hidden;
+            border-radius: {u(0.008)};
+            background: {shade(0.4)};
+        })
+        .style(style! { left: {u(0.3)}; top: {u(0.15)}; right: {u(0.03)}; bottom: {u(0.03)}; flex-direction: column; })
+        .children((
+            header.unwrap_or_else(|| flexbox().into_node()),
+            flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children(panels),
+        ));
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((column, panel))
+        .into_node()
+}
+
+// The scene.
+
+pub struct PhiraScene {
+    root: Node,
+    time: f32,
+}
+
+impl PhiraScene {
+    pub fn new() -> Self {
+        let s = shell();
+        net::reset();
+        data::reset();
+        // What the last visit left open.
+        s.stack.set(vec![Page::Home]);
+        s.leaving.set(None);
+        s.transition.set((-10., false));
+        s.song.set(None);
+        song::reset();
+        play::reset();
+        event::close();
+        login::close();
+        report::close();
+        profile::reset();
+        collection::reset();
+        ranking::reset();
+        account::reset();
+        feedback::reset();
+        // The clock runs on from the last visit rather than starting at 0
+        // again: every stored start time (a page's transition, a panel's
+        // slide) stays in the past.
+        // Phira is laid out for a wide screen: phones stay sideways.
+        macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Landscape);
+        Self {
+            root: themed_root(view),
+            time: now(),
+        }
+    }
+}
+
+impl Drop for PhiraScene {
+    fn drop(&mut self) {
+        macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Any);
+    }
+}
+
+impl Scene for PhiraScene {
+    fn event(&mut self, event: SceneEvent<'_>, _ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
+        // The offset from calibration.
+        if let SceneEvent::Returned(result) = event {
+            super::receive(result);
+        }
+        Ok(())
+    }
+
+    fn update(&mut self, ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
+        self.time += ctx.frame.dt;
+        tick(self.time);
+        net::pump();
+        tour::pump();
+        apply_requests(ctx);
+        Ok(())
+    }
+
+    fn layout(&mut self, frame: &SceneFrame, roots: &mut Vec<SceneRoot>) -> CallbackResult<()> {
+        roots.push(SceneRoot::new(*self.root, frame.viewport));
+        Ok(())
+    }
+
+    fn render(&mut self, render: &mut SceneRender<'_>) -> CallbackResult<()> {
+        // The background is opaque and covers the window: no clear.
+        render.draw(*self.root)?;
+        Ok(())
+    }
+}
+
+/// The shell's background: Phira ships a photo here; the demo paints a deep
+/// gradient with soft light, under Phira's drifting diagonal sheen.
+/// Phira's backdrop in one opaque pass: the slate gradient, the soft glow
+/// at the top right, and the drifting blinds. Three stacked full-window
+/// layers cost three times the fill.
+const BACKGROUND: &str = r#"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying highp vec2 v_pos;
+uniform vec4 u_rect;
+uniform float u_dpi;
+uniform float u_period;
+uniform float u_offset;
+uniform vec3 u_a;
+uniform vec3 u_b;
+uniform vec3 u_c;
+uniform vec3 u_glow;
+uniform vec3 u_glow_at;
+uniform vec4 u_stripe;
+void main() {
+    vec2 uv = (v_pos - u_rect.xy) / max(u_rect.zw, vec2(1.0));
+    // Gradient from the top left to the bottom right.
+    float t = clamp((uv.x + uv.y) * 0.5, 0.0, 1.0);
+    vec3 a = u_a;
+    vec3 b = u_b;
+    vec3 c = u_c;
+    vec3 color = t < 0.55 ? mix(a, b, t / 0.55) : mix(b, c, (t - 0.55) / 0.45);
+    // The glow: a circle (center and radius in u_glow_at), kept round and
+    // in proportion to the layout whatever the window's shape.
+    float edge = (u_glow_at.z - length(v_pos - (u_rect.xy + u_glow_at.xy))) * u_dpi;
+    color = mix(color, u_glow, clamp(edge + 0.5, 0.0, 1.0) * 40.0 / 255.0);
+    // The blinds at 0.66 rad, 60 % filled, white at 7 %.
+    vec2 dir = vec2(cos(0.66), sin(0.66));
+    float d = dot(v_pos - (u_rect.xy + u_rect.zw * 0.5), dir) - u_offset;
+    float half_width = u_period * 0.3;
+    float s = abs(mod(d - half_width + u_period * 0.5, u_period) - u_period * 0.5);
+    float band = clamp((half_width - s) * u_dpi + 0.5, 0.0, 1.0);
+    color = mix(color, u_stripe.rgb, u_stripe.a * band);
+    gl_FragColor = vec4(color, 1.0);
+}
+"#;
+
+fn background() -> Node {
+    use mue_macroquad::paint::material::UiMaterial;
+    use macroquad::prelude::{UniformDesc, UniformType};
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let material = Rc::new(
+        UiMaterial::new(
+            BACKGROUND,
+            vec![
+                UniformDesc::new("u_period", UniformType::Float1),
+                UniformDesc::new("u_offset", UniformType::Float1),
+                UniformDesc::new("u_a", UniformType::Float3),
+                UniformDesc::new("u_b", UniformType::Float3),
+                UniformDesc::new("u_c", UniformType::Float3),
+                UniformDesc::new("u_glow", UniformType::Float3),
+                UniformDesc::new("u_glow_at", UniformType::Float3),
+                UniformDesc::new("u_stripe", UniformType::Float4),
+            ],
+            Vec::new(),
+        )
+        .expect("the background shader compiles"),
+    );
+    // How far the blinds have moved, within one period; kept on the CPU so
+    // the shader's numbers stay small however long the app runs.
+    let mut offset = 0_f32;
+    let shader = material.clone();
+    let mut upload = move |dt: f32| {
+        let v = viewport.get_untracked();
+        let width = v.width;
+        let period = (width * 0.01).max(1.);
+        offset = (offset + dt * width * 0.0125).rem_euclid(period);
+        shader.set_uniform("u_period", period);
+        shader.set_uniform("u_offset", offset);
+        // In Phira units, from the top right corner: the same circle behind
+        // the home cards on any window.
+        let unit = unit_px(v);
+        shader.set_uniform("u_glow_at", macroquad::math::vec3(v.width - 0.25 * unit, 0.3 * unit, 0.72 * unit));
+    };
+    upload(0.);
+    // The colors from the theme's tokens.
+    let rgb = |key: &str| {
+        let c = theme::color(key).get_untracked();
+        macroquad::math::vec3(c.r, c.g, c.b)
+    };
+    for key in ["a", "b", "c"] {
+        material.set_uniform(&format!("u_{key}"), rgb(&format!("bg-{key}")));
+    }
+    material.set_uniform("u_glow", rgb("glow"));
+    let stripe = theme::color("stripe").get_untracked();
+    material.set_uniform("u_stripe", macroquad::math::vec4(stripe.r, stripe.g, stripe.b, stripe.a));
+    let mut node = mue_macroquad::node::shader_box(material)
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; });
+    node.style_mut().on_update.append(move |dt| upload(*dt));
+    node.into_node()
+}
+
+/// The page title in its clipped band: the new title rolls up into place
+/// while the old one rolls out (0.44 s, cubic out).
+fn title_band() -> Node {
+    let s = shell();
+    let titles = [
+        Page::Home,
+        Page::Library,
+        Page::Settings,
+        Page::Profile,
+        Page::Studio,
+        Page::Event,
+        Page::Respack,
+        Page::Mail,
+        Page::Collections,
+        Page::Collection,
+        Page::Ranking,
+        Page::Account,
+        Page::Feedback,
+    ]
+    .map(|page| {
+        let offset = computed(move |_| {
+            let (start, back) = s.transition.get();
+            let stack = s.stack.get_clone();
+            let top = *stack.last().unwrap();
+            let p = progress(start, PAGE_TIME / 1.6);
+            let e = cubic_out(p);
+            let q = (1. - p).powi(3);
+            let leaving = s.leaving.get();
+            let below = stack.len().checked_sub(2).map(|i| stack[i]);
+            // In band heights: 0 shown, +1 below the band, -1 above it.
+            if !back {
+                if page == top { Some(q) } else if Some(page) == below && p < 1. { Some(-e) } else { None }
+            } else if Some(page) == leaving && p < 1. {
+                Some(e)
+            } else if page == top {
+                Some(-q)
+            } else {
+                None
+            }
+        });
+        let x = if page == Page::Home { 0.05 } else { 0.13 };
+        // Per-letter tracking, as Phira draws the title glyph by glyph.
+        let mut row = vec![bold(page.title(), 1.2).letter_spacing(u(0.012)).into_node()];
+        if page == Page::Home {
+            row.push(bold("v0.6.7", 0.5).color(ink(0.4)).style(style! { margin-left: {u(0.01)}; margin-bottom: {u(0.012)}; }).into_node());
+        }
+        flexbox()
+            .style(style! {
+                position: absolute; top: 0px; flex-direction: row; align-items: flex-end;
+                display: {offset.map(|o| if o.is_some() { Display::Flex } else { Display::None })};
+                transform: {offset.map(|o| Transform(vec![TransformOp::Translate(Size::Px(0.), u(o.unwrap_or(0.) * 0.096))]))};
+            })
+            .inset_left(u(x))
+            .height(u(0.096))
+            .children(row)
+            .into_node()
+    });
+    flexbox()
+        .style(style! { position: absolute; left: 0px; width: 100%; overflow: hidden; pointer-events: none; })
+        .inset_top(u(0.08 - 0.048))
+        .height(u(0.096))
+        .children(Vec::from(titles))
+        .into_node()
+}
+
+/// The back arrow: it wipes up out of its own bottom edge when the first
+/// page opens over home, and wipes down when home returns.
+fn back_button() -> Node {
+    let s = shell();
+    let hidden = computed(move |_| {
+        let (start, back) = s.transition.get();
+        let depth = s.stack.get_clone().len();
+        let p = progress(start, PAGE_TIME);
+        match (depth, back) {
+            (1, true) => cubic_out(p),
+            (1, false) => 1.,
+            (2, false) => (1. - p).powi(3),
+            _ => 0.,
+        }
+    });
+    flexbox()
+        .style(style! { position: absolute; overflow: hidden; })
+        .inset_left(u(0.03))
+        .inset_top(u(0.04))
+        .width(u(0.08))
+        .height(u(0.08))
+        .on_activate(move || {
+            s.pop();
+        })
+        .children(
+            flexbox()
+                .style(style! {
+                    transform: {hidden.map(|h| Transform(vec![TransformOp::Translate(Size::Px(0.), u(h * 0.08))]))};
+                })
+                .children(glyph(&icons().back, 0.08, ink(1.))),
+        )
+        .into_node()
+}
+
+/// The screens, built again when the theme changes (colors read once at
+/// build time follow it too).
+fn view() -> Node {
+    flexbox()
+        .style(style! { width: 100%; height: 100%; })
+        .children(keyed(computed(|_| (theme::mode(), short_window())), |&(_, short)| {
+            FROM_HEIGHT.set(short);
+            mue_macroquad::inherit::provide_foreground(ink(1.), screens).into_node()
+        }))
+        .into_node()
+}
+
+fn screens() -> Node {
+    let s = shell();
+    use_back_handler(true, move || {
+        if report::close() || login::close() || play::back() || event::close() {
+            return;
+        }
+        if untracked(song::showing) {
+            song::close();
+        } else if !s.pop() {
+            request(|ctx| pop(ctx, None));
+        }
+    });
+    let page = |which: Page, build: fn() -> Node| {
+        let shown = page_shown(which);
+        // Every page is built once and keeps its state; hidden pages take
+        // no space, input, or drawing.
+        // Only the page on top takes input: a page sliding away under the
+        // next one cannot be pressed.
+        let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&which));
+        flexbox()
+            .style(style! {
+                position: absolute; inset: 0px;
+                pointer-events: {on_top.map(|top| if top { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })};
+                display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
+            })
+            .children(build())
+            .into_node()
+    };
+    // Under an opaque full-window screen nothing below shows: an opacity of
+    // zero skips drawing those layers (and walking their trees).
+    let playing = play::covering();
+    let song_covers = song::covering();
+    let hidden_under = |covered: ReadSignal<bool>, layers: Node| {
+        flexbox()
+            .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+            .opacity(covered.map(|on| if on { 0. } else { 1. }))
+            .children(layers)
+            .into_node()
+    };
+    let shell_covered = computed(move |_| playing.get() || song_covers.get());
+    flexbox()
+        .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
+        .children((
+            hidden_under(
+                shell_covered,
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+                    .children((
+                        background(),
+                        page(Page::Home, home::view),
+                        page(Page::Library, library::view),
+                        page(Page::Settings, settings::view),
+                        page(Page::Profile, profile::view),
+                        page(Page::Studio, studio::view),
+                        page(Page::Event, event::view),
+                        page(Page::Respack, respack::view),
+                        page(Page::Mail, mail::view),
+                        page(Page::Collections, collections::view),
+                        page(Page::Collection, collection::view),
+                        page(Page::Ranking, ranking::view),
+                        page(Page::Account, account::view),
+                        page(Page::Feedback, feedback::view),
+                        title_band(),
+                        back_button(),
+                    ))
+                    .into_node(),
+            ),
+            hidden_under(playing, on_art(song::view)),
+            on_art(play::view),
+            event::page_view(),
+            report::view(),
+            login::view(),
+            tour::view(),
+        ))
+        .into_node()
+}
+
+/// A Phira message, for the calibration screen.
+pub fn tr(ns: &'static str, key: &'static str) -> Prop<Rc<str>> {
+    i18n::t(ns, key)
+}
+
+/// Open offset calibration over Phira; its result comes back to the scene.
+pub fn calibrate() {
+    request(|ctx| push(ctx, super::calibration::CalibrationScene::new()));
+}

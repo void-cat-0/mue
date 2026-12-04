@@ -11,23 +11,32 @@ resolver = "2"
 [profile.release]
 debug = true
 
+# Optimize the libraries (mue, macroquad, cosmic-text, lyon, ...) in debug
+# builds too: unoptimized they keep interfaces far below the display rate,
+# while the examples themselves still compile quickly and debug normally.
+[profile.dev.package."*"]
+opt-level = 2
+
 [dependencies]
 cosmic-text = "0.18.2"
-macroquad = { git = "https://github.com/void-cat-0/macroquad", default-features = false }
-miniquad = { git = "https://github.com/void-cat-0/miniquad" }
+macroquad = { git = "https://github.com/void-cat-0/macroquad", branch = "text-input", default-features = false }
+miniquad = { git = "https://github.com/void-cat-0/miniquad", branch = "text-input" }
 mue = { path = "../mue" }
 mue-components = { path = "../mue-components" }
 mue-core = { path = "../mue-core" }
 mue-i18n = { path = "../mue-i18n" }
-mue-macroquad = { path = "../mue-macroquad" }
+mue-macroquad = { path = "../mue-macroquad", features = ["sound"] }
 mue-macros = { path = "../mue-macros" }
 taffy = "0.9.2"
 thiserror = "2.0"
+# The playground's Phira screens read the live Phira API: JSON, and WebP,
+# PNG, or JPEG covers and avatars.
+image = { version = "0.24", default-features = false, features = ["webp", "png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
-[[example]]
-name = "animation"
-path = "animation/src/main.rs"
-doc = false
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
 
 [[example]]
 name = "atlas"
@@ -35,63 +44,8 @@ path = "atlas/src/main.rs"
 doc = false
 
 [[example]]
-name = "basics"
-path = "basics/src/main.rs"
-doc = false
-
-[[example]]
-name = "color"
-path = "color/src/main.rs"
-doc = false
-
-[[example]]
-name = "document"
-path = "document/src/main.rs"
-doc = false
-
-[[example]]
-name = "events"
-path = "events/src/main.rs"
-doc = false
-
-[[example]]
-name = "gestures"
-path = "gestures/src/main.rs"
-doc = false
-
-[[example]]
-name = "input-router"
-path = "input-router/src/main.rs"
-doc = false
-
-[[example]]
 name = "input-timing"
 path = "input-timing/src/main.rs"
-doc = false
-
-[[example]]
-name = "map"
-path = "map/src/main.rs"
-doc = false
-
-[[example]]
-name = "material-probe"
-path = "material-probe/src/main.rs"
-doc = false
-
-[[example]]
-name = "nodes"
-path = "nodes/src/main.rs"
-doc = false
-
-[[example]]
-name = "pages"
-path = "pages/src/main.rs"
-doc = false
-
-[[example]]
-name = "pass-probe"
-path = "pass-probe/src/main.rs"
 doc = false
 
 [[example]]
@@ -130,11 +84,6 @@ path = "style/src/main.rs"
 doc = false
 
 [[example]]
-name = "tab"
-path = "tab/src/main.rs"
-doc = false
-
-[[example]]
 name = "theme"
 path = "theme/src/main.rs"
 doc = false
@@ -153,20 +102,6 @@ doc = false
 test = false
 
 [[example]]
-name = "events-android"
-path = "events/src/lib.rs"
-crate-type = ["cdylib"]
-doc = false
-test = false
-
-[[example]]
-name = "map-android"
-path = "map/src/lib.rs"
-crate-type = ["cdylib"]
-doc = false
-test = false
-
-[[example]]
 name = "playground-android"
 path = "playground/src/lib.rs"
 crate-type = ["cdylib"]
@@ -179,3 +114,13 @@ path = "portal/src/lib.rs"
 crate-type = ["cdylib"]
 doc = false
 test = false
+
+[[example]]
+name = "foundation"
+path = "foundation/src/main.rs"
+doc = false
+
+[[example]]
+name = "guide"
+path = "guide/src/main.rs"
+doc = false

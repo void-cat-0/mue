@@ -1,0 +1,1136 @@
+//! Shared parts of the Phira screens: covers, avatars, level and state
+//! badges, rank badges, the rating, the clear strip, switches, chips,
+//! rippling cards, skeletons, and edge-fading lists. Sizes are in Phira
+//! units (`u`, half the window width) and Phira text sizes.
+use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, cover_stops, difficulty_color};
+use super::net::Load;
+use super::{bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade, u};
+use super::super::super::icons::ico;
+use mue_components::{system::ControlSize, *};
+use mue_core::prelude::*;
+use mue_macroquad::{
+    node::NodeHandle,
+    paint::{
+        color::Color,
+        shader::Brush,
+    },
+    style::{Size, Styleable, StyleableExt},
+};
+use std::rc::Rc;
+
+/// Black or white text, whichever reads on `background`.
+fn on(background: Color) -> Brush {
+    let luma = 0.299 * background.r + 0.587 * background.g + 0.114 * background.b;
+    if luma > 0.55 { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { paper(1.) }
+}
+
+/// Drawn covers share one atlas, so a grid of them batches into one draw
+/// call: the texture, and each cover's region in it.
+struct Atlas {
+    texture: mue_macroquad::paint::shader::SharedTexture,
+    slots: std::collections::HashMap<(u32, u8), mue_macroquad::math::Rect>,
+}
+
+mue::core::local! {
+    static DRAWN: std::cell::RefCell<Option<Atlas>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The atlas's size: 5 × 9 covers, with a pixel between them.
+const ATLAS: (usize, usize) = (2048, 2048);
+
+/// Pixels of a drawn cover's texture; it is stretched to its box, as the
+/// shapes are placed in fractions of the box.
+const DRAWN_SIZE: (usize, usize) = (384, 216);
+
+/// A drawn cover's picture: the hue's gradient with soft shapes over it,
+/// rasterized on the CPU once, so the cover draws as one textured quad
+/// instead of a gradient and shapes tessellated and filled over each other.
+fn drawn_texture(hue: f32, art: u8) -> (mue_macroquad::paint::shader::SharedTexture, mue_macroquad::math::Rect) {
+    let key = (hue.to_bits(), art % 3);
+    if let Some(found) = DRAWN.with_borrow(|d| d.as_ref().and_then(|a| a.slots.get(&key).map(|r| (a.texture.clone(), *r)))) {
+        return found;
+    }
+    let (w, h) = DRAWN_SIZE;
+    let [a, b, c] = cover_stops(hue);
+    // A shape: (left, top, width, height) as fractions, hexagon or ellipse,
+    // white alpha, and stroke width in pixels (0 to fill).
+    let shapes: &[((f32, f32, f32, f32), bool, f32, f32)] = match art % 3 {
+        0 => &[((0.52, 0.08, 0.40, 0.56), false, 0.2, 0.), ((0.08, 0.50, 0.22, 0.31), false, 0.1, 0.)],
+        1 => &[((0.10, 0.20, 0.34, 0.48), true, 0.14, 0.), ((0.55, 0.35, 0.26, 0.37), true, 0.3, 2.)],
+        _ => &[((0.25, 0.05, 0.50, 0.70), false, 0.18, 8.), ((0.44, 0.30, 0.12, 0.17), false, 0.35, 0.)],
+    };
+    // The texture is 1.6x a typical card: strokes keep their look.
+    let scale = 1.6;
+    let mut pixels = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+            // The gradient from (0.1, 0) to (0.9, 1).
+            let (dx, dy) = (0.8_f32, 1.0_f32);
+            let t = (((u - 0.1) * dx + v * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+            let mix = |p: Color, q: Color, k: f32| [p.r + (q.r - p.r) * k, p.g + (q.g - p.g) * k, p.b + (q.b - p.b) * k];
+            let mut rgb = if t < 0.5 { mix(a, b, t / 0.5) } else { mix(b, c, (t - 0.5) / 0.5) };
+            for &((l, tp, sw, sh), hexagon, alpha, stroke) in shapes {
+                let (rx, ry) = (sw * w as f32 / 2., sh * h as f32 / 2.);
+                let (cx, cy) = (l * w as f32 + rx, tp * h as f32 + ry);
+                let (px, py) = ((x as f32 + 0.5 - cx) / rx, (y as f32 + 0.5 - cy) / ry);
+                // Signed distance in the unit shape, then roughly in pixels.
+                let sd = if hexagon {
+                    // Pointy-top hexagon of circumradius 1.
+                    let (qx, qy) = (px.abs(), py.abs());
+                    let k = 3_f32.sqrt() / 2.;
+                    // Its sides are |x| = k and the slants through the
+                    // points at (0, 1) and (k, 1/2).
+                    (qx - k).max(0.5 * qx + k * qy - k)
+                } else {
+                    (px * px + py * py).sqrt() - 1.
+                };
+                let d = sd * rx.min(ry);
+                let cover = if stroke > 0. {
+                    (stroke * scale / 2. - d.abs() + 0.5).clamp(0., 1.)
+                } else {
+                    (0.5 - d).clamp(0., 1.)
+                };
+                let k = alpha * cover;
+                for ch in &mut rgb {
+                    *ch += (1. - *ch) * k;
+                }
+            }
+            let i = (y * w + x) * 4;
+            pixels[i] = (rgb[0].clamp(0., 1.) * 255.) as u8;
+            pixels[i + 1] = (rgb[1].clamp(0., 1.) * 255.) as u8;
+            pixels[i + 2] = (rgb[2].clamp(0., 1.) * 255.) as u8;
+            pixels[i + 3] = 255;
+        }
+    }
+    DRAWN.with_borrow_mut(|d| {
+        let atlas = d.get_or_insert_with(|| {
+            let texture = macroquad::texture::Texture2D::from_rgba8(ATLAS.0 as u16, ATLAS.1 as u16, &vec![0; ATLAS.0 * ATLAS.1 * 4]);
+            texture.set_filter(macroquad::texture::FilterMode::Linear);
+            Atlas { texture: texture.into(), slots: Default::default() }
+        });
+        let columns = ATLAS.0 / (w + 2);
+        let index = atlas.slots.len();
+        let (x, y) = ((index % columns) * (w + 2) + 1, (index / columns) * (h + 2) + 1);
+        // Inset by half a pixel so linear filtering stays inside the cover.
+        let region = mue_macroquad::math::Rect::new(x as f32 + 0.5, y as f32 + 0.5, w as f32 - 1., h as f32 - 1.);
+        if y + h <= ATLAS.1 {
+            let image = macroquad::texture::Image { bytes: pixels, width: w as u16, height: h as u16 };
+            atlas.texture.update_part(&image, x as i32, y as i32, w as i32, h as i32);
+            atlas.slots.insert(key, region);
+            (atlas.texture.clone(), region)
+        } else {
+            // A full atlas (more than 45 covers): a texture of its own.
+            let texture = macroquad::texture::Texture2D::from_rgba8(w as u16, h as u16, &pixels);
+            texture.set_filter(macroquad::texture::FilterMode::Linear);
+            (texture.into(), mue_macroquad::math::Rect::new(0., 0., w as f32, h as f32))
+        }
+    })
+}
+
+
+/// A drawn cover filling its parent (see [`drawn_texture`]).
+fn drawn(hue: f32, art: u8) -> Node {
+    let (texture, region) = drawn_texture(hue, art);
+    image(texture)
+        .region(Some(region))
+        .object_fill()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .into_node()
+}
+
+/// A chart's cover filling its parent: drawn, or its illustration (the
+/// small version unless `full`), over a quiet placeholder while it loads.
+pub fn cover(chart: &Chart, full: bool) -> Node {
+    match &chart.cover {
+        Cover::Drawn(hue, art) => drawn(*hue, *art),
+        Cover::Url(url) => {
+            let texture = if full { net::image(url, 1600) } else { net::thumbnail(url) };
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
+                .children(keyed(texture, |texture| match texture {
+                    Some(texture) => image(texture.clone())
+                        .object_cover()
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                        .into_node(),
+                    None => flexbox().into_node(),
+                }))
+                .into_node()
+        }
+    }
+}
+
+/// A chart's cover filling its parent, blurred as Phira's ending screen
+/// blurs it and darkened by `darken` (0 none, 1 black): the illustration
+/// is blurred once on a worker, and the darkening is the quad's color, so
+/// drawing it is one textured quad, with no dark layer filled over it.
+/// Drawn covers are soft already.
+pub fn blurred_cover(chart: &Chart, darken: f32) -> Node {
+    let k = (1. - darken).clamp(0., 1.);
+    match &chart.cover {
+        Cover::Drawn(hue, art) => flexbox()
+            .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+            .children((drawn(*hue, *art), flexbox().style(style! { position: absolute; inset: 0px; }).background(dim(darken))))
+            .into_node(),
+        Cover::Url(url) => {
+            let texture = net::blurred(&format!("{url}.thumbnail"), 480);
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
+                .background(Brush::Solid(Color::new(30. / 255. * k, 34. / 255. * k, 44. / 255. * k, 1.)))
+                .children(keyed(texture, move |texture| match texture {
+                    Some(texture) => image(texture.clone())
+                        .object_cover()
+                        .color(Brush::Solid(Color::new(k, k, k, 1.)))
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                        .into_node(),
+                    None => flexbox().into_node(),
+                }))
+                .into_node()
+        }
+    }
+}
+
+/// A plain round avatar: the player's picture, or Phira's user icon on a
+/// dark circle.
+pub fn avatar(picture: Option<Rc<str>>, radius: f32) -> Node {
+    let frame = flexbox()
+        .style(style! {
+            align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;
+            border-radius: 999px;
+        })
+        .width(u(radius * 2.))
+        .height(u(radius * 2.))
+        .background(Brush::Solid(Color::from_rgba(58, 66, 80, 255)))
+        .outline(Size::Px(1.), paper(0.18), Size::Px(-1.));
+    let fallback = move || glyph(&icons().user, radius * 1.1, paper(0.75));
+    match picture {
+        Some(url) => frame
+            .children(keyed(net::image(&url, 256), move |texture| match texture {
+                Some(texture) => image(texture.clone())
+                    .object_cover()
+                    .style(style! { width: 100%; height: 100%; })
+                    .into_node(),
+                None => fallback(),
+            }))
+            .into_node(),
+        None => frame.children(fallback()).into_node(),
+    }
+}
+
+/// The avatar of player `id`, once loaded; tapping it opens their profile.
+pub fn player_avatar(id: i32, radius: f32) -> Node {
+    let user = data::user(id);
+    card()
+        .style(style! { border-radius: 999px; flex-shrink: 0; })
+        .on_activate(move || super::profile::open(id))
+        .children(keyed(user.map(|u| u.ready().and_then(|u| u.avatar.clone())), move |picture| {
+            avatar(picture.as_deref().map(Rc::from), radius)
+        }))
+        .into_node()
+}
+
+/// A player's name, once loaded; tapping it opens their profile.
+pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
+    let user = data::user(id);
+    label(
+        user.map(move |u| match u {
+            Load::Ready(user) => Rc::<str>::from(user.name.as_str()),
+            Load::Loading => Rc::from("…"),
+            Load::Failed(_) => Rc::from(format!("#{id}")),
+        }),
+        size,
+    )
+}
+
+/// "IN Lv.14" on its class color, optionally followed by the difficulty
+/// ("14.6") on the difficulty scale's color.
+pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
+    let class = class_color(&chart.class);
+    let height = size * 0.075;
+    let segment = |text: Rc<str>, color: Color| {
+        // Onest has no CJK: such levels use the CJK face, whose metrics
+        // differ, so either face is centered on the pill's own line height.
+        let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; justify-content: center; })
+            .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
+            .background(Brush::Solid(color))
+            .children(words.color(on(color)).line_height(u(height)))
+            .into_node()
+    };
+    let mut parts = vec![segment(chart.level_text(), class)];
+    if with_difficulty {
+        let scale = difficulty_color(chart.difficulty);
+        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale));
+    }
+    flexbox()
+        .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
+        .height(u(height))
+        .children(parts)
+        .into_node()
+}
+
+/// A chart's review state: Ranked in the chosen style, the others outlined.
+pub fn state_badge(state: State, size: f32) -> Node {
+    let (background, foreground, outline) = match state {
+        State::Ranked => (paper(1.), chosen_text(), None),
+        State::Special => (dim(0.35), paper(1.), Some(Color::from_rgba(0xB4, 0x6C, 0xF0, 255))),
+        State::Unstable => (dim(0.35), paper(0.8), Some(Color::new(1., 1., 1., 0.55))),
+        State::Unreviewed => (dim(0.35), paper(0.6), Some(Color::new(1., 1., 1., 0.3))),
+    };
+    let mut badge = flexbox()
+        .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
+        .style(style! { padding: {(u(size * 0.028), Size::Px(0.))}; })
+        .height(u(size * 0.075))
+        .background(background);
+    if let Some(color) = outline {
+        badge = badge.outline(Size::Px(1.), Brush::Solid(color), Size::Px(-1.));
+    }
+    badge
+        .children(bold(state.text(), size * 0.92).color(foreground).line_height(u(size * 0.075)))
+        .into_node()
+}
+
+/// Phira's rank badge for a grade, `side` units square.
+pub fn rank_badge(grade: Grade, side: f32) -> Node {
+    // White on a card's art, the theme's ink in a list on the page.
+    glyph(&icons().ranks[grade.badge()], side, super::text_color())
+}
+
+/// A star icon, centered on the line, and the rating out of 5; with
+/// `votes`, the vote count after it. Unrated charts show a dash.
+pub fn rating(chart: &Chart, size: f32, votes: bool) -> Node {
+    let side = size * 0.06;
+    let mut row: Vec<Node> = vec![
+        glyph(&icons().star, side, Brush::Solid(Color::from_rgba(0xFF, 0xD5, 0x6A, 255))),
+        label(
+            Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.1}"))),
+            size,
+        )
+        .color(paper(0.85))
+        .into_node(),
+    ];
+    if votes && chart.votes > 0 {
+        row.push(label(data::compact(chart.votes as u64), size).color(paper(0.5)).into_node());
+    }
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .gap(u(size * 0.012))
+        .children(row)
+        .into_node()
+}
+
+/// A strip along a card's left edge: gold for an all perfect, blue for a
+/// full combo, faint for a clear, nothing before the first play. Tracked.
+pub fn clear_strip(chart: i32, width: f32) -> Node {
+    let clear = computed(move |_| data::best(chart).map(|best| Clear::of(&best)));
+    flexbox()
+        .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; pointer-events: none; })
+        .width(u(width))
+        .background(clear.map(|clear| Brush::Solid(clear.map_or(Color::TRANSPARENT, Clear::color))))
+        .into_node()
+}
+
+/// A 40 %-black panel, Phira's surface.
+pub fn panel() -> FlexboxBuilder {
+    flexbox().style(style! {
+        flex-direction: column;
+        border-radius: {u(0.012)};
+        background: {shade(0.4)};
+    })
+}
+
+/// A pressable surface that ripples and shrinks a little, as Phira's
+/// buttons do.
+pub fn card() -> RippleSurface {
+    ripple_surface().ripple_color(ink(1.)).style(style! {
+        transition: 160ms ease-out;
+        pressed { transform: scale(0.97); }
+    })
+}
+
+/// A Phira icon or a playground icon, `side` units square.
+pub fn icon(name: &str, side: f32, tint: impl Into<Prop<Brush>>) -> Node {
+    ico(name).size(u(side)).color(tint).style(style! { flex-shrink: 0; }).into_node()
+}
+
+/// A round icon button.
+pub fn icon_button(name: &str, side: f32, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+        .width(u(side))
+        .height(u(side))
+        .background(shade(0.4))
+        .on_activate(action)
+        .children(icon(name, side * 0.5, ink(0.95)))
+        .into_node()
+}
+
+/// A switch: a short track with a knob, quiet while off and white while on.
+pub fn switch(on: Signal<bool>) -> Node {
+    let track = on.map(|on| if on { ink(0.92) } else { ink(0.16) });
+    let knob = on.map(|on| if on { Brush::Solid(Color::from_rgba(42, 50, 60, 255)) } else { ink(0.7) });
+    card()
+        .style(style! {
+            flex-shrink: 0; border-radius: 999px;
+            transition: 180ms ease-out;
+        })
+        .width(u(0.08))
+        .height(u(0.044))
+        .background(track)
+        .on_activate(move || on.toggle())
+        .children(
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; transition: 180ms ease-out; })
+                .inset_top(u(0.006))
+                .inset_left(on.map(|on| u(if on { 0.042 } else { 0.006 })))
+                .width(u(0.032))
+                .height(u(0.032))
+                .background(knob),
+        )
+        .into_node()
+}
+
+/// A toggle chip: dark when off, the white chosen style when on.
+pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>) -> Node {
+    let mut row: Vec<Node> = Vec::new();
+    if let Some(color) = dot {
+        row.push(
+            flexbox()
+                .style(style! { border-radius: 999px; flex-shrink: 0; })
+                .width(u(0.014))
+                .height(u(0.014))
+                .background(Brush::Solid(color))
+                .into_node(),
+        );
+    }
+    row.push(label(text, 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.78) })).into_node());
+    card()
+        .style(style! {
+            flex-direction: row; align-items: center; flex-shrink: 0;
+            border-radius: 999px;
+            background: {on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) })};
+        })
+        .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
+        .height(u(0.055))
+        .on_activate(move || on.toggle())
+        .children(row)
+        .into_node()
+}
+
+/// A choice among `options`: a white highlight slides to the chosen one,
+/// and each label darkens as the highlight covers it.
+pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>, value: Signal<T>, size: f32) -> Node {
+    let row = NodeHandle::new();
+    let handles: Rc<[NodeHandle]> = options.iter().map(|_| NodeHandle::new()).collect();
+    let values: Rc<[T]> = options.iter().map(|(_, v)| *v).collect();
+    let x = super::Anim::new(0.);
+    let w = super::Anim::new(0.);
+    let placed = Rc::new(std::cell::Cell::new(false));
+    let place = {
+        let handles = handles.clone();
+        move |k: usize| -> Option<(f32, f32)> {
+            let (r, b) = (row.rect()?, handles.get(k)?.rect()?);
+            Some((b.x - r.x, b.w))
+        }
+    };
+    // Follow the value; the first placement, once laid out, jumps.
+    let chosen = {
+        let values = values.clone();
+        computed(move |_| {
+            let v = value.get();
+            values.iter().position(|o| *o == v)
+        })
+    };
+    let follow = {
+        let place = place.clone();
+        let placed = placed.clone();
+        move |animated: bool| {
+            let Some(k) = chosen.get_untracked() else { return };
+            let Some((px, pw)) = place(k) else { return };
+            // A control built on a hidden page has no size yet: wait.
+            if pw <= 0. {
+                return;
+            }
+            let time = if animated && placed.get() { 0.3 } else { 0. };
+            x.go(px, time);
+            w.go(pw, time);
+            placed.set(true);
+        }
+    };
+    {
+        let follow = follow.clone();
+        watch(chosen, move |_| follow(true));
+    }
+    let buttons = options
+        .into_iter()
+        .enumerate()
+        .map(|(k, (name, option))| {
+            let place = place.clone();
+            let covered = computed(move |_| {
+                let (hx, hw) = (x.get(), w.get());
+                let Some((px, pw)) = place(k) else { return if value.get() == option { 1. } else { 0. } };
+                ((px + pw).min(hx + hw) - px.max(hx)).max(0.) / pw.max(1.)
+            });
+            let ink_on = super::on_accent();
+            let ink_off = ink(0.8);
+            let tint = covered.map(move |c| match (&ink_on, &ink_off) {
+                (Brush::Solid(a), Brush::Solid(b)) => {
+                    let mix = |p: f32, q: f32| q + (p - q) * c;
+                    Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)))
+                }
+                _ => if c > 0.5 { ink_on.clone() } else { ink_off.clone() },
+            });
+            card()
+                .node_handle(handles[k])
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
+                .height(u(size * 0.11))
+                .on_activate(move || value.set(option))
+                .children(label(name, size).color(tint))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    flexbox()
+        .node_handle(row)
+        .style(style! { position: relative; flex-direction: row; flex-shrink: 0; border-radius: 999px; })
+        .style(style! { padding: {(u(0.004),)}; gap: {u(0.004)}; })
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
+        // Placed once the buttons have their size (and again if it moves).
+        .on_update(move |_: &f32| {
+            if !placed.get() {
+                follow(false);
+            }
+        })
+        .children((
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
+                .style(style! { top: {u(0.004)}; bottom: {u(0.004)}; })
+                .background(ink(1.))
+                .inset_left(computed(move |_| Size::Px(x.get())))
+                .width(computed(move |_| Size::Px(w.get()))),
+            buttons,
+        ))
+        .into_node()
+}
+
+/// A loading placeholder of the given size in units, with a shimmer.
+pub fn skeleton(width: Option<f32>, height: f32) -> Node {
+    let mut block = flexbox()
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; })
+        .radius(u(height.min(0.012)))
+        .height(u(height))
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.08)));
+    block = match width {
+        Some(width) => block.width(u(width)),
+        None => block.style(style! { width: 100%; }),
+    };
+    block.children(shimmer().color(Color::new(1., 1., 1., 0.12))).into_node()
+}
+
+/// A round loading placeholder.
+pub fn skeleton_circle(radius: f32) -> Node {
+    flexbox()
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
+        .width(u(radius * 2.))
+        .height(u(radius * 2.))
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
+        .children(shimmer().color(Color::new(1., 1., 1., 0.12)))
+        .into_node()
+}
+
+/// A vertical list that fades its edges where more lies beyond.
+pub fn fade_scroll() -> ScrollAreaBuilder {
+    scroll_area().options(ScrollOptions { touch: true, scrollbars: false, fade_edges: 28., ..Default::default() })
+}
+
+/// A small uppercase caption.
+pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
+    label(text, 0.32).letter_spacing(u(0.003)).color(ink(0.5))
+}
+
+/// A muted caption over a value in Phira's score digits.
+pub fn stat(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>, size: f32) -> Node {
+    flexbox()
+        .style(style! { flex-direction: column; min-width: 0px; })
+        .gap(u(0.004))
+        .children((caption(name), super::digits(value, size)))
+        .into_node()
+}
+
+/// A full-width message with an icon, for an empty or failed list.
+pub fn notice(icon_name: &str, text: impl Into<Prop<Rc<str>>>) -> Node {
+    flexbox()
+        .style(style! { flex-direction: column; align-items: center; justify-content: center; width: 100%; })
+        .style(style! { gap: {u(0.016)}; padding: {(u(0.04),)}; })
+        .children((icon(icon_name, 0.06, ink(0.5)), label(text, 0.5).color(ink(0.6)).text_wrap(true).style(style! { text-align: center; })))
+        .into_node()
+}
+
+/// A slider over `min..=max` (both may change) in `step`s: a thin track,
+/// the filled part white, and a white knob. Dragging anywhere on it moves
+/// the value.
+pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Into<Prop<f32>>, step: f32) -> Node {
+    use mue_macroquad::input::pointer::PointerAction;
+    let (min, max): (Prop<f32>, Prop<f32>) = (min.into(), max.into());
+    let track = NodeHandle::new();
+    let dragging = Rc::new(std::cell::Cell::new(false));
+    let set_from = move |x: f32| {
+        let Some(rect) = track.rect() else { return };
+        let (lo, hi) = (min.get_untracked(), max.get_untracked().max(min.get_untracked()));
+        let t = ((x - rect.x) / rect.w.max(1.)).clamp(0., 1.);
+        let v = lo + ((t * (hi - lo)) / step).round() * step;
+        value.set(v.min(hi).max(lo));
+    };
+    let fraction = computed(move |_| {
+        let (lo, hi) = (min.get(), max.get());
+        if hi <= lo { 1. } else { ((value.get() - lo) / (hi - lo)).clamp(0., 1.) }
+    });
+    flexbox()
+        .node_handle(track)
+        .style(style! { position: relative; justify-content: center; flex: 1; min-width: 0px; })
+        .height(u(0.05))
+        .on_pointer_event(move |event| match event.action() {
+            PointerAction::Down => {
+                dragging.set(true);
+                set_from(event.position().x);
+            }
+            PointerAction::Move if dragging.get() => set_from(event.position().x),
+            PointerAction::Up | PointerAction::Cancel => dragging.set(false),
+            _ => {}
+        })
+        .children((
+            flexbox()
+                .style(style! { position: absolute; left: 0px; right: 0px; border-radius: 999px; })
+                .inset_top(u(0.021))
+                .height(u(0.008))
+                .background(ink(0.16)),
+            flexbox()
+                .style(style! { position: absolute; left: 0px; border-radius: 999px; })
+                .inset_top(u(0.021))
+                .height(u(0.008))
+                .width(fraction.map(|f| Size::Percent(f * 100.)))
+                .background(ink(0.85)),
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.6); })
+                .style(style! { margin-left: {u(-0.014)}; })
+                .inset_left(fraction.map(|f| Size::Percent(f * 100.)))
+                .inset_top(u(0.011))
+                .width(u(0.028))
+                .height(u(0.028))
+                .background(ink(1.)),
+        ))
+        .into_node()
+}
+
+/// A dialog: a sheet `width` units wide over a darkened screen, with an
+/// icon and title, a close button, and `content`. It scales up and fades
+/// in while `open`, and back out. Tapping outside, or Close, runs
+/// `dismiss`.
+/// Acrylic: the glass every layer above the page shares (dropdowns,
+/// dialogs, toasts, the song screen's panel). What lies below shows
+/// through blurred under a dark tint, with a hairline edge and a soft
+/// shadow, so every raised layer reads as one material.
+pub fn acrylic() -> FlexboxBuilder {
+    flexbox()
+        .style(style! { backdrop-filter: blur(26px); })
+        .background(super::acrylic_tint(1.))
+        .outline(Size::Px(1.), super::line(), Size::Px(-1.))
+        .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
+}
+
+/// The panel of a dropdown: acrylic, rounded.
+pub fn overlay_panel() -> FlexboxBuilder {
+    acrylic().style(style! { flex-direction: column; border-radius: {u(0.012)}; })
+}
+
+/// `trigger` with a panel that drops down from it into the overlay layer
+/// (above every list and clip), `width` units wide. Pressing the trigger
+/// toggles `open`; pressing outside the panel, or Back, closes it.
+pub fn dropdown(
+    trigger: impl IntoNode,
+    open: Signal<bool>,
+    width: f32,
+    content: impl FnOnce() -> Node + 'static,
+) -> Node {
+    use mue_macroquad::{input::{back::use_back_handler, pointer::use_pointer_down_observer}, overlay::layer::{Layer, teleport}};
+    let anchor = NodeHandle::new();
+    let panel = NodeHandle::new();
+    use_back_handler(open, move || open.set(false));
+    // The panel is in the overlay layer, not under the page: it closes when
+    // the page changes or a song screen opens.
+    let s = super::shell();
+    watch(computed(move |_| (s.stack.get_clone().len(), s.song.get())), move |_| open.set(false));
+    use_pointer_down_observer(move |_, path| {
+        let inside = |handle: NodeHandle| handle.get_untracked().is_some_and(|node| path.iter().any(|hit| node.contains(*hit)));
+        if inside(anchor) {
+            open.toggle();
+        } else if open.get_untracked() && !inside(panel) {
+            open.set(false);
+        }
+    });
+    let mut content = Some(content);
+    let layer = teleport(Layer::Dropdown, move || {
+        presence(open, move || {
+            let content = content.take().map_or_else(|| flexbox().into_node(), |content| content());
+            anchored(anchor)
+                .placement(Placement::BottomEnd)
+                .offset(u(0.012))
+                .children(overlay_panel().node_handle(panel).width(u(width)).on_tap(|_| {}).children(content))
+        })
+        .keep_mounted(true)
+        .animation(PresenceAnimation::fade().slide(0., -8.))
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.18))
+    });
+    flexbox()
+        .node_handle(anchor)
+        .style(style! { flex-direction: row; flex-shrink: 0; })
+        .children((trigger.into_node(), layer))
+        .into_node()
+}
+
+pub fn modal(
+    open: ReadSignal<bool>,
+    width: f32,
+    icon_name: &'static str,
+    title: impl Into<Prop<Rc<str>>>,
+    dismiss: impl Fn() + 'static,
+    mut content: impl FnMut() -> Node + 'static,
+) -> Node {
+    let dismiss = Rc::new(dismiss);
+    let title: Prop<Rc<str>> = title.into();
+    let shown = computed(move |_| open.get());
+    let started = signal(-10_f32);
+    watch(shown, move |shown| {
+        let _ = shown.get();
+        started.set(super::now());
+        super::animate_for(0.35);
+    });
+    let p = computed(move |_| {
+        let e = super::cubic_out(super::progress(started.get(), 0.28));
+        if shown.get() { e } else { 1. - e }
+    });
+    let visible = p.map(|p| if p > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None });
+    let close = dismiss.clone();
+    // Built on opening, kept while the sheet animates out.
+    let alive = computed(move |_| shown.get() || p.get() > 0.);
+    let body = keyed(alive, move |&on| {
+        if !on {
+            return flexbox().into_node();
+        }
+        let close = close.clone();
+        flexbox()
+            .style(style! { flex-direction: column; flex-shrink: 1; min-height: 0px; })
+            .gap(u(0.022))
+            .children((
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+                    .gap(u(0.014))
+                    .children((
+                        flexbox()
+                            .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                            .width(u(0.064))
+                            .height(u(0.064))
+                            .background(ink(0.07))
+                            .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
+                            .children(icon(icon_name, 0.032, ink(0.95))),
+                        bold(title.clone(), 0.72).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                        icon_button("close", 0.064, move || close()),
+                    )),
+                // The body scrolls when the dialog would not fit (a short
+                // screen, the keyboard open): the buttons at its end stay
+                // reachable.
+                fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; width: 100%; }).children(content()),
+            ))
+            .into_node()
+    });
+    // Above the soft keyboard: the dialog is centered in what it leaves.
+    let keyboard = use_keyboard().inset;
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; display: {visible}; })
+        .style(style! { padding-bottom: {keyboard.map(Size::Px)}; })
+        .children((
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; })
+                .background(p.map(super::scrim))
+                .on_activate(move || dismiss()),
+            flexbox()
+                .style(style! { flex-direction: column; border-radius: {u(0.02)}; max-height: 94%; overflow: hidden; })
+                .style(style! { padding: {(u(0.036), u(0.034))}; })
+                .width(u(width))
+                // Neutral frosted glass: the page shows through, blurred.
+                .style(style! { backdrop-filter: blur(26px); })
+                .background(super::acrylic_tint(1.))
+                .outline(Size::Px(1.), super::line(), Size::Px(-1.))
+                .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
+                .opacity(p)
+                .transform_list(p.map(|p| {
+                    let s = 0.94 + 0.06 * p;
+                    mue_macroquad::style::Transform(vec![
+                        mue_macroquad::style::TransformOp::Translate(Size::Px(0.), u(0.02 * (1. - p))),
+                        mue_macroquad::style::TransformOp::Scale(s, s),
+                    ])
+                }))
+                .children(body),
+        ))
+        .into_node()
+}
+
+/// A [`modal`] raised into the dialog layer from anywhere on a page: it
+/// sits above the title and back arrow, closes with Back, and closes when
+/// the page changes or a song screen opens.
+pub fn sheet(
+    open: Signal<bool>,
+    width: f32,
+    icon_name: &'static str,
+    title: impl Into<Prop<Rc<str>>>,
+    content: impl FnMut() -> Node + 'static,
+) -> Node {
+    use mue_macroquad::{input::back::use_back_handler, overlay::layer::{Layer, teleport}};
+    use_back_handler(open, move || open.set(false));
+    let s = super::shell();
+    watch(computed(move |_| (s.stack.get_clone().len(), s.song.get())), move |_| open.set(false));
+    let title: Prop<Rc<str>> = title.into();
+    teleport(Layer::Modal, move || modal(*open, width, icon_name, title, move || open.set(false), content)).into_node()
+}
+
+/// Steps of a flow in one place (a sheet's sign-in, reset, and
+/// registration): the step `step` names is shown; switching slides the old
+/// one out and the new one in from the side it lies on, cross-fading, while
+/// the height eases to the new step's.
+pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
+    use std::cell::Cell;
+    let step: Prop<usize> = step.into();
+    let initial = step.get_untracked();
+    let switched = signal((-10_f32, initial, initial));
+    let previous = Rc::new(Cell::new(initial));
+    let current = computed(move |_| step.get());
+    watch(current, move |current| {
+        let to = current.get();
+        let from = previous.replace(to);
+        if from != to {
+            switched.set((super::now(), from, to));
+            super::animate_for(0.45);
+        }
+    });
+    let layers = panels
+        .into_iter()
+        .enumerate()
+        .map(|(index, panel)| {
+            // Offset in units, opacity, and whether it holds the height.
+            let motion = computed(move |_| {
+                let (start, from, to) = switched.get();
+                let p = super::cubic_out(super::progress(start, 0.38));
+                let sign = if to > from { 1. } else { -1. };
+                if index == to {
+                    (0.08 * (1. - p) * sign, p, true)
+                } else if index == from && p < 1. {
+                    (-0.08 * p * sign, 1. - p, false)
+                } else {
+                    (0., 0., false)
+                }
+            });
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; top: 0px; left: 0px; })
+                .position(motion.map(|(_, _, held)| if held { taffy::Position::Relative } else { taffy::Position::Absolute }))
+                .opacity(motion.map(|(_, alpha, _)| alpha))
+                .transform_list(motion.map(|(dx, _, _)| mue_macroquad::style::Transform(vec![mue_macroquad::style::TransformOp::Translate(u(dx), Size::Px(0.))])))
+                .display(motion.map(|(_, alpha, _)| if alpha > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None }))
+                .pointer_events(motion.map(|(_, _, held)| if held { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
+                .children(panel)
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    auto_height(flexbox().style(style! { position: relative; flex-direction: column; width: 100%; }).children(layers))
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
+        .style(style! { width: 100%; flex-shrink: 0; })
+        .into_node()
+}
+
+/// A warning line that grows in under a form while `message` holds one,
+/// and shrinks away (still showing the last one) when it clears.
+pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
+    let message: Prop<Option<Rc<str>>> = message.into();
+    let last = signal(Rc::<str>::from(""));
+    let current = computed(move |_| message.get_clone());
+    let shown = computed(move |_| current.get_clone().is_some());
+    watch(current, move |m| {
+        if let Some(text) = m.get_clone() {
+            last.set(text);
+        }
+    });
+    let warn = Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0xB0, 255));
+    presence(shown, move || {
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; width: 100%; })
+            .gap(u(0.01))
+            .children((
+                glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0x9A, 0x9A, 255))),
+                label(last, 0.42).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
+            ))
+    })
+    .collapse(true)
+    .animation(PresenceAnimation::fade().slide(0., -4.))
+    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.22))
+    .style(style! { width: 100%; flex-shrink: 0; })
+    .into_node()
+}
+
+/// A quiet text button (a link in a form): `text` in muted ink.
+pub fn text_link(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; flex-shrink: 0; })
+        .style(style! { padding: {(u(0.01), u(0.008))}; })
+        .on_activate(action)
+        .children(label(text, 0.42).color(ink(0.7)))
+        .into_node()
+}
+
+/// A text field in Phira's dark style.
+pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind: mue_macroquad::input::text_input::TextInputKind) -> Node {
+    field_with(model, placeholder, kind, mue_macroquad::input::text_input::TextInputAction::Unspecified, None)
+}
+
+/// [`field`] with the keyboard's action key: `Next` moves on to the next
+/// field; another action (Go, Send, Done) runs `submit`, as Enter does.
+pub fn field_with(
+    model: Signal<String>,
+    placeholder: impl Into<Prop<Rc<str>>>,
+    kind: mue_macroquad::input::text_input::TextInputKind,
+    action: mue_macroquad::input::text_input::TextInputAction,
+    submit: Option<Rc<dyn Fn()>>,
+) -> Node {
+    use mue_macroquad::input::text_input::TextInputAction;
+    let mut entry = input()
+        .model(model)
+        .kind(kind)
+        .action(action)
+        .placeholder(placeholder)
+        .variant(InputVariant::Unstyled)
+        .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
+        .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; });
+    if let Some(submit) = submit {
+        entry = entry.on_submit(move |action| {
+            if !matches!(action, TextInputAction::Next | TextInputAction::Previous) {
+                submit();
+            }
+        });
+    }
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
+        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
+        .height(u(0.085))
+        .background(shade(0.35))
+        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+        .children(entry)
+        .into_node()
+}
+
+/// A destructive action's pill: red, with a warning icon, so it never
+/// reads as the usual white main action.
+pub fn danger(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> Node {
+    let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
+    card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
+        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
+        .height(u(0.085))
+        .background(Brush::Solid(red))
+        .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+        .ripple_color(paper(1.))
+        .on_activate(action)
+        .children((icon("close", 0.026, paper(1.)), bold(text, 0.5).color(paper(1.))))
+        .into_node()
+}
+
+/// The white pill of a sheet's main action; dim and inert while `enabled`
+/// is false, with a spinner while `busy`.
+pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: ReadSignal<bool>, action: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
+        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
+        .height(u(0.085))
+        .background(enabled.map(|on| if on { ink(1.) } else { ink(0.1) }))
+        .outline(Size::Px(1.), enabled.map(|on| if on { ink(0.) } else { ink(0.12) }), Size::Px(-1.))
+        .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
+        .on_activate(move || {
+            if enabled.get_untracked() && !busy.get_untracked() {
+                action();
+            }
+        })
+        .children((
+            mue_macroquad::node::when(busy, || spinner().size(ControlSize::Sm).style(style! { color: #444444; })),
+            bold(text, 0.5).color(enabled.map(|on| if on { on_accent() } else { ink(0.4) })),
+        ))
+        .into_node()
+}
+
+/// Panels that slide as `selected` changes, as the tabs and the song
+/// screen's side panel do: the old one slides toward the side it lies on
+/// and clears out while the new one comes in from the other side. Each
+/// panel is built the first time it shows, then kept. Fills its parent,
+/// clipped.
+pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) -> Node {
+    use mue_macroquad::style::{Transform, TransformOp, values::Display};
+    let initial = selected.get_untracked();
+    let switched = signal((-10_f32, initial, initial));
+    let previous = std::cell::Cell::new(initial);
+    watch(*selected, move |selected| {
+        let to = selected.get();
+        let from = previous.replace(to);
+        if from != to {
+            switched.set((super::now(), from, to));
+            super::animate_for(0.4);
+        }
+    });
+    let layers = panels
+        .into_iter()
+        .enumerate()
+        .map(|(index, build)| {
+            let motion = computed(move |_| {
+                let (start, from, to) = switched.get();
+                let e = super::cubic_out(super::progress(start, 0.34));
+                let sign = if to > from { 1. } else { -1. };
+                if from != to && e < 1. {
+                    if index == to {
+                        return Some((0.08 * (1. - e) * sign, ((e - 0.25) / 0.75).clamp(0., 1.)));
+                    }
+                    if index == from {
+                        return Some((-0.08 * e * sign, (1. - e / 0.4).max(0.)));
+                    }
+                }
+                (selected.get() == index).then_some((0., 1.))
+            });
+            let shown = motion.map(|m| m.is_some());
+            // The panel shown first is built at once; the others when they
+            // first show.
+            let opened = signal(index == initial);
+            watch(shown, move |shown| {
+                if shown.get() {
+                    opened.set(true);
+                }
+            });
+            let mut build = Some(build);
+            let body = keyed(opened, move |&on| match (on, build.take()) {
+                (true, Some(build)) => build(),
+                (false, kept) => {
+                    build = kept;
+                    flexbox().into_node()
+                }
+                (true, None) => flexbox().into_node(),
+            });
+            flexbox()
+                .style(style! {
+                    position: absolute; inset: 0px; flex-direction: column;
+                    display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
+                })
+                .opacity(motion.map(|m| m.map_or(0., |(_, a)| a)))
+                .transform_list(motion.map(|m| Transform(vec![TransformOp::Translate(u(m.map_or(0., |(dx, _)| dx)), Size::Px(0.))])))
+                .children(body)
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    flexbox()
+        .style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; overflow: hidden; })
+        .children(layers)
+        .into_node()
+}
+
+/// Phira's tag editor: the tags as chips inside a field like [`field`],
+/// typed tags added with Enter or a comma, and suggestions under it that
+/// add themselves when tapped. Chips grow in and shrink out; the others
+/// slide over.
+pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: usize) -> Node {
+    use mue_components::motion::{presence::PresenceAnimation, transition_group::transition_group};
+    use mue_macroquad::motion::transition::Transition;
+    let typed = signal(String::new());
+    let add = move |tag: &str| {
+        let tag = tag.trim().trim_matches(',').trim();
+        if tag.is_empty() {
+            return;
+        }
+        tags.update(|tags| {
+            if tags.len() < max && !tags.iter().any(|t| &**t == tag) {
+                tags.push(Rc::from(tag));
+            }
+        });
+    };
+    // A comma ends a tag as Enter does.
+    watch(*typed, move |typed_now| {
+        let text = typed_now.get_clone();
+        if text.contains(',') {
+            for part in text.split(',') {
+                add(part);
+            }
+            typed.set(String::new());
+        }
+    });
+    let chip = move |tag: &Rc<str>| {
+        let gone = tag.clone();
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: {u(0.006)}; padding-left: {u(0.016)}; padding-right: {u(0.006)}; margin-right: {u(0.008)}; margin-bottom: {u(0.006)}; margin-top: {u(0.006)}; })
+            .height(u(0.05))
+            .background(ink(0.1))
+            .children((
+                label(Rc::<str>::from(format!("#{tag}")), 0.42),
+                card()
+                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                    .width(u(0.038))
+                    .height(u(0.038))
+                    .on_activate(move || tags.update(|tags| tags.retain(|t| *t != gone)))
+                    .children(icon("close", 0.018, ink(0.7))),
+            ))
+            .into_node()
+    };
+    let chips = transition_group(tags.map(|t| Rc::<[Rc<str>]>::from(t)), |tag: &Rc<str>| tag.clone(), chip)
+        .animation(PresenceAnimation::fade().scale(0.8))
+        .transition(Transition::ease_out(0.2))
+        .move_transition(Transition::ease_out(0.24))
+        .animate_height(false)
+        .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; });
+    let open_suggestions = computed(move |_| {
+        let tags = tags.get_clone();
+        suggestions.iter().filter(|s| !tags.contains(s)).cloned().collect::<Rc<[Rc<str>]>>()
+    });
+    let suggestion = move |tag: &Rc<str>| {
+        let picked = tag.clone();
+        card()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: {u(0.004)}; padding-left: {u(0.012)}; padding-right: {u(0.016)}; margin-right: {u(0.008)}; margin-bottom: {u(0.008)}; })
+            .height(u(0.046))
+            .outline(Size::Px(1.), ink(0.14), Size::Px(-1.))
+            .on_activate(move || add(&picked))
+            .children((icon("plus", 0.018, ink(0.6)), label(tag.clone(), 0.42).color(ink(0.75))))
+            .into_node()
+    };
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; })
+        .gap(u(0.012))
+        .children((
+            flexbox()
+                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: {u(0.012)}; })
+                .style(style! { padding-left: {u(0.012)}; padding-right: {u(0.02)}; padding-top: {u(0.008)}; padding-bottom: {u(0.008)}; min-height: {u(0.085)}; })
+                .background(shade(0.35))
+                .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+                .children((
+                    chips,
+                    input()
+                        .model(typed)
+                        .placeholder(super::i18n::t("tags", "edit"))
+                        .variant(InputVariant::Unstyled)
+                        .on_submit(move |_| {
+                            add(&typed.get_clone_untracked());
+                            typed.set(String::new());
+                        })
+                        .style(style! { flex: 1; min-width: {u(0.2)}; color: {super::text_color()}; })
+                        .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+                )),
+            transition_group(open_suggestions, |tag: &Rc<str>| tag.clone(), suggestion)
+                .animation(PresenceAnimation::fade().scale(0.85))
+                .transition(Transition::ease_out(0.2))
+                .move_transition(Transition::ease_out(0.24))
+                .style(style! { flex-direction: row; flex-wrap: wrap; }),
+        ))
+        .into_node()
+}

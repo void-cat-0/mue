@@ -1,19 +1,42 @@
-use super::{controls::*, responsive};
+use super::controls::*;
 use mue_components::*;
-use mue_macroquad::style::{Styleable, vh, vw};
+use mue_core::prelude::*;
+use mue_macroquad::{
+    paint::color::Color,
+    style::{Styleable, StyleableExt},
+};
+use std::rc::Rc;
 use taffy::{AlignItems, FlexDirection, FlexWrap, JustifyContent};
 
-pub fn page() -> Node {
-    let (direction, a) = choice(
+const PAGE: &str = "Layout";
+
+fn tile(n: usize) -> Node {
+    center()
+        .style(style! {
+            flex: none;
+            width: 4rem;
+            height: 2.75rem;
+            border-radius: {mue_components::system::radius::MD};
+            background: {if n.is_multiple_of(2) { BLUE } else { CORAL }};
+        })
+        .children(text(format!("{}", n + 1)).style(style! {
+            font-size: 1rem; line-height: 1.375rem;
+            color: #131720;
+        }))
+        .into_node()
+}
+
+fn flex_card() -> Node {
+    let (direction, direction_control) = segmented(
         "Direction",
         vec![
             ("Row", FlexDirection::Row),
             ("Column", FlexDirection::Column),
-            ("Row reverse", FlexDirection::RowReverse),
-            ("Column reverse", FlexDirection::ColumnReverse),
+            ("Row rev", FlexDirection::RowReverse),
+            ("Column rev", FlexDirection::ColumnReverse),
         ],
     );
-    let (wrapping, b) = choice(
+    let (wrapping, wrap_control) = segmented(
         "Wrap",
         vec![
             ("Wrap", FlexWrap::Wrap),
@@ -21,17 +44,7 @@ pub fn page() -> Node {
             ("Reverse", FlexWrap::WrapReverse),
         ],
     );
-    let (align, c) = choice(
-        "Align",
-        vec![
-            ("Center", Some(AlignItems::Center)),
-            ("Start", Some(AlignItems::FlexStart)),
-            ("End", Some(AlignItems::FlexEnd)),
-            ("Stretch", Some(AlignItems::Stretch)),
-            ("Baseline", Some(AlignItems::Baseline)),
-        ],
-    );
-    let (justify, d) = choice(
+    let (justify, justify_control) = segmented(
         "Justify",
         vec![
             ("Start", Some(JustifyContent::FlexStart)),
@@ -42,171 +55,266 @@ pub fn page() -> Node {
             ("Evenly", Some(JustifyContent::SpaceEvenly)),
         ],
     );
-    let (gap, e) = toggle("Gap");
-    let (ratio, f) = toggle("Ratio");
-    let (thick, g) = toggle("Thickness");
-    let (placement, h) = choice(
+    let (align, align_control) = segmented(
+        "Align items",
+        vec![
+            ("Start", Some(AlignItems::FlexStart)),
+            ("Center", Some(AlignItems::Center)),
+            ("End", Some(AlignItems::FlexEnd)),
+            ("Stretch", Some(AlignItems::Stretch)),
+        ],
+    );
+    let (count, count_control) = segmented("Children", vec![("3", 3usize), ("6", 6), ("12", 12)]);
+    let (gap, gap_control) = segmented("Gap", vec![("8", 8.), ("0", 0.), ("24", 24.)]);
+    let children = map_keyed(
+        count.map(|n| (0..n).collect::<Rc<[usize]>>()),
+        |n| *n,
+        |n| tile(*n),
+    );
+    card(
+        "Flexbox",
+        (
+            direction_control,
+            wrap_control,
+            justify_control,
+            align_control,
+            count_control,
+            gap_control,
+            flexbox()
+                .style(style! {
+                    width: 100%; min-width: 0px;
+                    height: 13.75rem;
+                    padding: 0.75rem;
+                    border-radius: {mue_components::system::radius::MD};
+                    background: {raised()};
+                    flex-direction: {direction};
+                    flex-wrap: {wrapping};
+                    align-items: {align};
+                    align-content: flex-start;
+                    justify-content: {justify};
+                    gap: {gap.map(mue_macroquad::style::Size::Px)};
+                    transition: {SPRING};
+                })
+                .children(children),
+        ),
+    )
+}
+
+fn grid_card() -> Node {
+    let (columns, columns_control) = segmented(
+        "Columns",
+        vec![("Auto fill 120px", 0usize), ("2", 2), ("4", 4)],
+    );
+    let cell = |label: &'static str, accent: bool| {
+        use mue_macroquad::paint::shader::Brush;
+        let fill: Prop<Brush> = if accent {
+            Brush::Solid(BLUE).into()
+        } else {
+            raised()
+        };
+        let ink: Prop<Brush> = if accent {
+            Brush::Solid(Color::from_rgba(19, 23, 32, 255)).into()
+        } else {
+            foreground()
+        };
+        center()
+            .style(style! {
+                min-height: 2.75rem;
+                padding: 0.375rem;
+                border-radius: {mue_components::system::radius::MD};
+                background: {fill};
+            })
+            .children(text(label).style(style! {
+                font-size: 0.8125rem; line-height: 1.125rem;
+                color: {ink};
+                text-align: center;
+            }))
+    };
+    let grid_view = keyed(columns, move |columns| {
+        let template = match *columns {
+            2 => style! { grid-template-columns: repeat(2, 1fr); },
+            4 => style! { grid-template-columns: repeat(4, 1fr); },
+            _ => {
+                style! { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+            }
+        };
+        grid()
+            .style(style! { width: 100%; gap: 8px; grid-auto-rows: minmax(44px, auto); })
+            .style(template)
+            .children((
+                cell("grid-column: 1 / -1", true).style(style! { grid-column: 1 / -1; }),
+                cell("span 2", false).style(style! { grid-column: span 2; }),
+                cell("auto", false),
+                cell("auto", false),
+                cell("auto", false),
+                cell("span 2 rows", false).style(style! { grid-row: span 2; }),
+                cell("auto", false),
+                cell("auto", false),
+            ))
+            .into_node()
+    });
+    card(
+        "Grid",
+        (columns_control, grid_view),
+    )
+}
+
+fn ratio_card() -> Node {
+    let (ratio, ratio_control) = segmented(
+        "Ratio",
+        vec![
+            ("16:9", 16. / 9.),
+            ("4:3", 4. / 3.),
+            ("1:1", 1.),
+            ("3:1", 3.),
+        ],
+    );
+    let (placement, placement_control) = segmented(
         "Float",
         vec![
-            ("Top end", FloatPlacement::TopEnd),
             ("Top start", FloatPlacement::TopStart),
-            ("Top center", FloatPlacement::TopCenter),
-            ("Middle start", FloatPlacement::MiddleStart),
-            ("Middle center", FloatPlacement::MiddleCenter),
-            ("Middle end", FloatPlacement::MiddleEnd),
+            ("Top end", FloatPlacement::TopEnd),
+            ("Center", FloatPlacement::MiddleCenter),
             ("Bottom start", FloatPlacement::BottomStart),
-            ("Bottom center", FloatPlacement::BottomCenter),
             ("Bottom end", FloatPlacement::BottomEnd),
         ],
     );
-    let (orientation, i) = choice(
-        "Separator",
+    card(
+        "Aspect ratio and float",
+        (
+            ratio_control,
+            placement_control,
+            flexbox()
+                .style(style! { width: 100%; padding: 1rem; })
+                .children(
+                    aspect_ratio()
+                        .ratio(ratio)
+                        .style(style! {
+                            width: 70%;
+                            border-radius: {mue_components::system::radius::MD};
+                            background: {raised()};
+                        })
+                        .children((
+                            center()
+                                .style(style! { width: 100%; height: 100%; })
+                                .children(
+                                    text(rstr!("ratio {ratio:.2}"))
+                                        .style(style! {
+                                            font-size: 1rem; line-height: 1.375rem;
+                                            color: {muted()};
+                                        }),
+                                ),
+                            float().placement(placement).children(
+                                center()
+                                    .style(style! {
+                                        width: 1.75rem; height: 1.75rem;
+                                        border-radius: 9999px;
+                                        background: {CORAL};
+                                    })
+                                    .children(text("3").style(style! {
+                                        font-size: 0.75rem; line-height: 1rem;
+                                        color: #131720;
+                                    })),
+                            ),
+                        )),
+                ),
+        ),
+    )
+}
+
+fn touch_target_card() -> Node {
+    let (slop, slop_control) = segmented(
+        "Hit area",
         vec![
-            ("Horizontal", Orientation::Horizontal),
-            ("Vertical", Orientation::Vertical),
+            ("Visual only", 0.),
+            ("min-hit-size 44", 44.),
+            ("min-hit-size 64", 64.),
         ],
     );
-    let (offset, j) = toggle("Float offset");
-    let (count, k) = choice("Children", vec![("6", 6usize), ("2", 2), ("12", 12)]);
-    let children = map_keyed(
-        count.map(|n| (0..n).collect::<std::rc::Rc<[usize]>>()),
-        |n| *n,
-        |n| {
-            center()
-                .style(mue_macroquad::style! {
-                width: 18%;
-                height: {vh(6.25)};
-                min-height: {responsive::ui(44.)};
-                min-width: 0px;
-                })
-                .style(
-                    mue_macroquad::style! { background: {if n % 2 == 0 { BLUE } else { CORAL }}; },
-                )
-                .style(mue_macroquad::style! { border-radius: {8.}; })
-                .children(text(format!("{n}")).style(mue_macroquad::style! {
-                font-size: {responsive::font(20.)};
-                line-height: {responsive::ui(28.)};
-                }))
-                .into_node()
-        },
-    );
-    stack()
-        .style(mue_macroquad::style! {
-width: 100%;
-min-width: 0px;
-gap: {vh(3.)};
-})
-        .children((
-            controls(vec![a, b, c, d, e, f, g, h, i, j, k]),
-            flexbox()
-                .style(mue_macroquad::style! {
-height: {vh(31.25)};
-min-height: {responsive::ui(180.)};
-width: 100%;
-background: {panel_brush()};
-padding: {(vw(2.), vh(2.))};
-flex-direction: {direction};
-                    flex-wrap: {wrapping};
-align-items: {align};
-justify-content: {justify};
-gap: {gap.select(vw(3.), vw(1.))};
-transition: {SPRING};
-})
-                .children(children),
-            aspect_ratio()
-                .ratio(ratio.select(4., 2.))
-                .style(mue_macroquad::style! {
-width: 100%;
-min-height: {responsive::ui(64.)};
-background: {panel_brush()};
-})
-                .children((
-                    center().style(mue_macroquad::style! { width: 100%; height: 100%; }).children(
-                        text("Aspect ratio")
-                            .style(mue_macroquad::style! {
-font-size: {responsive::font(22.)};
-line-height: {responsive::ui(32.)};
-}),
-                    ),
-                    float()
-                        .placement(placement)
-                        .offset_x(offset.select(-20., 0.))
-                        .offset_y(offset.select(20., 0.))
-                        .children(circle().style(mue_macroquad::style! {
-width: {36.};
-height: {36.};
-background: {CORAL};
-})),
-                )),
-            center()
-                .style(mue_macroquad::style! {
-width: 100%;
-height: {vh(6.25)};
-min-height: {responsive::ui(44.)};
-})
-                .children(
-                    separator()
-                        .orientation(orientation)
-                        .thickness(thick.select(6., 1.))
-                        .style(mue_macroquad::style! { background: {BLUE}; }),
-                ),
-            section(
-                "Stack / wrap / div",
-                wrap()
-                    .style(mue_macroquad::style! { width: 100%; align-items: flex-start; gap: {vw(2.)}; })
-                    .children((
-                    vstack()
-                        .style(mue_macroquad::style! {
-flex: 1;
-flex-basis: 30%;
-min-width: 0px;
-})
-                        .children(["stack", "vstack"].map(|label| {
-                            code(label)
-                                .style(mue_macroquad::style! {
-font-size: {responsive::font(32.)};
-line-height: {responsive::ui(44.)};
-padding: {(responsive::ui(6.), responsive::ui(2.))};
-border-radius: {responsive::ui(4.)};
-})
-                                .into_node()
-                        })),
-                    wrap()
-                        .style(mue_macroquad::style! {
-flex: 1;
-flex-basis: 30%;
-min-width: 0px;
-})
-                        .children(["wrap", "hstack"].map(|label| {
-                            code(label)
-                                .style(mue_macroquad::style! {
-font-size: {responsive::font(32.)};
-line-height: {responsive::ui(44.)};
-padding: {(responsive::ui(6.), responsive::ui(2.))};
-border-radius: {responsive::ui(4.)};
-})
-                                .into_node()
-                        })),
-                    div()
-                        .style(mue_macroquad::style! {
-flex: 1;
-flex-basis: 30%;
-min-width: 0px;
-})
-                        .children((
-                            text("block A")
-                                .style(mue_macroquad::style! {
-font-size: {responsive::font(20.)};
-line-height: {responsive::ui(28.)};
-}),
-                            text("block B")
-                                .style(mue_macroquad::style! {
-font-size: {responsive::font(20.)};
-line-height: {responsive::ui(28.)};
-}),
-                        )),
-                )),
+    let taps = signal(0u32);
+    let target = keyed(slop, move |slop: &f32| {
+        let slop = *slop;
+        center()
+            .style(style! {
+                width: 7.5rem; height: 7.5rem;
+            })
+            .children((
+                // The outline shows the hit area; the dot is what is drawn.
+                flexbox().style(style! {
+                    position: absolute;
+                    width: {mue_macroquad::style::Size::Px(slop.max(16.))};
+                    height: {mue_macroquad::style::Size::Px(slop.max(16.))};
+                    border-radius: 9999px;
+                    border-width: 1px;
+                    border-color: {CORAL};
+                }),
+                link_overlay()
+                    .style(style! {
+                        width: 16px; height: 16px;
+                        border-radius: 8px;
+                        background: {BLUE};
+                    })
+                    .min_hit_size(slop)
+                    .on_activate(move || taps.update(|n| *n += 1)),
+            ))
+            .into_node()
+    });
+    card(
+        "Touch targets",
+        (
+            slop_control,
+            row((
+                target,
+                para(rstr!("{taps} taps")),
+            )),
+        ),
+    )
+}
+
+fn stacks_card() -> Node {
+    let label = |name: &'static str| {
+        code(name).style(style! {
+            font-size: 0.8125rem; line-height: 1.25rem;
+            padding: 0.375rem 0.125rem;
+            border-radius: 0.25rem;
+        })
+    };
+    card(
+        "Stacks, wrap, and blocks",
+        row((
+            surface()
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
+                .children(vstack().children((label("vstack"), label("a"), label("b")))),
+            surface()
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
+                .children(hstack().children((label("hstack"), label("a"), label("b")))),
+            surface()
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
+                .children(wrap().children((label("wrap"), label("one"), label("two"), label("three"), label("four")))),
+            surface()
+                .style(style! { width: auto; flex: 1; min-width: 8.75rem; padding: 0.5rem; })
+                .children(div().children((para("div block A"), para("div block B")))),
+        )),
+    )
+}
+
+pub fn page() -> Node {
+    page_body(
+        (
+            flex_card(),
+            grid_card(),
+            ratio_card(),
+            touch_target_card(),
+            stacks_card(),
+            checklist(
+                PAGE,
+                &[
+                    "Flexbox options move the tiles as labeled",
+                    "Grid spans and auto-fill columns line up",
+                    "The aspect box keeps its ratio while resizing",
+                    "Taps count inside the outline, not beyond it",
+                ],
             ),
-        ))
-        .into_node()
+        ),
+    )
 }

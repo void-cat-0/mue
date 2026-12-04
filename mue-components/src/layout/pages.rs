@@ -4,10 +4,10 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     layout::use_layout,
     math::Vector,
+    motion::transition::{self, Driver, Transition as Curve},
     node::{BuildNode, IntoNode, Node, NodeContext, NodeRef},
     paint::use_background,
-    style::{Style, Styleable, StyleableExt},
-    transition::{self, Driver, Transition as Curve},
+    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -213,12 +213,21 @@ where
                             Vector::new(distance * size.x, 0.)
                         }
                     });
+                    // Slide with a transform, not a layout offset: moving a
+                    // page by layout would change the geometry of every node
+                    // in it on every frame of the slide.
                     flexbox()
                         .absolute()
+                        .inset_left(0.)
+                        .inset_top(0.)
                         .width(computed(move |_| size.get().x))
                         .height(computed(move |_| size.get().y))
-                        .inset_left(computed(move |_| offset.get().x))
-                        .inset_top(computed(move |_| offset.get().y))
+                        .transform_list(offset.map(|offset| {
+                            Transform(vec![TransformOp::Translate(
+                                Size::Px(offset.x),
+                                Size::Px(offset.y),
+                            )])
+                        }))
                         .children(page)
                         .into_node()
                 })
@@ -253,12 +262,12 @@ where
             });
             let layout = use_layout(style);
             mue_macroquad::node::set_clip(layout.rect);
-            mue_macroquad::event::hit_test::set_hit_test_fn(Rc::new(move |node, pos, result| {
+            mue_macroquad::input::hit_test::set_hit_test_fn(Rc::new(move |node, pos, result| {
                 if !layout.rect.get().contains(&pos) {
                     return;
                 }
                 if let Some(page) = interactive.get_untracked() {
-                    mue_macroquad::event::hit_test::hit_test_into(page, pos, result);
+                    mue_macroquad::input::hit_test::hit_test_into(page, pos, result);
                 }
                 result.hit_self(node);
             }));

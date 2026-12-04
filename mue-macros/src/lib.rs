@@ -58,6 +58,7 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 mod paths;
 mod style;
+mod view;
 
 /// Build a renderer `Style` from typed declarations.
 ///
@@ -109,4 +110,89 @@ pub fn style(input: TokenStream) -> TokenStream {
         Ok(tokens) => tokens.into(),
         Err(error) => error.into_compile_error().into(),
     }
+}
+
+/// Write a tree of builders as markup.
+///
+/// Each element calls a builder function with its positional arguments,
+/// then one method per named argument (`gap = 8` becomes `.gap(8)`), then
+/// `.children(..)` with the nodes in its braces. `style = { .. }` takes
+/// [`style!`](macro@style) declarations. A string literal is a text node,
+/// `{expression}` inserts any child, and macro calls such as `text!(..)`
+/// work as children. `if` builds a branch while its condition holds (a
+/// signal or a `bool`), and `for item in list; key = item.id { .. }` renders a
+/// keyed list from an `Rc<[T]>` signal.
+///
+/// ```text
+/// view! {
+///     vstack(gap = 16, style = { align-items: center; }) {
+///         text!("{count} clicks")
+///         button("Add", primary = true, on_activate = move || count.update(|n| *n += 1))
+///         if open { "Shown while open is true" }
+///         for row in rows; key = row.id { text(row.label.clone()) }
+///     }
+/// }
+/// ```
+///
+/// It returns the root builder (or a tuple of children for several roots),
+/// so the result can be styled further or returned from a component.
+#[proc_macro]
+pub fn view(input: TokenStream) -> TokenStream {
+    let view = syn::parse_macro_input!(input as view::View);
+    view.expand().unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// [`view!`](macro@view) markup kept in its own file, compiled in: the path
+/// is relative to the calling crate's manifest directory, and names in the
+/// file resolve where the macro is called, as they would inline. Editing
+/// the file rebuilds the crate.
+///
+/// ```text
+/// // views/card.view:  vstack(gap = 8.) { text!("{name}") button("Save", on_activate = save) }
+/// let name = signal("Ada");
+/// let save = move || println!("saved");
+/// let card = view_file!("views/card.view");
+/// ```
+#[proc_macro]
+pub fn view_file(input: TokenStream) -> TokenStream {
+    let path = syn::parse_macro_input!(input as syn::LitStr);
+    view_file_inner(&path).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+fn view_file_inner(path: &syn::LitStr) -> syn::Result<proc_macro2::TokenStream> {
+    let root = std::env::var("CARGO_MANIFEST_DIR")
+        .map_err(|_| syn::Error::new(path.span(), "CARGO_MANIFEST_DIR is not set"))?;
+    let full = std::path::Path::new(&root).join(path.value());
+    let source = std::fs::read_to_string(&full)
+        .map_err(|error| syn::Error::new(path.span(), format!("cannot read {}: {error}", full.display())))?;
+    let tokens: proc_macro2::TokenStream = source
+        .parse()
+        .map_err(|error| syn::Error::new(path.span(), format!("{}: {error}", full.display())))?;
+    // Spans from the file resolve names at the call site.
+    let tokens = respan(tokens, path.span());
+    let view: view::View = syn::parse2(tokens)
+        .map_err(|error| syn::Error::new(path.span(), format!("{}: {error}", full.display())))?;
+    let expanded = view.expand()?;
+    let full = full.to_string_lossy().into_owned();
+    Ok(quote::quote!({
+        // Rebuild when the file changes.
+        const _: &[u8] = include_bytes!(#full);
+        #expanded
+    }))
+}
+
+fn respan(tokens: proc_macro2::TokenStream, span: proc_macro2::Span) -> proc_macro2::TokenStream {
+    tokens
+        .into_iter()
+        .map(|mut tree| {
+            if let proc_macro2::TokenTree::Group(group) = &tree {
+                let mut inner = proc_macro2::Group::new(group.delimiter(), respan(group.stream(), span));
+                inner.set_span(span);
+                tree = proc_macro2::TokenTree::Group(inner);
+            } else {
+                tree.set_span(span);
+            }
+            tree
+        })
+        .collect()
 }

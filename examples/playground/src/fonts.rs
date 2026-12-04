@@ -1,11 +1,8 @@
-use super::responsive;
+use super::controls::*;
 use mue_components::*;
 use std::sync::Arc;
 
-use mue_macroquad::{
-    font::fontdb,
-    style::{Styleable, vh},
-};
+use mue_macroquad::{font::fontdb, style::Styleable};
 
 const FONTS: &[(&str, &[u8])] = &[
     (
@@ -68,6 +65,13 @@ const FONTS: &[(&str, &[u8])] = &[
         "NotoSansSymbols2-Regular.ttf",
         include_bytes!("../assets/fonts/NotoSansSymbols2-Regular.ttf"),
     ),
+    (
+        "NotoColorEmoji.ttf",
+        include_bytes!("../assets/fonts/NotoColorEmoji.ttf"),
+    ),
+    // Phira's title and score faces, for the Phira scene.
+    ("Onest-Bold.ttf", include_bytes!("../assets/phira/Onest-Bold.ttf")),
+    ("phigros.ttf", include_bytes!("../assets/phira/phigros.ttf")),
 ];
 
 const NOTICES: &[&str] = &[
@@ -76,6 +80,7 @@ const NOTICES: &[&str] = &[
     include_str!("../assets/fonts/OFL-NotoCJK.txt"),
     include_str!("../assets/fonts/OFL-NotoArabic.txt"),
     include_str!("../assets/fonts/OFL-NotoSymbols.txt"),
+    include_str!("../assets/fonts/OFL-NotoEmoji.txt"),
 ];
 
 pub fn database() -> fontdb::Database {
@@ -100,26 +105,30 @@ pub fn database() -> fontdb::Database {
 }
 
 pub fn licenses() -> Node {
-    stack()
-        .style(mue_macroquad::style! {
-        width: 100%;
-        min-width: 0px;
-        gap: {vh(3.)};
-        })
-        .children(
-            NOTICES
-                .iter()
-                .map(|notice| {
-                    text(*notice)
-                        .style(mue_macroquad::style! {
+    let titles = [
+        "Notice",
+        "Noto Sans, Serif, and Mono",
+        "Noto Sans CJK",
+        "Noto Sans Arabic",
+        "Noto Sans Symbols 2",
+        "Noto Color Emoji",
+    ];
+    page_body(
+        NOTICES
+            .iter()
+            .zip(titles)
+            .map(|(notice, title)| {
+                card(
+                    title,
+                    text(*notice).style(style! {
                         width: 100%;
-                        font-size: {responsive::font(14.)};
-                        line-height: {responsive::ui(21.)};
-                        flex: none;
-                        })
-                        .into_node()
-                })
-                .collect::<Vec<_>>(),
-        )
-        .into_node()
+                        font-size: 0.75rem;
+                        line-height: 1.125rem;
+                        font-family: monospace;
+                        color: {muted()};
+                    }),
+                )
+            })
+            .collect::<Vec<_>>(),
+    )
 }

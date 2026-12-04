@@ -32,11 +32,13 @@
 
 mod disposable;
 pub mod effect;
+pub mod local;
 pub mod prelude;
 pub mod prop;
 pub mod runtime;
 pub mod scope;
 pub mod signal;
+mod subscribers;
 pub mod task;
 
 pub use disposable::{Disposable, Owned};
@@ -49,3 +51,27 @@ pub use task::{
 pub mod units;
 pub mod update_context;
 pub use units::{FontSize, Size};
+
+/// A reactive string: `format!` that runs again when a signal it reads
+/// changes, as a `Prop<Rc<str>>` for text and labels.
+///
+/// Signals, read signals, and props format as their current value, so they
+/// can be named inline:
+///
+/// ```
+/// use mue_core::{prelude::*, rstr};
+///
+/// let count = signal(3);
+/// let label = rstr!("{count} items");
+/// assert_eq!(&*label.get_clone(), "3 items");
+/// count.set(4);
+/// assert_eq!(&*label.get_clone(), "4 items");
+/// ```
+#[macro_export]
+macro_rules! rstr {
+    ($($arg:tt)*) => {
+        $crate::prop::Prop::<::std::rc::Rc<str>>::from($crate::effect::computed(move |_| {
+            ::std::rc::Rc::<str>::from(::std::format!($($arg)*))
+        }))
+    };
+}

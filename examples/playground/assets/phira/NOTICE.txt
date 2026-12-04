@@ -1,0 +1,19 @@
+PHIRA ASSETS
+
+These files come unmodified from Phira (https://github.com/TeamFlos/phira,
+commit 36d2669e2e3a2c17dba21bf7d1f868d00b1052ce, directory assets/), the
+open-source rhythm game whose interface the playground's Phira scene
+rebuilds. They are covered by Phira's license (GNU GPL v3), not by the
+playground's MIT license, except where noted.
+
+- *.png, rank/*.png, mod/*.png: Phira's icons, rank badges, and mod icons.
+- Onest-Bold.ttf (assets/bold.ttf upstream): Onest Bold, Copyright 2021
+  The Onest Project Authors (https://github.com/simpals/onest), SIL Open
+  Font License 1.1. Modified: the Han and kana glyphs are removed (with
+  fonttools' subsetter), so Chinese and Japanese text falls back to one CJK
+  face instead of mixing two.
+- phigros.ttf: Phira's score digits face, Copyright (c) 2023, Mivik.
+- locales/<language>/*.ftl: Phira's interface translations, from
+  https://github.com/TeamFlos/phira commit
+  030caf4237bb2bda22d469dac5fe5dfef3bbeada (phira/locales and
+  prpr/locales), unmodified (GNU GPL v3).

@@ -30,15 +30,20 @@ Copyright 2022 The Noto Project Authors
 https://github.com/notofonts/symbols
 License: OFL-NotoSymbols.txt
 
+Noto Color Emoji 2.051 (Regular; color bitmaps, CBDT)
+Copyright 2022 Google Inc.
+https://github.com/googlefonts/noto-emoji
+License: OFL-NotoEmoji.txt
+
 Upstream static font binaries: https://notofonts.github.io/
 Exact immutable download URLs, versions, copyright metadata and SHA-256 hashes
 are recorded in sources.json alongside the source assets. No font subsetting,
 conversion or other modification has been performed.
 
 This bundle covers the playground's Latin, Greek, Cyrillic, CJK and Arabic
-samples and common symbols. It does not claim complete Unicode or all-language
-coverage. Cross-script fallback may not preserve serif or monospace styling.
-No color emoji font is embedded.
+samples, common symbols, and color emoji. It does not claim complete Unicode or
+all-language coverage. Cross-script fallback may not preserve serif or
+monospace styling.
 
 The pre-existing Space Mono files remain in the source directory with their
 OFL-SpaceMono.txt license, but are not embedded in this playground executable.
