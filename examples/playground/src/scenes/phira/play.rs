@@ -587,6 +587,9 @@ fn results(p: &Play) -> Node {
                     bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 0.5).color(paper(0.9)),
                 )),
             ),
+            // What kind of play it was and its mods, under the score they
+            // qualify.
+            at(lf - 0.012, digits_y + 0.205, false, play_tags(rated, practice, mods)),
         ];
         if new_best {
             // Phira's plain line over the score's right end, fading in last.
@@ -755,8 +758,7 @@ fn results(p: &Play) -> Node {
                     ))
                     .into_node()
             }),
-            // You, top left, and beside you what kind of play it was and
-            // the mods it used: one place, whatever the window's shape.
+            // You, top left.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
                 .style(style! { left: {u(0.04)}; top: {u(0.04)}; gap: {u(0.012)}; })
@@ -770,7 +772,6 @@ fn results(p: &Play) -> Node {
                         .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
                         .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
                         .children((avatar(picture, 0.04), label(name, 0.56))),
-                    play_tags(rated, practice, mods),
                 )),
             // Retry and Proceed.
             flexbox()
@@ -816,7 +817,7 @@ fn results(p: &Play) -> Node {
 /// What kind of play it was (UNRATED, Practice) and the mods it used, as
 /// dark chips with a hairline edge; nothing for a plain rated play.
 fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
-    let h = 0.06;
+    let h = 0.048;
     let chip = || {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })

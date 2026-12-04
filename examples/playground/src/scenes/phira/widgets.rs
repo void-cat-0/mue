@@ -787,3 +787,102 @@ pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) 
         .children(layers)
         .into_node()
 }
+
+/// Phira's tag editor: the tags as chips inside a field like [`field`],
+/// typed tags added with Enter or a comma, and suggestions under it that
+/// add themselves when tapped. Chips grow in and shrink out; the others
+/// slide over.
+pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: usize) -> Node {
+    use mue_components::motion::{presence::PresenceAnimation, transition_group::transition_group};
+    use mue_macroquad::motion::transition::Transition;
+    let typed = signal(String::new());
+    let add = move |tag: &str| {
+        let tag = tag.trim().trim_matches(',').trim();
+        if tag.is_empty() {
+            return;
+        }
+        tags.update(|tags| {
+            if tags.len() < max && !tags.iter().any(|t| &**t == tag) {
+                tags.push(Rc::from(tag));
+            }
+        });
+    };
+    // A comma ends a tag as Enter does.
+    watch(*typed, move |typed_now| {
+        let text = typed_now.get_clone();
+        if text.contains(',') {
+            for part in text.split(',') {
+                add(part);
+            }
+            typed.set(String::new());
+        }
+    });
+    let chip = move |tag: &Rc<str>| {
+        let gone = tag.clone();
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: {u(0.006)}; padding-left: {u(0.016)}; padding-right: {u(0.006)}; margin-right: {u(0.008)}; margin-bottom: {u(0.006)}; margin-top: {u(0.006)}; })
+            .height(u(0.05))
+            .background(ink(0.1))
+            .children((
+                label(Rc::<str>::from(format!("#{tag}")), 0.42),
+                card()
+                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
+                    .width(u(0.038))
+                    .height(u(0.038))
+                    .on_activate(move || tags.update(|tags| tags.retain(|t| *t != gone)))
+                    .children(icon("close", 0.018, ink(0.7))),
+            ))
+            .into_node()
+    };
+    let chips = transition_group(tags.map(|t| Rc::<[Rc<str>]>::from(t)), |tag: &Rc<str>| tag.clone(), chip)
+        .animation(PresenceAnimation::fade().scale(0.8))
+        .transition(Transition::ease_out(0.2))
+        .move_transition(Transition::ease_out(0.24))
+        .animate_height(false)
+        .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; });
+    let open_suggestions = computed(move |_| {
+        let tags = tags.get_clone();
+        suggestions.iter().filter(|s| !tags.contains(s)).cloned().collect::<Rc<[Rc<str>]>>()
+    });
+    let suggestion = move |tag: &Rc<str>| {
+        let picked = tag.clone();
+        card()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: {u(0.004)}; padding-left: {u(0.012)}; padding-right: {u(0.016)}; margin-right: {u(0.008)}; margin-bottom: {u(0.008)}; })
+            .height(u(0.046))
+            .outline(Size::Px(1.), ink(0.14), Size::Px(-1.))
+            .on_activate(move || add(&picked))
+            .children((icon("plus", 0.018, ink(0.6)), label(tag.clone(), 0.4).color(ink(0.75))))
+            .into_node()
+    };
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; })
+        .gap(u(0.012))
+        .children((
+            flexbox()
+                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: {u(0.01)}; })
+                .style(style! { padding-left: {u(0.012)}; padding-right: {u(0.02)}; padding-top: {u(0.008)}; padding-bottom: {u(0.008)}; min-height: {u(0.085)}; })
+                .background(shade(0.35))
+                .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+                .children((
+                    chips,
+                    input()
+                        .model(typed)
+                        .placeholder(super::i18n::t("tags", "edit"))
+                        .variant(InputVariant::Unstyled)
+                        .on_submit(move |_| {
+                            add(&typed.get_clone_untracked());
+                            typed.set(String::new());
+                        })
+                        .style(style! { flex: 1; min-width: {u(0.2)}; color: {super::text_color()}; })
+                        .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+                )),
+            transition_group(open_suggestions, |tag: &Rc<str>| tag.clone(), suggestion)
+                .animation(PresenceAnimation::fade().scale(0.85))
+                .transition(Transition::ease_out(0.2))
+                .move_transition(Transition::ease_out(0.24))
+                .style(style! { flex-direction: row; flex-wrap: wrap; }),
+        ))
+        .into_node()
+}

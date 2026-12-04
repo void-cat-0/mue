@@ -16,7 +16,7 @@ use super::widgets::{
     player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
 };
 use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell, u};
-use mue_components::{system::{ControlSize, Palette}, *};
+use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
@@ -1829,12 +1829,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
                         caption(t("chart_info", "tags")),
                         segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 0.4),
-                        tags_input(tags)
-                            .placeholder(t("tags", "edit"))
-                            .suggestions(suggestions.iter().cloned())
-                            .max(12)
-                            .size(ControlSize::Lg)
-                            .style(style! { border-color: {paper(0.12)}; background: {dim(0.35)}; color: #ffffff; border-radius: {u(0.01)}; min-height: {u(0.085)}; }),
+                        super::widgets::tag_editor(tags, suggestions.clone(), 12),
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(u(0.008)).children((
                         caption(t("chart_info", "intro")),
