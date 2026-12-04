@@ -324,15 +324,24 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| Size::Px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
     // A slow drift and pan of the art (a 30 s loop), as on a cover.
+    // Only while the screen shows: a transform changing under a hidden
+    // screen would still have the whole window laid out every frame.
     let time = use_time();
-    let drift = time.map(|t| {
-        let a = t * std::f32::consts::TAU / 30.;
+    let live = computed(move |_| geometry.get().is_some() && !hidden());
+    let drift = computed(move |_| {
+        if !live.get() {
+            return Transform(vec![]);
+        }
+        let a = time.get() * std::f32::consts::TAU / 30.;
         let s = 1.06 + 0.03 * a.sin();
         Transform(vec![TransformOp::Translate(Size::Percent(1.6 * a.cos()), Size::Percent(1.2 * (a * 0.7).sin())), TransformOp::Scale(s, s)])
     });
     // A soft band of light that crosses the art every 12 seconds.
-    let sweep = time.map(|t| {
-        let x = ((t / 12.).fract() * 1.8 - 0.4) * 100.;
+    let sweep = computed(move |_| {
+        if !live.get() {
+            return Transform(vec![TransformOp::Translate(Size::Percent(-100.), Size::Px(0.))]);
+        }
+        let x = ((time.get() / 12.).fract() * 1.8 - 0.4) * 100.;
         Transform(vec![TransformOp::Translate(Size::Percent(x), Size::Px(0.)), TransformOp::Rotate(0.35)])
     });
     flexbox()
