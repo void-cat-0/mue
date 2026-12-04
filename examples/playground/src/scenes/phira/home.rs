@@ -44,6 +44,10 @@ fn tilt(dx: f32, dy: f32, angle: f32, unit: f32) -> Transform {
 
 /// A plane covering `rect` (units; x from the window's center, y from its
 /// middle) turned toward `anchor`; children are placed from its top left.
+///
+/// The plane keeps its distance from the window's right edge: on a short
+/// window, where units come from the height, the extra width opens on the
+/// left, which Phira keeps for its character art.
 fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32, content: impl IntoChildren) -> FlexboxBuilder {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let (x, y, w, h) = rect;
@@ -53,7 +57,7 @@ fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32,
     });
     flexbox()
         .style(style! { position: absolute; pointer-events: box-none; })
-        .inset_left(u(1. + x))
+        .inset_right(u(1. - x - w))
         .inset_top(u(y))
         .width(u(w))
         .height(u(h))
