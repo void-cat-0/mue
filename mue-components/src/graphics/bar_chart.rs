@@ -261,7 +261,7 @@ impl BuildNode for BarChartBuilder {
                     };
                     let on = hover.map(move |h| h == Some(i));
                     flexbox()
-                        .style(style! { flex: 1; height: 100%; flex-direction: row; align-items: flex-end; justify-content: center; border-radius: 4px; })
+                        .style(style! { flex: 1; height: 100%; flex-direction: row; align-items: flex-end; justify-content: center; border-radius: 4px; transition: 150ms ease-out; })
                         .background(on.map(|on| if on { Brush::Solid(mue_macroquad::paint::color::Color::new(0.5, 0.5, 0.5, 0.12)) } else { Brush::Solid(mue_macroquad::paint::color::Color::TRANSPARENT) }))
                         .children(group)
                         .into_node()
@@ -272,16 +272,17 @@ impl BuildNode for BarChartBuilder {
                 .children(bands)
                 .into_node()
         });
+        // The tooltip, built once: it fades in, glides between bars, and
+        // fades out (see `HoverMotion`).
+        let motion = super::chart::HoverMotion::new();
         let tooltip = {
             let format = format.clone();
-            keyed(hover, move |&index| {
-                let Some(index) = index else { return layer(Vec::new()) };
+            let content = keyed(motion.index, move |&index| {
+                let Some(index) = index else { return flexbox().into_node() };
                 let (data, _, _) = scaled.get_clone_untracked();
-                let count = data.labels.len();
-                if index >= count {
-                    return layer(Vec::new());
+                if index >= data.labels.len() {
+                    return flexbox().into_node();
                 }
-                let center = (index as f32 + 0.5) / count as f32;
                 let mut children = vec![
                     caption(data.labels[index].clone(), system::fg()).font_weight(cosmic_text::Weight::SEMIBOLD).into_node(),
                 ];
@@ -301,34 +302,49 @@ impl BuildNode for BarChartBuilder {
                             .into_node(),
                     );
                 }
-                let mut panel = flexbox()
-                    .style(style! {
-                        position: absolute; top: 0px; flex-direction: column; gap: 0.25rem;
-                        padding: 0.375rem 0.625rem; border-radius: 0.375rem;
-                        border-width: 1px; pointer-events: none; min-width: 7rem;
-                    })
-                    .background(surface.clone())
-                    .border_color(system::border())
-                    .box_shadow(mue_macroquad::BoxShadows::elevation(6.));
-                panel = if center <= 0.5 {
-                    panel.inset_left(Size::Percent((center + 0.5 / count as f32) * 100.)).style(style! { margin-left: 0.375rem; })
-                } else {
-                    panel.inset_right(Size::Percent((1. - center + 0.5 / count as f32) * 100.)).style(style! { margin-right: 0.375rem; })
-                };
-                layer(vec![panel.children(children).into_node()])
-            })
+                flexbox().style(style! { flex-direction: column; gap: 0.25rem; }).children(children).into_node()
+            });
+            // Beside the bar's band, on the side with more room.
+            let place = computed(move |_| {
+                let (x, side, shown) = (motion.x.get(), motion.side.get(), motion.shown.get());
+                let count = scaled.get_clone().0.labels.len().max(1) as f32;
+                let width = plot.rect().map_or(0., |r| r.w);
+                let gap = width / count * 0.5 + 6.;
+                let scale = 0.96 + 0.04 * shown;
+                Transform(vec![
+                    TransformOp::Translate(Size::Px(x * width + gap * (1. - 2. * side)), Size::Px(0.)),
+                    TransformOp::Translate(Size::Percent(-100. * side), Size::Px(0.)),
+                    TransformOp::Scale(scale, scale),
+                ])
+            });
+            flexbox()
+                .style(style! {
+                    position: absolute; left: 0px; top: 0px; flex-direction: column;
+                    padding: 0.375rem 0.625rem; border-radius: 0.375rem;
+                    border-width: 1px; pointer-events: none; min-width: 7rem;
+                })
+                .background(surface.clone())
+                .border_color(system::border())
+                .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+                .opacity(motion.shown)
+                .transform_list(place)
+                .children(content)
+                .into_node()
         };
         let plot_view = flexbox()
             .node_handle(plot)
             .style(style! { position: relative; flex: 1; min-width: 0px; })
             .with_hovered(move |view, hovered| {
-                view.on_update(move |_: &f32| {
+                view.on_update(move |dt: &f32| {
                     if hovered.get_untracked() {
                         let (x, _) = macroquad::input::mouse_position();
                         pick(x);
                     } else if hover.get_untracked().is_some() {
                         hover.set(None);
                     }
+                    let count = scaled.get_clone_untracked().0.labels.len();
+                    let target = hover.get_untracked().filter(|&i| i < count).map(|i| (i, (i as f32 + 0.5) / count as f32, Vec::new()));
+                    motion.step(*dt, target);
                 })
             })
             .on_pointer_event(move |event| match event.action() {

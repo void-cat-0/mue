@@ -481,30 +481,47 @@ impl BuildNode for LineChartBuilder {
                 layer(layers)
             })
         };
-        // The crosshair, the dots under it, and the tooltip.
+        // The crosshair, the dots under it, and the tooltip, built once and
+        // moved by `motion`.
+        let motion = HoverMotion::new();
         let hover_view = {
             let format = format.clone();
-            keyed(hover, move |&index| {
-                let Some(index) = index else { return layer(Vec::new()) };
-                let (data, low, high, _) = scaled.get_clone_untracked();
-                let count = data.len();
-                if index >= count {
-                    return layer(Vec::new());
+            let crosshair = flexbox()
+                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; width: 1px; pointer-events: none; })
+                .background(grid_color.clone())
+                .transform_list(computed(move |_| {
+                    let width = plot.rect().map_or(0., |r| r.w);
+                    Transform(vec![TransformOp::Translate(Size::Px(motion.x.get() * width), Size::Px(0.))])
+                }));
+            // The dots, one per series, rebuilt only when the series change.
+            let dots = keyed(scaled.map(|(data, ..)| data.series.len()), move |&count| {
+                let nodes = (0..count)
+                    .map(|k| {
+                        let color = untracked(|| {
+                            let data = scaled.get_clone_untracked().0;
+                            data.series.get(k).map_or(Color::WHITE, |series| series_color(series, k))
+                        });
+                        dot_builder(color)
+                            .transform_list(computed(move |_| {
+                                let rect = plot.rect().unwrap_or_default();
+                                let y = motion.ys.get_clone().get(k).copied().unwrap_or(-10.);
+                                Transform(vec![TransformOp::Translate(Size::Px(motion.x.get() * rect.w), Size::Px(y * rect.h))])
+                            }))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>();
+                layer(nodes)
+            });
+            let panel = keyed(motion.index, move |&index| {
+                let Some(index) = index else { return flexbox().into_node() };
+                let (data, _, _, _) = scaled.get_clone_untracked();
+                if index >= data.len() {
+                    return flexbox().into_node();
                 }
-                let span = (high - low).max(f32::EPSILON);
-                let x = x_at(index, count);
-                let mut nodes = vec![
-                    flexbox()
-                        .style(style! { position: absolute; top: 0px; bottom: 0px; width: 1px; pointer-events: none; })
-                        .inset_left(Size::Percent(x * 100.))
-                        .background(grid_color.clone())
-                        .into_node(),
-                ];
-                let mut rows: Vec<Node> = Vec::new();
+                let mut rows: Vec<Node> = vec![caption(data.labels.get(index).cloned().unwrap_or_default(), system::fg()).font_weight(cosmic_text::Weight::SEMIBOLD).into_node()];
                 for (k, series) in data.series.iter().enumerate() {
                     let Some(value) = series.values.get(index).copied().filter(|v| v.is_finite()) else { continue };
                     let color = untracked(|| series_color(series, k));
-                    nodes.push(dot(x, 1. - (value - low) / span, color));
                     rows.push(
                         flexbox()
                             .style(style! { flex-direction: row; align-items: center; gap: 0.5rem; })
@@ -518,41 +535,57 @@ impl BuildNode for LineChartBuilder {
                             .into_node(),
                     );
                 }
-                if tooltip {
-                    let label = data.labels.get(index).cloned().unwrap_or_default();
-                    let mut panel = flexbox()
+                flexbox().style(style! { flex-direction: column; gap: 0.25rem; }).children(rows).into_node()
+            });
+            let mut nodes = vec![crosshair.into_node(), flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(dots).into_node()];
+            if tooltip {
+                nodes.push(
+                    flexbox()
                         .style(style! {
-                            position: absolute; top: 0px; flex-direction: column; gap: 0.25rem;
+                            position: absolute; left: 0px; top: 0px; flex-direction: column;
                             padding: 0.375rem 0.625rem; border-radius: 0.375rem;
                             border-width: 1px; pointer-events: none; min-width: 7rem;
                         })
                         .background(surface.clone())
                         .border_color(system::border())
-                        .box_shadow(mue_macroquad::BoxShadows::elevation(6.));
-                    // Beside the crosshair, on the side with more room.
-                    panel = if x <= 0.5 {
-                        panel.inset_left(Size::Percent(x * 100.)).style(style! { margin-left: 0.625rem; })
-                    } else {
-                        panel.inset_right(Size::Percent((1. - x) * 100.)).style(style! { margin-right: 0.625rem; })
-                    };
-                    let mut children = vec![caption(label, system::fg()).font_weight(cosmic_text::Weight::SEMIBOLD).into_node()];
-                    children.extend(rows);
-                    nodes.push(panel.children(children).into_node());
-                }
-                layer(nodes)
-            })
+                        .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+                        .transform_list(motion.panel_transform(plot, 10.))
+                        .children(panel)
+                        .into_node(),
+                );
+            }
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .opacity(motion.shown)
+                .children(nodes)
+                .into_node()
         };
         let hovered_plot = flexbox()
             .node_handle(plot)
             .style(style! { position: relative; flex: 1; min-width: 0px; })
             .with_hovered(move |view, hovered| {
-                view.on_update(move |_: &f32| {
+                view.on_update(move |dt: &f32| {
                     if hovered.get_untracked() {
                         let (x, _) = macroquad::input::mouse_position();
                         pick(x);
                     } else if hover.get_untracked().is_some() && !TOUCHING.get() {
                         hover.set(None);
                     }
+                    // Where the tooltip is headed.
+                    let target = hover.get_untracked().and_then(|index| {
+                        let (data, low, high, _) = scaled.get_clone_untracked();
+                        let count = data.len();
+                        (index < count).then(|| {
+                            let span = (high - low).max(f32::EPSILON);
+                            let ys = data
+                                .series
+                                .iter()
+                                .map(|series| series.values.get(index).copied().filter(|v| v.is_finite()).map_or(-10., |v| 1. - (v - low) / span))
+                                .collect();
+                            (index, x_at(index, count), ys)
+                        })
+                    });
+                    motion.step(*dt, target);
                 })
             })
             .on_pointer_event(move |event| match event.action() {
@@ -703,14 +736,106 @@ pub(crate) fn layer(children: Vec<Node>) -> Node {
 
 /// A dot at a fraction of the plot, ringed in the surface color.
 fn dot(x: f32, y: f32, color: Color) -> Node {
+    dot_builder(color).inset_left(Size::Percent(x * 100.)).inset_top(Size::Percent(y * 100.)).into_node()
+}
+
+/// A dot centered on the plot's top left corner, to be moved there.
+fn dot_builder(color: Color) -> mue_macroquad::node::FlexboxBuilder {
     flexbox()
         .style(style! {
-            position: absolute; width: 8px; height: 8px; margin-left: -4px; margin-top: -4px;
+            position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; margin-left: -4px; margin-top: -4px;
             border-radius: 999px; border-width: 2px; pointer-events: none;
         })
-        .inset_left(Size::Percent(x * 100.))
-        .inset_top(Size::Percent(y * 100.))
         .background(Brush::Solid(color))
         .border_color(system::bg())
-        .into_node()
+}
+
+/// The tooltip's motion, shared by the charts: it fades in where the
+/// pointer is, glides from category to category (and to the other side of
+/// its crosshair past the middle), and fades out where it was, instead of
+/// being rebuilt at each new place.
+#[derive(Clone, Copy)]
+pub(crate) struct HoverMotion {
+    /// 0 hidden to 1 shown.
+    pub shown: Signal<f32>,
+    /// The category shown; kept while fading out.
+    pub index: Signal<Option<usize>>,
+    /// The crosshair, as a fraction of the plot's width.
+    pub x: Signal<f32>,
+    /// 0 with the tooltip right of the crosshair, 1 left of it.
+    pub side: Signal<f32>,
+    /// Each series' dot, as a fraction of the plot's height.
+    pub ys: Signal<Rc<[f32]>>,
+}
+
+impl HoverMotion {
+    pub fn new() -> Self {
+        Self {
+            shown: signal(0.),
+            index: signal(None),
+            x: signal(0.),
+            side: signal(0.),
+            ys: signal(Rc::from([])),
+        }
+    }
+
+    /// Advance by `dt` toward `target`: the category, its x, and its dots'
+    /// heights (None while nothing is hovered).
+    pub fn step(self, dt: f32, target: Option<(usize, f32, Vec<f32>)>) {
+        const FADE: f32 = 0.14;
+        let dt = dt.clamp(0., 0.05);
+        let shown = self.shown.get_untracked();
+        let ease = 1. - (-dt * 22.).exp();
+        let approach = |signal: Signal<f32>, to: f32, jump: bool| {
+            let now = signal.get_untracked();
+            let next = if jump || (to - now).abs() < 1e-4 { to } else { now + (to - now) * ease };
+            if next != now {
+                signal.set(next);
+            }
+        };
+        match target {
+            Some((index, x, ys)) => {
+                if self.index.get_untracked() != Some(index) {
+                    self.index.set(Some(index));
+                }
+                // Appearing: start where the pointer is, not where it left.
+                let jump = shown < 0.02;
+                approach(self.x, x, jump);
+                approach(self.side, if x <= 0.5 { 0. } else { 1. }, jump);
+                let before = self.ys.get_clone_untracked();
+                let next: Rc<[f32]> = if jump || before.len() != ys.len() {
+                    ys.into()
+                } else {
+                    before.iter().zip(&ys).map(|(a, b)| if (b - a).abs() < 1e-4 { *b } else { a + (b - a) * ease }).collect()
+                };
+                if *next != *before {
+                    self.ys.set(next);
+                }
+                if shown < 1. {
+                    self.shown.set((shown + dt / FADE).min(1.));
+                }
+            }
+            None => {
+                if shown > 0. {
+                    self.shown.set((shown - dt / FADE).max(0.));
+                }
+            }
+        }
+    }
+
+    /// Where the tooltip panel goes: beside the crosshair at `x_px`, on the
+    /// side with more room, `gap` pixels away; scaled up a little as it
+    /// appears.
+    pub fn panel_transform(self, plot: NodeHandle, gap: f32) -> ReadSignal<Transform> {
+        computed(move |_| {
+            let (x, side, shown) = (self.x.get(), self.side.get(), self.shown.get());
+            let width = plot.rect().map_or(0., |r| r.w);
+            let scale = 0.96 + 0.04 * shown;
+            Transform(vec![
+                TransformOp::Translate(Size::Px(x * width + gap * (1. - 2. * side)), Size::Px(0.)),
+                TransformOp::Translate(Size::Percent(-100. * side), Size::Px(0.)),
+                TransformOp::Scale(scale, scale),
+            ])
+        })
+    }
 }
