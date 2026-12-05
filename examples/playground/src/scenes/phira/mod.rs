@@ -218,7 +218,7 @@ pub struct Icons {
     pub proceed: SharedTexture,
     /// F, C, B, A, S, V, FC, φ.
     pub ranks: [SharedTexture; 8],
-    /// Each of the song screen's mods (see `song::MODS`); the Instant
+    /// Each of the song screen's mods (see `song::mod_name`); the Instant
     /// Deaths have none.
     pub mods: [Option<SharedTexture>; 9],
 }
