@@ -1,7 +1,7 @@
 //! Resource packs: the skins notes and hit effects are drawn with. The
 //! demo has Phira's built-in pack; importing one is not part of it.
 use super::i18n::{d, t, tf};
-use super::widgets::{card, icon, panel};
+use super::widgets::{card, fade_scroll, icon, panel};
 use super::{Page, block, bold, ink, label, shade};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -63,20 +63,32 @@ fn action(name: &'static str, text: Prop<Rc<str>>, act: impl Fn() + 'static) -> 
         .into_node()
 }
 
-/// The respack page: the packs on the left, the chosen one on the right.
+/// A row of the pack list.
+const ROW_H: f32 = 44.;
+/// The pack list: its two rows and padding.
+const LIST_H: f32 = 2. * ROW_H + 4. + 2. * 9.;
+
+/// The respack page: the packs on the left, the chosen one on the right;
+/// on a narrow window, the chosen one under them.
 pub fn view() -> Node {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    // Under the list on a phone held upright.
+    let narrow = viewport.map(|v| v.width < 700.);
     let list = panel()
         .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {Size::Px(67.)}; top: {Size::Px(95.)}; width: {Size::Px(308.)}; padding: {(Size::Px(9.),)}; gap: {Size::Px(4.)}; })
+        .style(style! { left: {Size::Px(34.)}; top: {Size::Px(84.)}; padding: {(Size::Px(9.),)}; gap: {Size::Px(4.)}; })
+        .style(style! { width: {narrow.map(|n| if n { Size::Auto } else { Size::Px(308.) })}; right: {narrow.map(|n| if n { Size::Px(34.) } else { Size::Auto })}; })
         .children((
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(11.), Size::Px(9.))}; })
+                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(11.), Size::Px(0.))}; })
+                .height(Size::Px(ROW_H))
                 .background(ink(0.1))
                 .children((icon("check", 15., ink(0.9)), bold(t("respack", "default"), 22.))),
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(11.), Size::Px(9.))}; })
+                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(11.), Size::Px(0.))}; })
+                .height(Size::Px(ROW_H))
                 .on_activate(|| super::note(super::i18n::now("demo", "not-sent")))
                 .children((icon("plus", 15., ink(0.6)), label(d("respack-import"), 22.).color(ink(0.6)))),
         ));
@@ -87,21 +99,31 @@ pub fn view() -> Node {
         args.set("desc", "Phira's built-in notes and hit effects");
         args
     });
+    let top = narrow.map(|n| if n { 84. + LIST_H + 17. } else { 84. });
+    // It scrolls when the window is too short for it (a phone held
+    // sideways).
     let detail = panel()
-        .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {Size::Px(403.)}; right: {Size::Px(34.)}; top: {Size::Px(95.)}; padding: {(Size::Px(17.), Size::Px(15.))}; gap: {Size::Px(12.)}; })
-        .children((
-            bold(t("respack", "default"), 36.),
-            preview(),
-            flexbox().style(style! { flex-direction: column; }).gap(Size::Px(3.)).children((
-                label(t("respack", "info"), 16.).color(ink(0.5)),
-                label(info, 19.).text_wrap(true).color(ink(0.85)),
-            )),
-            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(8.)).children((
-                action("upload", t("respack", "export"), || super::note(super::i18n::now("demo", "not-sent"))),
-                action("close", t("common", "delete"), || super::note(super::i18n::now("respack", "cant-delete-builtin"))),
-            )),
-        ));
+        .style(style! { position: absolute; flex-direction: column; overflow: hidden; })
+        .style(style! { left: {narrow.map(|n| Size::Px(if n { 34. } else { 34. + 308. + 22. }))}; top: {top.map(|t| Size::Px(t))}; right: {Size::Px(34.)}; })
+        .style(style! { max-height: {computed(move |_| Size::Px(viewport.get().height - top.get() - 17.))}; })
+        .children(
+            fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; width: 100%; }).children(
+                flexbox()
+                    .style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(17.), Size::Px(15.))}; gap: {Size::Px(12.)}; })
+                    .children((
+                        bold(t("respack", "default"), 36.),
+                        preview(),
+                        flexbox().style(style! { flex-direction: column; }).gap(Size::Px(3.)).children((
+                            label(t("respack", "info"), 16.).color(ink(0.5)),
+                            label(info, 19.).text_wrap(true).color(ink(0.85)),
+                        )),
+                        flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(8.)).children((
+                            action("upload", t("respack", "export"), || super::note(super::i18n::now("demo", "not-sent"))),
+                            action("close", t("common", "delete"), || super::note(super::i18n::now("respack", "cant-delete-builtin"))),
+                        )),
+                    )),
+            ),
+        );
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((block(Page::Respack, 0, list), block(Page::Respack, 1, detail)))

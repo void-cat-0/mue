@@ -223,7 +223,7 @@ pub fn view() -> Node {
             Page::Event,
             0,
             flexbox()
-                .style(style! { position: absolute; left: {Size::Px(67.)}; right: {Size::Px(34.)}; top: {Size::Px(95.)}; bottom: {Size::Px(0.)}; })
+                .style(style! { position: absolute; left: {Size::Px(28.)}; right: {Size::Px(28.)}; top: {Size::Px(78.)}; bottom: {Size::Px(0.)}; })
                 .children(body),
         ))
         .into_node()
