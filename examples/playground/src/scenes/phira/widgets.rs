@@ -904,8 +904,8 @@ pub fn acrylic() -> FlexboxBuilder {
 
 /// The toast's glass: dark in the light theme too, since a small black
 /// pill reads at once over a light page, where pale glass with pale text
-/// and a wide shadow turned into a gray smudge. Unblurred: the backdrop
-/// blur spills a ring past the pill's rounded ends.
+/// and a wide shadow turned into a gray smudge. Unblurred: toasts sit in
+/// the App overlay, whose backdrop blur cannot see the page beneath.
 pub fn dark_acrylic() -> FlexboxBuilder {
     let tint = super::theme::dark("acrylic");
     if super::theme::low_quality() {
