@@ -805,7 +805,8 @@ pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: i
 pub enum Tabs {
     /// Built again each time it is shown.
     Fresh,
-    /// Built once and kept, scroll position and all (a browser's lists).
+    /// Built the first time it is shown and kept, scroll position and all
+    /// (a browser's lists).
     Kept,
 }
 
@@ -922,7 +923,11 @@ pub fn tabs_view_with_header(
                 display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
             });
             match tabs {
-                Tabs::Kept => layer.children(content(index)),
+                Tabs::Kept => {
+                    // Built the first time it shows, not with the page.
+                    let seen = computed(move |before: Option<&bool>| before.copied().unwrap_or(false) || shown.get());
+                    layer.children(keyed(seen, move |&on| if on { content(index) } else { flexbox().into_node() }))
+                }
                 Tabs::Fresh => layer.children(keyed(shown, move |&on| if on { content(index) } else { flexbox().into_node() })),
             }
             .into_node()

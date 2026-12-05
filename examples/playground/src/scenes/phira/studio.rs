@@ -214,8 +214,10 @@ pub(super) fn tabs(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>) -> Node 
 /// The panes of a [`switcher`]: the old one slides out sideways and fades
 /// while the new one comes in from the other side (0.4 s). With `flow`, the
 /// chosen pane takes its height in the layout (for panes inside a list);
-/// otherwise every pane fills the parent.
-pub(super) fn slides(selected: Signal<usize>, count: usize, flow: bool, content: impl Fn(usize) -> Node) -> Node {
+/// otherwise every pane fills the parent. A pane is built the first time
+/// it shows, then kept.
+pub(super) fn slides(selected: Signal<usize>, count: usize, flow: bool, content: impl Fn(usize) -> Node + 'static) -> Node {
+    let content = Rc::new(content);
     let initial = selected.get_untracked();
     let previous = Rc::new(Cell::new(initial));
     let switched = signal((-10_f32, initial, initial));
@@ -258,7 +260,9 @@ pub(super) fn slides(selected: Signal<usize>, count: usize, flow: bool, content:
             } else {
                 pane.style(style! { position: absolute; inset: 0px; })
             };
-            pane.children(content(index)).into_node()
+            let seen = computed(move |before: Option<&bool>| before.copied().unwrap_or(false) || motion.get().1 > 0.);
+            let content = content.clone();
+            pane.children(keyed(seen, move |&on| if on { content(index) } else { flexbox().into_node() })).into_node()
         })
         .collect::<Vec<_>>();
     let frame = flexbox().style(style! { position: relative; flex-direction: column; });
