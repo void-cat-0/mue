@@ -134,6 +134,7 @@ impl LayerHost {
 pub struct LayerHostBuilder<N> {
     content: N,
     style: Style,
+    over_window: bool,
 }
 
 /// Host overlay layers above `content`. The host is a full-size block
@@ -142,6 +143,16 @@ pub fn layer_host<N: IntoNode + 'static>(content: N) -> LayerHostBuilder<N> {
     LayerHostBuilder {
         content,
         style: Style::new(),
+        over_window: false,
+    }
+}
+
+impl<N> LayerHostBuilder<N> {
+    /// The host is drawn over what is already on the window (the App
+    /// overlay): a backdrop blur inside samples that too.
+    pub(crate) fn over_window(mut self) -> Self {
+        self.over_window = true;
+        self
     }
 }
 
@@ -153,7 +164,7 @@ impl<N> Styleable for LayerHostBuilder<N> {
 
 impl<N: IntoNode + 'static> BuildNode for LayerHostBuilder<N> {
     fn build(self, mut ctx: NodeContext) -> Node {
-        let Self { content, style } = self;
+        let Self { content, style, over_window } = self;
         let host = LayerHost {
             entries: signal(Vec::new()),
             sequence: Rc::new(Cell::new(0)),
@@ -185,7 +196,7 @@ impl<N: IntoNode + 'static> BuildNode for LayerHostBuilder<N> {
             host.rect.set(Some(crate::node::use_rect()));
             // Render offscreen while any backdrop-blurred node needs a source.
             crate::node::NodeInner::with_mut(|node| {
-                node.offscreen = Some(crate::paint::offscreen::OffscreenState::backdrop_root());
+                node.offscreen = Some(crate::paint::offscreen::OffscreenState::backdrop_root(over_window));
                 // The wrapped content stays the root for `rem` units.
                 node.font_root_transparent = true;
             });

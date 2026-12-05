@@ -22,7 +22,10 @@
 //! - Each active layer costs a render target covering its content on screen
 //!   and one extra composite of that area per frame; blur adds two passes at
 //!   reduced resolution. A layer host renders the whole window offscreen only
-//!   while a backdrop blur inside it is drawn.
+//!   while a backdrop blur inside it is drawn. The App overlay's host is
+//!   drawn straight onto the window instead: each backdrop blur in it copies
+//!   only the window area behind it, Scenes included, so its glass frosts
+//!   the page beneath.
 //! - Content is drawn into a transparent target with mue's blending, which
 //!   composes alpha with "over": a texel holds premultiplied color and the
 //!   exact coverage, so translucent content composites as if drawn directly.
@@ -103,15 +106,20 @@ pub(crate) struct OffscreenState {
     /// A backdrop blur inside this root asked for a source since the root
     /// last rendered.
     backdrop_wanted: Cell<bool>,
+    /// The root draws straight onto the window (the App overlay): a backdrop
+    /// blur inside copies the window area behind it instead of the root
+    /// rendering offscreen.
+    over_window: bool,
 }
 
 impl OffscreenState {
-    pub(crate) fn backdrop_root() -> Rc<Self> {
+    pub(crate) fn backdrop_root(over_window: bool) -> Rc<Self> {
         Rc::new(Self {
             filters: Prop::Static(Vec::new()),
             opacity: Prop::Static(1.),
             backdrop_root: true,
             backdrop_wanted: Cell::new(false),
+            over_window,
         })
     }
 }
@@ -131,6 +139,8 @@ mue_core::local! {
     static BACKDROP_ROOTS: RefCell<Vec<Rc<OffscreenState>>> = const { RefCell::new(Vec::new()) };
     static BACKDROP_USERS: Cell<usize> = const { Cell::new(0) };
     static MATERIALS: RefCell<Option<Materials>> = const { RefCell::new(None) };
+    /// The window area behind a backdrop blur in the App overlay.
+    static WINDOW_COPY: RefCell<Option<miniquad::TextureId>> = const { RefCell::new(None) };
 }
 
 fn supported() -> bool {
@@ -433,9 +443,70 @@ fn capture(bounds: Rect, draw: impl FnOnce()) -> Layer {
     layer
 }
 
-/// Blur `source` into a new layer. Only `region` (logical window
-/// coordinates, grown by the blur's reach) is processed when given.
-fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
+/// Copy the window's pixels under `bounds` (logical window coordinates,
+/// clipped to the window) into a reused texture: the source of a backdrop
+/// blur drawn straight onto the window. Only valid while the window's
+/// framebuffer is bound, with batched draws flushed.
+fn copy_window(bounds: Rect) -> Option<(Texture2D, Rect)> {
+    let dpi = screen_dpi_scale();
+    let (width, height) = macroquad::miniquad::window::screen_size();
+    let x0 = (bounds.x * dpi).floor().max(0.);
+    let y0 = (bounds.y * dpi).floor().max(0.);
+    let x1 = (bounds.right() * dpi).ceil().min(width.round());
+    let y1 = (bounds.bottom() * dpi).ceil().min(height.round());
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let ctx = unsafe { get_internal_gl() }.quad_context;
+    let id = WINDOW_COPY.with(|copy| {
+        *copy.borrow_mut().get_or_insert_with(|| {
+            // RGB: copying alpha from a window without an alpha channel
+            // fails on OpenGL ES and WebGL; sampled, RGB reads as opaque.
+            // Each copy sizes the texture anew.
+            ctx.new_render_texture(miniquad::TextureParams {
+                format: miniquad::TextureFormat::RGB8,
+                width: 1,
+                height: 1,
+                min_filter: miniquad::FilterMode::Linear,
+                mag_filter: miniquad::FilterMode::Linear,
+                ..Default::default()
+            })
+        })
+    });
+    #[allow(unreachable_patterns)] // Metal exists on Apple targets only.
+    let raw = match unsafe { ctx.texture_raw_id(id) } {
+        miniquad::RawId::OpenGl(raw) => raw,
+        _ => return None,
+    };
+    unsafe {
+        use miniquad::gl::*;
+        let mut previous = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &mut previous);
+        glBindTexture(GL_TEXTURE_2D, raw);
+        // GL rows count up from the bottom of the window.
+        glCopyTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGB,
+            x0 as _,
+            (height.round() - y1) as _,
+            (x1 - x0) as _,
+            (y1 - y0) as _,
+            0,
+        );
+        glBindTexture(GL_TEXTURE_2D, previous as _);
+    }
+    // Unmanaged wrapper: the slot owns the texture.
+    Some((
+        Texture2D::from_miniquad_texture(id),
+        Rect::new(x0 / dpi, y0 / dpi, (x1 - x0) / dpi, (y1 - y0) / dpi),
+    ))
+}
+
+/// Blur `texture`, which covers `source_rect` (logical window coordinates),
+/// into a new layer. Only `region` (grown by the blur's reach) is processed
+/// when given.
+fn blur(texture: &Texture2D, source_rect: Rect, radius: f32, region: Option<Rect>) -> Layer {
     let dpi = screen_dpi_scale();
     let radius_px = radius.max(0.) * dpi;
     // Halve the resolution until the radius spans at most 6 pixels of it:
@@ -455,9 +526,9 @@ fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
                 region.w + 2. * reach,
                 region.h + 2. * reach,
             )
-            .intersect(&source.rect)
+            .intersect(&source_rect)
         })
-        .unwrap_or(source.rect);
+        .unwrap_or(source_rect);
     let (rect, size) = layer_pixels(bounds, scale);
     let first = acquire(size);
     let second = acquire(size);
@@ -487,16 +558,16 @@ fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
         pass(
             true,
             &second,
-            &source.target.texture,
-            source.rect,
-            Vec2::new(reach / (source.rect.w * dpi), reach / (source.rect.h * dpi)),
+            texture,
+            source_rect,
+            Vec2::new(reach / (source_rect.w * dpi), reach / (source_rect.h * dpi)),
         );
         (&second.texture, rect, Vec2::new(low_px, low_py))
     } else {
         (
-            &source.target.texture,
-            source.rect,
-            Vec2::new(source.rect.w * dpi, source.rect.h * dpi),
+            texture,
+            source_rect,
+            Vec2::new(source_rect.w * dpi, source_rect.h * dpi),
         )
     };
     // Four taps on each side cover the radius, in pixels of the pass's
@@ -527,7 +598,7 @@ fn composite(layer: &Layer, filters: &[Filter], opacity: f32) {
             Filter::Custom(material) => custom = Some(material.clone()),
         }
     }
-    let blurred = (blur_radius > 0.).then(|| blur(layer, blur_radius, None));
+    let blurred = (blur_radius > 0.).then(|| blur(&layer.target.texture, layer.rect, blur_radius, None));
     let shown = blurred.as_ref().unwrap_or(layer);
     let (texture, rect) = (&shown.target.texture, shown.rect);
     match custom {
@@ -571,6 +642,14 @@ fn grow(rect: Rect, by: f32) -> Rect {
 pub(crate) fn render(state: &Rc<OffscreenState>, ink: Option<Rect>, body: impl FnOnce()) {
     if !supported() {
         body();
+        return;
+    }
+    if state.backdrop_root && state.over_window {
+        // Drawn straight onto the window: a backdrop blur inside copies the
+        // area behind it from there.
+        BACKDROP_ROOTS.with(|roots| roots.borrow_mut().push(state.clone()));
+        body();
+        BACKDROP_ROOTS.with(|roots| roots.borrow_mut().pop());
         return;
     }
     if state.backdrop_root {
@@ -633,17 +712,28 @@ pub(crate) fn draw_backdrop(radius: f32, region: Rect, shape: impl FnOnce(&Textu
     if !supported() {
         return;
     }
-    // Ask the enclosing backdrop root to capture from the next frame on.
-    BACKDROP_ROOTS.with(|roots| {
-        if let Some(root) = roots.borrow().last() {
+    // Ask the enclosing backdrop root to capture from the next frame on;
+    // one drawn over the window needs no capture.
+    let over_window = BACKDROP_ROOTS.with(|roots| {
+        let roots = roots.borrow();
+        let root = roots.last();
+        if let Some(root) = root {
             root.backdrop_wanted.set(true);
         }
+        root.is_some_and(|root| root.over_window)
     });
-    let Some(source) = SOURCES.with(|sources| sources.borrow().last().cloned()) else {
-        return;
-    };
+    let source = SOURCES.with(|sources| sources.borrow().last().cloned());
     unsafe { get_internal_gl() }.flush();
-    let blurred = blur(&source, radius, Some(region));
+    let blurred = match source {
+        Some(source) => blur(&source.target.texture, source.rect, radius, Some(region)),
+        None if over_window => {
+            let Some((texture, rect)) = copy_window(grow(region, radius + 1.)) else {
+                return;
+            };
+            blur(&texture, rect, radius, Some(region))
+        }
+        None => return,
+    };
     with_materials(|materials| {
         let material = &materials.backdrop;
         let rect = blurred.rect;
@@ -711,6 +801,7 @@ impl BuildNode for OffscreenBuilder {
                     opacity,
                     backdrop_root: false,
                     backdrop_wanted: Cell::new(false),
+                    over_window: false,
                 }));
             });
         })

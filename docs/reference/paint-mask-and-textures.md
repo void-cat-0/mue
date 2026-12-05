@@ -329,7 +329,8 @@ Each active layer costs a render target the size of its content on screen
 (plus the blur's reach, within the window and the active clip; pooled) and one
 composite of that area; blur adds two passes over it. A backdrop blur
 processes only the area behind its node, but its layer host renders the whole
-window offscreen. Offscreen rendering uses OpenGL; on other backends the
+window offscreen (in the App overlay, a backdrop blur copies only the window
+area behind it instead, Scenes included). Offscreen rendering uses OpenGL; on other backends the
 subtree draws directly and backdrop blur draws nothing. Content is drawn into a
 transparent target with alpha composed "over", so a texel holds premultiplied
 color and exact coverage, and translucent content, stacked or not, composites

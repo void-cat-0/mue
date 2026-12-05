@@ -235,10 +235,11 @@ impl App {
     /// input first. Like [`App::new`], it is wrapped in a
     /// [`layer_host`](crate::overlay::layer::layer_host): mount a toaster here
     /// and its toasts stay on screen while Scenes change. Pointers pass
-    /// through wherever the overlay has no interactive node. Replaces any
-    /// previous overlay.
+    /// through wherever the overlay has no interactive node. A backdrop blur
+    /// in the overlay frosts the Scene beneath it. Replaces any previous
+    /// overlay.
     pub fn set_overlay(&mut self, root: impl IntoNode + 'static) {
-        let root = crate::overlay::layer::layer_host(root).into_node();
+        let root = crate::overlay::layer::layer_host(root).over_window().into_node();
         root.resolve_font_sizes();
         drop(self.overlay.replace(root));
     }

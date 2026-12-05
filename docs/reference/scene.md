@@ -135,7 +135,7 @@ Neither a borrowed root list nor reactive `batch` is a full display snapshot: ke
 
 ### Overlay above every Scene
 
-`App::set_overlay(view)` mounts one more root that belongs to the App, not to a Scene: toasts, a debug HUD, a persistent player bar. It is laid out over the whole window and updated, drawn and hit-tested after the top Scene, above any Scene transition, so it is not part of transition pictures and does not fade or slide with them. Like `App::new`, it is wrapped in a `layer_host`, so a `toaster()` mounted there keeps its toasts on screen while Scenes push, pop and replace. Pointers pass through wherever the overlay has no interactive node. `App::clear_overlay()` removes it.
+`App::set_overlay(view)` mounts one more root that belongs to the App, not to a Scene: toasts, a debug HUD, a persistent player bar. It is laid out over the whole window and updated, drawn and hit-tested after the top Scene, above any Scene transition, so it is not part of transition pictures and does not fade or slide with them. Like `App::new`, it is wrapped in a `layer_host`, so a `toaster()` mounted there keeps its toasts on screen while Scenes push, pop and replace. Pointers pass through wherever the overlay has no interactive node. A `backdrop-filter: blur(...)` in the overlay frosts the Scene beneath it: the overlay draws straight onto the window, and each blur copies only the area behind its node. `App::clear_overlay()` removes it.
 
 ```no_run
 use mue::{App, Scene, components::overlay::toast::toaster, macroquad};
