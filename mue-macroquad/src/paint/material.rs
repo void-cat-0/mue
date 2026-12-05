@@ -301,8 +301,12 @@ fn load_ui_material(
 }
 
 /// `fragment` with its `main` renamed and a new `main` that applies `depth`
-/// clip masks after it, or `None` when it has no `main` to rename.
+/// clip masks after it, or `None` when it has no `main` to rename or applies
+/// clip masks itself (a shadow's material, built for one clip depth).
 fn clip_variant_source(fragment: &str, depth: usize) -> Option<String> {
+    if fragment.contains("combined_clip_mask") {
+        return None;
+    }
     let at = fragment.find("void main")?;
     let mut source = String::with_capacity(fragment.len() + 2048);
     source.push_str(&fragment[..at]);
