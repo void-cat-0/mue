@@ -673,9 +673,9 @@ pub fn back_to_top(handle: ScrollAreaHandle) -> Node {
         .into_node()
 }
 
-/// A small uppercase caption.
+/// A small muted caption over a value or a group.
 pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
-    label(text, 16.).letter_spacing(2.).color(ink(0.5))
+    label(text, 16.).color(ink(0.55))
 }
 
 /// A muted caption over a value in Phira's score digits.

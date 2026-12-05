@@ -220,8 +220,7 @@ fn row_with(lead: Option<&'static str>, title: Prop<Rc<str>>, note: Option<Prop<
 /// A group's heading, aligned with the rows' titles.
 fn heading(title: Prop<Rc<str>>) -> Node {
     label(title, 16.)
-        .letter_spacing(2.)
-        .color(ink(0.45))
+        .color(ink(0.55))
         .style(style! { flex-shrink: 0; })
         .style(style! { padding: {(px(PAD), px(28.), px(3.), px(PAD))}; })
         .into_node()

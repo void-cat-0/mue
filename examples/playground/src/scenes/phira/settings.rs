@@ -50,8 +50,7 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
 /// A group heading between rows.
 pub fn heading(title: Prop<Rc<str>>) -> Node {
     label(title, 16.)
-        .letter_spacing(2.)
-        .color(ink(0.45))
+        .color(ink(0.55))
         .style(style! { flex-shrink: 0; })
         .style(style! { padding: 17px 34px 4px 34px; })
         .into_node()
