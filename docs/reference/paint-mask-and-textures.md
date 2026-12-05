@@ -308,6 +308,12 @@ while a backdrop-blurred node is drawn (from the frame after it first draws;
 mounted but hidden or scrolled-away ones cost nothing). Give the root an opaque
 background so there is something to sample.
 
+A fading backdrop blur frosts and clears rather than crossfading: under an
+opacity of α (its own or its ancestors') it blurs α times its radius and draws
+the blur opaque, while its background, border, and content fade as usual. A
+half-faded glass panel shows the page half blurred, never sharp through a
+half-transparent blur.
+
 ```rust
 use mue::{prelude::*, renderer::paint::offscreen::{Filter, offscreen}};
 

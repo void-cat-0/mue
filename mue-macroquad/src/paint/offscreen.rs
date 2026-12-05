@@ -11,6 +11,9 @@
 //! and therefore every [`App::new`](crate::App::new) root, becomes that
 //! ancestor automatically while a backdrop-blurred node is drawn. Give the
 //! root an opaque background so the backdrop has something to sample.
+//! Under an opacity below 1, a backdrop blur scales its radius by the opacity
+//! and draws opaque, so fading glass frosts and clears instead of showing the
+//! page sharp through a translucent blur.
 //!
 //! Requirements and limits:
 //!

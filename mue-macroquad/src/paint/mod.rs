@@ -1606,13 +1606,18 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
             _ => shadow_masks.clear(),
         }
         if backdrop.is_some() {
-            let blur = backdrop_blur.get();
-            if blur > 0. {
+            // Fading glass frosts and clears instead of crossfading: the
+            // blur is drawn opaque, its radius scaled by the opacity, so a
+            // half-faded panel blurs half as much rather than showing the
+            // page sharp through a half-transparent blur.
+            let alpha = paint.opacity();
+            let blur = backdrop_blur.get() * alpha;
+            if blur >= 0.5 {
                 let radii = radii.get().fit(rect);
                 let region = transform_rect(current_transform(), rect);
                 crate::paint::offscreen::draw_backdrop(blur, region, |texture| {
                     let texture = SharedTexture::from(texture.clone());
-                    paint.draw(|p| {
+                    with_render_alpha(1. / alpha, || paint.draw(|p| {
                         let shader = crate::paint::shader::TextureShader::new(
                             texture,
                             Rect::new(0., 0., 1., 1.),
@@ -1624,7 +1629,7 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
                         } else {
                             p.fill_shaped_rect(rect, radii, corner_shape.get(), shader);
                         }
-                    });
+                    }));
                 });
             }
         }
