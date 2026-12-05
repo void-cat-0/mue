@@ -18,7 +18,7 @@ use super::widgets::{
     action, avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented, sliding,
     skeleton, skeleton_circle,
 };
-use super::{Page, block, bold, digits, ink, label, shell, surface};
+use super::{Page, bold, digits, flow, ink, label, shell, surface};
 use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -30,6 +30,7 @@ use mue_macroquad::{
     style::{Size, Styleable, StyleableExt},
 };
 use std::{collections::HashMap, rc::Rc};
+use taffy::{AlignItems, FlexDirection};
 
 mue::core::local! {
     /// The player on the profile page.
@@ -175,7 +176,7 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
                 } else {
                     Prop::Static(user.name.as_str().into())
                 };
-                let mut row = vec![bold(name, 43.).into_node()];
+                let mut row = vec![bold(name, 43.).style(style! { text-overflow: ellipsis; max-width: 100%; }).into_node()];
                 row.extend(badges);
                 row
             })
@@ -222,9 +223,10 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
     } else if let Some(bio) = bio_source(&user, mine) {
         lines.push(super::widgets::text_line(user.name.as_str().into(), "user-check", bio));
     }
+    let narrow = Fit::now().map(|f| f.narrow);
     flexbox()
-        .style(style! { position: absolute; overflow: hidden; border-radius: {Size::Px(7.)}; })
-        .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; height: {Size::Px(134.)}; })
+        .style(style! { position: relative; overflow: hidden; border-radius: {Size::Px(7.)}; width: 100%; })
+        .style(style! { height: {narrow.map(|n| Size::Px(if n { BANNER_STACKED } else { BANNER_H }))}; })
         .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
         .children((
             keyed(art, |chart| match chart {
@@ -236,12 +238,21 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
                 (1., 0.5),
                 [ColorStop::new(0., Color::new(0.04, 0.05, 0.07, 0.94)), ColorStop::new(1., Color::new(0.04, 0.05, 0.07, 0.5))],
             )),
+            // On a narrow window the actions go in a row under the rest.
             flexbox()
-                .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; })
+                .style(style! { position: absolute; inset: 0px; justify-content: center; })
+                .style(style! { flex-direction: {narrow.map(|n| if n { FlexDirection::Column } else { FlexDirection::Row })}; })
+                .style(style! { align-items: {narrow.map(|n| Some(if n { AlignItems::FlexEnd } else { AlignItems::Center }))}; })
                 .style(style! { gap: {Size::Px(17.)}; padding: {(Size::Px(22.), Size::Px(17.))}; })
                 .children((
-                    if mine { super::account::avatar_of(&user, 42.) } else { avatar(user.avatar.as_deref().map(Rc::from), 42.) },
-                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(4.)).children(lines),
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; min-width: 0px; })
+                        .style(style! { flex-grow: {narrow.map(|n| if n { 0. } else { 1. })}; width: {narrow.map(|n| if n { Size::Percent(100.) } else { Size::Auto })}; })
+                        .gap(Size::Px(17.))
+                        .children((
+                            if mine { super::account::avatar_of(&user, 42.) } else { avatar(user.avatar.as_deref().map(Rc::from), 42.) },
+                            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(4.)).children(lines),
+                        )),
                     actions,
                 )),
         ))
@@ -252,7 +263,9 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
 fn figure(name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>) -> FlexboxBuilder {
     panel()
         .style(style! { flex: 1; min-width: 0px; justify-content: center; })
+        .style(style! { flex-basis: {Fit::now().map(|f| if f.narrow { Size::Percent(30.) } else { Size::Px(0.) })}; })
         .style(style! { padding: {(Size::Px(13.), Size::Px(8.))}; gap: {Size::Px(3.)}; })
+        .height(Size::Px(FIGURE_H))
         .background(super::shade(0.4))
         .children((caption(name), digits(value, 30.)))
 }
@@ -266,6 +279,8 @@ fn rks_figure(rks: f32) -> Node {
     panel()
         .node_handle(super::tour::spot("profile.rks"))
         .style(style! { flex: 1; min-width: 0px; justify-content: center; })
+        .style(style! { flex-basis: {Fit::now().map(|f| if f.narrow { Size::Percent(30.) } else { Size::Px(0.) })}; })
+        .height(Size::Px(FIGURE_H))
         .style(style! { padding: {(Size::Px(13.), Size::Px(8.))}; gap: {Size::Px(3.)}; })
         .background(linear_gradient(
             (0., 0.5),
@@ -286,9 +301,10 @@ fn figures(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
         let user = user.clone();
         move |_| Rc::<str>::from((base + i64::from(data::follows(&user))).to_string())
     });
+    // Five abreast, or on a narrow window three over two, so no figure
+    // runs into the next.
     flexbox()
-        .style(style! { position: absolute; flex-direction: row; })
-        .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(230.)}; height: {Size::Px(64.)}; gap: {Size::Px(9.)}; })
+        .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {Size::Px(9.)}; })
         .children((
             rks_figure(user.rks),
             figure(d("plays"), plays),
@@ -390,8 +406,7 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
         Box::new(move || flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(body).into_node())
     };
     flexbox()
-        .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {Size::Px(34.)}; width: {Size::Px(504.)}; top: {Size::Px(305.)}; bottom: {Size::Px(17.)}; })
+        .style(style! { flex-direction: column; width: 100%; height: 100%; })
         .children(
             panel()
                 .style(style! { flex: 1; min-height: 0px; min-width: 0px; })
@@ -519,8 +534,7 @@ fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[P
         _ => flexbox().into_node(),
     });
     panel()
-        .style(style! { position: absolute; })
-        .style(style! { left: {Size::Px(549.)}; right: {Size::Px(34.)}; top: {Size::Px(305.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(9.), Size::Px(9.))}; gap: {Size::Px(4.)}; })
+        .style(style! { width: 100%; height: 100%; padding: {(Size::Px(9.), Size::Px(9.))}; gap: {Size::Px(4.)}; })
         .children((
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
@@ -625,12 +639,12 @@ fn body(id: i32) -> Node {
     let art = best.map(|b| b.ready().and_then(|plays| plays.first().map(|p| p.chart.clone())));
     let header = keyed(user, move |user| match user {
         Load::Ready(user) => flexbox()
-            .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-            .children((block(Page::Profile, 0, banner(user.clone(), art)), block(Page::Profile, 1, figures(user.clone(), stats))))
+            .style(style! { flex-direction: column; width: 100%; gap: {Size::Px(12.)}; })
+            .children((flow(Page::Profile, 0, banner(user.clone(), art)), flow(Page::Profile, 1, figures(user.clone(), stats))))
             .into_node(),
         Load::Loading => flexbox()
-            .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-            .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; height: {Size::Px(134.)}; gap: {Size::Px(17.)}; padding: {(Size::Px(22.), Size::Px(17.))}; })
+            .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; flex-shrink: 0; })
+            .style(style! { height: {Size::Px(BANNER_H)}; gap: {Size::Px(17.)}; padding: {(Size::Px(22.), Size::Px(17.))}; })
             .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
             .children((
                 skeleton_circle(42.),
@@ -638,14 +652,66 @@ fn body(id: i32) -> Node {
             ))
             .into_node(),
         Load::Failed(error) => flexbox()
-            .style(style! { position: absolute; left: 0px; right: 0px; top: {Size::Px(168.)}; })
+            .style(style! { flex-direction: column; flex-shrink: 0; height: {Size::Px(BANNER_H + 12. + FIGURE_H)}; justify-content: center; })
             .children(notice("refresh", error.clone()))
             .into_node(),
     });
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children((header, block(Page::Profile, 2, charts(best, recent)), block(Page::Profile, 3, plays_panel(*best, *recent))))
+    let fit = Fit::now();
+    // The charts and the plays: side by side under the figures, filling the
+    // window's height; on a narrow window, one under the other. A short
+    // window scrolls the whole page.
+    let panels = flexbox()
+        .style(style! { width: 100%; flex-shrink: 0; gap: {Size::Px(11.)}; })
+        .style(style! { flex-direction: {fit.map(|f| if f.narrow { FlexDirection::Column } else { FlexDirection::Row })}; })
+        .style(style! { height: {fit.map(|f| Size::Px(f.panels_h()))}; })
+        .children((
+            flow(Page::Profile, 2, charts(best, recent))
+                .style(style! { width: {fit.map(|f| if f.narrow { Size::Percent(100.) } else { Size::Px(504.) })}; })
+                .style(style! { height: {fit.map(|f| if f.narrow { Size::Px(CHARTS_STACKED_H) } else { Size::Percent(100.) })}; }),
+            flow(Page::Profile, 3, plays_panel(*best, *recent)).style(style! { flex: 1; min-height: 0px; min-width: 0px; }),
+        ));
+    fade_scroll()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: {Size::Px(84.)}; bottom: 0px; })
+        .children(
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; gap: {Size::Px(11.)}; })
+                .style(style! { padding: {(Size::Px(34.), Size::Px(0.), Size::Px(17.), Size::Px(34.))}; })
+                .children((header, panels)),
+        )
         .into_node()
+}
+
+/// The banner's height, and its height with the actions under the rest.
+const BANNER_H: f32 = 134.;
+const BANNER_STACKED: f32 = 196.;
+const FIGURE_H: f32 = 64.;
+/// The charts' panel over the plays on a narrow window.
+const CHARTS_STACKED_H: f32 = 300.;
+
+/// How the profile fits its window. Values: a resize lays the page out
+/// again, it is not rebuilt.
+#[derive(Clone, Copy, PartialEq)]
+struct Fit {
+    narrow: bool,
+    height: f32,
+}
+
+impl Fit {
+    fn now() -> ReadSignal<Fit> {
+        let viewport = mue_macroquad::app::viewport::use_viewport();
+        viewport.map(|v| Fit { narrow: v.width < super::widgets::NARROW, height: v.height })
+    }
+
+    /// The height of the charts and plays: the rest of the window under the
+    /// figures, at least enough for a few plays. On a narrow window the
+    /// plays fill a window of their own under the charts.
+    fn panels_h(self) -> f32 {
+        if self.narrow {
+            CHARTS_STACKED_H + 11. + (self.height - 84. - 17.).max(360.)
+        } else {
+            (self.height - 84. - BANNER_H - 12. - FIGURE_H - 11. - 17.).max(300.)
+        }
+    }
 }
 
 pub fn view() -> Node {

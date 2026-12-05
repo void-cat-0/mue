@@ -536,6 +536,19 @@ pub fn block(page: Page, index: usize, child: impl IntoNode + 'static) -> Node {
         .into_node()
 }
 
+/// [`block`] in its parent's flow, for a page whose blocks scroll
+/// together; style it as a flex item of that parent.
+pub fn flow(page: Page, index: usize, child: impl IntoNode + 'static) -> FlexboxBuilder {
+    let motion = computed(move |_| page_motion(page, index));
+    flexbox()
+        .style(style! {
+            flex-direction: column; flex-shrink: 0;
+            opacity: {motion.map(|(_, alpha)| alpha)};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
+        })
+        .children(child.into_node())
+}
+
 /// Whether `page` takes part in the frame: on the stack top, or in a
 /// transition.
 fn page_shown(page: Page) -> ReadSignal<bool> {
@@ -1246,3 +1259,4 @@ pub fn tr(ns: &'static str, key: &'static str) -> Prop<Rc<str>> {
 pub fn calibrate() {
     request(|ctx| push(ctx, super::calibration::CalibrationScene::new()));
 }
+
