@@ -124,14 +124,20 @@ impl From<i64> for ArgValue {
     }
 }
 
-/// A pill's tint: light on the dark page, deep on the light page.
-fn tint(palette: Palette) -> Color {
-    palette.shade(if super::theme::mode() == super::theme::Mode::Light { 700 } else { 300 })
+/// A pill's tint: light on the dark page and on art (in either theme),
+/// deep on the light page.
+fn tint(palette: Palette, on_art: bool) -> Color {
+    palette.shade(if !on_art && super::theme::mode() == super::theme::Mode::Light { 700 } else { 300 })
 }
 
 /// A small tinted label: a state, a kind, a tag.
 pub(super) fn pill(text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
-    let color = tint(palette);
+    pill_on(text, palette, false)
+}
+
+/// A [`pill`], tinted for art when `on_art`.
+pub(super) fn pill_on(text: impl Into<Prop<Rc<str>>>, palette: Palette, on_art: bool) -> Node {
+    let color = tint(palette, on_art);
     flexbox()
         .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: 0px 7px; height: 19px; })
@@ -142,7 +148,12 @@ pub(super) fn pill(text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
 
 /// A [`pill`] led by an icon: a chart's state or division.
 pub(super) fn tag(name: &'static str, text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
-    let color = tint(palette);
+    tag_on(name, text, palette, false)
+}
+
+/// A [`tag`], tinted for art when `on_art`.
+fn tag_on(name: &'static str, text: impl Into<Prop<Rc<str>>>, palette: Palette, on_art: bool) -> Node {
+    let color = tint(palette, on_art);
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { gap: 4px; padding: 0px 7px 0px 6px; height: 19px; })
@@ -389,7 +400,8 @@ fn division(ranked: bool) -> (&'static str, Prop<Rc<str>>, Palette) {
 /// A chart's tags: its review state while one is open, and its division
 /// once stable (a stable chart with nothing open shows only the division).
 /// In a row (`stacked`) they stand one over the other at its end, with
-/// the co-authors' state put shortly.
+/// the co-authors' state put shortly. Otherwise they sit on the chart's
+/// art, and are tinted for it.
 fn tags(entry: &Entry, stacked: bool) -> Node {
     let (stable, ranked) = (entry.seed.stable, entry.seed.ranked);
     flexbox()
@@ -399,11 +411,11 @@ fn tags(entry: &Entry, stacked: bool) -> Node {
             if state.as_ref() != "published" || !stable {
                 let (name, text, palette) = review_state(state);
                 let text = if stacked && state.as_ref() == "awaiting_collaborators" { d("coauthors") } else { text };
-                tags.push(tag(name, text, palette));
+                tags.push(tag_on(name, text, palette, !stacked));
             }
             if stable {
                 let (name, text, palette) = division(ranked);
-                tags.push(tag(name, text, palette));
+                tags.push(tag_on(name, text, palette, !stacked));
             }
             let list = flexbox().style(style! { align-items: flex-end; gap: 4px; });
             if stacked { list.style(style! { flex-direction: column; }) } else { list.style(style! { flex-direction: row; }) }.children(tags).into_node()
@@ -915,7 +927,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
             .children((
                 tags(&entry, false),
                 level_pill(&chart, 16., true),
-                presence(entry.hidden, || pill(d("hidden-short"), Palette::Gray)).animation(PresenceAnimation::fade()),
+                presence(entry.hidden, || pill_on(d("hidden-short"), Palette::Gray, true)).animation(PresenceAnimation::fade()),
                 flexbox().style(style! { flex: 1; }),
                 // When it last changed.
                 flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((

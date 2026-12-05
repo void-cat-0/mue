@@ -443,7 +443,9 @@ pub fn mode_switch(mode: Signal<usize>) -> Node {
 /// A switch: a short track with a knob, quiet while off and white while on.
 pub fn switch(on: Signal<bool>) -> Node {
     let track = on.map(|on| if on { ink(0.92) } else { ink(0.16) });
-    let knob = on.map(|on| if on { Brush::Solid(Color::from_rgba(42, 50, 60, 255)) } else { ink(0.7) });
+    // On, the knob takes the color of text on the accent, so it shows on
+    // the white track of the dark theme and the dark one of the light.
+    let knob = on.map(|on| if on { on_accent() } else { ink(0.7) });
     card()
         .style(style! {
             flex-shrink: 0; border-radius: 999px;

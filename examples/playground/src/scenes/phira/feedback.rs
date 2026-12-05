@@ -252,8 +252,18 @@ fn pill(text: Prop<Rc<str>>, color: Color) -> Node {
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: 0px 7px; gap: 3px; height: 20px; })
         .background(Brush::Solid(Color { a: 0.2, ..color }))
-        .children(label(text, 16.).color(Brush::Solid(Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. })))
+        .children(label(text, 16.).color(Brush::Solid(text_tint(color))))
         .into_node()
+}
+
+/// A badge's text: its color toward white on the dark page, toward black
+/// on the light one, so it reads on its own faint fill.
+fn text_tint(color: Color) -> Color {
+    if untracked(super::theme::mode) == super::theme::Mode::Light {
+        Color { r: color.r * 0.55, g: color.g * 0.55, b: color.b * 0.55, a: 1. }
+    } else {
+        Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. }
+    }
 }
 
 fn status_badge(status: Status) -> Node {

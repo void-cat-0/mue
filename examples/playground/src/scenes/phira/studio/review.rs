@@ -20,7 +20,7 @@ use super::super::widgets::{Picker, card, caption, cover, dropdown, fade_scroll,
 use super::super::{bold, ink, label, on_accent, paper};
 use super::super::super::super::icons::ico;
 use super::super::{Page, block};
-use super::{ArgValue, amber, chart_card, columns, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, tf1, tf2, tf_live};
+use super::{ArgValue, amber, chart_card, columns, green, icon_line, initial, pick, pill, pill_on, red, section, slides, solid, tabs, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -38,11 +38,12 @@ enum Kind {
 }
 
 impl Kind {
-    fn pill(self) -> Node {
+    /// The kind as a pill, tinted for the chart's art when `on_art`.
+    fn pill(self, on_art: bool) -> Node {
         match self {
-            Self::New => pill(d("kind-new"), Palette::Blue),
-            Self::Edit => pill(d("kind-edit"), Palette::Purple),
-            Self::Stable => pill(d("kind-stable"), Palette::Yellow),
+            Self::New => pill_on(d("kind-new"), Palette::Blue, on_art),
+            Self::Edit => pill_on(d("kind-edit"), Palette::Purple, on_art),
+            Self::Stable => pill_on(d("kind-stable"), Palette::Yellow, on_art),
         }
     }
 }
@@ -295,7 +296,7 @@ fn row(item: Item, pick: Picker) -> Node {
         flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
             bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
             flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
-                item.kind.pill(),
+                item.kind.pill(false),
                 label(item.uploader.clone(), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; flex-shrink: 1; min-width: 0px; }),
                 presence(voted, || pill(d("voted"), Palette::Gray)).animation(PresenceAnimation::fade()),
             )),
@@ -574,7 +575,7 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
     // long it has waited.
     let header = chart_card(
         &chart,
-        flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((item.kind.pill(), level_pill(&chart, 16., true))).into_node(),
+        flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((item.kind.pill(true), level_pill(&chart, 16., true))).into_node(),
         flexbox()
             .style(style! { flex-direction: row; align-items: center; gap: 6px; })
             .children((
