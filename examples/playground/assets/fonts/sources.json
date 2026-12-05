@@ -1,5 +1,5 @@
 {
-  "description": "Unmodified upstream Noto font binaries and OFL licenses; pinned URLs and SHA-256 identify exact vendored bytes. Font name IDs: 0 copyright, 1 family, 2 style, 5 version, 13 license, 14 license URL.",
+  "description": "Upstream Noto font binaries (unmodified), a static Saira instance, and OFL licenses; pinned URLs and SHA-256 identify exact vendored bytes. Font name IDs: 0 copyright, 1 family, 2 style, 5 version, 13 license, 14 license URL.",
   "assets": [
     {
       "file": "NotoSans-Bold.ttf",
@@ -274,6 +274,20 @@
       "bytes": 4301,
       "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
       "license": "OFL-NotoEmoji.txt"
+    },
+    {
+      "file": "Saira-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/3cfea32a77637ada0e209f10d9f91e7ff9d2a32f/ofl/saira/Saira%5Bwdth,wght%5D.ttf",
+      "source_sha256": "9d050fc5a01c85f74c4257c207d50b55d1e40c37308c642f974a2c5003231dde",
+      "modification": "fonttools varLib.instancer wght=400 wdth=100 --update-name-table",
+      "bytes": 83224,
+      "sha256": "27fcc491fbf1980399c9d04b7765d36c67d15471cc1a7f93d88b99f81f5722bd",
+      "license": "OFL-Saira.txt",
+      "font_metadata": {
+        "1": "Saira",
+        "2": "Regular",
+        "5": "Version 1.101"
+      }
     }
   ]
 }

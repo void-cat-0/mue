@@ -12,7 +12,6 @@ playground's MIT license, except where noted.
   Font License 1.1. Modified: the Han and kana glyphs are removed (with
   fonttools' subsetter), so Chinese and Japanese text falls back to one CJK
   face instead of mixing two.
-- phigros.ttf: Phira's score digits face, Copyright (c) 2023, Mivik.
 - locales/<language>/*.ftl: Phira's interface translations, from
   https://github.com/TeamFlos/phira commit
   030caf4237bb2bda22d469dac5fe5dfef3bbeada (phira/locales and
