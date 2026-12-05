@@ -35,7 +35,7 @@ const CLASSES: [&str; 5] = ["EZ", "HD", "IN", "AT", "SP"];
 const PER_PAGE: u64 = 24;
 const CARD_H: f32 = 168.;
 /// A row's height, its padding in.
-const ROW_H: f32 = 64.;
+pub(super) const ROW_H: f32 = 64.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Order {
@@ -106,12 +106,81 @@ impl Show {
             quick_progress: signal(false),
         }
     }
+
+    /// 0 cards in a grid, 1 rows.
+    pub(super) fn layout(self) -> Signal<usize> {
+        self.layout
+    }
+
+    /// The same, laid out as `layout` (0 cards, 1 rows) whatever the
+    /// browser's own layout is: for a view that stays in one.
+    pub(super) fn with_layout(self, layout: usize) -> Self {
+        Self { layout: signal(layout), ..self }
+    }
+}
+
+/// A chart browser's search, filters, and display: the library's, and a
+/// collection page's.
+#[derive(Clone, Copy)]
+pub(super) struct Browse {
+    pub(super) query: Signal<String>,
+    pub(super) classes: [Signal<bool>; 5],
+    pub(super) not_played: Signal<bool>,
+    pub(super) not_fc: Signal<bool>,
+    /// Whether the filter panel is open.
+    pub(super) panel_open: Signal<bool>,
+    pub(super) show: Show,
+}
+
+impl Browse {
+    pub(super) fn new() -> Self {
+        Self {
+            query: signal(String::new()),
+            classes: std::array::from_fn(|_| signal(false)),
+            not_played: signal(false),
+            not_fc: signal(false),
+            panel_open: signal(false),
+            show: Show::new(),
+        }
+    }
+
+    /// How many filters are on (besides the search). Tracked.
+    pub(super) fn active(self) -> usize {
+        self.classes.iter().filter(|c| c.get()).count() + usize::from(self.not_played.get()) + usize::from(self.not_fc.get())
+    }
+
+    pub(super) fn clear(self) {
+        self.query.set(String::new());
+        for class in self.classes {
+            class.set(false);
+        }
+        self.not_played.set(false);
+        self.not_fc.set(false);
+    }
+
+    /// Whether the search finds a chart. Tracked.
+    pub(super) fn finds(self, chart: &Chart) -> bool {
+        let query = self.query.get_clone().to_lowercase();
+        query.is_empty()
+            || chart.name.to_lowercase().contains(&query)
+            || chart.composer.to_lowercase().contains(&query)
+            || chart.charter.to_lowercase().contains(&query)
+    }
+
+    /// Whether a chart passes the level and progress filters. Tracked.
+    pub(super) fn passes(self, chart: &Chart) -> bool {
+        let classes: Vec<bool> = self.classes.iter().map(|c| c.get()).collect();
+        let any_class = classes.iter().any(|on| *on);
+        let class_ok = !any_class || CLASSES.iter().position(|c| **c == *chart.class).is_some_and(|k| classes[k]);
+        let best = data::best(chart.id);
+        class_ok && (!self.not_played.get() || best.is_none()) && (!self.not_fc.get() || best.is_none_or(|b| !b.full_combo))
+    }
 }
 
 #[derive(Clone, Copy)]
 struct Library {
     tab: Signal<usize>,
-    query: Signal<String>,
+    browse: Browse,
     /// The query the online tabs searched for (the typed one, once typing
     /// pauses).
     searched: Signal<String>,
@@ -125,18 +194,13 @@ struct Library {
     arranged: Signal<Vec<i32>>,
     /// Bumped by Try again.
     retry: Signal<u32>,
-    panel_open: Signal<bool>,
     favorites_only: Signal<bool>,
     favorites: Signal<Vec<i32>>,
-    classes: [Signal<bool>; 5],
-    not_played: Signal<bool>,
-    not_fc: Signal<bool>,
     /// The page of each online tab (0-based), and how many there are.
     pages: [Signal<u64>; 5],
     totals: [Signal<u64>; 5],
     /// When each tab's cards were last (re)shown, for their rise.
     shown: Signal<[f32; 5]>,
-    show: Show,
     /// The local charts picked for a batch action (long press a card).
     picked: Signal<Vec<i32>>,
     /// Local charts removed from this device in this session.
@@ -220,20 +284,12 @@ impl Library {
 
     /// How many filters are on (besides the search). Tracked.
     fn active(self) -> usize {
-        self.classes.iter().filter(|c| c.get()).count()
-            + usize::from(self.not_played.get())
-            + usize::from(self.not_fc.get())
-            + usize::from(self.favorites_only.get())
+        self.browse.active() + usize::from(self.favorites_only.get())
     }
 
     fn clear_filters(self) {
-        self.query.set(String::new());
+        self.browse.clear();
         self.searched.set(String::new());
-        for class in self.classes {
-            class.set(false);
-        }
-        self.not_played.set(false);
-        self.not_fc.set(false);
         self.favorites_only.set(false);
     }
 
@@ -263,7 +319,7 @@ impl Library {
         };
         let Some((target, rect)) = cells.iter().min_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1))) else { return };
         // Past the card's middle: across in the grid, down in rows.
-        let after = if self.show.layout.get_untracked() == 1 { at.1 > rect.y + rect.h / 2. } else { at.0 > rect.x + rect.w / 2. };
+        let after = if self.browse.show.layout.get_untracked() == 1 { at.1 > rect.y + rect.h / 2. } else { at.0 > rect.x + rect.w / 2. };
         let target = *target;
         self.arranged.update(|arranged| {
             let moved: Vec<i32> = arranged.iter().copied().filter(|id| ids.contains(id)).collect();
@@ -276,32 +332,18 @@ impl Library {
 
     /// Whether a chart passes the filters.
     fn passes(self, chart: &Chart) -> bool {
-        let classes: Vec<bool> = self.classes.iter().map(|c| c.get()).collect();
-        let any_class = classes.iter().any(|on| *on);
-        let class_ok = !any_class || CLASSES.iter().position(|c| **c == *chart.class).is_some_and(|k| classes[k]);
-        let best = data::best(chart.id);
-        class_ok
-            && (!self.not_played.get() || best.is_none())
-            && (!self.not_fc.get() || best.is_none_or(|b| !b.full_combo))
-            && (!self.favorites_only.get() || self.favorites.get_clone().contains(&chart.id))
+        self.browse.passes(chart) && (!self.favorites_only.get() || self.favorites.get_clone().contains(&chart.id))
     }
 }
 
 /// The demo charts, filtered and ordered.
 fn local_list(library: Library) -> ReadSignal<Rc<[Rc<Chart>]>> {
     computed(move |_| {
-        let query = library.query.get_clone().to_lowercase();
         let removed = library.removed.get_clone();
         let mut list: Vec<Rc<Chart>> = local_charts()
             .iter()
             .filter(|chart| !removed.contains(&chart.id))
-            .filter(|chart| {
-                let text = query.is_empty()
-                    || chart.name.to_lowercase().contains(&query)
-                    || chart.composer.to_lowercase().contains(&query)
-                    || chart.charter.to_lowercase().contains(&query);
-                text && library.passes(chart)
-            })
+            .filter(|chart| library.browse.finds(chart) && library.passes(chart))
             .cloned()
             .collect();
         let Some(order) = library.order[0].get() else {
@@ -470,16 +512,36 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
     });
     frame(
         cell,
-        library.show,
+        library.browse.show,
         flexbox()
             .style(style! { width: 100%; height: 100%; })
             .transform_list(f.map(|f| {
                 let s = 1. - 0.02 * f;
                 Transform(vec![TransformOp::Scale(s, s)])
             }))
-            .children(super::on_art(move || chart_tile_body(chart, library.show, pick, Some(Rc::new(move |chart, rect| song::open_in(chart, rect, playlist(tab, list))))))),
+            .children(super::on_art(move || chart_tile_body(chart, library.browse.show, pick, Some(Rc::new(move |chart, rect| song::open_in(chart, rect, playlist(tab, list))))))),
         motion,
     )
+}
+
+/// Where a list's cards are, by chart: the song screen opened from one
+/// pages through the list and closes into the card it ends on.
+#[derive(Clone, Default)]
+pub(super) struct Cards(Rc<std::cell::RefCell<std::collections::HashMap<i32, NodeHandle>>>);
+
+impl Cards {
+    /// A handle for chart `id`'s card, to put on the node the card fills.
+    pub(super) fn handle(&self, id: i32) -> NodeHandle {
+        let handle = NodeHandle::new();
+        self.0.borrow_mut().insert(id, handle);
+        handle
+    }
+
+    /// `charts` for the song screen to page through, finding these cards.
+    pub(super) fn playlist(&self, charts: Rc<[Rc<Chart>]>) -> song::Playlist {
+        let cards = self.0.clone();
+        song::Playlist { charts, locate: Rc::new(move |id| cards.borrow().get(&id).and_then(|h| h.rect())) }
+    }
 }
 
 /// What a chart card does when tapped, given its chart and where it is;
@@ -738,7 +800,7 @@ fn drag_layer(library: Library) -> Node {
             .inset_top(place.map(|(_, y)| Size::Px(y)))
             .transform_list(s.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
             .children((
-                chart_tile(chart, library.show, None),
+                chart_tile(chart, library.browse.show, None),
                 when(computed(move |_| count > 1), move || {
                     flexbox()
                         .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
@@ -902,12 +964,7 @@ fn reveal_x(on: ReadSignal<bool>, height: f32, content: Node) -> Node {
 /// picking charts, the batch actions. It collapses when it has nothing to
 /// show, and the two cross-fade as picking starts and ends.
 fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) -> Node {
-    let show = library.show;
-    let levels = CLASSES
-        .iter()
-        .enumerate()
-        .map(|(k, class)| chip(*class, library.classes[k], Some(class_color(class))))
-        .collect::<Vec<_>>();
+    let show = library.browse.show;
     let picking = computed(move |_| library.tab.get() == 0 && library.picking());
     let quick = computed(move |_| show.quick_levels.get() || show.quick_progress.get());
     let open = super::Anim::new(if quick.get_untracked() { 1. } else { 0. });
@@ -917,34 +974,13 @@ fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) 
     let height = computed(move |_| open.get());
     let to_bar = computed(move |_| mode.get());
     let filters = flexbox()
-        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: column; justify-content: center; })
         .style(style! { padding-left: {Size::Px(13.)}; padding-right: {Size::Px(13.)}; padding-top: {Size::Px(9.)}; })
         .height(Size::Px(56.))
         .opacity(to_bar.map(|m| 1. - m))
         .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
-        .children((
-            reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: {Size::Px(7.)}; }).gap(Size::Px(4.)).children(levels).into_node()),
-            reveal_x(
-                *show.quick_progress,
-                31.,
-                flexbox().style(style! { flex-direction: row; }).gap(Size::Px(4.)).children((
-                    chip(d("not-played"), library.not_played, None),
-                    chip(d("no-fc"), library.not_fc, None),
-                )).into_node(),
-            ),
-            flexbox().style(style! { flex: 1; }),
-            label(
-                tf("demo", "chart-count", move || {
-                    let mut args = mue_i18n::FluentArgs::new();
-                    args.set("count", count.get().unwrap_or(0) as i64);
-                    args
-                }),
-                18.,
-            )
-            .color(ink(0.6))
-            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
-        ));
+        .children(quick_filters(library.browse, count));
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; })
         .height(height.map(|h| Size::Px(56. * h)))
@@ -1241,7 +1277,7 @@ fn grid(library: Library, tab: usize) -> Node {
                         padding: {(Size::Px(GRID_PAD),)};
                         display: {loading.map(|l| if l { Display::Flex } else { Display::None })};
                     })
-                    .children((0..12).map(|_| skeleton_card(library.show)).collect::<Vec<_>>()),
+                    .children((0..12).map(|_| skeleton_card(library.browse.show)).collect::<Vec<_>>()),
                 when(is_empty, move || empty(library)),
                 back_to_top(scroll),
                 keyed(failed, move |failed| match failed {
@@ -1323,82 +1359,50 @@ fn filter_panel(library: Library) -> Node {
         }
         let orders = if side == 0 { LOCAL_ORDERS } else { ONLINE_ORDERS };
         pills.extend(orders.iter().map(|&order| (order.text(), Some(order))));
-        flexbox()
-            .style(style! { flex-direction: row; flex-wrap: wrap; })
-            .gap(Size::Px(4.))
-            .children(
-                pills
-                    .into_iter()
-                    .map(|(text, order)| {
-                        let current = library.order[side].map(move |o| o == order);
-                        card()
-                            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-                            .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-                            .height(Size::Px(31.))
-                            .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
-                            .on_activate(move || library.choose(side, order))
-                            .children((
-                                label(text, 19.).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
-                                keyed(computed(move |_| (current.get() && order.is_some()).then(|| library.descending(side))), |state| match state {
-                                    Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 13., super::on_accent()),
-                                    None => flexbox().into_node(),
-                                }),
-                            ))
-                            .into_node()
-                    })
-                    .collect::<Vec<_>>(),
-            )
-            .into_node()
+        order_pills(
+            pills
+                .into_iter()
+                .map(|(text, order)| {
+                    let current = library.order[side].map(move |o| o == order);
+                    let down = computed(move |_| (current.get() && order.is_some()).then(|| library.descending(side)));
+                    order_pill(text, current, down, move || library.choose(side, order))
+                })
+                .collect(),
+        )
     });
-    let levels = CLASSES
-        .iter()
-        .enumerate()
-        .map(|(k, class)| chip(*class, library.classes[k], Some(class_color(class))))
-        .collect::<Vec<_>>();
-    let show = library.show;
-    flexbox()
-            .style(style! { flex-direction: column; padding: {(Size::Px(15.), Size::Px(13.))}; gap: {Size::Px(12.)}; })
-            .children((
-                section(d("sort"), orders),
-                section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(4.)).children(levels)),
-                section(
-                    d("progress"),
-                    flexbox().style(style! { flex-direction: column; }).children((
-                        toggle_row(d("not-played"), library.not_played),
-                        toggle_row(d("no-fc"), library.not_fc),
-                        toggle_row(t("common", "favorites"), library.favorites_only),
-                    )),
-                ),
-                section(
-                    d("display"),
-                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; }).gap(Size::Px(4.)).children((
-                        // Cards or rows.
-                        flexbox().style(style! { margin-right: {Size::Px(4.)}; }).children(super::widgets::mode_switch(show.layout)),
-                        chip(d("show-state"), show.state, None),
-                        chip(t("chart_info", "composer"), show.composer, None),
-                        chip(t("song", "info-rating"), show.rating, None),
-                        chip(t("song", "info-charter"), show.charter, None),
-                        chip(d("show-best"), show.best, None),
-                        chip(d("quick-levels"), show.quick_levels, None),
-                        chip(d("quick-progress"), show.quick_progress, None),
-                    )),
-                ),
-                flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(
-                    card()
-                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-                        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(11.), Size::Px(0.))}; })
-                        .height(Size::Px(31.))
-                        .background(ink(0.08))
-                        .on_activate(move || library.clear_filters())
-                        .children((icon("close", 12., ink(0.85)), label(d("clear-filters"), 19.))),
-                ),
-            ))
-            .into_node()
+    filter_sections(library.browse, orders, vec![toggle_row(t("common", "favorites"), library.favorites_only)], move || library.clear_filters())
 }
 
 fn toolbar(library: Library) -> Node {
-    let icons = icons();
-    let search = flexbox()
+    // Online tabs search once typing pauses for half a second.
+    watch(*library.browse.query, move |_| library.typed_at.set(now()));
+    let active = computed(move |_| library.active());
+    flexbox()
+        .node_handle(super::tour::spot("library.tools"))
+        .style(style! { position: absolute; flex-direction: row; })
+        .style(style! { right: {Size::Px(17.)}; top: {Size::Px(20.)}; gap: {Size::Px(11.)}; })
+        .on_update(move |_: &f32| {
+            let typed = library.browse.query.get_clone_untracked();
+            if typed != library.searched.get_clone_untracked() && now() - library.typed_at.get_untracked() > 0.5 {
+                library.searched.set(typed);
+                for page in library.pages {
+                    page.set(0);
+                }
+            }
+        })
+        .children((
+            search_field(library.browse.query),
+            // Sorting and filters (favorites among them) in one menu.
+            filter_button(library.browse.panel_open, active, move || filter_panel(library)),
+        ))
+        .into_node()
+}
+
+// The browser's parts, shared with a collection's page.
+
+/// The search box at the top right.
+pub(super) fn search_field(query: Signal<String>) -> Node {
+    flexbox()
         .style(style! {
             flex-direction: row; align-items: center;
             border-radius: {Size::Px(4.)};
@@ -1408,40 +1412,128 @@ fn toolbar(library: Library) -> Node {
         .width(Size::Px(336.))
         .height(Size::Px(50.))
         .children((
-            glyph(&icons.search, 31., ink(0.8)),
+            glyph(&icons().search, 31., ink(0.8)),
             input()
-                .model(library.query)
+                .model(query)
                 .placeholder(d("search"))
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
                 .style(style! { font-size: {FontSize::Px(16.)}; }),
-            when(library.query.map(|q| !q.is_empty()), move || {
+            when(query.map(|q| !q.is_empty()), move || {
                 card()
-                    .on_activate(move || library.query.set(String::new()))
-                    .children(glyph(&super::icons().close, 28., ink(0.8)))
+                    .on_activate(move || query.set(String::new()))
+                    .children(glyph(&icons().close, 28., ink(0.8)))
             }),
-        ));
-    // Online tabs search once typing pauses for half a second.
-    watch(*library.query, move |_| library.typed_at.set(now()));
-    let open = library.panel_open;
-    let active = computed(move |_| library.active());
-    flexbox()
-        .node_handle(super::tour::spot("library.tools"))
-        .style(style! { position: absolute; flex-direction: row; })
-        .style(style! { right: {Size::Px(17.)}; top: {Size::Px(20.)}; gap: {Size::Px(11.)}; })
-        .on_update(move |_: &f32| {
-            let typed = library.query.get_clone_untracked();
-            if typed != library.searched.get_clone_untracked() && now() - library.typed_at.get_untracked() > 0.5 {
-                library.searched.set(typed);
-                for page in library.pages {
-                    page.set(0);
-                }
-            }
-        })
+        ))
+        .into_node()
+}
+
+/// The filter button beside the search, lit while `open`, badged with how
+/// many filters are `active`; it opens `panel` under it.
+pub(super) fn filter_button(open: Signal<bool>, active: ReadSignal<usize>, panel: impl Fn() -> Node + 'static) -> Node {
+    super::widgets::dropdown(tool(&icons().order, open, active, None), open, 347., panel)
+}
+
+/// An order in the filter panel: white while `current`, with its
+/// direction (`down`) then.
+pub(super) fn order_pill(text: Prop<Rc<str>>, current: ReadSignal<bool>, down: ReadSignal<Option<bool>>, choose: impl Fn() + 'static) -> Node {
+    card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
+        .height(Size::Px(31.))
+        .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
+        .on_activate(choose)
         .children((
-            search,
-            // Sorting and filters (favorites among them) in one menu.
-            super::widgets::dropdown(tool(&icons.order, open, active, None), open, 347., move || filter_panel(library)),
+            label(text, 19.).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
+            keyed(down, |state| match state {
+                Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 13., super::on_accent()),
+                None => flexbox().into_node(),
+            }),
+        ))
+        .into_node()
+}
+
+/// Order pills, wrapping.
+pub(super) fn order_pills(pills: Vec<Node>) -> Node {
+    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(4.)).children(pills).into_node()
+}
+
+/// The filter panel's sections: `orders`, the levels, the progress
+/// filters (and `more`), how the cards show, and Clear filters (`clear`).
+pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: Vec<Node>, clear: impl Fn() + 'static) -> Node {
+    let levels = CLASSES
+        .iter()
+        .enumerate()
+        .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
+        .collect::<Vec<_>>();
+    let show = browse.show;
+    let mut progress = vec![toggle_row(d("not-played"), browse.not_played), toggle_row(d("no-fc"), browse.not_fc)];
+    progress.extend(more);
+    flexbox()
+        .style(style! { flex-direction: column; padding: {(Size::Px(15.), Size::Px(13.))}; gap: {Size::Px(12.)}; })
+        .children((
+            section(d("sort"), orders),
+            section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(4.)).children(levels)),
+            section(d("progress"), flexbox().style(style! { flex-direction: column; }).children(progress)),
+            section(
+                d("display"),
+                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; }).gap(Size::Px(4.)).children((
+                    // Cards or rows.
+                    flexbox().style(style! { margin-right: {Size::Px(4.)}; }).children(super::widgets::mode_switch(show.layout)),
+                    chip(d("show-state"), show.state, None),
+                    chip(t("chart_info", "composer"), show.composer, None),
+                    chip(t("song", "info-rating"), show.rating, None),
+                    chip(t("song", "info-charter"), show.charter, None),
+                    chip(d("show-best"), show.best, None),
+                    chip(d("quick-levels"), show.quick_levels, None),
+                    chip(d("quick-progress"), show.quick_progress, None),
+                )),
+            ),
+            flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(
+                card()
+                    .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                    .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(11.), Size::Px(0.))}; })
+                    .height(Size::Px(31.))
+                    .background(ink(0.08))
+                    .on_activate(clear)
+                    .children((icon("close", 12., ink(0.85)), label(d("clear-filters"), 19.))),
+            ),
+        ))
+        .into_node()
+}
+
+/// The quick filters over the cards, as the display options turn them on,
+/// and how many charts there are (`count`, once known).
+pub(super) fn quick_filters(browse: Browse, count: ReadSignal<Option<u64>>) -> Node {
+    let show = browse.show;
+    let levels = CLASSES
+        .iter()
+        .enumerate()
+        .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
+        .collect::<Vec<_>>();
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; width: 100%; })
+        .children((
+            reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: {Size::Px(7.)}; }).gap(Size::Px(4.)).children(levels).into_node()),
+            reveal_x(
+                *show.quick_progress,
+                31.,
+                flexbox().style(style! { flex-direction: row; }).gap(Size::Px(4.)).children((
+                    chip(d("not-played"), browse.not_played, None),
+                    chip(d("no-fc"), browse.not_fc, None),
+                )).into_node(),
+            ),
+            flexbox().style(style! { flex: 1; }),
+            label(
+                tf("demo", "chart-count", move || {
+                    let mut args = mue_i18n::FluentArgs::new();
+                    args.set("count", count.get().unwrap_or(0) as i64);
+                    args
+                }),
+                18.,
+            )
+            .color(ink(0.6))
+            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
         ))
         .into_node()
 }
@@ -1450,26 +1542,21 @@ pub fn view() -> Node {
     CELLS.with_borrow_mut(Vec::clear);
     let library = Library {
         tab: signal(0usize),
-        query: signal(String::new()),
+        browse: Browse::new(),
         searched: signal(String::new()),
         typed_at: signal(0.),
         order: [signal(None), signal(Some(Order::Updated))],
         reversed: [signal(false), signal(false)],
         arranged: signal(local_charts().iter().map(|c| c.id).collect()),
         retry: signal(0),
-        panel_open: signal(false),
         favorites_only: signal(false),
         favorites: signal(local_charts().iter().filter(|c| c.id % 3 == 0).map(|c| c.id).collect()),
-        classes: std::array::from_fn(|_| signal(false)),
-        not_played: signal(false),
-        not_fc: signal(false),
         pages: std::array::from_fn(|_| signal(0)),
         totals: std::array::from_fn(|_| signal(0)),
         shown: signal([now(); 5]),
         picked: signal(Vec::new()),
         removed: signal(Vec::new()),
         drag: signal(None),
-        show: Show::new(),
     };
     let selected = library.tab;
     // The count beside the filter chips, for the tab shown.

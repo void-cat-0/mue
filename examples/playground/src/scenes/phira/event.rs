@@ -5,7 +5,7 @@ use super::i18n::t;
 use super::net::{self, Load};
 use super::uml::{self, Doc, Frame, Item, Placed, Var};
 use super::data::Chart;
-use super::library::{Opener, Show, chart_tile};
+use super::library::{Cards, Opener, Show, chart_tile};
 use super::widgets::{card, fade_scroll, notice, skeleton_fill};
 use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out, song};
 use mue_components::*;
@@ -332,15 +332,10 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
             .into_node(),
         Load::Ready(found) => {
             let charts: Rc<[Rc<Chart>]> = found.charts.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
-            // Where each built card is, for the song screen to page through
-            // and close into.
-            let cards: Rc<std::cell::RefCell<std::collections::HashMap<i32, NodeHandle>>> = Rc::default();
+            let cards = Cards::default();
             let opener: Opener = {
                 let (charts, cards) = (charts.clone(), cards.clone());
-                Rc::new(move |chart, from| {
-                    let cards = cards.clone();
-                    open_chart(chart, from, song::Playlist { charts: charts.clone(), locate: Rc::new(move |id| cards.borrow().get(&id).and_then(|h| h.rect())) });
-                })
+                Rc::new(move |chart, from| open_chart(chart, from, cards.playlist(charts.clone())))
             };
             let inner = signal(mue_macroquad::math::Vector::ZERO);
             let rows = charts.len().div_ceil(columns);
@@ -376,10 +371,8 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
                                     .height(row_height.map(pu))
                                     .children({
                                         let chart = charts[k].clone();
-                                        let handle = NodeHandle::new();
-                                        cards.borrow_mut().insert(chart.id, handle);
                                         flexbox()
-                                            .node_handle(handle)
+                                            .node_handle(cards.handle(chart.id))
                                             .style(style! { position: absolute; })
                                             .inset_left(pu(CHART_PADDING))
                                             .inset_right(pu(CHART_PADDING))

@@ -10,14 +10,14 @@
 //! and their changes (see `collection_edit.rs`).
 use super::data::{self, ApiChart, Chart, Clear, class_color, cover_stops, difficulty_color};
 use super::i18n::{d, t, tf};
-use super::library::{Show, chart_tile};
+use super::library::{Browse, Cards, Opener, ROW_H, Show, chart_tile, filter_button, filter_sections, order_pill, order_pills, quick_filters, search_field};
 use super::net::{self, Load};
-use super::widgets::{avatar, caption, card, chip, clear_strip, cover, fade_scroll, icon, icon_button, level_pill, mode_switch, notice, panel, rank_badge, skeleton};
+use super::widgets::{avatar, caption, card, cover, fade_scroll, icon, icon_button, notice, panel, skeleton};
 use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shell};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    node::{NodeHandle, when},
+    node::NodeHandle,
     paint::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
@@ -348,16 +348,13 @@ const BATCH: usize = 24;
 const SIDE_W: f32 = 280.;
 const CELL_W: f32 = 241.;
 
-/// The chart panel's state.
+/// The chart panel's state: the library's browser (search, filters,
+/// display) and the collection's own order.
 #[derive(Clone, Copy)]
 struct View {
-    query: Signal<String>,
+    browse: Browse,
     order: Signal<Order>,
     reversed: Signal<bool>,
-    classes: [Signal<bool>; 5],
-    not_played: Signal<bool>,
-    /// 0 grid, 1 rows.
-    mode: Signal<usize>,
     /// When the list last changed, for the cards' rise.
     shown: Signal<f32>,
     /// How many of the list are built.
@@ -371,12 +368,9 @@ struct View {
 impl View {
     fn new() -> Self {
         Self {
-            query: signal(String::new()),
+            browse: Browse::new(),
             order: signal(Order::Collection),
             reversed: signal(false),
-            classes: std::array::from_fn(|_| signal(false)),
-            not_played: signal(false),
-            mode: signal(0),
             shown: signal(now()),
             limit: signal(BATCH),
             arranging: signal(false),
@@ -386,7 +380,9 @@ impl View {
                 computed(move |_| {
                     let v = viewport.get();
                     let beside = fit.get().charts_left() + 34. + 9.;
-                    ((v.width - beside) / CELL_W).floor().max(1.) as usize
+                    // Two abreast at least, as the library's grid, so a
+                    // phone's cards are not one huge column.
+                    ((v.width - beside) / CELL_W).floor().max(2.) as usize
                 })
             },
         }
@@ -397,23 +393,21 @@ impl View {
     }
 
     fn passes(self, item: &Item) -> bool {
-        let chart = &item.chart;
-        let query = self.query.get_clone().to_lowercase();
-        let text = query.is_empty()
-            || chart.name.to_lowercase().contains(&query)
-            || chart.composer.to_lowercase().contains(&query)
-            || chart.charter.to_lowercase().contains(&query);
-        let picked: Vec<bool> = self.classes.iter().map(|c| c.get()).collect();
-        let class_ok = !picked.iter().any(|on| *on) || CLASSES.iter().position(|c| **c == *chart.class).is_some_and(|k| picked[k]);
-        text && class_ok && (!self.not_played.get() || data::best(chart.id).is_none())
+        self.browse.finds(&item.chart) && self.browse.passes(&item.chart)
     }
 
-    fn clear(self) {
-        self.query.set(String::new());
-        for class in self.classes {
-            class.set(false);
+    /// Choose `order`; choosing it again reverses it.
+    fn choose(self, order: Order) {
+        if self.order.get_untracked() == order {
+            self.reversed.toggle();
+        } else {
+            self.order.set(order);
+            self.reversed.set(false);
         }
-        self.not_played.set(false);
+    }
+
+    fn mode(self) -> Signal<usize> {
+        self.browse.show.layout()
     }
 }
 
@@ -480,10 +474,12 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     }
     let fit = Fit::now();
     let slim = fit.map(|f| f.slim);
+    let stack = fit.map(|f| f.stack);
+    let small = fit.map(|f| f.slim || f.stack);
     let mut lines: Vec<Node> = vec![
         bold(info.name.as_str(), 43.)
-            .font_size(slim.map(|s| FontSize::Px(if s { 31. } else { 43. } / 1.275)))
-            .line_height(slim.map(|s| Size::Px(if s { 31. } else { 43. })))
+            .font_size(small.map(|s| FontSize::Px(if s { 31. } else { 43. } / 1.275)))
+            .line_height(small.map(|s| Size::Px(if s { 31. } else { 43. })))
             .style(style! { text-overflow: ellipsis; })
             .into_node(),
     ];
@@ -494,9 +490,9 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     // A slim banner leaves out the owner, count, and date.
     lines.push(
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; margin-top: {Size::Px(4.)}; })
+            .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: {Size::Px(4.)}; })
             .style(style! { display: {slim.map(|s| if s { Display::None } else { Display::Flex })}; })
-            .gap(Size::Px(13.))
+            .style(style! { column-gap: {Size::Px(13.)}; row-gap: {Size::Px(4.)}; })
             .children(meta)
             .into_node(),
     );
@@ -549,10 +545,12 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     ];
     buttons.extend(edit::banner_actions(info.clone()));
     // Shuffle and Play over the smaller buttons; on a slim banner, all in
-    // one row, Play last.
+    // one row, Play last; on a narrow one, that row under the rest, Shuffle
+    // and Play at its end.
     let actions = flexbox()
-        .style(style! { align-items: flex-end; flex-shrink: 0; })
-        .style(style! { flex-direction: {slim.map(|s| if s { FlexDirection::RowReverse } else { FlexDirection::Column })}; })
+        .style(style! { align-items: {stack.map(|s| Some(if s { AlignItems::Center } else { AlignItems::FlexEnd }))}; flex-shrink: 0; })
+        .style(style! { justify-content: space-between; })
+        .style(style! { flex-direction: {small.map(|s| if s { FlexDirection::RowReverse } else { FlexDirection::Column })}; })
         .gap(Size::Px(9.))
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((shuffle, start)),
@@ -574,15 +572,22 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
                 ],
             )),
             flexbox()
-                .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; })
+                .style(style! { position: absolute; inset: 0px; justify-content: center; })
+                .style(style! { flex-direction: {stack.map(|s| if s { FlexDirection::Column } else { FlexDirection::Row })}; })
+                .style(style! { align-items: {stack.map(|s| Some(if s { AlignItems::Stretch } else { AlignItems::Center }))}; })
                 .style(style! { gap: {slim.map(|s| Size::Px(if s { 14. } else { 20. }))}; padding: {(slim.map(|s| Size::Px(if s { 12. } else { 20. })), Size::Px(0.))}; })
                 .children((
+                    flexbox()
+                        .style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; })
+                        .style(style! { flex-grow: {stack.map(|s| if s { 0. } else { 1. })}; })
+                        .style(style! { gap: {slim.map(|s| Size::Px(if s { 14. } else { 20. }))}; })
+                        .children((
                     // The cover, as a stack; a slim banner shows the cover
                     // alone.
                     flexbox()
                         .style(style! { position: relative; flex-shrink: 0; })
-                        .width(slim.map(|s| Size::Px(if s { 64. } else { 112. })))
-                        .height(slim.map(|s| Size::Px(if s { 64. } else { 112. + COVER_PEEK })))
+                        .width(fit.map(|f| Size::Px(f.cover())))
+                        .height(fit.map(|f| Size::Px(f.cover() + if f.slim { 0. } else { COVER_PEEK })))
                         .children((
                             flexbox().style(style! { position: absolute; inset: 0px; }).opacity(slim.map(|s| if s { 0. } else { 1. })).children(sheets(COVER_PEEK)),
                             flexbox()
@@ -592,6 +597,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
                                 .children(art(&info, collection)),
                         )),
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(6.)).children(lines),
+                    )),
                     actions,
                 )),
         ))
@@ -604,22 +610,45 @@ const COVER_PEEK: f32 = 13.;
 
 /// How the page fits its window. On a short one (a phone held sideways)
 /// the banner is slim, its actions in one row, so the charts keep most of
-/// the height; on a narrow one the summary panel gives its room to them.
+/// the height; on a narrow one the summary panel gives its room to them,
+/// and narrower still (a phone held upright) the banner stacks its actions
+/// under the rest.
 /// These are values: a resize lays the page out again, it is not rebuilt.
 #[derive(Clone, Copy, PartialEq)]
 struct Fit {
     slim: bool,
     side: bool,
+    stack: bool,
 }
 
 impl Fit {
     fn now() -> ReadSignal<Fit> {
         let viewport = mue_macroquad::app::viewport::use_viewport();
-        viewport.map(|v| Fit { slim: v.height < 560., side: v.width >= 1000. })
+        viewport.map(|v| {
+            let slim = v.height < 560.;
+            Fit { slim, side: v.width >= 1000., stack: !slim && v.width < 820. }
+        })
     }
 
     fn banner_h(self) -> f32 {
-        if self.slim { 88. } else { BANNER_H }
+        if self.slim {
+            88.
+        } else if self.stack {
+            236.
+        } else {
+            BANNER_H
+        }
+    }
+
+    /// The cover's side.
+    fn cover(self) -> f32 {
+        if self.slim {
+            64.
+        } else if self.stack {
+            88.
+        } else {
+            112.
+        }
     }
 
     /// Where the panels under the banner start.
@@ -794,30 +823,29 @@ fn summary_body(collection: Rc<Collection>) -> Node {
         .into_node()
 }
 
-/// An order pill: the chosen one white with its direction; choosing it
-/// again reverses it.
-fn order_pill(view: View, order: Order) -> Node {
-    let current = view.order.map(move |o| o == order);
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-        .height(Size::Px(28.))
-        .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
-        .on_activate(move || {
-            if view.order.get_untracked() == order {
-                view.reversed.toggle();
-            } else {
-                view.order.set(order);
-                view.reversed.set(false);
-            }
-        })
-        .children((
-            label(order.text(), 19.).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
-            keyed(computed(move |_| current.get().then(|| view.descending())), |state| match state {
-                Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 12., super::on_accent()),
-                None => flexbox().into_node(),
-            }),
-        ))
+/// The filter panel: the collection's orders, then the library's
+/// filters and display.
+fn filter_panel(view: View) -> Node {
+    let orders = order_pills(
+        ORDERS
+            .iter()
+            .map(|&order| {
+                let current = view.order.map(move |o| o == order);
+                let down = computed(move |_| current.get().then(|| view.descending()));
+                order_pill(order.text(), current, down, move || view.choose(order))
+            })
+            .collect(),
+    );
+    filter_sections(view.browse, orders, Vec::new(), move || view.browse.clear())
+}
+
+/// The search and the filter button at the top right, as the library's.
+fn tools(view: View) -> Node {
+    let active = computed(move |_| view.browse.active());
+    flexbox()
+        .style(style! { position: absolute; flex-direction: row; })
+        .style(style! { right: {Size::Px(17.)}; top: {Size::Px(20.)}; gap: {Size::Px(11.)}; })
+        .children((search_field(view.browse.query), filter_button(view.browse.panel_open, active, move || filter_panel(view))))
         .into_node()
 }
 
@@ -845,95 +873,35 @@ fn risen(builder: FlexboxBuilder, motion: ReadSignal<(f32, f32)>) -> FlexboxBuil
     })
 }
 
-/// A hidden chart's mark.
-fn hidden_mark() -> Node {
+/// A hidden chart's mark: over the name on a card, over the small cover
+/// on a row.
+fn hidden_mark(rows: bool) -> Node {
     flexbox()
         .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; pointer-events: none; })
-        .style(style! { left: {Size::Px(11.)}; bottom: {Size::Px(48.)}; gap: {Size::Px(3.)}; padding: {(Size::Px(7.), Size::Px(0.))}; })
+        .style(style! { left: {Size::Px(if rows { 12. } else { 11. })}; bottom: {Size::Px(if rows { 7. } else { 48. })}; gap: {Size::Px(3.)}; padding: {(Size::Px(7.), Size::Px(0.))}; })
         .height(Size::Px(17.))
         .background(super::dim(0.6))
         .children(label(d("hidden-chart"), 14.).color(paper(0.85)))
         .into_node()
 }
 
-/// A chart as the library's card, in a grid cell.
-fn grid_cell(view: View, show: Show, item: Item, index: usize) -> Node {
+/// A chart as the library's card or row (as `show` lays it out) in
+/// `cell`, risen in as the `index`th; hidden ones dimmed and marked. A
+/// tap opens the song screen, paging through the list (`open`).
+fn chart_cell(view: View, cell: FlexboxBuilder, show: Show, item: Item, index: usize, cards: &Cards, open: Opener) -> Node {
     let hidden = item.hidden;
-    let mut cell = risen(cell_box(view), rise(view, index));
+    let rows = untracked(|| show.layout().get()) == 1;
     let tile = flexbox()
+        .node_handle(cards.handle(item.chart.id))
         .style(style! { position: relative; width: 100%; height: 100%; })
         .opacity(if hidden { 0.55 } else { 1. })
-        .children(chart_tile(item.chart.clone(), show, None));
-    cell = cell.children((tile.into_node(), if hidden { hidden_mark() } else { flexbox().into_node() }));
-    cell.into_node()
+        .children(chart_tile(item.chart.clone(), show, Some(open)));
+    risen(cell, rise(view, index)).children((tile.into_node(), if hidden { hidden_mark(rows) } else { flexbox().into_node() })).into_node()
 }
 
-/// A chart as a row: its place, cover, name, level, credits, rating, and
-/// your best.
-fn row(view: View, item: Item, index: usize) -> Node {
-    let handle = NodeHandle::new();
-    let chart = item.chart.clone();
-    let open = chart.clone();
-    let id = chart.id;
-    let mine = computed(move |_| data::best(id));
-    risen(flexbox(), rise(view, index))
-        .style(style! { flex-shrink: 0; width: 100%; })
-        .children(
-            card()
-                .node_handle(handle)
-                .style(style! { flex-direction: row; align-items: center; width: 100%; border-radius: {Size::Px(7.)}; overflow: hidden; })
-                .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(9.), Size::Px(7.), Size::Px(6.))}; })
-                .opacity({
-                    let dim = if item.hidden { 0.55 } else { 1. };
-                    super::song::card_opacity(id).map(move |o| o * dim)
-                })
-                .on_activate(move || {
-                    if let Some(rect) = handle.rect() {
-                        super::song::open(open.clone(), rect);
-                    }
-                })
-                .children((
-                    clear_strip(id, 3.),
-                    digits(Rc::<str>::from(format!("{}", item.place + 1)), 18.).color(ink(0.45)).width(Size::Px(22.)),
-                    flexbox()
-                        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                        .width(Size::Px(73.))
-                        .height(Size::Px(41.))
-                        .children(cover(&chart, false)),
-                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
-                        bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
-                            level_pill(&chart, 14., true),
-                            label(chart.composer.clone(), 16.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
-                            icon("pencil", 11., ink(0.4)),
-                            label(chart.charter.clone(), 16.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
-                        )),
-                    )),
-                    flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).gap(Size::Px(3.)).children((
-                        super::glyph(&super::icons().star, 12., Brush::Solid(Color::from_rgba(0xFF, 0xD5, 0x6A, 255))),
-                        label(Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.1}"))), 16.).color(ink(0.8)),
-                    )),
-                    flexbox()
-                        .style(style! { flex-direction: row; align-items: center; justify-content: flex-end; flex-shrink: 0; })
-                        .gap(Size::Px(4.))
-                        .width(Size::Px(95.))
-                        .children(keyed(mine, |mine| match mine {
-                            Some(best) => flexbox()
-                                .style(style! { flex-direction: row; align-items: center; })
-                                .gap(Size::Px(4.))
-                                .children((
-                                    rank_badge(best.grade(), 22.),
-                                    flexbox().style(style! { flex-direction: column; align-items: flex-end; }).children((
-                                        digits(Rc::<str>::from(format!("{:07}", best.score)), 19.),
-                                        label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 14.).color(ink(0.6)),
-                                    )),
-                                ))
-                                .into_node(),
-                            None => label(d("not-played"), 16.).color(ink(0.35)).into_node(),
-                        })),
-                )),
-        )
-        .into_node()
+/// A row's cell: the width, a library row's height.
+fn row_box() -> FlexboxBuilder {
+    flexbox().style(style! { padding: {(Size::Px(7.),)}; flex-shrink: 0; width: 100%; }).height(Size::Px(ROW_H))
 }
 
 /// A grid cell: a column's width, a chart card's shape.
@@ -965,8 +933,8 @@ fn skeleton_cell(view: View) -> Node {
 /// One of the two views (grid or rows) of the list: built the first time
 /// it shows, then kept; it slides and cross-fades with the other.
 fn mode_layer(view: View, which: usize, switched: Signal<(f32, usize, usize)>, build: impl Fn() -> Node + 'static) -> Node {
-    let visited = signal(view.mode.get_untracked() == which);
-    watch(*view.mode, move |mode| {
+    let visited = signal(view.mode().get_untracked() == which);
+    watch(*view.mode(), move |mode| {
         if mode.get() == which {
             visited.set(true);
         }
@@ -979,7 +947,7 @@ fn mode_layer(view: View, which: usize, switched: Signal<(f32, usize, usize)>, b
             (34. * (1. - p) * sign, p)
         } else if which == from && p < 1. {
             (-34. * p * sign, 1. - p)
-        } else if which == view.mode.get() {
+        } else if which == view.mode().get() {
             (0., 1.)
         } else {
             (0., 0.)
@@ -996,15 +964,10 @@ fn mode_layer(view: View, which: usize, switched: Signal<(f32, usize, usize)>, b
         .into_node()
 }
 
-/// The charts: search, sort, filters, and the grid or rows.
-/// The heights of the charts panel's toolbar (padding 11 and 7 around the
-/// 34 px search) and of its filters (padding 3 and 4 around 31 px chips).
-const TOOLBAR_H: f32 = 52.;
-const FILTERS_H: f32 = 38.;
+/// The charts: the quick filters, and the grid or rows.
 
 fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -> Node {
     let fit = Fit::now();
-    let viewport = mue_macroquad::app::viewport::use_viewport();
     let charts = collection.map(|c| c.ready().map(|c| c.charts.clone()));
     let owned = computed(move |_| match collection.get_clone() {
         Load::Ready(c) => edit::owns(&c.info),
@@ -1020,10 +983,11 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
         view.limit.set(BATCH);
         animate_for(0.7 + 0.04 * 12.);
     });
-    let switched = signal((-10_f32, view.mode.get_untracked(), view.mode.get_untracked()));
+    let mode = view.mode();
+    let switched = signal((-10_f32, mode.get_untracked(), mode.get_untracked()));
     {
-        let previous = Rc::new(std::cell::Cell::new(view.mode.get_untracked()));
-        watch(*view.mode, move |mode| {
+        let previous = Rc::new(std::cell::Cell::new(mode.get_untracked()));
+        watch(*mode, move |mode| {
             let to = mode.get();
             let from = previous.replace(to);
             if from != to {
@@ -1042,128 +1006,58 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
             view.limit.update(|l| *l += BATCH);
         }
     };
-    let show = Show::new();
-    let grid = move || {
-        fade_scroll()
-            .style(style! { position: absolute; inset: 0px; })
-            .on_reach_end(500., more)
-            .children(
-                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(Size::Px(4.),)}; }).children(map_keyed(
-                    shown.map(|s| Rc::<[(usize, Item)]>::from(s)),
-                    |(index, item)| (*index, item.chart.id),
-                    move |(index, item)| grid_cell(view, show, item.clone(), *index),
-                )),
-            )
-            .into_node()
-    };
-    let rows = move || {
-        fade_scroll()
-            .style(style! { position: absolute; inset: 0px; })
-            .on_reach_end(500., more)
-            .children(
-                flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(6.),)}; gap: {Size::Px(2.)}; }).children(map_keyed(
-                    shown.map(|s| Rc::<[(usize, Item)]>::from(s)),
-                    |(index, item)| (*index, item.chart.id),
-                    move |(index, item)| row(view, item.clone(), *index),
-                )),
-            )
-            .into_node()
+    // Each view (grid, rows) keeps its own layout while the other shows,
+    // and knows where its cards are.
+    let layer = move |layout: usize| {
+        let show = view.browse.show.with_layout(layout);
+        let cards = Cards::default();
+        let open: Opener = {
+            let cards = cards.clone();
+            Rc::new(move |chart, from| {
+                let charts: Rc<[Rc<Chart>]> = list.get_clone_untracked().map_or_else(|| Rc::from([]), |l| l.iter().map(|i| i.chart.clone()).collect());
+                super::song::open_in(chart, from, cards.playlist(charts));
+            })
+        };
+        move || {
+            let (cards, open) = (cards.clone(), open.clone());
+            fade_scroll()
+                .style(style! { position: absolute; inset: 0px; })
+                .on_reach_end(500., more)
+                .children(
+                    flexbox()
+                        .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(Size::Px(4.),)}; })
+                        .children(map_keyed(shown.map(|s| Rc::<[(usize, Item)]>::from(s)), |(index, item)| (*index, item.chart.id), move |(index, item)| {
+                            let cell = if layout == 1 { row_box() } else { cell_box(view) };
+                            chart_cell(view, cell, show, item.clone(), *index, &cards, open.clone())
+                        })),
+                )
+                .into_node()
+        }
     };
     let loading = collection.map(|c| matches!(c, Load::Loading));
     let is_empty = computed(move |_| list.get_clone().is_some_and(|l| l.is_empty()));
-    let count = computed(move |_| list.get_clone().map(|l| l.len()));
-    // The banner gives the chart count; this one shows only while a search
-    // or filter narrows the list.
-    let narrowed = computed(move |_| {
-        let total = collection.get_clone().ready().map(|c| c.charts.len());
-        count.get().is_some_and(|n| Some(n) != total)
-    });
-    let search = flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(8.), Size::Px(0.))}; })
-        .width(Size::Px(190.))
-        .height(Size::Px(34.))
-        .background(ink(0.07))
+    let count = computed(move |_| list.get_clone().map(|l| l.len() as u64));
+    // The quick filters and the count, as over the library's cards; your
+    // own collection's arrange button beside them.
+    let header = flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
+        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(13.), Size::Px(9.), Size::Px(0.), Size::Px(13.))}; })
+        .height(Size::Px(56.))
         .children((
-            icon("search", 15., ink(0.6)),
-            input()
-                .model(view.query)
-                .placeholder(d("search"))
-                .variant(InputVariant::Unstyled)
-                .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
-                .style(style! { font-size: {FontSize::Px(14.)}; }),
-            when(view.query.map(|q| !q.is_empty()), move || card().on_activate(move || view.query.set(String::new())).children(icon("close", 12., ink(0.7)))),
-        ));
-    let toolbar = flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(11.), Size::Px(11.), Size::Px(7.), Size::Px(11.))}; })
-        .children((
-            quiet(browsing, flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
-                search.into_node(),
-                flexbox().style(style! { flex: 1; }).into_node(),
-                flexbox()
-                    .style(style! { flex-direction: row; })
-                    .gap(Size::Px(4.))
-                    .children(ORDERS.iter().map(|&o| order_pill(view, o)).collect::<Vec<_>>())
-                    .into_node(),
-                mode_switch(view.mode),
-            ))),
+            quiet(browsing, flexbox().style(style! { flex: 1; min-width: 0px; })).children(quick_filters(view.browse, count)),
             presence(owned, move || edit::arrange_toggle(arranging))
                 .animation(PresenceAnimation::fade().scale(0.9))
                 .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2)),
-        ));
-    let filters = quiet(browsing, flexbox())
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(11.), Size::Px(3.), Size::Px(4.), Size::Px(11.))}; })
-        .children((
-            flexbox()
-                .style(style! { flex-direction: row; })
-                .gap(Size::Px(4.))
-                .children(CLASSES.iter().enumerate().map(|(k, class)| chip(*class, view.classes[k], Some(class_color(class)))).collect::<Vec<_>>())
-                .into_node(),
-            chip(d("not-played"), view.not_played, None),
-            flexbox().style(style! { flex: 1; }).into_node(),
-            label(
-                tf("demo", "chart-count", move || {
-                    let mut args = mue_i18n::FluentArgs::new();
-                    args.set("count", count.get().unwrap_or(0) as i64);
-                    args
-                }),
-                16.,
-            )
-            .color(ink(0.55))
-            .opacity(narrowed.map(|on| if on { 1. } else { 0. }))
-            .style(style! { transition: 200ms ease-out; })
-            .into_node(),
         ));
     panel()
         .style(style! { position: absolute; overflow: hidden; })
         .style(style! { left: {fit.map(|f| Size::Px(f.charts_left()))}; right: {Size::Px(34.)}; top: {fit.map(|f| Size::Px(f.panels_top()))}; bottom: {Size::Px(17.)}; })
         .children((
-            // The toolbar over the filters; on a slim banner's window, the
-            // two side by side in one row that scrolls sideways, so the
-            // charts keep the height.
-            scroll_area()
-                .axis(ScrollAxis::Horizontal)
-                .options(ScrollOptions { axis: ScrollAxis::Horizontal, touch: true, scrollbars: false, fade_edges: 28., ..Default::default() })
-                .style(style! { flex-shrink: 0; width: 100%; })
-                // A sideways scroller takes no height from its content.
-                .height(fit.map(|f| Size::Px(if f.slim { TOOLBAR_H } else { TOOLBAR_H + FILTERS_H })))
-                .content_style(style! {
-                    flex-direction: {fit.map(|f| if f.slim { FlexDirection::Row } else { FlexDirection::Column })};
-                    align-items: {fit.map(|f| Some(if f.slim { AlignItems::Center } else { AlignItems::Stretch }))};
-                    // A percentage has nothing to resolve against here: the
-                    // panel's own width.
-                    width: {computed(move |_| {
-                        let f = fit.get();
-                        if f.slim { Size::Auto } else { Size::Px(viewport.get().width - f.charts_left() - 34.) }
-                    })};
-                })
-                .children((toolbar, filters)),
+            header,
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
                 quiet(browsing, flexbox().style(style! { position: absolute; inset: 0px; })).opacity(browsing.map(|on| if on { 1. } else { 0. })).children((
-                    mode_layer(view, 0, switched, grid),
-                    mode_layer(view, 1, switched, rows),
+                    mode_layer(view, 0, switched, layer(0)),
+                    mode_layer(view, 1, switched, layer(1)),
                 )),
                 presence(arranging, move || edit::arrange_list(id))
                     .animation(PresenceAnimation::fade().slide(0., 12.))
@@ -1183,7 +1077,7 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
                             notice("search", t("common", "list-empty")),
                             super::text_button(d("clear-filters"), 22., true)
                                 .style(style! { padding: {(Size::Px(17.), Size::Px(7.))}; })
-                                .on_activate(move || view.clear()),
+                                .on_activate(move || view.browse.clear()),
                         ))
                 })
                 .animation(PresenceAnimation::fade())
@@ -1240,6 +1134,7 @@ fn body(id: i32) -> Node {
             block(Page::Collection, 0, flexbox().style(style! { position: absolute; inset: 0px; pointer-events: box-none; }).children(header)),
             block(Page::Collection, 1, summary_panel(collection, id)),
             block(Page::Collection, 2, charts_panel(id, collection, view)),
+            block(Page::Collection, 3, tools(view)),
         ))
         .into_node()
 }
