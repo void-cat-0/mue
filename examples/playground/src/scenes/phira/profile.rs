@@ -27,7 +27,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{Size, Styleable, StyleableExt, percent, px},
+    style::{Size, Styleable, StyleableExt, percent, px, values::Display},
 };
 use std::{collections::HashMap, rc::Rc};
 use taffy::{AlignItems, FlexDirection};
@@ -416,14 +416,24 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
 fn play_row(index: usize, play: Play) -> Node {
     // The cover grows into the song screen and gives way to it.
     let handle = NodeHandle::new();
+    let row = NodeHandle::new();
     let chart = play.chart.clone();
     let record = play.record.clone();
     let shown = super::song::card_opacity(chart.id);
+    // Too narrow for every column (a portrait window), the row leaves out
+    // the cover and the accuracy, and the RKS takes the accuracy's place
+    // under the score, so the level never runs into the grade.
+    let compact = Fit::now().map(|f| f.compact_rows());
+    // Shown only in compact rows, or only in full ones.
+    let only = move |in_compact: bool| compact.map(move |c| if c == in_compact { Display::Flex } else { Display::None });
+    let rks: Rc<str> = Rc::from(format!("{:.2}", play.rks));
     card()
+        .node_handle(row)
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
         .style(style! { gap: 9px; padding: 6px 7px; })
         .on_activate(move || {
-            if let Some(rect) = handle.rect() {
+            // From the cover, or from the row when the cover is left out.
+            if let Some(rect) = handle.rect().or_else(|| row.rect()) {
                 super::song::open(play.chart.clone(), rect);
             }
         })
@@ -432,27 +442,32 @@ fn play_row(index: usize, play: Play) -> Node {
             flexbox()
                 .node_handle(handle)
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
+                .style(style! { display: {only(false)}; })
                 .opacity(shown)
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
                 bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; overflow: hidden; }).children((
                     level_pill(&chart, 14., true),
-                    label(data::ago(&record.time), 16.).color(ink(0.5)),
+                    label(data::ago(&record.time), 16.).color(ink(0.5)).style(style! { flex-shrink: 0; }),
                 )),
             )),
             rank_badge(record.grade(), 28.),
             flexbox().style(style! { flex-direction: column; align-items: flex-end; gap: 2px; width: 112px; }).children((
                 digits(Rc::<str>::from(format!("{:07}", record.score)), 22.),
                 flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
-                    label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 16.).color(ink(0.65)),
+                    label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 16.)
+                        .color(ink(0.65))
+                        .style(style! { display: {only(false)}; }),
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; gap: 3px; display: {only(true)}; })
+                        .children((digits(rks.clone(), 17.).color(Brush::Solid(RKS_BLUE)), caption("RKS"))),
                     super::song::clear_chip(&record, 13.),
                 )),
             )),
-            flexbox().style(style! { flex-direction: column; align-items: flex-end; width: 50px; }).children((
-                digits(Rc::<str>::from(format!("{:.2}", play.rks)), 21.).color(Brush::Solid(RKS_BLUE)),
-                caption("RKS"),
-            )),
+            flexbox()
+                .style(style! { flex-direction: column; align-items: flex-end; width: 50px; display: {only(false)}; })
+                .children((digits(rks, 21.).color(Brush::Solid(RKS_BLUE)), caption("RKS"))),
         ))
         .into_node()
 }
@@ -681,13 +696,21 @@ const CHARTS_STACKED_H: f32 = 300.;
 #[derive(Clone, Copy, PartialEq)]
 struct Fit {
     narrow: bool,
+    width: f32,
     height: f32,
 }
 
 impl Fit {
     fn now() -> ReadSignal<Fit> {
         let viewport = mue_macroquad::app::viewport::use_viewport();
-        viewport.map(|v| Fit { narrow: v.width < super::widgets::NARROW, height: v.height })
+        viewport.map(|v| Fit { narrow: v.width < super::widgets::NARROW, width: v.width, height: v.height })
+    }
+
+    /// Whether the plays' panel is too narrow for all of a row's columns.
+    fn compact_rows(self) -> bool {
+        let page = self.width - 68.;
+        let panel = if self.narrow { page } else { page - 504. - 11. };
+        panel < 480.
     }
 
     /// The height of the charts and plays: the rest of the window under the
