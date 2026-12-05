@@ -26,7 +26,7 @@ use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Ve
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{Picker, action, action_when, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
-use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
+use super::{Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
@@ -36,7 +36,7 @@ use mue_macroquad::{
     input::hit_test::PointerEvents,
     node::NodeHandle,
     paint::{color::Color, shader::Brush},
-    style::{Styleable, StyleableExt, Transform, TransformOp, percent, px, values::Display},
+    style::{Styleable, StyleableExt, Transform, TransformOp, px, values::Display},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -1044,31 +1044,12 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         let rating = if rated.is_empty() { None } else { Some(rated.iter().sum::<f32>() / rated.len() as f32) };
         (plays, rating, slots(&all))
     });
-    let slot_fraction = Anim::new(untracked(|| {
-        let (used, total) = totals.get().2;
-        used as f32 / total.max(1) as f32
-    }));
-    watch(totals, move |totals| {
-        let (_, _, (used, total)) = totals.get();
-        slot_fraction.go(used as f32 / total.max(1) as f32, 0.5);
-    });
     let overview = flexbox()
-        .style(style! { flex-direction: row; align-items: flex-end; flex-shrink: 0; gap: 22px; })
+        .style(style! { flex-direction: row; align-items: flex-start; flex-shrink: 0; gap: 22px; })
         .children((
             stat(d("plays"), totals.map(|t| data::compact(t.0)), 22.),
             stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.1.map_or("–".to_string(), |r| format!("{r:.2}")))), 22.),
-            flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 3px; }).children((
-                stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.2.0, t.2.1))), 22.),
-                flexbox()
-                    .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; height: 4px; })
-                    .background(ink(0.12))
-                    .children(
-                        flexbox()
-                            .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; border-radius: 999px; })
-                            .width(computed(move |_| percent(slot_fraction.get() * 100.)))
-                            .background(ink(0.85)),
-                    ),
-            )),
+            stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.2.0, t.2.1))), 22.),
         ))
         .into_node();
     let open_upload = move || upload_target.set(Some(upload::Target::New));
