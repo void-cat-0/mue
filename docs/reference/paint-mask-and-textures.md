@@ -292,7 +292,7 @@ not show through each other), and `filter(..)` adds whole-layer effects:
 
 | `Filter` | Effect |
 | --- | --- |
-| `Blur(px)` | Gaussian-like blur; large radii run at half or quarter resolution |
+| `Blur(px)` | Gaussian-like blur; larger radii run at lower resolution (the radius spans at most 6 device pixels of it) |
 | `Grayscale(amount)` | 0 keeps colors, 1 is fully gray |
 | `Brightness(factor)` | Multiplies color |
 | `Custom(Rc<UiMaterial>)` | Composite with your fragment shader, which samples `Texture` at `v_uv` and receives `u_opacity` |

@@ -436,13 +436,14 @@ fn capture(bounds: Rect, draw: impl FnOnce()) -> Layer {
 fn blur(source: &Layer, radius: f32, region: Option<Rect>) -> Layer {
     let dpi = screen_dpi_scale();
     let radius_px = radius.max(0.) * dpi;
-    let scale = if radius_px > 32. {
-        0.25
-    } else if radius_px > 8. {
-        0.5
-    } else {
-        1.
-    };
+    // Halve the resolution until the radius spans at most 6 pixels of it:
+    // four taps a side then sit at most 1.5 pixels apart, which bilinear
+    // sampling still smooths. Wider gaps show the taps as a grid of copies
+    // (a radius animating through the middle values did).
+    let mut scale = 1.;
+    while radius_px * scale > 6. && scale > 0.0625 {
+        scale *= 0.5;
+    }
     let reach = radius.max(0.) + 1.;
     let bounds = region
         .and_then(|region| {
