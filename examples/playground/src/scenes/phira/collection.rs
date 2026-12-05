@@ -482,9 +482,25 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
             .children(meta)
             .into_node(),
     );
-    // Play and Shuffle grow the song screen out of their own button.
+    // Play and Shuffle grow the song screen out of their own button, which
+    // then gives way to it: hidden once the screen has faded in over it,
+    // and easing back once the screen has shrunk away, so the screen's
+    // square corners never show over the round button.
     let play_handle = NodeHandle::new();
     let shuffle_handle = NodeHandle::new();
+    // Which button opened the screen (Shuffle or not), and when.
+    let launch: Signal<Option<(bool, f32)>> = signal(None);
+    watch(*shell().song, move |song| {
+        if song.get().is_none() {
+            launch.set(None);
+        }
+    });
+    let given_way = move |shuffle: bool| {
+        computed(move |_| match launch.get() {
+            Some((which, opened)) if which == shuffle && progress(opened, SONG_TRANSIT) >= 0.3 => 0.,
+            _ => 1.,
+        })
+    };
     // The song screen then swipes through the collection, in its order or
     // shuffled.
     let play = move |shuffle: bool, handle: NodeHandle| {
@@ -503,6 +519,9 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
         if let Some(rect) = handle.rect() {
             let charts: Rc<[Rc<data::Chart>]> = charts.into();
             super::song::open_in(charts[0].clone(), rect, super::song::Playlist { charts, locate: Rc::new(|_| None) });
+            if !untracked(super::song::closed) {
+                launch.set(Some((shuffle, now())));
+            }
         }
     };
     let can_play = list.map(|l| l.is_some_and(|l| l.iter().any(|item| !item.hidden)));
@@ -510,12 +529,13 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     // named, side by side, the main action filled.
     let action = |handle: NodeHandle, name: &'static str, text: Prop<Rc<str>>, filled: bool| {
         let fg = if filled { super::chosen_text() } else { paper(1.) };
+        let shown = given_way(!filled);
         card()
             .node_handle(handle)
-            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; transition: 160ms ease-out; })
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; transition: 240ms ease-out; })
             .style(style! { gap: 7px; padding: 0px 17px; height: 42px; })
             .background(if filled { paper(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.14)) })
-            .opacity(can_play.map(|on| if on { 1. } else { 0.4 }))
+            .opacity(computed(move |_| shown.get() * if can_play.get() { 1. } else { 0.4 }))
             .ripple_color(Brush::Solid(if filled { Color::new(0.2, 0.2, 0.2, 1.) } else { Color::new(1., 1., 1., 0.3) }))
             .children((icon(name, 17., fg.clone()), bold(text, 22.).color(fg)))
     };
@@ -587,6 +607,10 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
         ))
         .into_node()
 }
+
+/// How long the song screen takes to grow or shrink (`song.rs` keeps it
+/// private).
+const SONG_TRANSIT: f32 = 0.4;
 
 /// The banner's height, and how far the cover's stack shows above it.
 const BANNER_H: f32 = 168.;
