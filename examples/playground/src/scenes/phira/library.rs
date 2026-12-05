@@ -14,7 +14,7 @@
 use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge};
+use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -87,8 +87,11 @@ pub(super) struct Show {
     rating: Signal<bool>,
     charter: Signal<bool>,
     best: Signal<bool>,
+    /// Which filter chips show over the cards: levels, progress, and the
+    /// browser's own (Favorites in the library).
     quick_levels: Signal<bool>,
     quick_progress: Signal<bool>,
+    quick_more: Signal<bool>,
 }
 
 impl Show {
@@ -104,6 +107,7 @@ impl Show {
             best: signal(false),
             quick_levels: signal(true),
             quick_progress: signal(true),
+            quick_more: signal(true),
         }
     }
 
@@ -134,14 +138,28 @@ pub(super) struct Browse {
 
 impl Browse {
     pub(super) fn new() -> Self {
-        Self {
+        let browse = Self {
             query: signal(String::new()),
             classes: std::array::from_fn(|_| signal(false)),
             not_played: signal(false),
             not_fc: signal(false),
             panel_open: signal(false),
             show: Show::new(),
-        }
+        };
+        // Chips put away take their filters with them: nothing filters
+        // the list unseen.
+        watch(*browse.show.quick_levels, move |on| {
+            if !on.get() {
+                browse.classes.iter().for_each(|class| class.set(false));
+            }
+        });
+        watch(*browse.show.quick_progress, move |on| {
+            if !on.get() {
+                browse.not_played.set(false);
+                browse.not_fc.set(false);
+            }
+        });
+        browse
     }
 
     /// How many filters are on (besides the search). Tracked.
@@ -487,10 +505,11 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
     let id = chart.id;
     let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
     // A picked card shrinks the slightest bit, its corners rounding off
-    // with its edge (see pick_mark).
+    // with its edge (see pick_mark); a picked row keeps its size.
     let shrink = super::Anim::new(0.);
     watch(picked, move |p| shrink.go(if p.get() { 1. } else { 0. }, 0.22));
-    let f = computed(move |_| shrink.get());
+    let rows = library.browse.show.layout.map(|layout| layout == 1);
+    let f = computed(move |_| if rows.get() { 0. } else { shrink.get() });
     // A lifted card follows the pointer, over the others.
     let cell = NodeHandle::new();
     CELLS.with_borrow_mut(|cells| {
@@ -567,7 +586,8 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
     let round = super::Anim::new(0.);
     watch(picked, move |p| round.go(if p.get() { 1. } else { 0. }, 0.22));
     let rows = show.layout.map(|layout| layout == 1);
-    let radius = computed(move |_| px(if rows.get() { 7. } else { 4. } + 6. * round.get()));
+    // A row keeps its corners.
+    let radius = computed(move |_| px(if rows.get() { 7. } else { 4. + 6. * round.get() }));
     let face_chart = chart.clone();
     card()
             .node_handle(handle)
@@ -647,7 +667,7 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
                     .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                     .opacity(computed(move |_| 1. - round.get()))
                     .children(clear_strip(id, 4.)),
-                pick_mark(picking, picked, radius),
+                pick_mark(picking, picked, radius, rows.map(|rows| if rows { 2. } else { 3.5 })),
             ))
         .into_node()
 }
@@ -841,9 +861,9 @@ fn cell_size(show: Show) -> (ReadSignal<Size>, ReadSignal<Size>) {
 
 /// While picking: every card dims a little and shows a thin ring; a
 /// picked card lights up again, its white edge thickens as its corners
-/// round off (with the card's own, `radius`), and the ring fills with a
-/// check. All of it eases.
-fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>, radius: ReadSignal<Size>) -> Node {
+/// round off (with the card's own, `radius`) to `edge` px, and the ring
+/// fills with a check. All of it eases.
+fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>, radius: ReadSignal<Size>, edge: ReadSignal<f32>) -> Node {
     let on = super::Anim::new(0.);
     let full = super::Anim::new(0.);
     watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.22));
@@ -853,7 +873,7 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>, radius: ReadSi
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
         .style(style! { border-radius: {radius}; })
-        .outline(fill.map(|f| px(3.5 * f)), paper(0.95), px(-1.))
+        .outline(computed(move |_| px(edge.get() * fill.get())), paper(0.95), px(-1.))
         .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
         .opacity(shown)
         .children(
@@ -1341,7 +1361,7 @@ fn filter_panel(library: Library) -> Node {
                 .collect(),
         )
     });
-    filter_sections(library.browse, orders, vec![favorites_chip(library)], move || library.clear_filters())
+    filter_sections(library.browse, orders, Some(t("common", "favorites")), move || library.clear_filters())
 }
 
 fn toolbar(library: Library) -> Node {
@@ -1479,23 +1499,29 @@ pub(super) fn order_pills(pills: Vec<Node>) -> Node {
     flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(pills).into_node()
 }
 
-/// The filter panel's sections: `orders`, the levels, the progress
-/// filters (and `more`), how the cards show, and Clear filters (`clear`).
-pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: Vec<Node>, clear: impl Fn() + 'static) -> Node {
-    let levels = CLASSES
-        .iter()
-        .enumerate()
-        .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
-        .collect::<Vec<_>>();
+/// A row with a label and a switch.
+fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; height: 34px; })
+        .children((label(text, 19.).style(style! { flex: 1; }), switch(on)))
+        .into_node()
+}
+
+/// The filter panel's sections: `orders`; which filter chips show over
+/// the cards (levels, progress, and `more`, the browser's own); what the
+/// cards show; and Clear filters (`clear`). The filters themselves are the
+/// chips over the cards, not repeated here.
+pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: Option<Prop<Rc<str>>>, clear: impl Fn() + 'static) -> Node {
     let show = browse.show;
-    let mut progress = vec![chip(d("not-played"), browse.not_played, None), chip(d("no-fc"), browse.not_fc, None)];
-    progress.extend(more);
+    let mut switches = vec![toggle_row(d("quick-levels"), show.quick_levels), toggle_row(d("quick-progress"), show.quick_progress)];
+    if let Some(text) = more {
+        switches.push(toggle_row(text, show.quick_more));
+    }
     flexbox()
         .style(style! { flex-direction: column; padding: 13px 15px; gap: 12px; })
         .children((
             section(d("sort"), orders),
-            section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(levels)),
-            section(d("progress"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(progress)),
+            section(d("filters"), flexbox().style(style! { flex-direction: column; }).children(switches)),
             section(
                 d("display"),
                 flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }).children((
@@ -1504,8 +1530,6 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: V
                     chip(t("song", "info-rating"), show.rating, None),
                     chip(t("song", "info-charter"), show.charter, None),
                     chip(d("show-best"), show.best, None),
-                    chip(d("quick-levels"), show.quick_levels, None),
-                    chip(d("quick-progress"), show.quick_progress, None),
                 )),
             ),
             flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(
@@ -1517,9 +1541,9 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: V
         .into_node()
 }
 
-/// The quick filters over the cards, as the display options turn them on
-/// (`more` after the progress ones), sliding sideways when they do not
-/// fit; the grid or rows switch at the end.
+/// The filter chips over the cards, as the filter panel's switches show
+/// them (`more`, the browser's own, last), sliding sideways when they do
+/// not fit; the grid or rows switch at the end.
 pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
     let show = browse.show;
     let levels = CLASSES
@@ -1527,8 +1551,7 @@ pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
         .enumerate()
         .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
         .collect::<Vec<_>>();
-    let mut progress = vec![chip(d("not-played"), browse.not_played, None), chip(d("no-fc"), browse.not_fc, None)];
-    progress.extend(more);
+    let progress = vec![chip(d("not-played"), browse.not_played, None), chip(d("no-fc"), browse.not_fc, None)];
     flexbox()
         .style(style! { flex-direction: row; align-items: center; width: 100%; gap: 7px; })
         .children((
@@ -1537,7 +1560,8 @@ pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
                 .style(style! { flex: 1; min-width: 0px; height: 31px; })
                 .children(flexbox().style(style! { flex-direction: row; align-items: center; height: 31px; }).children((
                     reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: 7px; gap: 4px; }).children(levels).into_node()),
-                    reveal_x(*show.quick_progress, 31., flexbox().style(style! { flex-direction: row; gap: 4px; }).children(progress).into_node()),
+                    reveal_x(*show.quick_progress, 31., flexbox().style(style! { flex-direction: row; padding-right: 4px; gap: 4px; }).children(progress).into_node()),
+                    reveal_x(*show.quick_more, 31., flexbox().style(style! { flex-direction: row; gap: 4px; }).children(more).into_node()),
                 ))),
             super::widgets::mode_switch(show.layout),
         ))
@@ -1565,6 +1589,11 @@ pub fn view() -> Node {
         drag: signal(None),
     };
     let selected = library.tab;
+    watch(*library.browse.show.quick_more, move |on| {
+        if !on.get() {
+            library.favorites_only.set(false);
+        }
+    });
     watch(*selected, move |selected| library.restart(selected.get()));
     let s = super::shell();
     watch(*s.stack, move |stack| {

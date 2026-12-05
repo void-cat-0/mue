@@ -826,7 +826,7 @@ fn filter_panel(view: View) -> Node {
             })
             .collect(),
     );
-    filter_sections(view.browse, orders, Vec::new(), move || view.browse.clear())
+    filter_sections(view.browse, orders, None, move || view.browse.clear())
 }
 
 /// The search and the filter button at the top right, as the library's.
