@@ -3,10 +3,11 @@
 //! glance (layout, proportions, colors, fonts, icons, and motion) with a few
 //! additions where a component makes the screen better.
 //!
-//! Layout follows Phira's units: one unit is half the window width (50 vw),
-//! so everything scales with the width and a taller window only gains room.
-//! Text sizes use Phira's `size` scale, where a size of 1 is a line 0.08
-//! units tall.
+//! Layout is in logical pixels, sized as Phira lays out a 1120 px wide
+//! window (one of its units is 560 px there), so a phone shows text at
+//! least as large as Phira does; pages reflow for narrow and short windows
+//! instead of scaling. Text is sized by its line, as Phira's `size` is: a
+//! size of 1 is a 44.8 px line.
 //!
 //! Motion follows Phira's timing: pages fade and rise 0.2 units over 0.7 s
 //! (cubic out) while the page below sinks 0.12, each block 40 ms after the
@@ -1259,4 +1260,3 @@ pub fn tr(ns: &'static str, key: &'static str) -> Prop<Rc<str>> {
 pub fn calibrate() {
     request(|ctx| push(ctx, super::calibration::CalibrationScene::new()));
 }
-
