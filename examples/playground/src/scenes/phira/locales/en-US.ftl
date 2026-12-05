@@ -11,6 +11,7 @@ display = Display
 not-played = Not played
 no-fc = No FC yet
 order-best = My best score
+order-mine = My order
 show-state = State
 show-best = My best
 quick-levels = Level chips

@@ -11,6 +11,7 @@ display = 显示
 not-played = 未游玩
 no-fc = 未 FC
 order-best = 我的最佳成绩
+order-mine = 我的顺序
 show-state = 状态
 show-best = 我的成绩
 quick-levels = 难度筛选

@@ -109,9 +109,13 @@ struct Library {
     /// pauses).
     searched: Signal<String>,
     typed_at: Signal<f32>,
-    order: [Signal<Order>; 2],
+    /// Each side's order (local, online); none is your own order on Local
+    /// and the server's on the online tabs.
+    order: [Signal<Option<Order>>; 2],
     /// Whether each side's order runs the other way.
     reversed: [Signal<bool>; 2],
+    /// Your own order of the local charts, by id (kept for the session).
+    arranged: Signal<Vec<i32>>,
     /// Bumped by Try again.
     retry: Signal<u32>,
     panel_open: Signal<bool>,
@@ -139,7 +143,27 @@ impl Library {
 
     /// Whether `side`'s list runs high to low (Z to A for names). Tracked.
     fn descending(self, side: usize) -> bool {
-        self.order[side].get().falls() != self.reversed[side].get()
+        self.order[side].get().is_some_and(|order| order.falls() != self.reversed[side].get())
+    }
+
+    /// Choose `order` on `side`: a new one runs its usual way; choosing the
+    /// current one again reverses it, and a third time turns it off.
+    fn choose(self, side: usize, order: Option<Order>) {
+        let reversed = self.reversed[side];
+        if order.is_some() && self.order[side].get_untracked() == order {
+            if reversed.get_untracked() {
+                self.order[side].set(None);
+                reversed.set(false);
+            } else {
+                reversed.set(true);
+            }
+        } else {
+            self.order[side].set(order);
+            reversed.set(false);
+        }
+        for page in self.pages {
+            page.set(0);
+        }
     }
 
     fn restart(self, tab: usize) {
@@ -210,7 +234,12 @@ fn local_list(library: Library) -> ReadSignal<Rc<[Rc<Chart>]>> {
             })
             .cloned()
             .collect();
-        let order = library.order[0].get();
+        let Some(order) = library.order[0].get() else {
+            // Your own order; charts not yet placed keep theirs, after.
+            let arranged = library.arranged.get_clone();
+            list.sort_by_key(|chart| arranged.iter().position(|id| *id == chart.id).unwrap_or(usize::MAX));
+            return list.into();
+        };
         let key = |chart: &Chart| -> f32 {
             match order {
                 Order::Difficulty => chart.difficulty,
@@ -250,8 +279,12 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
         let path = if tab == 4 {
             "/chart/popular?".to_string()
         } else {
-            let order = library.order[1].get().api();
-            let order = if library.descending(1) { format!("-{order}") } else { order.to_string() };
+            // No order: the server's own.
+            let order = match library.order[1].get() {
+                Some(order) if library.descending(1) => format!("order=-{}&", order.api()),
+                Some(order) => format!("order={}&", order.api()),
+                None => String::new(),
+            };
             let search: String = library
                 .searched
                 .get_clone()
@@ -261,7 +294,7 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
                     _ => format!("%{b:02X}"),
                 })
                 .collect();
-            format!("/chart?type={}&order={order}&search={search}&division=regular&", tab - 1)
+            format!("/chart?type={}&{order}search={search}&division=regular&", tab - 1)
         };
         Some((path, retry))
     });
@@ -1008,36 +1041,32 @@ fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
 /// Sort, filters, and display, in one panel under the filter button.
 fn filter_panel(library: Library) -> Node {
     let side = library.tab.map(move |tab| library.side(tab));
+    // Your own order comes first on Local; on any side, the chosen order
+    // turns off on its third tap.
     let orders = keyed(side, move |&side| {
+        let mut pills: Vec<(Prop<Rc<str>>, Option<Order>)> = Vec::new();
+        if side == 0 {
+            pills.push((d("order-mine"), None));
+        }
         let orders = if side == 0 { LOCAL_ORDERS } else { ONLINE_ORDERS };
+        pills.extend(orders.iter().map(|&order| (order.text(), Some(order))));
         flexbox()
             .style(style! { flex-direction: row; flex-wrap: wrap; })
             .gap(Size::Px(4.))
             .children(
-                orders
-                    .iter()
-                    .map(|&order| {
+                pills
+                    .into_iter()
+                    .map(|(text, order)| {
                         let current = library.order[side].map(move |o| o == order);
-                        let reversed = library.reversed[side];
                         card()
                             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
                             .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
                             .height(Size::Px(31.))
                             .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
-                            .on_activate(move || {
-                                if library.order[side].get_untracked() == order {
-                                    reversed.toggle();
-                                } else {
-                                    library.order[side].set(order);
-                                    reversed.set(false);
-                                }
-                                for page in library.pages {
-                                    page.set(0);
-                                }
-                            })
+                            .on_activate(move || library.choose(side, order))
                             .children((
-                                label(order.text(), 19.).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
-                                keyed(computed(move |_| current.get().then(|| library.descending(side))), |state| match state {
+                                label(text, 19.).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
+                                keyed(computed(move |_| (current.get() && order.is_some()).then(|| library.descending(side))), |state| match state {
                                     Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 13., super::on_accent()),
                                     None => flexbox().into_node(),
                                 }),
@@ -1148,8 +1177,9 @@ pub fn view() -> Node {
         query: signal(String::new()),
         searched: signal(String::new()),
         typed_at: signal(0.),
-        order: [signal(Order::Name), signal(Order::Updated)],
+        order: [signal(None), signal(Some(Order::Updated))],
         reversed: [signal(false), signal(false)],
+        arranged: signal(local_charts().iter().map(|c| c.id).collect()),
         retry: signal(0),
         panel_open: signal(false),
         favorites_only: signal(false),
