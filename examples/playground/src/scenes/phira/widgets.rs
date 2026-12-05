@@ -1290,6 +1290,25 @@ impl Picker {
         Self { chosen: signal(first), open: signal(false), seen: signal(true) }
     }
 
+    /// A row of the list that picks `id`: tinted while chosen, with a slim
+    /// bar at its left edge as the tab column marks its tab.
+    pub fn row(self, id: i32, children: impl IntoChildren) -> RippleSurface {
+        let on = self.chosen.map(move |c| c == Some(id));
+        card()
+            .style(style! { position: relative; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
+            .background(on.map(|on| if on { ink(0.1) } else { ink(0.) }))
+            .on_activate(move || self.pick(Some(id)))
+            .children((
+                flexbox()
+                    .style(style! { position: absolute; left: 0px; border-radius: 999px; transition: 160ms ease-out; })
+                    .style(style! { top: {Size::Px(17.)}; bottom: {Size::Px(17.)}; })
+                    .width(Size::Px(3.))
+                    .background(ink(0.9))
+                    .opacity(on.map(|on| if on { 1. } else { 0. })),
+                children,
+            ))
+    }
+
     /// The page: `build(chosen)`, crossfading as the choice changes, or
     /// switching at once while the page is off screen.
     pub fn page(self, build: impl Fn(&Option<i32>) -> Node + 'static) -> Node {

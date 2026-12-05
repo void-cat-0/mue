@@ -279,35 +279,24 @@ fn messages_count(n: usize) -> Prop<Rc<str>> {
 
 fn ticket_card(ticket: &Ticket, pick: Picker) -> Node {
     let id = ticket.id;
-    let on = pick.chosen.map(move |c| c == Some(id));
     let when: Rc<str> = data::ago(ticket.records.last().map_or(&ticket.created, |r| &r.time));
     let count = messages_count(ticket.records.len());
     let tail = computed(move |_| Rc::<str>::from(format!("{when} · {}", count.get_clone())));
-    card()
-        .style(style! { position: relative; flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(10.))}; })
-        .background(on.map(|on| if on { ink(0.09) } else { ink(0.) }))
-        .on_activate(move || pick.pick(Some(id)))
-        .children((
-            // The chosen ticket's slim bar, as the tab column marks its tab.
-            flexbox()
-                .style(style! { position: absolute; left: 0px; border-radius: 999px; transition: 160ms ease-out; })
-                .style(style! { top: {Size::Px(17.)}; bottom: {Size::Px(17.)}; })
-                .width(Size::Px(3.))
-                .background(ink(0.9))
-                .opacity(on.map(|on| if on { 1. } else { 0. })),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
-                digits(Rc::<str>::from(format!("#{id}")), 19.).color(ink(0.5)),
-                bold(ticket.title.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
-            )),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
-                kind_badge(ticket.kind),
-                status_badge(ticket.status),
-                flexbox().style(style! { flex: 1; }),
-                label(tail, 16.).color(ink(0.5)),
-            )),
-        ))
-        .into_node()
+    pick.row(id, (
+        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+            digits(Rc::<str>::from(format!("#{id}")), 19.).color(ink(0.5)),
+            bold(ticket.title.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+        )),
+        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
+            kind_badge(ticket.kind),
+            status_badge(ticket.status),
+            flexbox().style(style! { flex: 1; }),
+            label(tail, 16.).color(ink(0.5)),
+        )),
+    ))
+    .style(style! { flex-direction: column; width: 100%; })
+    .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(10.))}; })
+    .into_node()
 }
 
 /// A caption beside its values, in a column of facts; the values wrap.

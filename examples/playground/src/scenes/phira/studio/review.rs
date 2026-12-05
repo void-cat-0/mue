@@ -275,7 +275,6 @@ fn level_icon(level: Level, side: f32) -> Node {
 
 fn row(item: Item, pick: Picker) -> Node {
     let id = item.chart.id;
-    let on = pick.chosen.map(move |c| c == Some(id));
     let chart = item.chart.clone();
     let problems = item.problems();
     let warnings = item.findings.iter().filter(|f| f.level == Level::Warning).count();
@@ -291,37 +290,34 @@ fn row(item: Item, pick: Picker) -> Node {
         level_icon(Level::Ok, 12.)
     };
     let voted = item.mine.map(|m| m.is_some());
-    card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
-        .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
-        .on_activate(move || pick.pick(Some(id)))
-        .children((
-            flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                .width(Size::Px(73.))
-                .height(Size::Px(41.))
-                .children(cover(&chart, false)),
-            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
-                bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
-                    item.kind.pill(),
-                    label(item.uploader.clone(), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; flex-shrink: 1; min-width: 0px; }),
-                    presence(voted, || pill(d("voted"), Palette::Gray)).animation(PresenceAnimation::fade()),
+    pick.row(id, (
+        flexbox()
+            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
+            .width(Size::Px(73.))
+            .height(Size::Px(41.))
+            .children(cover(&chart, false)),
+        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+            bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+                item.kind.pill(),
+                label(item.uploader.clone(), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; flex-shrink: 1; min-width: 0px; }),
+                presence(voted, || pill(d("voted"), Palette::Gray)).animation(PresenceAnimation::fade()),
+            )),
+        )),
+        flexbox().style(style! { flex-direction: column; align-items: flex-end; flex-shrink: 0; }).gap(Size::Px(4.)).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+                flag,
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
+                    icon("clock", 11., ink(0.5)),
+                    label(waited(item.waited), 16.).color(ink(0.6)),
                 )),
             )),
-            flexbox().style(style! { flex-direction: column; align-items: flex-end; flex-shrink: 0; }).gap(Size::Px(4.)).children((
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
-                    flag,
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
-                        icon("clock", 11., ink(0.5)),
-                        label(waited(item.waited), 16.).color(ink(0.6)),
-                    )),
-                )),
-                vote_dots(&item),
-            )),
-        ))
-        .into_node()
+            vote_dots(&item),
+        )),
+    ))
+    .style(style! { flex-direction: row; align-items: center; })
+    .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
+    .into_node()
 }
 
 /// "3d", or "today".

@@ -702,41 +702,37 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
 
 fn row(entry: Entry, pick: Picker) -> Node {
     let id = entry.id();
-    let on = pick.chosen.map(move |c| c == Some(id));
     let chart = entry.seed.chart.clone();
     let state = entry.review;
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
-    card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
-        .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
-        .on_activate(move || pick.pick(Some(id)))
-        .children((
-            flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                .width(Size::Px(73.))
-                .height(Size::Px(41.))
-                .children(cover(&chart, false)),
-            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
-                bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
-                    keyed(state, |state| {
-                        let (text, palette) = review_state(state);
-                        pill(text, palette)
-                    }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
-                        icon("play", 11., ink(0.5)),
-                        label(data::compact(entry.seed.plays), 16.).color(ink(0.55)),
-                    )),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
-                        icon("star", 11., ink(0.5)),
-                        label(rating, 16.).color(ink(0.55)),
-                    )),
+    pick.row(id, (
+        flexbox()
+            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
+            .width(Size::Px(73.))
+            .height(Size::Px(41.))
+            .children(cover(&chart, false)),
+        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+            bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                keyed(state, |state| {
+                    let (text, palette) = review_state(state);
+                    pill(text, palette)
+                }),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
+                    icon("play", 11., ink(0.5)),
+                    label(data::compact(entry.seed.plays), 16.).color(ink(0.55)),
+                )),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
+                    icon("star", 11., ink(0.5)),
+                    label(rating, 16.).color(ink(0.55)),
                 )),
             )),
-            mini_ladder(&entry),
-        ))
-        .into_node()
+        )),
+        mini_ladder(&entry),
+    ))
+    .style(style! { flex-direction: row; align-items: center; })
+    .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
+    .into_node()
 }
 
 /// The history of a chart: versions and review votes, newest first.
