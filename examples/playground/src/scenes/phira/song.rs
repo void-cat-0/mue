@@ -989,7 +989,8 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let play_chart = chart.clone();
     let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
     // Unrated, the pill takes an amber ring and an UNRATED tag that grows
-    // in beside its label.
+    // in beside its label: all the warning there is, so the block keeps
+    // its height and never pushes up under the top bar.
     let tagged = Anim::new(if unranked.get_untracked() { 1. } else { 0. });
     watch(unranked, move |on| tagged.go(if on.get() { 1. } else { 0. }, 0.28));
     let tag_p = computed(move |_| tagged.get());
@@ -1035,18 +1036,6 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         .children((
             my_standing(chart.clone()),
             best_card,
-            presence(unranked, || {
-                flexbox()
-                    .style(style! { flex-direction: row; align-items: center; justify-content: center; margin-bottom: {Size::Px(9.)}; })
-                    .gap(Size::Px(6.))
-                    .children((
-                        glyph(&icons().warn, 17., Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
-                        label(t("song", "warn-unrated"), 16.).color(Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
-                    ))
-            })
-            .collapse(true)
-            .animation(PresenceAnimation::fade())
-            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24)),
             play,
         ))
         .into_node()
@@ -1702,9 +1691,203 @@ fn info_panel(chart: Rc<Chart>) -> Node {
         .into_node()
 }
 
-/// Mods: one card each, with its group's color; an active mod takes that
-/// color's tint and a check. A conflict turns its partner off.
+/// What a mod does, played on a tiny lane: two notes fall to a judgeline
+/// in turn and burst as they are hit, and the mod changes that. Autoplay's
+/// robot hits them; Mirror shows each note's reflection; the Fades hide
+/// the notes near the top or the line; the Instant Deaths fail the screen
+/// red on a Good or a miss; Nightcore falls faster; Rainbow colors them;
+/// No Shader strikes out a lit band. Runs while the Mods panel shows.
+fn mod_preview(k: usize, tint: Color, on: ReadSignal<bool>, time: ReadSignal<f32>, live: ReadSignal<bool>) -> Node {
+    const W: f32 = 52.;
+    const H: f32 = 36.;
+    const LINE: f32 = 25.;
+    const NOTE: f32 = 16.;
+    /// The part of a note's cycle spent falling; the rest is its burst.
+    const FALL: f32 = 0.8;
+    let period = if k == 6 { 0.7 } else { 1.4 };
+    let lanes = if k == 1 { [12., 17.] } else { [18., 34.] };
+    let smooth = |x: f32| {
+        let x = x.clamp(0., 1.);
+        x * x * (3. - 2. * x)
+    };
+    // Cycle position 0..1 of note `n` (the second runs half a cycle behind).
+    let phase = move |n: usize| computed(move |_| if live.get() { (time.get() / period + n as f32 * 0.5).fract() } else { 0.3 + n as f32 * 0.4 });
+    let fails = move |n: usize| n == 1 && (k == 4 || k == 5);
+    let place = |x: f32, y: f32| Transform(vec![TransformOp::Translate(Size::Px(x), Size::Px(y))]);
+    let mut parts: Vec<Node> = Vec::new();
+    // The judgeline.
+    parts.push(
+        flexbox()
+            .style(style! { position: absolute; left: 0px; top: 0px; border-radius: 999px; pointer-events: none; })
+            .width(Size::Px(W - 12.))
+            .height(Size::Px(2.))
+            .transform_list(place(6., LINE - 1.))
+            .background(paper(0.85))
+            .into_node(),
+    );
+    if k == 1 {
+        // The mirror's axis.
+        parts.push(
+            flexbox()
+                .style(style! { position: absolute; left: 0px; top: 0px; pointer-events: none; })
+                .width(Size::Px(1.))
+                .height(Size::Px(H - 8.))
+                .transform_list(place(W / 2., 4.))
+                .background(Brush::Solid(Color { a: 0.5, ..tint }))
+                .into_node(),
+        );
+    }
+    if k == 8 {
+        // A lit band, struck out.
+        parts.push(
+            flexbox()
+                .style(style! { position: absolute; left: 0px; top: 0px; pointer-events: none; })
+                .width(Size::Px(W))
+                .height(Size::Px(14.))
+                .transform_list(place(0., 6.))
+                .background(linear_gradient(
+                    (0., 0.5),
+                    (1., 0.5),
+                    [
+                        ColorStop::new(0., Color { a: 0., ..tint }),
+                        ColorStop::new(0.5, Color { a: 0.55, ..tint }),
+                        ColorStop::new(1., Color { a: 0., ..tint }),
+                    ],
+                ))
+                .into_node(),
+        );
+        parts.push(
+            flexbox()
+                .style(style! { position: absolute; left: 0px; top: 0px; border-radius: 999px; pointer-events: none; })
+                .width(Size::Px(30.))
+                .height(Size::Px(2.))
+                .transform_list(Transform(vec![TransformOp::Translate(Size::Px(11.), Size::Px(12.)), TransformOp::Rotate(-0.5)]))
+                .background(Brush::Solid(tint))
+                .into_node(),
+        );
+    }
+    for n in 0..2 {
+        let f = phase(n);
+        let lane = lanes[n];
+        // Down to the line, or through it on a miss.
+        let y = computed(move |_| {
+            let u = f.get() / FALL;
+            if k == 5 && n == 1 { 2. + (LINE - 2.) * u.min(1.3) } else { 2. + (LINE - 2.) * u.min(1.) }
+        });
+        let falling = computed(move |_| f.get() < FALL || (k == 5 && n == 1 && f.get() < FALL * 1.3));
+        let alpha = computed(move |_| {
+            if !falling.get() {
+                return 0.;
+            }
+            let u = f.get() / FALL;
+            match k {
+                2 => smooth((u - 0.35) / 0.4),
+                3 => 1. - smooth((u - 0.2) / 0.4),
+                _ => 1.,
+            }
+        });
+        let color = computed(move |_| match k {
+            7 => Brush::Solid(super::hsl(time.get() * 180. + n as f32 * 120., 0.9, 0.7, 1.)),
+            _ => paper(0.95),
+        });
+        let mut copies = vec![(lane, 1.)];
+        if k == 1 {
+            copies.push((W - lane, 0.35));
+        }
+        for (x, strength) in copies {
+            parts.push(
+                flexbox()
+                    .style(style! { position: absolute; left: 0px; top: 0px; border-radius: 1px; pointer-events: none; })
+                    .width(Size::Px(NOTE))
+                    .height(Size::Px(3.))
+                    .background(color)
+                    .opacity(alpha.map(move |a| a * strength))
+                    .transform_list(y.map(move |y| place(x - NOTE / 2., y - 1.5)))
+                    .into_node(),
+            );
+        }
+        // The burst: Perfect gold, or a Good's blue where that fails.
+        if !(k == 5 && n == 1) {
+            let burst = computed(move |_| ((f.get() - FALL) / (1. - FALL)).max(0.));
+            let ring = if fails(n) { Color::from_rgba(0x9F, 0xD8, 0xFF, 255) } else { Color::from_rgba(0xFF, 0xE6, 0x9A, 255) };
+            parts.push(
+                flexbox()
+                    .style(style! { position: absolute; left: 0px; top: 0px; pointer-events: none; })
+                    .width(Size::Px(12.))
+                    .height(Size::Px(12.))
+                    .outline(Size::Px(1.5), Brush::Solid(ring), Size::Px(-1.5))
+                    .opacity(burst.map(|b| if b > 0. { 1. - b } else { 0. }))
+                    .transform_list(burst.map(move |b| {
+                        let s = 0.5 + b;
+                        Transform(vec![TransformOp::Translate(Size::Px(lane - 6.), Size::Px(LINE - 6.)), TransformOp::Scale(s, s), TransformOp::Rotate(0.785)])
+                    }))
+                    .into_node(),
+            );
+        }
+    }
+    if k == 0 {
+        // The robot, moving to each note's lane before it lands.
+        let f = phase(0);
+        let x = computed(move |_| {
+            let f = f.get();
+            // Under note 0 from 0.55 of its fall to its hit, then under
+            // note 1 (half a cycle behind) the same way.
+            let toward = |at: f32| smooth((f - at) / 0.25);
+            let to_second = toward(0.85) - toward(0.35);
+            lanes[0] + (lanes[1] - lanes[0]) * to_second.clamp(0., 1.)
+        });
+        parts.push(
+            flexbox()
+                .style(style! { position: absolute; left: 0px; top: 0px; pointer-events: none; })
+                .transform_list(x.map(move |x| place(x - 5., LINE + 1.)))
+                .children(match &icons().mods[0] {
+                    Some(texture) => glyph(texture, 10., Brush::Solid(tint)),
+                    None => flexbox().into_node(),
+                })
+                .into_node(),
+        );
+    }
+    if k == 4 || k == 5 {
+        // The fail: the lane flushes red as the second note goes wrong.
+        let f = phase(1);
+        parts.push(
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .background(Brush::Solid(Color::new(1., 0.25, 0.25, 1.)))
+                .opacity(computed(move |_| {
+                    let at = if k == 5 { FALL * 1.1 } else { FALL };
+                    let x = (f.get() - at) / 0.18;
+                    if (0. ..1.).contains(&x) { 0.45 * (1. - x) } else { 0. }
+                }))
+                .into_node(),
+        );
+    }
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
+        .width(Size::Px(W))
+        .height(Size::Px(H))
+        .background(on.map(move |on| Brush::Solid(Color { a: if on { 0.3 } else { 0.14 }, ..tint })))
+        .children(parts)
+        .into_node()
+}
+
+/// The amber UNRATED tag, as on Play.
+fn unrated_tag(size: f32) -> Node {
+    flexbox()
+        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(size * 0.45), Size::Px(0.))}; })
+        .height(Size::Px(size * 1.5))
+        .background(Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255)))
+        .children(bold("UNRATED", size).color(chosen_text()).line_height(Size::Px(size * 1.5)))
+        .into_node()
+}
+
+/// Mods: one card each, with its group's color and a preview of what it
+/// does; an active mod takes that color's tint and a check. A conflict
+/// turns its partner off. Unrated mods carry Play's UNRATED tag.
 fn mods_panel() -> Node {
+    let time = use_time();
+    let live = computed(move |_| matches!(side().get(), Some((Side::Mods, _, false))) && !hidden());
     let active = mods();
     // The mod a conflict last turned off, and when.
     let bumped = signal((usize::MAX, -10_f32));
@@ -1749,19 +1932,12 @@ fn mods_panel() -> Node {
                     }
                 })
                 .children((
-                    // Phira's icon for the mod (the Instant Deaths have
-                    // none: their initials) on its group's color.
-                    flexbox()
-                        .style(style! { align-items: center; justify-content: center; border-radius: {Size::Px(7.)}; flex-shrink: 0; transition: 160ms ease-out; })
-                        .width(Size::Px(31.))
-                        .height(Size::Px(31.))
-                        .background(on.map(move |on| Brush::Solid(Color { a: if on { 0.35 } else { 0.16 }, ..tint })))
-                        .children(match &icons().mods[k] {
-                            Some(texture) => glyph(texture, 19., Brush::Solid(tint)),
-                            None => bold(if k == 4 { "AP" } else { "FC" }, 16.).color(Brush::Solid(tint)).into_node(),
-                        }),
+                    mod_preview(k, tint, on, time, live),
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).style(style! { gap: {Size::Px(2.)}; }).children((
-                        bold(mod_name(k), 22.),
+                        flexbox().style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; }).gap(Size::Px(7.)).children((
+                            bold(mod_name(k), 22.).into_node(),
+                            if UNRANKED.contains(&k) { unrated_tag(13.) } else { flexbox().into_node() },
+                        )),
                         label(mod_about(k), 16.).text_wrap(true).color(paper(0.6)),
                     )),
                     flexbox()
@@ -1776,9 +1952,6 @@ fn mods_panel() -> Node {
         })
         .collect::<Vec<_>>();
     let any = active.map(|m| m.iter().any(|on| *on));
-    let unranked = active.map(|m| UNRANKED.iter().any(|&k| m[k]));
-    // No gap: the warning below the heading brings its own margin, so it
-    // can collapse to nothing.
     flexbox()
         .style(style! { flex: 1; min-height: 0px; flex-direction: column; })
         .children((
@@ -1796,21 +1969,6 @@ fn mods_panel() -> Node {
                 .transition(mue_macroquad::motion::transition::Transition::ease_out(0.18)),
             ),
             flexbox().style(style! { flex-shrink: 0; }).height(Size::Px(9.)),
-            // Grows open and shut, so the cards below glide instead of
-            // jumping.
-            presence(unranked, || {
-                flexbox()
-                    .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                    .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(10.), Size::Px(7.))}; margin-bottom: {Size::Px(9.)}; })
-                    .background(Brush::Solid(Color::new(1., 0.6, 0.3, 0.14)))
-                    .children((
-                        glyph(&icons().warn, 17., Brush::Solid(Color::from_rgba(0xFF, 0xB0, 0x70, 255))),
-                        label(t("song", "warn-unrated"), 19.).color(Brush::Solid(Color::from_rgba(0xFF, 0xC8, 0xA0, 255))),
-                    ))
-            })
-            .collapse(true)
-            .animation(PresenceAnimation::fade().slide(0., -6.))
-            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24)),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
                 .children(flexbox().style(style! { flex-direction: column; width: 100%; }).style(style! { gap: {Size::Px(7.)}; }).children(cards)),
