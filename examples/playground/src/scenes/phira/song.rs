@@ -182,6 +182,11 @@ pub fn showing() -> bool {
     state().get_clone().is_some() && !hidden()
 }
 
+/// Whether the song screen is closed or closing. Tracked.
+pub fn closed() -> bool {
+    state().get_clone().is_none_or(|open| open.closing)
+}
+
 /// Whether a page pushed over the song screen hides it. Tracked.
 fn hidden() -> bool {
     suspended().get().is_some_and(|at| shell().stack.get_clone().len() > at)

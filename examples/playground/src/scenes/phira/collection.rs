@@ -97,9 +97,6 @@ mue::core::local! {
     static TARGET: Signal<Option<i32>> = Scope::null().run(|| signal(None));
     /// Bumped by Try again.
     static RETRY: Signal<u32> = Scope::null().run(|| signal(0));
-    /// What to bring back once the page is popped (the event page it was
-    /// opened from).
-    static RETURN: RefCell<Option<Box<dyn FnOnce()>>> = RefCell::default();
 }
 
 fn target() -> Signal<Option<i32>> {
@@ -119,7 +116,6 @@ pub fn reset() {
     edit::reset();
     target().set(None);
     liked_map().set(Rc::new(HashMap::new()));
-    RETURN.with_borrow_mut(|r| *r = None);
 }
 
 /// Keep a listed collection, so its page can show it before it loads.
@@ -188,18 +184,6 @@ pub fn open(id: i32) {
     let s = shell();
     if s.stack.get_clone_untracked().last() != Some(&Page::Collection) {
         s.push(Page::Collection);
-    }
-}
-
-/// Show collection `id`'s page, and run `back` once it is popped.
-pub fn open_then(id: i32, back: impl FnOnce() + 'static) {
-    RETURN.with_borrow_mut(|r| *r = Some(Box::new(back)));
-    open(id);
-    // A page still moving in keeps the collection from opening.
-    if shell().stack.get_clone_untracked().last() != Some(&Page::Collection)
-        && let Some(back) = RETURN.with_borrow_mut(Option::take)
-    {
-        back();
     }
 }
 
@@ -879,7 +863,7 @@ fn grid_cell(view: View, show: Show, item: Item, index: usize) -> Node {
     let tile = flexbox()
         .style(style! { position: relative; width: 100%; height: 100%; })
         .opacity(if hidden { 0.55 } else { 1. })
-        .children(chart_tile(item.chart.clone(), show));
+        .children(chart_tile(item.chart.clone(), show, None));
     cell = cell.children((tile.into_node(), if hidden { hidden_mark() } else { flexbox().into_node() }));
     cell.into_node()
 }
@@ -1263,14 +1247,6 @@ fn body(id: i32) -> Node {
 pub fn view() -> Node {
     edit::register_icons();
     let target = target();
-    // Back to what opened the page (an event's page), once it is popped.
-    watch(*shell().stack, move |stack| {
-        if !stack.get_clone().contains(&Page::Collection)
-            && let Some(back) = RETURN.with_borrow_mut(Option::take)
-        {
-            back();
-        }
-    });
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children(keyed(computed(move |_| (target.get(), RETRY.with(|r| r.get()))), |(id, _)| match id {

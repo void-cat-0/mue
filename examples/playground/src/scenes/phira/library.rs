@@ -477,21 +477,26 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
                 let s = 1. - 0.02 * f;
                 Transform(vec![TransformOp::Scale(s, s)])
             }))
-            .children(super::on_art(move || chart_tile_body(chart, library.show, pick, Some(Rc::new(move || playlist(tab, list)))))),
+            .children(super::on_art(move || chart_tile_body(chart, library.show, pick, Some(Rc::new(move |chart, rect| song::open_in(chart, rect, playlist(tab, list))))))),
         motion,
     )
 }
 
+/// What a chart card does when tapped, given its chart and where it is;
+/// without one it grows into the song screen.
+pub(super) type Opener = Rc<dyn Fn(Rc<Chart>, Rect)>;
+
 /// A chart card filling its parent: the cover, the clear strip, state and
 /// level at the top, and the name with its credits at the bottom, showing
-/// what `show` asks for. Tapping it grows it into the song screen.
-pub(super) fn chart_tile(chart: Rc<Chart>, show: Show) -> Node {
-    super::on_art(move || chart_tile_body(chart, show, None, None))
+/// what `show` asks for. Tapping it grows it into the song screen, or
+/// does what `open` says (as paging through a list there).
+pub(super) fn chart_tile(chart: Rc<Chart>, show: Show, open: Option<Opener>) -> Node {
+    super::on_art(move || chart_tile_body(chart, show, None, open))
 }
 
 /// The card; with `pick`, holding it picks local charts and taps then
-/// pick them; with `list`, the song screen it opens pages through it.
-fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, list: Option<Rc<dyn Fn() -> song::Playlist>>) -> Node {
+/// pick them.
+fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Option<Opener>) -> Node {
     let handle = NodeHandle::new();
     let opened = song::card_opacity(chart.id);
     let id = chart.id;
@@ -521,8 +526,8 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, list: Op
                 if let Some(library) = pick.filter(|_| picking.get_untracked()) {
                     library.toggle_pick(id);
                 } else if let Some(rect) = handle.rect() {
-                    match &list {
-                        Some(list) => song::open_in(open_chart.clone(), rect, list()),
+                    match &open {
+                        Some(open) => open(open_chart.clone(), rect),
                         None => song::open(open_chart.clone(), rect),
                     }
                 }
@@ -733,7 +738,7 @@ fn drag_layer(library: Library) -> Node {
             .inset_top(place.map(|(_, y)| Size::Px(y)))
             .transform_list(s.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
             .children((
-                chart_tile(chart, library.show),
+                chart_tile(chart, library.show, None),
                 when(computed(move |_| count > 1), move || {
                     flexbox()
                         .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })

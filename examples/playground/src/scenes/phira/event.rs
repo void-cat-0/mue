@@ -4,8 +4,10 @@
 use super::i18n::t;
 use super::net::{self, Load};
 use super::uml::{self, Doc, Frame, Item, Placed, Var};
+use super::data::Chart;
+use super::library::{Opener, Show, chart_tile};
 use super::widgets::{card, fade_scroll, notice, skeleton_fill};
-use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out};
+use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out, song};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -31,7 +33,7 @@ pub struct Event {
 /// How long the card takes to grow into the page, or the page to shrink
 /// back into it.
 const TRANSIT: f32 = 0.4;
-/// How long the page takes to fade out toward a collection, or back in.
+/// How long the page takes to fade out under the song screen, or back in.
 const FADE: f32 = 0.3;
 
 /// How the open page is moving.
@@ -41,9 +43,9 @@ enum Motion {
     Grow,
     /// Shrinking back into its card; gone after.
     Shrink,
-    /// Fading out under a collection's page, kept as it was.
+    /// Fading out under the song screen, kept as it was.
     Leave,
-    /// Fading back in once that page is popped.
+    /// Fading back in as that screen closes.
     Return,
 }
 
@@ -76,7 +78,7 @@ pub fn open(event: Rc<Event>, from: Rect) {
 }
 
 /// Shrink an open event page back into its card; false when none is open
-/// (or it waits under a collection's page, which Back pops first).
+/// (or it waits under the song screen, which Back closes first).
 pub fn close() -> bool {
     let Some(open) = state().get_clone_untracked() else { return false };
     match open.motion {
@@ -246,20 +248,28 @@ fn page_text(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::nod
     label(content, size).font_size(FontSize::Vw(0.08 * size / 1.362 * 50.)).line_height(pu(0.08 * size))
 }
 
-/// The hook for a collection on an event page: its collection page. The
-/// event's page fades out over it, kept as it was (scrolled where it was),
-/// and fades back in once that page is popped.
-fn open_collection(cid: i32) {
+thread_local! {
+    /// What brings the event page back as the song screen over it closes.
+    static ON_SONG_CLOSED: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A chart of an event's collection: the song screen, paging through the
+/// collection. The event's page fades out under it, kept as it was
+/// (scrolled where it was), and back in as the screen closes.
+fn open_chart(chart: Rc<Chart>, from: Rect, list: song::Playlist) {
     let Some(open) = state().get_clone_untracked().filter(|o| matches!(o.motion, Motion::Grow | Motion::Return)) else { return };
     state().set(Some(Open { start: now(), motion: Motion::Leave, ..open.clone() }));
     animate_for(FADE + 0.1);
-    super::collection::open_then(cid, move || {
-        let Some(left) = state().get_clone_untracked().filter(|o| o.motion == Motion::Leave && o.event.id == open.event.id) else { return };
-        // From as far as it had faded.
-        let gone = progress(left.start, FADE);
-        state().set(Some(Open { start: now() - FADE * (1. - gone), motion: Motion::Return, ..left }));
-        animate_for(FADE + 0.1);
+    ON_SONG_CLOSED.with_borrow_mut(|slot| {
+        *slot = Some(Box::new(move || {
+            let Some(left) = state().get_clone_untracked().filter(|o| o.motion == Motion::Leave && o.event.id == open.event.id) else { return };
+            // From as far as it had faded.
+            let gone = progress(left.start, FADE);
+            state().set(Some(Open { start: now() - FADE * (1. - gone), motion: Motion::Return, ..left }));
+            animate_for(FADE + 0.1);
+        }))
     });
+    song::open_in(chart, from, list);
 }
 
 /// What an event page's button does: `exit`, `join`, or `open:<url>`.
@@ -298,73 +308,14 @@ struct Collection {
 /// The cell padding of Phira's chart grid.
 const CHART_PADDING: f32 = 0.013;
 
-/// One chart of a collection, as Phira's chart grid draws it: its
-/// illustration darkened toward the bottom, its level on a slate tag at the
-/// top right, and its name at the bottom left. Text sizes follow the cell
-/// width, read once.
-fn chart_cell(cid: i32, chart: &super::data::ApiChart, scale: f32) -> Node {
-    let mut level = chart.level.clone();
-    if !level.contains("Lv.") {
-        level = format!("{level} Lv.{}", chart.difficulty as i32);
-    }
-    let texture = net::thumbnail(&chart.illustration);
-    let (level_size, name_size) = (0.52 * scale, 0.6 * scale);
-    card()
-        .style(style! { position: absolute; overflow: hidden; })
-        .inset_left(pu(CHART_PADDING))
-        .inset_right(pu(CHART_PADDING))
-        .inset_top(pu(CHART_PADDING))
-        .inset_bottom(pu(CHART_PADDING))
-        .radius(pu(0.005))
-        .background(dim(1.))
-        .on_activate(move || open_collection(cid))
-        .children((
-            keyed(texture, |texture| match texture {
-                Some(texture) => image(texture.clone())
-                    .object_cover()
-                    .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                    .into_node(),
-                None => flexbox().into_node(),
-            }),
-            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(
-                mue_macroquad::paint::shader::linear_gradient(
-                    (0.5, 0.),
-                    (0.5, 1.),
-                    [
-                        mue_macroquad::paint::shader::ColorStop::new(0., Color::new(0., 0., 0., 0.4)),
-                        mue_macroquad::paint::shader::ColorStop::new(1., Color::new(0., 0., 0., 0.8)),
-                    ],
-                ),
-            ),
-            // The tag reaches from 0.008 above the text's ascent to its
-            // baseline plus 0.008.
-            flexbox()
-                .style(style! { position: absolute; pointer-events: none; overflow: visible; })
-                .inset_right(pu(0.008))
-                .inset_top(pu(0.008))
-                .style(style! { padding: {(pu(0.008),)}; })
-                .height(pu(0.08 * level_size * (1. - uml::DESCENT) + 0.016))
-                .radius(pu(0.01))
-                .background(super::slate(0.7))
-                .children(page_text(Rc::<str>::from(level), level_size).style(style! { text-overflow: ellipsis; min-width: 0px; })),
-            page_text(Rc::<str>::from(chart.name.as_str()), name_size)
-                .style(style! { position: absolute; text-overflow: ellipsis; pointer-events: none; })
-                .inset_left(pu(0.01))
-                .inset_right(pu(0.))
-                .inset_bottom(pu(0.02 - 0.08 * name_size * uml::DESCENT)),
-        ))
-        .into_node()
-}
-
 /// A `col` element: Phira's chart grid of a collection in its rectangle,
 /// `rn` charts a row, rows `rh` tall, scrolling inside when they do not
-/// fit. Only the rows in view are built.
+/// fit, its charts as the library's cards. A card opens the song screen,
+/// paging through the collection. Only the rows in view are built.
 fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let load: Signal<Load<Collection>> = net::fetch(&format!("/collection/{cid}"));
-    let first = placed.get_untracked();
-    let cell = first.rect[2] / columns as f32;
-    let scale = if cell > 0. { ((cell - 2. * CHART_PADDING) / cell).max(0.) } else { 1. };
+    let show = Show::new();
     let row_height = placed.map(|p| p.extra.max(0.001));
     let grid = keyed(load, move |load| match load {
         Load::Loading => flexbox()
@@ -380,9 +331,20 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
             .children(page_text(t("common", "list-empty"), 1.))
             .into_node(),
         Load::Ready(found) => {
-            let charts: Rc<[super::data::ApiChart]> = found.charts.clone().into();
+            let charts: Rc<[Rc<Chart>]> = found.charts.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
+            // Where each built card is, for the song screen to page through
+            // and close into.
+            let cards: Rc<std::cell::RefCell<std::collections::HashMap<i32, NodeHandle>>> = Rc::default();
+            let opener: Opener = {
+                let (charts, cards) = (charts.clone(), cards.clone());
+                Rc::new(move |chart, from| {
+                    let cards = cards.clone();
+                    open_chart(chart, from, song::Playlist { charts: charts.clone(), locate: Rc::new(move |id| cards.borrow().get(&id).and_then(|h| h.rect())) });
+                })
+            };
             let inner = signal(mue_macroquad::math::Vector::ZERO);
             let rows = charts.len().div_ceil(columns);
+            let count = charts.len();
             // The charts of the rows in view.
             let shown = computed(move |_| {
                 let k = unit(viewport.get());
@@ -391,9 +353,8 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
                 let top = inner.get().y.max(0.);
                 let from = (top / rh).floor() as usize;
                 let to = (((top + p.rect[3] * k) / rh).ceil() as usize).min(rows);
-                Rc::from((from * columns..(to * columns).min(charts.len())).collect::<Vec<usize>>())
+                Rc::from((from * columns..(to * columns).min(count)).collect::<Vec<usize>>())
             });
-            let charts_for_cells = found.charts.clone();
             scroll_area()
                 .options(ScrollOptions { touch: true, scrollbars: false, chain: true, ..Default::default() })
                 .offset(inner)
@@ -413,7 +374,19 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
                                     .width(Size::Percent(100. / columns as f32))
                                     .inset_top(row_height.map(move |rh| pu(rh * row as f32)))
                                     .height(row_height.map(pu))
-                                    .children(chart_cell(cid, &charts_for_cells[k], scale))
+                                    .children({
+                                        let chart = charts[k].clone();
+                                        let handle = NodeHandle::new();
+                                        cards.borrow_mut().insert(chart.id, handle);
+                                        flexbox()
+                                            .node_handle(handle)
+                                            .style(style! { position: absolute; })
+                                            .inset_left(pu(CHART_PADDING))
+                                            .inset_right(pu(CHART_PADDING))
+                                            .inset_top(pu(CHART_PADDING))
+                                            .inset_bottom(pu(CHART_PADDING))
+                                            .children(chart_tile(chart, show, Some(opener.clone())))
+                                    })
                                     .into_node()
                             },
                         )),
@@ -595,13 +568,20 @@ pub fn page_view() -> Node {
         let v = viewport.get();
         art_geometry(&open, Rect::new(0., 0., v.width, v.height))
     });
+    watch(computed(|_| song::closed()), |closed| {
+        if closed.get()
+            && let Some(back) = ON_SONG_CLOSED.with_borrow_mut(Option::take)
+        {
+            back();
+        }
+    });
     // Clear the state once the shrink has ended.
     watch(geometry, move |geometry| {
         if geometry.get().is_none() && open.get_clone_untracked().is_some_and(|o| o.motion == Motion::Shrink) {
             open.set(None);
         }
     });
-    // The whole page fades out toward a collection's page and back in.
+    // The whole page fades out under the song screen and back in.
     let whole = computed(move |_| match open.get_clone() {
         Some(o) if o.motion == Motion::Leave => 1. - cubic_out(progress(o.start, FADE)),
         Some(o) if o.motion == Motion::Return => cubic_out(progress(o.start, FADE)),
@@ -637,7 +617,7 @@ fn layout(doc: Rc<Doc>, offset: ReadSignal<f32>, joined: ReadSignal<f32>, live: 
     let time = if doc.reads_time { Some(use_time()) } else { None };
     let reads_offset = doc.reads_offset;
     // The clock stands still while the page waits hidden under a
-    // collection's page: nothing there moves or is laid out again.
+    // song screen: nothing there moves or is laid out again.
     let last = Rc::new(std::cell::Cell::new(base));
     let inputs = move || {
         let v = viewport.get();
