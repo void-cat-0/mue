@@ -389,7 +389,6 @@ target-user = Player
 target-none = None
 target-id = Target ID
 target-id-number = The target ID is a number
-submitted = Submitted
 contact = Contact
 attachments = Attachments
 attach = Attach files

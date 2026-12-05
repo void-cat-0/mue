@@ -371,7 +371,6 @@ target-user = 用户
 target-none = 无
 target-id = 对象 ID
 target-id-number = 对象 ID 应为数字
-submitted = 提交时间
 contact = 联系邮箱
 attachments = 附件
 attach = 添加附件

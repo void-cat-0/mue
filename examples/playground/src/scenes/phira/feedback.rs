@@ -303,13 +303,28 @@ fn fact(name: Prop<Rc<str>>, value: Vec<Node>) -> Node {
         .into_node()
 }
 
-/// An attachment's name on a pill; a long one is cut short to fit.
+/// A line of a ticket's facts led by an icon instead of a name.
+fn icon_fact(name: &'static str, value: Vec<Node>) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
+        .style(style! { gap: 11px; min-height: 30px; })
+        .children((
+            icon(name, 17., ink(0.5)),
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px; }).children(value),
+        ))
+        .into_node()
+}
+
+/// An attachment's name on a pill, with a picture or file icon; a long one is cut short to fit.
 fn file_chip(name: Rc<str>) -> Node {
+    // A picture or another file, as the name's ending says.
+    let lower = name.to_ascii_lowercase();
+    let kind = if [".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|e| lower.ends_with(e)) { "image" } else { "file" };
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; min-width: 0px; max-width: 100%; })
         .style(style! { padding: 0px 8px; gap: 4px; height: 25px; })
         .background(ink(0.08))
-        .children((icon("paperclip", 12., ink(0.7)), label(name, 16.).color(ink(0.85)).style(style! { min-width: 0px; text-overflow: ellipsis; })))
+        .children((icon(kind, 13., ink(0.7)), label(name, 16.).color(ink(0.85)).style(style! { min-width: 0px; text-overflow: ellipsis; })))
         .into_node()
 }
 
@@ -473,14 +488,14 @@ fn detail(id: i32) -> Node {
         note(format!("{} · {}", i18n::now("demo", "replied"), i18n::now("demo", "not-sent")));
     };
     let mut facts = vec![
-        fact(d("submitted"), vec![label(data::day(&ticket.created), 19.).into_node()]),
-        fact(d("contact"), vec![label(ticket.email.clone(), 19.).style(style! { min-width: 0px; text-overflow: ellipsis; }).into_node()]),
+        icon_fact("clock", vec![label(data::day(&ticket.created), 19.).into_node()]),
+        icon_fact("mail", vec![label(ticket.email.clone(), 19.).style(style! { min-width: 0px; text-overflow: ellipsis; }).into_node()]),
     ];
     if matches!(ticket.kind, Kind::Report(_)) {
-        facts.push(fact(d("target"), vec![label(target_text(ticket.target), 19.).into_node()]));
+        facts.push(icon_fact("flag", vec![label(target_text(ticket.target), 19.).into_node()]));
     }
     if !ticket.attachments.is_empty() {
-        facts.push(fact(d("attachments"), ticket.attachments.iter().map(|name| file_chip(name.clone())).collect()));
+        facts.push(icon_fact("paperclip", ticket.attachments.iter().map(|name| file_chip(name.clone())).collect()));
     }
     let device = ticket.device.clone();
     let body = flexbox()
