@@ -1025,14 +1025,13 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
     };
     let loading = collection.map(|c| matches!(c, Load::Loading));
     let is_empty = computed(move |_| list.get_clone().is_some_and(|l| l.is_empty()));
-    let count = computed(move |_| list.get_clone().map(|l| l.len() as u64));
-    // The quick filters and the count, as over the library's cards; your
-    // own collection's arrange button beside them.
+    // The quick filters and the grid or rows switch, as over the library's
+    // cards; your own collection's arrange button beside them.
     let header = flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
         .style(style! { gap: 7px; padding: 9px 13px 0px 13px; height: 56px; })
         .children((
-            quiet(browsing, flexbox().style(style! { flex: 1; min-width: 0px; })).children(quick_filters(view.browse, count)),
+            quiet(browsing, flexbox().style(style! { flex: 1; min-width: 0px; })).children(quick_filters(view.browse, Vec::new())),
             presence(owned, move || edit::arrange_toggle(arranging))
                 .animation(PresenceAnimation::fade().scale(0.9))
                 .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2)),

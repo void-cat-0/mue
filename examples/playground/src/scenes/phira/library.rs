@@ -14,7 +14,7 @@
 use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
+use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -103,7 +103,7 @@ impl Show {
             charter: signal(false),
             best: signal(false),
             quick_levels: signal(true),
-            quick_progress: signal(false),
+            quick_progress: signal(true),
         }
     }
 
@@ -253,16 +253,14 @@ impl Library {
         self.order[side].get().is_some_and(|order| order.falls() != self.reversed[side].get())
     }
 
-    /// Choose `order` on `side`: a new one runs its usual way; choosing the
-    /// current one again reverses it, and a third time turns it off.
+    /// Choose `order` on `side`: a new one runs its usual way, and choosing
+    /// the current one again turns it around. An order stays chosen until
+    /// another is.
     fn choose(self, side: usize, order: Option<Order>) {
         let reversed = self.reversed[side];
-        if order.is_some() && self.order[side].get_untracked() == order {
-            if reversed.get_untracked() {
-                self.order[side].set(None);
-                reversed.set(false);
-            } else {
-                reversed.set(true);
+        if self.order[side].get_untracked() == order {
+            if order.is_some() {
+                reversed.update(|r| *r = !*r);
             }
         } else {
             self.order[side].set(order);
@@ -949,18 +947,13 @@ fn reveal_x(on: ReadSignal<bool>, height: f32, content: Node) -> Node {
         .into_node()
 }
 
-/// The row over the cards: the quick filters with the count, or, while
-/// picking charts, the batch actions. It collapses when it has nothing to
-/// show, and the two cross-fade as picking starts and ends.
-fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) -> Node {
-    let show = library.browse.show;
+/// The row over the cards: the quick filters and the grid or rows switch,
+/// or, while picking charts, the batch actions; the two cross-fade as
+/// picking starts and ends.
+fn filter_row(library: Library, actions: Batch) -> Node {
     let picking = computed(move |_| library.tab.get() == 0 && library.picking());
-    let quick = computed(move |_| show.quick_levels.get() || show.quick_progress.get());
-    let open = super::Anim::new(if quick.get_untracked() { 1. } else { 0. });
     let mode = super::Anim::new(0.);
-    watch(computed(move |_| quick.get() || picking.get()), move |any| open.go(if any.get() { 1. } else { 0. }, 0.3));
     watch(picking, move |p| mode.go(if p.get() { 1. } else { 0. }, 0.26));
-    let height = computed(move |_| open.get());
     let to_bar = computed(move |_| mode.get());
     let filters = flexbox()
         .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: column; justify-content: center; })
@@ -968,12 +961,16 @@ fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) 
         .opacity(to_bar.map(|m| 1. - m))
         .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
-        .children(quick_filters(library.browse, count));
+        .children(quick_filters(library.browse, vec![favorites_chip(library)]));
     flexbox()
-        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; })
-        .height(height.map(|h| px(56. * h)))
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 56px; })
         .children((filters, batch_bar(library, picking, to_bar, actions)))
         .into_node()
+}
+
+/// Favorites only, as a chip beside the progress filters.
+fn favorites_chip(library: Library) -> Node {
+    chip(t("common", "favorites"), library.favorites_only, None)
 }
 
 /// The dialogs a batch action opens.
@@ -1315,19 +1312,10 @@ fn section(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
         .into_node()
 }
 
-/// A row with a label and a switch.
-fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
-    flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; height: 34px; })
-        .children((label(text, 19.).style(style! { flex: 1; }), switch(on)))
-        .into_node()
-}
-
 /// Sort, filters, and display, in one panel under the filter button.
 fn filter_panel(library: Library) -> Node {
     let side = library.tab.map(move |tab| library.side(tab));
-    // Your own order comes first on Local; on any side, the chosen order
-    // turns off on its third tap.
+    // Your own order, Default, comes first on Local.
     let orders = keyed(side, move |&side| {
         let mut pills: Vec<(Prop<Rc<str>>, Option<Order>)> = Vec::new();
         if side == 0 {
@@ -1346,7 +1334,7 @@ fn filter_panel(library: Library) -> Node {
                 .collect(),
         )
     });
-    filter_sections(library.browse, orders, vec![toggle_row(t("common", "favorites"), library.favorites_only)], move || library.clear_filters())
+    filter_sections(library.browse, orders, vec![favorites_chip(library)], move || library.clear_filters())
 }
 
 fn toolbar(library: Library) -> Node {
@@ -1493,19 +1481,17 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: V
         .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
         .collect::<Vec<_>>();
     let show = browse.show;
-    let mut progress = vec![toggle_row(d("not-played"), browse.not_played), toggle_row(d("no-fc"), browse.not_fc)];
+    let mut progress = vec![chip(d("not-played"), browse.not_played, None), chip(d("no-fc"), browse.not_fc, None)];
     progress.extend(more);
     flexbox()
         .style(style! { flex-direction: column; padding: 13px 15px; gap: 12px; })
         .children((
             section(d("sort"), orders),
             section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(levels)),
-            section(d("progress"), flexbox().style(style! { flex-direction: column; }).children(progress)),
+            section(d("progress"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(progress)),
             section(
                 d("display"),
                 flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }).children((
-                    // Cards or rows.
-                    flexbox().style(style! { margin-right: 4px; }).children(super::widgets::mode_switch(show.layout)),
                     chip(d("show-state"), show.state, None),
                     chip(t("chart_info", "composer"), show.composer, None),
                     chip(t("song", "info-rating"), show.rating, None),
@@ -1524,38 +1510,29 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: V
         .into_node()
 }
 
-/// The quick filters over the cards, as the display options turn them on,
-/// and how many charts there are (`count`, once known).
-pub(super) fn quick_filters(browse: Browse, count: ReadSignal<Option<u64>>) -> Node {
+/// The quick filters over the cards, as the display options turn them on
+/// (`more` after the progress ones), sliding sideways when they do not
+/// fit; the grid or rows switch at the end.
+pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
     let show = browse.show;
     let levels = CLASSES
         .iter()
         .enumerate()
         .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
         .collect::<Vec<_>>();
+    let mut progress = vec![chip(d("not-played"), browse.not_played, None), chip(d("no-fc"), browse.not_fc, None)];
+    progress.extend(more);
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; width: 100%; })
+        .style(style! { flex-direction: row; align-items: center; width: 100%; gap: 7px; })
         .children((
-            reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: 7px; gap: 4px; }).children(levels).into_node()),
-            reveal_x(
-                *show.quick_progress,
-                31.,
-                flexbox().style(style! { flex-direction: row; gap: 4px; }).children((
-                    chip(d("not-played"), browse.not_played, None),
-                    chip(d("no-fc"), browse.not_fc, None),
-                )).into_node(),
-            ),
-            flexbox().style(style! { flex: 1; }),
-            label(
-                tf("demo", "chart-count", move || {
-                    let mut args = mue_i18n::FluentArgs::new();
-                    args.set("count", count.get().unwrap_or(0) as i64);
-                    args
-                }),
-                18.,
-            )
-            .color(ink(0.6))
-            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
+            scroll_area()
+                .options(ScrollOptions { axis: ScrollAxis::Horizontal, touch: true, scrollbars: false, fade_edges: 17., ..Default::default() })
+                .style(style! { flex: 1; min-width: 0px; height: 31px; })
+                .children(flexbox().style(style! { flex-direction: row; align-items: center; height: 31px; }).children((
+                    reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: 7px; gap: 4px; }).children(levels).into_node()),
+                    reveal_x(*show.quick_progress, 31., flexbox().style(style! { flex-direction: row; gap: 4px; }).children(progress).into_node()),
+                ))),
+            super::widgets::mode_switch(show.layout),
         ))
         .into_node()
 }
@@ -1581,12 +1558,6 @@ pub fn view() -> Node {
         drag: signal(None),
     };
     let selected = library.tab;
-    // The count beside the filter chips, for the tab shown.
-    let local = local_list(library);
-    let chart_count = computed(move |_| match library.tab.get() {
-        0 => Some(local.get_clone().len() as u64),
-        tab => Some(library.totals[tab].get()).filter(|&total| total > 0),
-    });
     watch(*selected, move |selected| library.restart(selected.get()));
     let s = super::shell();
     watch(*s.stack, move |stack| {
@@ -1607,7 +1578,7 @@ pub fn view() -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count, batch)), super::Tabs::Kept, move |tab| grid(library, tab))),
+            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, batch)), super::Tabs::Kept, move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),
             batch_dialogs(library, batch),
             drag_layer(library),
