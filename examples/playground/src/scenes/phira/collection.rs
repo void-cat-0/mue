@@ -519,16 +519,28 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     // Play and Shuffle grow the song screen out of their own button.
     let play_handle = NodeHandle::new();
     let shuffle_handle = NodeHandle::new();
-    let play = move |pick: fn(&[Item]) -> Option<usize>, handle: NodeHandle| {
+    // The song screen then swipes through the collection, in its order or
+    // shuffled.
+    let play = move |shuffle: bool, handle: NodeHandle| {
         let Some(list) = list.get_clone_untracked() else { return };
-        let playable: Vec<Item> = list.iter().filter(|item| !item.hidden).cloned().collect();
-        let Some(k) = pick(&playable) else { return };
+        let mut charts: Vec<Rc<data::Chart>> = list.iter().filter(|item| !item.hidden).map(|item| item.chart.clone()).collect();
+        if charts.is_empty() {
+            return;
+        }
+        if shuffle {
+            let seed = (now() * 1000.) as u32;
+            for k in (1..charts.len()).rev() {
+                let j = (data::noise(seed.wrapping_add(k as u32)) * (k + 1) as f32) as usize % (k + 1);
+                charts.swap(k, j);
+            }
+        }
         if let Some(rect) = handle.rect() {
-            super::song::open(playable[k].chart.clone(), rect);
+            let charts: Rc<[Rc<data::Chart>]> = charts.into();
+            super::song::open_in(charts[0].clone(), rect, super::song::Playlist { charts, locate: Rc::new(|_| None) });
         }
     };
     let can_play = list.map(|l| l.is_some_and(|l| l.iter().any(|item| !item.hidden)));
-    // Play starts at the first chart, Shuffle at a random one; both are
+    // Play starts at the first chart, Shuffle in a random order; both are
     // named, side by side, the main action filled.
     let action = |handle: NodeHandle, name: &'static str, text: Prop<Rc<str>>, filled: bool| {
         let fg = if filled { super::chosen_text() } else { paper(1.) };
@@ -542,19 +554,8 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
             .ripple_color(Brush::Solid(if filled { Color::new(0.2, 0.2, 0.2, 1.) } else { Color::new(1., 1., 1., 0.3) }))
             .children((icon(name, 17., fg.clone()), bold(text, 22.).color(fg)))
     };
-    let shuffle = action(shuffle_handle, "shuffle", d("shuffle"), false).on_activate(move || {
-        play(
-            |list| {
-                if list.is_empty() {
-                    return None;
-                }
-                let seed = (now() * 1000.) as u32;
-                Some((data::noise(seed) * list.len() as f32) as usize % list.len())
-            },
-            shuffle_handle,
-        )
-    });
-    let start = action(play_handle, "play", t("home", "play"), true).on_activate(move || play(|list| (!list.is_empty()).then_some(0), play_handle));
+    let shuffle = action(shuffle_handle, "shuffle", d("shuffle"), false).on_activate(move || play(true, shuffle_handle));
+    let start = action(play_handle, "play", t("home", "play"), true).on_activate(move || play(false, play_handle));
     let mut buttons: Vec<Node> = vec![
         like_button(info.clone(), 36.),
         icon_button("link", 36., move || {

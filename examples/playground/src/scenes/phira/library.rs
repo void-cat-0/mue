@@ -19,6 +19,7 @@ use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label,
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
+    math::Rect,
     input::gesture::{DragEvent, GesturePhase},
     node::{NodeHandle, when},
     paint::{
@@ -158,8 +159,23 @@ struct Drag {
 const SETTLE: f32 = 0.32;
 
 thread_local! {
-    /// Each local card's cell, to find where a drag drops.
-    static CELLS: std::cell::RefCell<Vec<(i32, NodeHandle)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Each card's cell by tab and chart: where a drag drops, and the card
+    /// a song screen closes into after a swipe.
+    static CELLS: std::cell::RefCell<Vec<(usize, i32, NodeHandle)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Where chart `id`'s cell on `tab` is now, in window px.
+fn cell_rect(tab: usize, id: i32) -> Option<Rect> {
+    CELLS.with_borrow(|cells| cells.iter().find(|(t, other, _)| *t == tab && *other == id).and_then(|(_, _, cell)| cell.rect()))
+}
+
+/// `list` as a song screen's playlist, closing into the cards on `tab`.
+fn playlist(tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>) -> song::Playlist {
+    song::Playlist {
+        charts: list.get_clone_untracked(),
+        // The card inside the cell's padding.
+        locate: Rc::new(move |id| cell_rect(tab, id).map(|r| Rect::new(r.x + 7., r.y + 7., r.w - 14., r.h - 14.))),
+    }
 }
 
 impl Library {
@@ -234,14 +250,9 @@ impl Library {
     /// it, or after it past its middle; on no card, after the nearest.
     fn drop_at(self, ids: &[i32], at: (f32, f32)) {
         let shown = local_list(self).get_clone_untracked();
-        let cells: Vec<(i32, mue_macroquad::math::Rect)> = CELLS.with_borrow(|cells| {
-            shown
-                .iter()
-                .filter(|chart| !ids.contains(&chart.id))
-                .filter_map(|chart| cells.iter().find(|(id, _)| *id == chart.id).and_then(|(_, cell)| cell.rect()).map(|rect| (chart.id, rect)))
-                .collect()
-        });
-        let distance = |r: &mue_macroquad::math::Rect| {
+        let cells: Vec<(i32, Rect)> =
+            shown.iter().filter(|chart| !ids.contains(&chart.id)).filter_map(|chart| cell_rect(0, chart.id).map(|rect| (chart.id, rect))).collect();
+        let distance = |r: &Rect| {
             let (cx, cy) = (r.x + r.w / 2., r.y + r.h / 2.);
             (cx - at.0).powi(2) + ((cy - at.1) * 2.).powi(2)
         };
@@ -422,7 +433,8 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
 }
 
 /// One chart card in a grid cell that rises in after the cards before it.
-fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> Node {
+/// A card of `list` on `tab`; opened, the song screen pages through `list`.
+fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, chart: Rc<Chart>, order: usize) -> Node {
     // Rises 0.06 units and fades in, 40 ms after the card before it.
     let motion = computed(move |_| {
         let start = library.shown.get()[tab] + order.min(12) as f32 * 0.04;
@@ -439,12 +451,10 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
     let f = computed(move |_| shrink.get());
     // A lifted card follows the pointer, over the others.
     let cell = NodeHandle::new();
-    if tab == 0 {
-        CELLS.with_borrow_mut(|cells| {
-            cells.retain(|(other, _)| *other != id);
-            cells.push((id, cell));
-        });
-    }
+    CELLS.with_borrow_mut(|cells| {
+        cells.retain(|(t, other, _)| (*t, *other) != (tab, id));
+        cells.push((tab, id, cell));
+    });
     // A lifted card leaves a faint place behind; the drag layer draws it
     // under the finger.
     let lifted = computed(move |_| library.drag.get_clone().is_some_and(|drag| drag.ids.contains(&id)));
@@ -460,7 +470,7 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
                 let s = 1. - 0.02 * f;
                 Transform(vec![TransformOp::Scale(s, s)])
             }))
-            .children(super::on_art(move || chart_tile_body(chart, library.show, pick))),
+            .children(super::on_art(move || chart_tile_body(chart, library.show, pick, Some(Rc::new(move || playlist(tab, list)))))),
         motion,
     )
 }
@@ -469,12 +479,12 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
 /// level at the top, and the name with its credits at the bottom, showing
 /// what `show` asks for. Tapping it grows it into the song screen.
 pub(super) fn chart_tile(chart: Rc<Chart>, show: Show) -> Node {
-    super::on_art(move || chart_tile_body(chart, show, None))
+    super::on_art(move || chart_tile_body(chart, show, None, None))
 }
 
-/// The card; with `pick`, a long press starts picking local charts and
-/// taps then pick them.
-fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node {
+/// The card; with `pick`, holding it picks local charts and taps then
+/// pick them; with `list`, the song screen it opens pages through it.
+fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, list: Option<Rc<dyn Fn() -> song::Playlist>>) -> Node {
     let handle = NodeHandle::new();
     let opened = song::card_opacity(chart.id);
     let id = chart.id;
@@ -504,7 +514,10 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
                 if let Some(library) = pick.filter(|_| picking.get_untracked()) {
                     library.toggle_pick(id);
                 } else if let Some(rect) = handle.rect() {
-                    song::open(open_chart.clone(), rect);
+                    match &list {
+                        Some(list) => song::open_in(open_chart.clone(), rect, list()),
+                        None => song::open(open_chart.clone(), rect),
+                    }
                 }
             })
             // Holding a card picks it; in your order, the picked cards then
@@ -642,7 +655,7 @@ fn drag_layer(library: Library) -> Node {
             let origin = layer.rect().map_or((0., 0.), |r| (r.x, r.y));
             let Some(drag) = library.drag.get_clone() else { return (0., 0.) };
             let held = (drag.at.0 - drag.grab.0, drag.at.1 - drag.grab.1);
-            let home = CELLS.with_borrow(|cells| cells.iter().find(|(other, _)| *other == id).and_then(|(_, cell)| cell.rect()));
+            let home = cell_rect(0, id);
             let (x, y) = match home {
                 // The cell's padding (7 px) around the card.
                 Some(home) => {
@@ -1049,7 +1062,7 @@ fn cards(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Chi
     map_keyed(
         list.map(|list| list.iter().cloned().enumerate().collect::<Rc<[(usize, Rc<Chart>)]>>()),
         |(order, chart)| (*order, chart.id),
-        move |(order, chart)| chart_card(library, tab, chart.clone(), *order),
+        move |(order, chart)| chart_card(library, tab, list, chart.clone(), *order),
     )
 }
 
@@ -1059,7 +1072,7 @@ fn local_cards(library: Library, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Node {
     transition_group(
         list.map(|list| list.iter().cloned().enumerate().collect::<Rc<[(usize, Rc<Chart>)]>>()),
         |(_, chart)| chart.id,
-        move |(order, chart)| chart_card(library, 0, chart.clone(), *order),
+        move |(order, chart)| chart_card(library, 0, list, chart.clone(), *order),
     )
     .animation(PresenceAnimation::fade().scale(0.92))
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
@@ -1345,6 +1358,7 @@ fn toolbar(library: Library) -> Node {
 }
 
 pub fn view() -> Node {
+    CELLS.with_borrow_mut(Vec::clear);
     let library = Library {
         tab: signal(0usize),
         query: signal(String::new()),
