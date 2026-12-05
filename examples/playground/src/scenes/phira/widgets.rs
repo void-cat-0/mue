@@ -1028,6 +1028,55 @@ pub fn field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind:
     field_with(model, placeholder, kind, mue_macroquad::input::text_input::TextInputAction::Unspecified, None)
 }
 
+/// [`field`] for plain text of at most `max` characters.
+pub fn limited_field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, max: usize) -> Node {
+    field_box(input_of(model, placeholder).max_length(Some(max)))
+}
+
+/// A few lines of text in [`field`]'s style; with `max`, the count of
+/// characters at its bottom right.
+pub fn text_area(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, rows: usize, max: Option<usize>) -> Node {
+    let area = textarea()
+        .model(model)
+        .rows(rows)
+        .max_length(max)
+        .placeholder(placeholder)
+        .variant(InputVariant::Unstyled)
+        .style(style! { width: 100%; color: {super::text_color()}; })
+        .style(style! { font-size: {FontSize::Px(16.)}; });
+    let mut parts = vec![area.into_node()];
+    if let Some(max) = max {
+        parts.push(label(model.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 14.).color(ink(0.45)).style(style! { align-self: flex-end; }).into_node());
+    }
+    flexbox()
+        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(11.), Size::Px(11.))}; gap: {Size::Px(3.)}; })
+        .background(shade(0.35))
+        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+        .children(parts)
+        .into_node()
+}
+
+fn input_of(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>) -> InputBuilder {
+    input()
+        .model(model)
+        .placeholder(placeholder)
+        .variant(InputVariant::Unstyled)
+        .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
+        .style(style! { font-size: {FontSize::Px(16.)}; })
+}
+
+fn field_box(entry: InputBuilder) -> Node {
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; })
+        .height(Size::Px(48.))
+        .background(shade(0.35))
+        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+        .children(entry)
+        .into_node()
+}
+
 /// [`field`] with the keyboard's action key: `Next` moves on to the next
 /// field; another action (Go, Send, Done) runs `submit`, as Enter does.
 pub fn field_with(
@@ -1038,14 +1087,7 @@ pub fn field_with(
     submit: Option<Rc<dyn Fn()>>,
 ) -> Node {
     use mue_macroquad::input::text_input::TextInputAction;
-    let mut entry = input()
-        .model(model)
-        .kind(kind)
-        .action(action)
-        .placeholder(placeholder)
-        .variant(InputVariant::Unstyled)
-        .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
-        .style(style! { font-size: {FontSize::Px(16.)}; });
+    let mut entry = input_of(model, placeholder).kind(kind).action(action);
     if let Some(submit) = submit {
         entry = entry.on_submit(move |action| {
             if !matches!(action, TextInputAction::Next | TextInputAction::Previous) {
@@ -1053,14 +1095,7 @@ pub fn field_with(
             }
         });
     }
-    flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; })
-        .height(Size::Px(48.))
-        .background(shade(0.35))
-        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
-        .children(entry)
-        .into_node()
+    field_box(entry)
 }
 
 /// A pill with an icon, for a row's or a panel's action.

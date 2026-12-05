@@ -2488,8 +2488,10 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(Size::Px(4.)).children((
                         caption(t("chart_info", "intro")),
                         flexbox()
+                            // The shared text area's shape, in the song
+                            // screen's own dark tint over the art.
                             .style(style! { border-radius: {Size::Px(7.)}; })
-                            .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; })
+                            .style(style! { padding: {(Size::Px(11.), Size::Px(11.))}; })
                             .background(dim(0.35))
                             .outline(Size::Px(1.), paper(0.12), Size::Px(-1.))
                             .children(
@@ -2498,7 +2500,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                                     .rows(4)
                                     .variant(InputVariant::Unstyled)
                                     .style(style! { width: 100%; color: #ffffff; })
-                                    .style(style! { font-size: {FontSize::Px(14.)}; }),
+                                    .style(style! { font-size: {FontSize::Px(16.)}; }),
                             ),
                     )),
                     when(!local, || {

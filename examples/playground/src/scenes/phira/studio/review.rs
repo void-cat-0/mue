@@ -23,7 +23,7 @@ use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
 use mue_macroquad::{
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{Size, Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -533,21 +533,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
         .children((
             flexbox().style(style! { flex-direction: row; }).children(super::super::widgets::segmented(vec![(t("song", "review-approve"), 0), (t("song", "review-deny"), 1)], choice, 19.)),
             templates,
-            flexbox()
-                .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
-                .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; })
-                .background(shade(0.35))
-                .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
-                .children(
-                    textarea()
-                        .model(comment)
-                        .rows(3)
-                        .max_length(Some(1000))
-                        .placeholder(d("review-message"))
-                        .variant(InputVariant::Unstyled)
-                        .style(style! { width: 100%; color: {super::super::text_color()}; })
-                        .style(style! { font-size: {FontSize::Px(14.)}; }),
-                ),
+            super::super::widgets::text_area(comment, d("review-message"), 3, Some(1000)),
             blockers,
             primary(label_text, ready, computed(|_| false), submit),
             icon_line("studio-alert", d("vote-final"), ink(0.5)),

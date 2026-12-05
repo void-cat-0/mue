@@ -7,14 +7,14 @@
 //! stand in for yours so the tools can be tried.
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
-use super::super::widgets::{caption, card, cover, danger, danger_action, fade_scroll, icon, icon_button, level_pill, primary, segmented, sheet, text_link};
+use super::super::widgets::{caption, card, cover, danger, danger_action, fade_scroll, icon, icon_button, level_pill, limited_field, primary, segmented, sheet, text_area, text_link};
 use super::super::{bold, digits, ink, label, note, paper, shell};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     paint::{color::Color, shader::Brush},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{Size, Styleable, StyleableExt},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -153,45 +153,6 @@ fn not_sent(what: Rc<str>) {
 
 // Parts.
 
-/// A text field in the page's tint.
-fn field(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node {
-    flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; width: 100%; flex-shrink: 0; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; })
-        .height(Size::Px(42.))
-        .background(ink(0.07))
-        .children(
-            input()
-                .model(model)
-                .placeholder(placeholder)
-                .max_length(Some(max))
-                .variant(InputVariant::Unstyled)
-                .style(style! { flex: 1; min-width: 0px; color: {super::super::text_color()}; })
-                .style(style! { font-size: {FontSize::Px(16.)}; }),
-        )
-        .into_node()
-}
-
-/// A few lines of text in the page's tint.
-fn area(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node {
-    flexbox()
-        .style(style! { flex-direction: column; border-radius: {Size::Px(4.)}; width: 100%; flex-shrink: 0; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(3.)}; })
-        .background(ink(0.07))
-        .children((
-            textarea()
-                .model(model)
-                .rows(3)
-                .max_length(Some(max))
-                .placeholder(placeholder)
-                .variant(InputVariant::Unstyled)
-                .style(style! { width: 100%; color: {super::super::text_color()}; })
-                .style(style! { font-size: {FontSize::Px(14.)}; }),
-            label(model.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 14.).color(ink(0.45)).style(style! { align-self: flex-end; }),
-        ))
-        .into_node()
-}
-
 /// A caption over its control.
 fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
     flexbox()
@@ -236,8 +197,8 @@ pub fn create_sheet(open: Signal<bool>) -> Node {
             .style(style! { flex-direction: column; width: 100%; })
             .gap(Size::Px(13.))
             .children((
-                labeled(d("coll-name"), field(name, d("coll-name"), 40)),
-                labeled(d("coll-description"), area(description, d("coll-description-hint"), 300)),
+                labeled(d("coll-name"), limited_field(name, d("coll-name"), 40)),
+                labeled(d("coll-description"), text_area(description, d("coll-description-hint"), 3, Some(300))),
                 labeled(d("coll-visibility"), visibility(public)),
                 primary(d("coll-create"), ready, computed(|_| false), make),
             ))
@@ -327,7 +288,7 @@ fn cover_picker(info: Rc<Summary>, charts: Rc<[Rc<Chart>]>, picked: Signal<Optio
         .style(style! { flex-direction: column; width: 100%; })
         .gap(Size::Px(9.))
         .children((
-            field(query, d("search"), 40),
+            limited_field(query, d("search"), 40),
             flexbox().style(style! { flex-direction: column; width: 100%; }).children(grid),
             mue_macroquad::node::when(none, || label(i18n::t("common", "list-empty"), 16.).color(ink(0.5))),
             mue_macroquad::node::when(left.map(|n| n > 0), move || {
@@ -370,8 +331,8 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
             .style(style! { flex-direction: column; width: 100%; })
             .gap(Size::Px(13.))
             .children((
-                labeled(d("coll-name"), field(name, d("coll-name"), 40)),
-                labeled(d("coll-description"), area(description, d("coll-description-hint"), 300)),
+                labeled(d("coll-name"), limited_field(name, d("coll-name"), 40)),
+                labeled(d("coll-description"), text_area(description, d("coll-description-hint"), 3, Some(300))),
                 labeled(d("coll-visibility"), visibility(public)),
                 labeled(d("coll-cover"), cover_picker(info.clone(), charts, picked)),
                 primary(d("save"), ready, computed(|_| false), save),

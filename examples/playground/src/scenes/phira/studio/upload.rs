@@ -13,7 +13,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
     overlay::layer::{Layer, teleport},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{Size, Styleable, StyleableExt},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -259,22 +259,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         );
     } else {
         parts.push(
-            flexbox()
-                .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; })
-                .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; })
-                .background(super::super::shade(0.35))
-                .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
-                .children(
-                    textarea()
-                        .model(changes)
-                        .rows(3)
-                        .max_length(Some(500))
-                        .placeholder(d("upload-changes"))
-                        .variant(InputVariant::Unstyled)
-                        .style(style! { width: 100%; color: {super::super::text_color()}; })
-                        .style(style! { font-size: {FontSize::Px(15.)}; }),
-                )
-                .into_node(),
+            super::super::widgets::text_area(changes, d("upload-changes"), 3, Some(500)),
         );
         parts.push(icon_line("studio-alert", d("upload-ldb-reset"), solid(amber(), 1.)));
     }

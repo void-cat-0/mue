@@ -12,7 +12,7 @@ use super::i18n::{self, d, t, tf};
 use super::login::{RESEND_AFTER, check_email, countdown, name_problem, password_problem, valid_email};
 use super::widgets::{
     action, avatar, card, caption, cover, danger, danger_action, dropdown, main_action, fade_scroll, icon, primary, problem, range_slider, segmented,
-    sheet, steps, switch, text_link,
+    sheet, steps, switch, text_area, text_link,
 };
 use super::{Page, bold, ink, label, net, note, tabs_view};
 use mue_components::*;
@@ -528,22 +528,7 @@ fn profile_tab(user: Rc<User>) -> Node {
     let avatar_open = signal(false);
     // The bio: written, or previewed as the profile shows it.
     let preview = signal(0usize);
-    let editor = flexbox()
-        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(3.)}; })
-        .background(ink(0.07))
-        .children((
-            textarea()
-                .model(bio)
-                .rows(7)
-                .max_length(Some(2000))
-                .placeholder(d("bio-hint"))
-                .variant(InputVariant::Unstyled)
-                .style(style! { width: 100%; color: {super::text_color()}; })
-                .style(style! { font-size: {FontSize::Px(14.)}; }),
-            label(bio.map(|t| Rc::<str>::from(format!("{} / 2000", t.chars().count()))), 14.).color(ink(0.45)).style(style! { align-self: flex-end; }),
-        ))
-        .into_node();
+    let editor = text_area(bio, d("bio-hint"), 7, Some(2000));
     let rendered = flexbox()
         .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
         .style(style! { padding: {(Size::Px(12.), Size::Px(11.))}; })

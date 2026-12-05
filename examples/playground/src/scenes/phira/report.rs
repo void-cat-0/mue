@@ -133,24 +133,7 @@ fn sheet(target: Target) -> Node {
                     target_chip(&target),
                     caption(d("report-reason")),
                     flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(6.)).children(chips),
-                    flexbox()
-                        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; })
-                        .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; gap: {Size::Px(3.)}; })
-                        .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
-                        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
-                        .children((
-                            textarea()
-                                .model(story)
-                                .rows(4)
-                                .max_length(Some(2000))
-                                .placeholder(d("report-what"))
-                                .variant(InputVariant::Unstyled)
-                                .style(style! { width: 100%; color: #ffffff; })
-                                .style(style! { font-size: {FontSize::Px(15.)}; }),
-                            label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 14.)
-                                .color(ink(0.45))
-                                .style(style! { align-self: flex-end; }),
-                        )),
+                    super::widgets::text_area(story, d("report-what"), 4, Some(2000)),
                     super::widgets::field_with(email, t("login", "email"), TextInputKind::Email, mue_macroquad::input::text_input::TextInputAction::Go, Some({
                         let submit = submit.clone();
                         Rc::new(move || {

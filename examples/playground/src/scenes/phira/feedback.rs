@@ -8,7 +8,7 @@
 //! tickets and replies stay on this device.
 use super::data;
 use super::i18n::{self, d, t};
-use super::widgets::{Picker, caption, card, fade_scroll, icon, panel, primary, problem, segmented, split, steps};
+use super::widgets::{Picker, caption, card, fade_scroll, icon, panel, primary, problem, segmented, split, steps, text_area};
 use super::{Page, bold, digits, ink, label, note, on_accent};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -367,22 +367,7 @@ fn group(title: Node, control: Node) -> Node {
 
 fn markdown_editor(text: Signal<String>, title: Option<Prop<Rc<str>>>, placeholder: Prop<Rc<str>>, rows: usize, max: usize) -> Node {
     let preview = signal(0usize);
-    let editor = flexbox()
-        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(3.)}; })
-        .background(ink(0.07))
-        .children((
-            textarea()
-                .model(text)
-                .rows(rows)
-                .max_length(Some(max))
-                .placeholder(placeholder)
-                .variant(InputVariant::Unstyled)
-                .style(style! { width: 100%; color: {super::text_color()}; })
-                .style(style! { font-size: {FontSize::Px(14.)}; }),
-            label(text.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 14.).color(ink(0.45)).style(style! { align-self: flex-end; }),
-        ))
-        .into_node();
+    let editor = text_area(text, placeholder, rows, Some(max));
     let rendered = flexbox()
         .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
         .style(style! { padding: {(Size::Px(11.), Size::Px(10.))}; })
