@@ -310,8 +310,8 @@ fn ticket_card(ticket: &Ticket, pick: Picker) -> Node {
         .into_node()
 }
 
-/// A caption over a value, in a row of facts.
-fn fact(name: Prop<Rc<str>>, value: Node) -> Node {
+/// A caption beside its values, in a column of facts; the values wrap.
+fn fact(name: Prop<Rc<str>>, value: Vec<Node>) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
         .style(style! { gap: {Size::Px(11.)}; min-height: {Size::Px(26.)}; })
@@ -322,13 +322,14 @@ fn fact(name: Prop<Rc<str>>, value: Node) -> Node {
         .into_node()
 }
 
+/// An attachment's name on a pill; a long one is cut short to fit.
 fn file_chip(name: Rc<str>) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; min-width: 0px; max-width: 100%; })
         .style(style! { padding: {(Size::Px(8.), Size::Px(0.))}; gap: {Size::Px(4.)}; })
         .height(Size::Px(25.))
         .background(ink(0.08))
-        .children((icon("paperclip", 12., ink(0.7)), label(name, 16.).color(ink(0.85))))
+        .children((icon("paperclip", 12., ink(0.7)), label(name, 16.).color(ink(0.85)).style(style! { min-width: 0px; text-overflow: ellipsis; })))
         .into_node()
 }
 
@@ -348,12 +349,12 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
     watch(*open, move |o| turn.go(if o.get() { 1. } else { 0. }, 0.24));
     panel()
         .style(style! { flex-shrink: 0; width: 100%; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(8.))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children((
+            // The whole top edge opens it, and ripples edge to edge.
             card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; })
-                .style(style! { padding: {(Size::Px(0.), Size::Px(3.))}; })
+                .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
+                .style(style! { padding: {(Size::Px(11.), Size::Px(11.))}; })
                 .on_activate(move || open.toggle())
                 .children((
                     caption(title).style(style! { flex: 1; }),
@@ -361,7 +362,7 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
                         .transform_list(computed(move |_| Transform(vec![TransformOp::Rotate(turn.get() * std::f32::consts::PI)])))
                         .children(icon("chevron-down", 13., ink(0.6))),
                 )),
-            presence(open, move || flexbox().style(style! { flex-direction: column; width: 100%; padding-top: {Size::Px(4.)}; }).children(content()))
+            presence(open, move || flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(11.), Size::Px(0.), Size::Px(8.), Size::Px(11.))}; }).children(content()))
                 .collapse(true)
                 .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
                 .style(style! { width: 100%; }),
@@ -510,21 +511,14 @@ fn detail(id: i32) -> Node {
         note(format!("{} · {}", i18n::now("demo", "replied"), i18n::now("demo", "not-sent")));
     };
     let mut facts = vec![
-        fact(d("submitted"), label(data::day(&ticket.created), 19.).into_node()),
-        fact(d("contact"), label(ticket.email.clone(), 19.).style(style! { text-overflow: ellipsis; }).into_node()),
+        fact(d("submitted"), vec![label(data::day(&ticket.created), 19.).into_node()]),
+        fact(d("contact"), vec![label(ticket.email.clone(), 19.).style(style! { min-width: 0px; text-overflow: ellipsis; }).into_node()]),
     ];
     if matches!(ticket.kind, Kind::Report(_)) {
-        facts.push(fact(d("target"), label(target_text(ticket.target), 19.).into_node()));
+        facts.push(fact(d("target"), vec![label(target_text(ticket.target), 19.).into_node()]));
     }
     if !ticket.attachments.is_empty() {
-        facts.push(fact(
-            d("attachments"),
-            flexbox()
-                .style(style! { flex-direction: row; flex-wrap: wrap; })
-                .gap(Size::Px(4.))
-                .children(ticket.attachments.iter().map(|name| file_chip(name.clone())).collect::<Vec<_>>())
-                .into_node(),
-        ));
+        facts.push(fact(d("attachments"), ticket.attachments.iter().map(|name| file_chip(name.clone())).collect()));
     }
     let device = ticket.device.clone();
     let body = flexbox()
@@ -547,7 +541,7 @@ fn detail(id: i32) -> Node {
             disclosure(d("device-info"), device_open, move || {
                 flexbox()
                     .style(style! { flex-direction: column; width: 100%; })
-                    .children(device.iter().map(|(k, v)| fact(device_key(k), label(v.clone(), 19.).into_node())).collect::<Vec<_>>())
+                    .children(device.iter().map(|(k, v)| fact(device_key(k), vec![label(v.clone(), 19.).into_node()])).collect::<Vec<_>>())
                     .into_node()
             }),
             transition_group(records, |r: &Record| (r.time.clone(), r.text.clone()), record_card)
@@ -693,7 +687,8 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                 .on_activate(move || intent.set(k))
                 .children((
                     flexbox().children(keyed(on, move |&on| icon(glyph, 17., if on { on_accent() } else { ink(0.8) }))),
-                    label(d(key), 19.).color(on.map(|on| if on { on_accent() } else { ink(0.9) })).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                    // A narrow card puts its name on two lines rather than cut it.
+                    label(d(key), 19.).color(on.map(|on| if on { on_accent() } else { ink(0.9) })).text_wrap(true).style(style! { flex: 1; min-width: 0px; }),
                 ))
                 .into_node()
         })
@@ -753,7 +748,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
     let file_list = transition_group(files, |f: &Upload| f.n, move |f| {
         let (n, name, up) = (f.n, &f.name, f.up);
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; min-width: 0px; max-width: 100%; })
             .style(style! { padding: {(Size::Px(8.), Size::Px(0.))}; gap: {Size::Px(4.)}; })
             .height(Size::Px(27.))
             .background(ink(0.08))
@@ -765,7 +760,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                         spinner().size(mue_components::system::ControlSize::Sm).width(Size::Px(12.)).height(Size::Px(12.)).style(style! { color: {super::text_color()}; }).into_node()
                     }
                 })),
-                label(name.clone(), 16.).color(ink(0.85)),
+                label(name.clone(), 16.).color(ink(0.85)).style(style! { min-width: 0px; text-overflow: ellipsis; }),
                 card()
                     .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
                     .width(Size::Px(19.))
@@ -800,7 +795,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                 move || {
                     flexbox()
                         .style(style! { flex-direction: column; width: 100%; })
-                        .children(device.iter().map(|(k, v)| fact(device_key(k), label(v.clone(), 19.).into_node())).collect::<Vec<_>>())
+                        .children(device.iter().map(|(k, v)| fact(device_key(k), vec![label(v.clone(), 19.).into_node()])).collect::<Vec<_>>())
                         .into_node()
                 }
             }),
