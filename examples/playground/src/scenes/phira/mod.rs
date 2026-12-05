@@ -1063,9 +1063,9 @@ fn background() -> Node {
         offset = (offset + dt * width * 0.0125).rem_euclid(period);
         shader.set_uniform("u_period", period);
         shader.set_uniform("u_offset", offset);
-        // From the top right corner: the same circle behind the home cards
-        // on any window.
-        shader.set_uniform("u_glow_at", macroquad::math::vec3(v.width - 140., 168., 403.));
+        // The same circle behind the home cards on any window.
+        let (x, y, radius) = home::glow(v.width, v.height);
+        shader.set_uniform("u_glow_at", macroquad::math::vec3(x, y, radius));
     };
     upload(0.);
     // The colors from the theme's tokens.

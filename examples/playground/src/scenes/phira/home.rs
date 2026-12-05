@@ -28,14 +28,36 @@ const BOARD_TRANSIT: f32 = 1.2;
 /// How far away the cards are seen from, in px.
 const DEPTH: f32 = 560.;
 /// Where the cards are placed from: this far left of the window's right
-/// edge, and the window's middle.
+/// edge (the cards and their margin), and the window's middle.
 const CENTER: f32 = 560.;
-/// The width the cards are drawn for, and how far they reach above and
-/// below the window's middle; a smaller window scales them down to fit,
-/// about the right edge's middle, clear of the top bar and Exit.
-const FITS: (f32, f32, f32) = (1120., 190., 232.);
+/// How far the cards reach below the window's middle (the tiles' bottom;
+/// the Play card reaches less far above it).
+const REACH: f32 = 232.;
 /// The room kept for the top bar and for Exit, from each edge.
 const BARS: f32 = 64.;
+/// The most of the window's height the cards take, below and above the
+/// middle together.
+const FILL: f32 = 0.72;
+/// The least room kept left of the cards.
+const EDGE: f32 = 24.;
+
+/// How much the cards are scaled on a `width` × `height` window, about
+/// the right edge's middle: in proportion to the height, as Phira lays its
+/// home out, clear of the top bar and Exit, and narrower windows only as
+/// far as their width allows. A big window gets big cards rather than
+/// empty room.
+pub fn scale(width: f32, height: f32) -> f32 {
+    let tall = (height / 2. - BARS).min(height * FILL / 2.) / REACH;
+    let wide = (width - EDGE) / CENTER;
+    tall.min(wide).max(0.1)
+}
+
+/// The background's glow behind the cards, on a `width` × `height`
+/// window: its center from the top left, and its radius, in px.
+pub fn glow(width: f32, height: f32) -> (f32, f32, f32) {
+    let k = scale(width, height);
+    (width - 140. * k, height / 2. - 152. * k, 403. * k)
+}
 
 /// Phira's `ThreeD::build`: a turn toward `(dx, dy)` (px from the plane's
 /// center to the anchor) by up to `angle` radians, seen from [`DEPTH`]
@@ -386,15 +408,12 @@ fn exit() -> Node {
 pub fn view() -> Node {
     // Home cards are placed from the window's vertical center.
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    let fit = viewport.map(|v| {
-        let half = v.height / 2. - BARS;
-        (v.width / FITS.0).min(half / FITS.1).min(half / FITS.2).min(1.)
-    });
+    let fit = viewport.map(|v| scale(v.width, v.height));
     // The Continue card stops short of the cards when it would reach
     // under the tiles.
     let recent_w = computed(move |_| {
         let (v, f) = (viewport.get(), fit.get());
-        let tiles_bottom = v.height / 2. + FITS.2 * f;
+        let tiles_bottom = v.height / 2. + REACH * f;
         if tiles_bottom + 8. < v.height - RECENT_MARGIN - RECENT_H {
             return RECENT_W;
         }
