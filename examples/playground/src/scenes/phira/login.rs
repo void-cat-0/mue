@@ -14,7 +14,7 @@ use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::{TextInputAction, TextInputKind},
-    style::{Styleable, StyleableExt, px},
+    style::Styleable,
 };
 use std::rc::Rc;
 
