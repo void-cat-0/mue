@@ -647,7 +647,8 @@ impl NodeRef {
                 return;
             }
         }
-        panic!("font-size dependencies did not stabilize before layout");
+        // What still changes is left for the next frame, as in layout.
+        miniquad::window::schedule_update();
     }
 }
 

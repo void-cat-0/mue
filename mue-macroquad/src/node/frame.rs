@@ -119,6 +119,23 @@ fn bump(counter: &'static mue_core::local::Key<Cell<u64>>) {
 
 /// Mark the nodes whose inputs changed. With `skip`, nodes visited in that
 /// pass are left alone: they run their layout hooks in it anyway.
+/// Note that `what` did not settle within a frame's passes: once, in debug
+/// builds, and keep frames coming so the next one carries on.
+fn unsettled(what: &str) {
+    #[cfg(debug_assertions)]
+    {
+        mue_core::local! {
+            static WARNED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        if !WARNED.replace(true) {
+            eprintln!("mue: {what} dependencies did not settle within a frame; continuing next frame");
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = what;
+    miniquad::window::schedule_update();
+}
+
 fn drain(skip: Option<u32>) {
     let queued = QUEUE.with_borrow_mut(std::mem::take);
     for node in queued {
@@ -226,7 +243,8 @@ impl NodeRef {
     /// origin is `(0, 0)` and available size is in logical pixels.
     ///
     /// Layout hooks and rect observers may update layout inputs; preparation
-    /// repeats until Taffy and published geometry agree (up to 64 passes).
+    /// repeats until Taffy and published geometry agree, up to 64 passes;
+    /// what still changes after them carries on in the next frame.
     /// Call outside an enclosing `mue_core::batch`, so each pass can flush rect
     /// observers. Repeated calls are safe within one frame. They publish the next geometry,
     /// so dispatch input for the displayed frame before calling this method.
@@ -323,7 +341,12 @@ impl NodeRef {
             }
             drain(None);
         }
-        panic!("layout dependencies did not stabilize before rendering");
+        // Observers that keep changing what they observe (a scrollbar that
+        // shows, narrows the content, so it fits and the bar hides) never
+        // settle at some sizes. As browsers do with resize observers, draw
+        // the latest geometry and leave the rest marked for the next frame.
+        unsettled("layout");
+        true
     }
 
     /// Whether no node of this tree is marked.
@@ -392,7 +415,8 @@ impl NodeRef {
                 return;
             }
         }
-        panic!("font-size dependencies did not stabilize before layout");
+        // Left marked for the next frame (see `unsettled`).
+        unsettled("font-size");
     }
 
     /// Lay out each root and let size observers react: a tree's roots get

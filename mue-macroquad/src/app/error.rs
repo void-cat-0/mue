@@ -44,8 +44,6 @@ pub enum SceneError {
     DuplicateNode,
     #[error("Scene must submit a tree root, not a Node attached to another layout")]
     AttachedRoot,
-    #[error("Scene root geometry did not stabilize")]
-    UnstableGeometry,
 }
 
 /// Errors raised while capturing or composing Scene transition pictures.

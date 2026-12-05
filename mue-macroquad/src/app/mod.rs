@@ -1080,7 +1080,10 @@ impl SceneLayout {
                 return Ok(());
             }
         }
-        Err(SceneError::UnstableGeometry)
+        // Roots that keep moving each other draw as they are now and carry on
+        // in the next frame, as a single tree does (see prepare_layout).
+        miniquad::window::schedule_update();
+        Ok(())
     }
 }
 
