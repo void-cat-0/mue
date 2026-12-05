@@ -641,8 +641,13 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
             })
             .children((
                 keyed(rows, move |&rows| if rows { row_face(&face_chart, show, mine) } else { card_face(&face_chart, show, picking, mine, meta) }),
-                clear_strip(id, 4.),
-                pick_mark(picking, picked),
+                // Under a picked card's white edge, the strip would thicken
+                // its left side: it fades as the edge comes.
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                    .opacity(computed(move |_| 1. - round.get()))
+                    .children(clear_strip(id, 4.)),
+                pick_mark(picking, picked, radius),
             ))
         .into_node()
 }
@@ -710,8 +715,9 @@ fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: Rea
 }
 
 /// A row's face: the cover small at the start, the name over the level
-/// and credits, then state, rating, and your best as `show` asks. The name
-/// and credits give way first, so nothing overlaps on a narrow screen.
+/// and credits, then your best (in a column of its own, so the rows' bests
+/// line up), state, and rating as `show` asks. The name and credits give
+/// way first, so nothing overlaps on a narrow screen.
 fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>>) -> Node {
     let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
     let credit = |text: Rc<str>, on: Signal<bool>| {
@@ -732,9 +738,9 @@ fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>
                     credit(Rc::from(format!("by {}", chart.charter)), show.charter),
                 )),
             )),
+            flexbox().style(style! { flex-shrink: 0; flex-direction: row; width: 112px; display: {visible(show.best)}; }).children(best_mark(mine)),
             flexbox().style(style! { flex-shrink: 0; display: {visible(show.state)}; }).children(state_badge(chart.state, 15.)),
             flexbox().style(style! { flex-shrink: 0; display: {visible(show.rating)}; }).children(rating(chart, 16., false)),
-            flexbox().style(style! { flex-shrink: 0; }).children(best_mark(mine)),
         ))
         .into_node()
 }
@@ -835,8 +841,9 @@ fn cell_size(show: Show) -> (ReadSignal<Size>, ReadSignal<Size>) {
 
 /// While picking: every card dims a little and shows a thin ring; a
 /// picked card lights up again, its white edge thickens as its corners
-/// round off, and the ring fills with a check. All of it eases.
-fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
+/// round off (with the card's own, `radius`), and the ring fills with a
+/// check. All of it eases.
+fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>, radius: ReadSignal<Size>) -> Node {
     let on = super::Anim::new(0.);
     let full = super::Anim::new(0.);
     watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.22));
@@ -845,7 +852,7 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
     let fill = computed(move |_| full.get());
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-        .style(style! { border-radius: {fill.map(|f| px(4. + 6. * f))}; })
+        .style(style! { border-radius: {radius}; })
         .outline(fill.map(|f| px(3.5 * f)), paper(0.95), px(-1.))
         .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
         .opacity(shown)
