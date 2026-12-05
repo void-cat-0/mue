@@ -1,6 +1,8 @@
 //! The Reviewer and Board sides: phira-web's review queue and review card
 //! in one screen. Reviewers (审核) get new charts and edits, filtered by
-//! kind; the review board (评议) gets the stable requests. The queue is
+//! kind; the review board (评议) gets the stable requests, as a list across
+//! the page in the library's row style, each opening its chart's song
+//! screen (where the stable vote is cast). The queue is
 //! sorted by wait or votes, with how long each has waited, the
 //! votes so far, and what the automated checks found. For the chosen chart:
 //! the checks (a stolen or duplicate file, the copyright lookup, blocked
@@ -17,7 +19,7 @@ use super::super::i18n::{d, now as text_now, t};
 use super::super::widgets::{Picker, card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, split, stat};
 use super::super::{bold, ink, label, on_accent, paper};
 use super::super::super::super::icons::ico;
-use super::super::Page;
+use super::super::{Page, block};
 use super::{ArgValue, amber, chart_card, columns, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
@@ -312,6 +314,46 @@ fn row(item: Item, pick: Picker) -> Node {
     .style(style! { flex-direction: row; align-items: center; })
     .style(style! { gap: 9px; padding: 7px 7px; })
     .into_node()
+}
+
+/// A stable request on the Board, as the library's list shows a chart:
+/// the cover small, the name over the level and credits, then the votes
+/// so far and the wait. Tapping it grows it into the chart's song screen,
+/// where the vote is cast.
+fn board_row(item: Item) -> Node {
+    let chart = item.chart.clone();
+    let handle = mue_macroquad::node::NodeHandle::new();
+    let open_chart = chart.clone();
+    let credit = |text: Rc<str>| label(text, 16.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; });
+    card()
+        .node_handle(handle)
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
+        .style(style! { gap: 9px; padding: 0px 11px 0px 5px; height: {super::super::library::ROW_H}; })
+        .background(ink(0.05))
+        .on_activate(move || {
+            if let Some(rect) = handle.rect() {
+                super::super::song::open(open_chart.clone(), rect);
+            }
+        })
+        .children((
+            flexbox()
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 71px; height: 40px; })
+                .children(cover(&chart, false)),
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
+                bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
+                flexbox().style(style! { flex-direction: row; align-items: center; min-width: 0px; gap: 7px; }).children((
+                    level_pill(&chart, 14., false),
+                    credit(chart.composer.clone()),
+                    credit(Rc::from(format!("by {}", item.uploader))),
+                )),
+            )),
+            vote_dots(&item),
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 3px; width: 50px; justify-content: flex-end; }).children((
+                icon("clock", 13., ink(0.5)),
+                label(waited(item.waited), 16.).color(ink(0.65)),
+            )),
+        ))
+        .into_node()
 }
 
 /// "3d", or "today".
@@ -682,15 +724,10 @@ pub fn view(board: bool) -> Node {
         }
         list.into_iter().collect::<Rc<[Item]>>()
     });
-    let list = transition_group(shown, |i: &Item| i.chart.id, move |i| row(i.clone(), pick))
+    let list = transition_group(shown, |i: &Item| i.chart.id, move |i| if board { board_row(i.clone()) } else { row(i.clone(), pick) })
         .animation(PresenceAnimation::fade().slide(0., 8.))
         .animate_height(true)
-        .style(style! { flex-direction: column; width: 100%; gap: 3px; });
-    let all = items.clone();
-    let shown_detail = pick.page(move |id| match id.and_then(|id| all.iter().find(|i| i.chart.id == id).cloned()) {
-        Some(item) => detail(item, cast_count),
-        None => notice("inbox", t("common", "list-empty")),
-    });
+        .style(style! { flex-direction: column; width: 100%; gap: {if board { 6. } else { 3. }}; });
     // The numbers: your votes, the wait, how often you approve.
     let all = items.clone();
     let numbers = computed(move |_| {
@@ -708,25 +745,27 @@ pub fn view(board: bool) -> Node {
             stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.2 * 100.))), 22.),
         ))
         .into_node();
-    let side = if board { 2 } else { 1 };
-    split(
-        Page::Studio,
-        1,
-        437.,
-        move || super::role().get() == side,
-        pick,
-        panel().style(style! { padding: 9px 11px; gap: 9px; }).children((
-            // Aligned with the rows' content below.
-            flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: 11px; padding: 7px 0px; }).children((
-                // The panel's actions lead it.
-                flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; }).children(sort_menu(sort)),
-                stats,
-                if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
-            )),
-            fade_scroll()
-                .style(style! { flex: 1; min-height: 0px; width: 100%; })
-                .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
+    let list_panel = panel().style(style! { padding: 9px 11px; gap: 9px; }).children((
+        // Aligned with the rows' content below.
+        flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: 11px; padding: 7px 0px; }).children((
+            // The panel's actions lead it.
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; }).children(sort_menu(sort)),
+            stats,
+            if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
         )),
-        panel().style(style! { padding: 13px 13px; }).children(shown_detail),
-    )
+        fade_scroll()
+            .style(style! { flex: 1; min-height: 0px; width: 100%; })
+            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
+    ));
+    // The Board's queue is a list across the page: each request opens its
+    // chart.
+    if board {
+        return block(Page::Studio, 1, list_panel.style(style! { position: absolute; left: 34px; right: 34px; top: 84px; bottom: 17px; }));
+    }
+    let all = items.clone();
+    let shown_detail = pick.page(move |id| match id.and_then(|id| all.iter().find(|i| i.chart.id == id).cloned()) {
+        Some(item) => detail(item, cast_count),
+        None => notice("inbox", t("common", "list-empty")),
+    });
+    split(Page::Studio, 1, 437., || super::role().get() == 1, pick, list_panel, panel().style(style! { padding: 13px 13px; }).children(shown_detail))
 }
