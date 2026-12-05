@@ -23,10 +23,9 @@
 //!   and one extra composite of that area per frame; blur adds two passes at
 //!   reduced resolution. A layer host renders the whole window offscreen only
 //!   while a backdrop blur inside it is drawn.
-//! - Semi-transparent content is drawn into a transparent target with the
-//!   default blending, so alpha is reconstructed when compositing. A single
-//!   layer of translucency is exact; translucent content stacked inside one
-//!   offscreen layer is approximate.
+//! - Content is drawn into a transparent target with mue's blending, which
+//!   composes alpha with "over": a texel holds premultiplied color and the
+//!   exact coverage, so translucent content composites as if drawn directly.
 //!
 //! ```
 //! use mue_macroquad::{paint::offscreen::{Filter, offscreen}, node::flexbox, style::Styleable};
@@ -77,8 +76,8 @@ pub enum Filter {
     Brightness(f32),
     /// Composite with a custom material instead of the built-in one. The
     /// fragment shader samples `Texture` at `v_uv` and receives `u_opacity`
-    /// and the built-in uniforms. A texel stores `rgb = color * a` and
-    /// `alpha = a * a` (see the module notes); recover `a = sqrt(alpha)`.
+    /// and the built-in uniforms. A texel stores premultiplied color:
+    /// `rgb = color * a` and `alpha = a` (see the module notes).
     Custom(Rc<UiMaterial>),
 }
 
@@ -211,9 +210,9 @@ uniform float u_brightness;
 
 void main() {
     vec4 c = texture2D(Texture, v_uv);
-    // Content was blended onto transparent black with SrcAlpha/OneMinusSrcAlpha:
-    // rgb = color * a and stored alpha = a * a. Recover a and the color.
-    float a = sqrt(clamp(c.a, 0.0, 1.0));
+    // Content was blended onto transparent black with "over" for alpha:
+    // rgb = color * a (premultiplied) and alpha = a. Recover the color.
+    float a = clamp(c.a, 0.0, 1.0);
     vec3 rgb = a > 0.0001 ? c.rgb / a : vec3(0.0);
     float gray = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
     rgb = mix(rgb, vec3(gray), clamp(u_grayscale, 0.0, 1.0)) * u_brightness;
@@ -235,7 +234,7 @@ void main() {
         1.0 - (v_pos.y - u_source.y) / u_source.w
     );
     vec4 c = texture2D(Texture, uv);
-    float a = sqrt(clamp(c.a, 0.0, 1.0));
+    float a = clamp(c.a, 0.0, 1.0);
     vec3 rgb = a > 0.0001 ? c.rgb / a : vec3(0.0);
     gl_FragColor = vec4(rgb, a * v_color.a);
 }

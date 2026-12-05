@@ -331,9 +331,9 @@ composite of that area; blur adds two passes over it. A backdrop blur
 processes only the area behind its node, but its layer host renders the whole
 window offscreen. Offscreen rendering uses OpenGL; on other backends the
 subtree draws directly and backdrop blur draws nothing. Content is drawn into a
-transparent target with the default blending, so alpha is reconstructed when
-compositing; one level of translucency is exact, stacked translucency inside
-one layer is approximate.
+transparent target with alpha composed "over", so a texel holds premultiplied
+color and exact coverage, and translucent content, stacked or not, composites
+as if drawn directly.
 
 ## Custom shaders
 
