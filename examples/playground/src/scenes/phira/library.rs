@@ -319,8 +319,9 @@ impl Library {
         });
     }
 
-    /// Drop the dragged charts at `at` (screen px): before the card under
-    /// it, or after it past its middle; on no card, after the nearest.
+    /// Place the dragged charts at `at` (screen px): before the card under
+    /// it, or after it past its middle; on no card, after the nearest. Runs
+    /// as the drag moves, so the order is live.
     fn drop_at(self, ids: &[i32], at: (f32, f32)) {
         let shown = local_list(self).get_clone_untracked();
         let cells: Vec<(i32, Rect)> =
@@ -333,13 +334,16 @@ impl Library {
         // Past the card's middle: across in the grid, down in rows.
         let after = if self.browse.show.layout.get_untracked() == 1 { at.1 > rect.y + rect.h / 2. } else { at.0 > rect.x + rect.w / 2. };
         let target = *target;
-        self.arranged.update(|arranged| {
-            let moved: Vec<i32> = arranged.iter().copied().filter(|id| ids.contains(id)).collect();
-            arranged.retain(|id| !ids.contains(id));
-            let Some(k) = arranged.iter().position(|id| *id == target) else { return };
-            let k = if after { k + 1 } else { k };
-            arranged.splice(k..k, moved);
-        });
+        let mut arranged = self.arranged.get_clone_untracked();
+        let moved: Vec<i32> = arranged.iter().copied().filter(|id| ids.contains(id)).collect();
+        arranged.retain(|id| !ids.contains(id));
+        let Some(k) = arranged.iter().position(|id| *id == target) else { return };
+        let k = if after { k + 1 } else { k };
+        arranged.splice(k..k, moved);
+        // Called on every move of a drag: only a new order moves the cards.
+        if arranged != self.arranged.get_clone_untracked() {
+            self.arranged.set(arranged);
+        }
     }
 
     /// Whether a chart passes the filters.
@@ -495,14 +499,18 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
 /// One chart card in a grid cell that rises in after the cards before it.
 /// A card of `list` on `tab`; opened, the song screen pages through `list`.
 fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, chart: Rc<Chart>, order: usize) -> Node {
-    // Rises 0.06 units and fades in, 40 ms after the card before it.
+    // Rises 0.06 units and fades in, 40 ms after the card before it, in
+    // the list's order when it is shown (not the order the card was made
+    // in: your order may have changed since).
+    let id = chart.id;
     let motion = computed(move |_| {
-        let start = library.shown.get()[tab] + order.min(12) as f32 * 0.04;
+        let shown = library.shown.get()[tab];
+        let order = untracked(|| list.get_clone().iter().position(|c| c.id == id)).unwrap_or(order);
+        let start = shown + order.min(12) as f32 * 0.04;
         let e = cubic_out(progress(start, 0.7));
         (34. * (1. - e), e)
     });
     let pick = (tab == 0).then_some(library);
-    let id = chart.id;
     let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
     // A picked card shrinks the slightest bit, its corners rounding off
     // with its edge (see pick_mark); a picked row keeps its size.
@@ -519,9 +527,11 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
     // A lifted card leaves a faint place behind; the drag layer draws it
     // under the finger.
     let lifted = computed(move |_| library.drag.get_clone().is_some_and(|drag| drag.ids.contains(&id)));
+    let lift = super::Anim::new(0.);
+    watch(lifted, move |on| lift.go(if on.get() { 1. } else { 0. }, 0.2));
     let motion = computed(move |_| {
         let (dy, alpha) = motion.get();
-        (dy, if lifted.get() { alpha * 0.3 } else { alpha })
+        (dy, alpha * (1. - 0.7 * lift.get()))
     });
     frame(
         cell,
@@ -632,11 +642,14 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
                                 drag.at = at;
                             }
                         });
+                        // The others make room as the finger moves.
+                        if let Some(drag) = library.drag.get_clone_untracked().filter(|drag| drag.dropped.is_none()) {
+                            library.drop_at(&drag.ids, at);
+                        }
                     }
                     GesturePhase::End => {
-                        if let Some(drag) = library.drag.get_clone_untracked() {
+                        if library.drag.get_clone_untracked().is_some() {
                             if event.translation.length() > 12. {
-                                library.drop_at(&drag.ids, at);
                                 library.picked.set(Vec::new());
                             }
                             // The card settles into its (new) place, then the
@@ -1595,6 +1608,8 @@ pub fn view() -> Node {
         }
     });
     watch(*selected, move |selected| library.restart(selected.get()));
+    // Cards and rows trade places by rising in, not by snapping.
+    watch(*library.browse.show.layout, move |_| library.restart(selected.get_untracked()));
     let s = super::shell();
     watch(*s.stack, move |stack| {
         if stack.get_clone().last() == Some(&Page::Library) {
