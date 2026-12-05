@@ -3,14 +3,11 @@
 //! its value, a choice, or an action. General starts with your account,
 //! which opens the account page (or signs in).
 use super::i18n::{self, d, t};
-use super::widgets::{action, card, dropdown, fade_scroll, icon, range_slider, segmented, switch};
+use super::widgets::{action, fade_scroll, language_picker, range_slider, segmented, switch};
 use super::{Page, block, bold, digits, icons, ink, label, tabs_view};
 use mue_components::*;
 use mue_core::prelude::*;
-use mue_macroquad::{
-    paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt},
-};
+use mue_macroquad::style::{Size, Styleable, StyleableExt};
 use std::rc::Rc;
 
 /// A Phira settings message.
@@ -73,45 +70,7 @@ pub fn list(rows: impl IntoChildren) -> Node {
 /// The language: a pill with the current one that drops down Phira's
 /// languages.
 fn language() -> Node {
-    let chosen = computed(|_| i18n::language());
-    let open = signal(false);
-    let items = i18n::LANGUAGES
-        .iter()
-        .enumerate()
-        .map(|(i, (_, name))| {
-            let on = chosen.map(move |c| c == i);
-            card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; flex-shrink: 0; })
-                .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; gap: {Size::Px(6.)}; })
-                .height(Size::Px(36.))
-                .background(on.map(|on| if on { ink(0.08) } else { Brush::Solid(Color::TRANSPARENT) }))
-                .on_activate(move || {
-                    i18n::set_language(i);
-                    open.set(false);
-                })
-                .children((
-                    label(*name, 19.).style(style! { flex: 1; }),
-                    keyed(on, |&on| if on { icon("check", 15., ink(0.9)) } else { flexbox().into_node() }),
-                ))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    let trigger = card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(13.), Size::Px(0.))}; })
-        .height(Size::Px(36.))
-        .background(super::shade(0.25))
-        .children((
-            image(icons().language.clone()).object_cover().width(Size::Px(19.)).height(Size::Px(19.)).color(ink(1.)),
-            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 19.),
-            icon("chevron-down", 13., ink(0.7)),
-        ));
-    dropdown(trigger, open, 224., move || {
-        fade_scroll()
-            .style(style! { height: {Size::Px(280.)}; width: 100%; padding: {(Size::Px(4.),)}; })
-            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(items))
-            .into_node()
-    })
+    language_picker(computed(|_| i18n::language()), i18n::set_language)
 }
 
 /// Dark or light: the theme's tokens apply to every screen at once.

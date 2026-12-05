@@ -827,6 +827,50 @@ pub fn dropdown(
         .into_node()
 }
 
+/// A pill with the chosen language that drops down Phira's languages;
+/// picking one runs `pick` with its index.
+pub fn language_picker(chosen: ReadSignal<usize>, pick: impl Fn(usize) + Clone + 'static) -> Node {
+    let open = signal(false);
+    let items = super::i18n::LANGUAGES
+        .iter()
+        .enumerate()
+        .map(|(i, (_, name))| {
+            let on = chosen.map(move |c| c == i);
+            let pick = pick.clone();
+            card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; flex-shrink: 0; })
+                .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; gap: {Size::Px(6.)}; })
+                .height(Size::Px(36.))
+                .background(on.map(|on| if on { ink(0.08) } else { Brush::Solid(Color::TRANSPARENT) }))
+                .on_activate(move || {
+                    pick(i);
+                    open.set(false);
+                })
+                .children((
+                    label(*name, 19.).style(style! { flex: 1; }),
+                    keyed(on, |&on| if on { icon("check", 15., ink(0.9)) } else { flexbox().into_node() }),
+                ))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    let trigger = card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(13.), Size::Px(0.))}; })
+        .height(Size::Px(36.))
+        .background(ink(0.1))
+        .children((
+            image(super::icons().language.clone()).object_cover().width(Size::Px(19.)).height(Size::Px(19.)).color(ink(1.)),
+            label(chosen.map(|i| Rc::<str>::from(super::i18n::LANGUAGES[i].1)), 19.),
+            icon("chevron-down", 13., ink(0.7)),
+        ));
+    dropdown(trigger, open, 224., move || {
+        fade_scroll()
+            .style(style! { height: {Size::Px(280.)}; width: 100%; padding: {(Size::Px(4.),)}; })
+            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(items))
+            .into_node()
+    })
+}
+
 pub fn modal(
     open: ReadSignal<bool>,
     width: f32,
