@@ -129,7 +129,10 @@ fn play_card() -> Node {
     let handle = super::tour::spot("home.play");
     let state: Board = signal((0usize, None::<usize>, -10_f32, false));
     let rect = (0., -185., 465., 252.);
-    let surface = card()
+    // Pressed, the card only turns toward the finger, as in Phira: no
+    // shrink on top of the turn, and a faint ripple over the art.
+    let surface = ripple_surface()
+        .ripple_color(Brush::Solid(Color::new(1., 1., 1., 0.14)))
         .node_handle(handle)
         .style(style! {
             position: absolute; inset: 0px; overflow: hidden;
