@@ -47,6 +47,8 @@ const STROKED: &[(&str, &str)] = &[
     ("help", include_str!("../assets/icons/circle-question-mark.svg")),
     ("alert", include_str!("../assets/icons/triangle-exclamation-point.svg")),
     ("medal", include_str!("../assets/icons/medal.svg")),
+    ("circle-dashed", include_str!("../assets/icons/circle-dashed.svg")),
+    ("target", include_str!("../assets/icons/target.svg")),
     ("award", include_str!("../assets/icons/award.svg")),
     ("library-big", include_str!("../assets/icons/library-big.svg")),
     ("palette", include_str!("../assets/icons/palette.svg")),

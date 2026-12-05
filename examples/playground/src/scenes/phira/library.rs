@@ -14,7 +14,7 @@
 use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch, cover_glass};
+use super::widgets::{back_to_top, card, chip, chip_with, icon_chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch, cover_glass};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -1013,7 +1013,7 @@ fn filter_row(library: Library, actions: Batch) -> Node {
 
 /// Favorites only, as a chip beside the progress filters.
 fn favorites_chip(library: Library) -> Node {
-    chip(t("common", "favorites"), library.favorites_only, None)
+    icon_chip("heart", t("common", "favorites"), library.favorites_only)
 }
 
 /// The dialogs a batch action opens.
@@ -1572,7 +1572,7 @@ pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
         .enumerate()
         .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
         .collect::<Vec<_>>();
-    let progress = vec![chip(d("not-played"), browse.not_played, None), chip(d("no-fc"), browse.not_fc, None)];
+    let progress = vec![icon_chip("circle-dashed", d("not-played"), browse.not_played), icon_chip("target", d("no-fc"), browse.not_fc)];
     flexbox()
         .style(style! { flex-direction: row; align-items: center; width: 100%; gap: 7px; })
         .children((
