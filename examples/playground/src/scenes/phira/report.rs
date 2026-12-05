@@ -10,7 +10,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
     paint::{color::Color, shader::Brush},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::Styleable,
 };
 use std::rc::Rc;
 
@@ -66,9 +66,7 @@ fn target_chip(target: &Target) -> Node {
     let (picture, name): (Node, Rc<str>) = match target {
         Target::Chart(chart) => (
             flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                .width(Size::Px(56.))
-                .height(Size::Px(31.))
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 56px; height: 31px; })
                 .children(cover(chart, false))
                 .into_node(),
             chart.name.clone(),
@@ -76,8 +74,8 @@ fn target_chip(target: &Target) -> Node {
         Target::User(user) => (avatar(user.avatar.as_deref().map(Rc::from), 16.), user.name.as_str().into()),
     };
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-        .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(8.), Size::Px(7.))}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
+        .style(style! { gap: 8px; padding: 7px 8px; })
         .background(Brush::Solid(Color::new(0., 0., 0., 0.3)))
         .children((picture, bold(name, 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
         .into_node()
@@ -120,12 +118,11 @@ fn sheet(target: Target) -> Node {
                 })
                 .collect::<Vec<_>>();
             flexbox()
-                .style(style! { flex-direction: column; })
-                .gap(Size::Px(11.))
+                .style(style! { flex-direction: column; gap: 11px; })
                 .children((
                     target_chip(&target),
                     caption(d("report-reason")),
-                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(6.)).children(chips),
+                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 6px; }).children(chips),
                     super::widgets::text_area(story, d("report-what"), 4, Some(2000)),
                     super::widgets::field_with(email, t("login", "email"), TextInputKind::Email, mue_macroquad::input::text_input::TextInputAction::Go, Some({
                         let submit = submit.clone();
@@ -143,25 +140,24 @@ fn sheet(target: Target) -> Node {
     let content = keyed(built, move |built| match built {
         None => form(),
         Some(body) => flexbox()
-            .style(style! { flex-direction: column; })
-            .gap(Size::Px(11.))
+            .style(style! { flex-direction: column; gap: 11px; })
             .children((
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
                     icon("check", 19., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
                     bold(d("report-ready"), 27.),
                 )),
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
                     icon("upload", 15., ink(0.55)),
                     label(d("not-sent"), 19.).color(ink(0.65)),
                 )),
                 flexbox()
-                    .style(style! { border-radius: {Size::Px(7.)}; })
-                    .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; })
+                    .style(style! { border-radius: 7px; })
+                    .style(style! { padding: 8px 10px; })
                     .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
                     .children(
                         text(body.clone())
                             .font_family(mue_macroquad::font::FamilyOwned::Monospace)
-                            .font_size(FontSize::Px(12.))
+                            .font_size(12.)
                             .color(ink(0.8)),
                     ),
                 primary(t("common", "confirm"), computed(|_| true), computed(|_| false), || {

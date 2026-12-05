@@ -14,7 +14,7 @@ use mue_macroquad::{
     math::Rect,
     node::NodeHandle,
     paint::{color::Color, shader::Brush},
-    style::{FontSize, Size, Styleable, StyleableExt, values::Display},
+    style::{FontSize, Size, Styleable, StyleableExt, percent, px, values::Display},
 };
 use serde::Deserialize;
 use std::rc::Rc;
@@ -131,11 +131,11 @@ fn event_card(event: Rc<Event>) -> Node {
     on_art(move || {
         card()
             .node_handle(handle)
-            .style(style! { flex-direction: column; justify-content: flex-end; border-radius: {Size::Px(7.)}; overflow: hidden; })
+            .style(style! { flex-direction: column; justify-content: flex-end; border-radius: 7px; overflow: hidden; })
             .opacity(opacity)
-            .style(style! { padding: {(Size::Px(12.), Size::Px(10.))}; gap: {Size::Px(3.)}; })
-            .width(card_size().map(|(w, _)| Size::Px(w)))
-            .height(card_size().map(|(_, h)| Size::Px(h)))
+            .style(style! { padding: 10px 12px; gap: 3px; })
+            .width(card_size().map(|(w, _)| px(w)))
+            .height(card_size().map(|(_, h)| px(h)))
             .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
             .on_activate(move || {
                 if let Some(rect) = handle.rect() {
@@ -161,8 +161,8 @@ fn event_card(event: Rc<Event>) -> Node {
                         ],
                     )),
                 flexbox()
-                    .style(style! { position: absolute; border-radius: 999px; padding: {(Size::Px(8.), Size::Px(2.))}; })
-                    .style(style! { right: {Size::Px(9.)}; top: {Size::Px(9.)}; })
+                    .style(style! { position: absolute; border-radius: 999px; padding: 2px 8px; })
+                    .style(style! { right: 9px; top: 9px; })
                     .background(dim(0.55))
                     .children(label(status(&event), 16.)),
                 bold(Rc::<str>::from(event.name.as_str()), 27.).style(style! { text-overflow: ellipsis; }),
@@ -203,8 +203,8 @@ pub fn view() -> Node {
     let events: Signal<Load<super::data::Page<Event>>> = net::fetch("/event?page=1&pageNum=24");
     let body = keyed(events, |events| match events {
         Load::Loading => flexbox()
-            .style(style! { flex-direction: row; flex-wrap: wrap; gap: {Size::Px(GAP)}; padding: {(Size::Px(6.),)}; })
-            .children((0..6).map(|_| flexbox().width(card_size().map(|(w, _)| Size::Px(w))).height(card_size().map(|(_, h)| Size::Px(h))).style(style! { position: relative; }).children(skeleton_fill()).into_node()).collect::<Vec<_>>())
+            .style(style! { flex-direction: row; flex-wrap: wrap; gap: {GAP}; padding: 6px; })
+            .children((0..6).map(|_| flexbox().width(card_size().map(|(w, _)| px(w))).height(card_size().map(|(_, h)| px(h))).style(style! { position: relative; }).children(skeleton_fill()).into_node()).collect::<Vec<_>>())
             .into_node(),
         Load::Failed(error) => notice("refresh", error.clone()),
         Load::Ready(page) if page.results.is_empty() => notice("star", t("common", "list-empty")),
@@ -212,7 +212,7 @@ pub fn view() -> Node {
             .style(style! { position: absolute; inset: 0px; })
             .children(
                 flexbox()
-                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {Size::Px(GAP)}; padding: {(Size::Px(6.), Size::Px(6.), Size::Px(28.), Size::Px(6.))}; })
+                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {GAP}; padding: 6px 6px 28px 6px; })
                     .children(page.results.iter().map(|event| event_card(Rc::new(event.clone()))).collect::<Vec<_>>()),
             )
             .into_node(),
@@ -223,7 +223,7 @@ pub fn view() -> Node {
             Page::Event,
             0,
             flexbox()
-                .style(style! { position: absolute; left: {Size::Px(28.)}; right: {Size::Px(28.)}; top: {Size::Px(78.)}; bottom: {Size::Px(0.)}; })
+                .style(style! { position: absolute; left: 28px; right: 28px; top: 78px; bottom: 0px; })
                 .children(body),
         ))
         .into_node()
@@ -365,8 +365,8 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
                                 let (row, column) = (k / columns, k % columns);
                                 flexbox()
                                     .style(style! { position: absolute; })
-                                    .inset_left(Size::Percent(100. * column as f32 / columns as f32))
-                                    .width(Size::Percent(100. / columns as f32))
+                                    .inset_left(percent(100. * column as f32 / columns as f32))
+                                    .width(percent(100. / columns as f32))
                                     .inset_top(row_height.map(move |rh| pu(rh * row as f32)))
                                     .height(row_height.map(pu))
                                     .children({
@@ -737,11 +737,11 @@ fn detail(event: Rc<Event>, geometry: ReadSignal<Option<(Rect, f32, f32)>>, cont
     // stands in until the large one has loaded.
     let small = net::image(&event.illustration, 800);
     let picture = computed(move |_| background.get_clone().or_else(|| small.get_clone()));
-    let part = move |f: fn(Rect) -> f32| geometry.map(move |g| Size::Px(g.map_or(0., |(r, _, _)| f(r))));
+    let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
     let art = flexbox()
         .style(style! {
             position: absolute; overflow: hidden; pointer-events: none;
-            border-radius: {geometry.map(|g| Size::Px(7. * (1. - g.map_or(1., |(_, p, _)| p))))};
+            border-radius: {geometry.map(|g| px(7. * (1. - g.map_or(1., |(_, p, _)| p))))};
         })
         .inset_left(part(|r| r.x))
         .inset_top(part(|r| r.y))

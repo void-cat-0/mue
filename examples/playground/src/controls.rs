@@ -13,7 +13,7 @@ use mue_macroquad::{
     motion::transition::Transition,
     paint::color::Color,
     paint::shader::{Brush, ColorStop, linear_gradient},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt, px},
 };
 use std::{cell::RefCell, rc::Rc};
 use taffy::{AlignItems, FlexDirection};
@@ -314,7 +314,7 @@ pub fn field(label: &str, control: impl IntoNode + 'static) -> Node {
         .style(style! {
             width: 100%; min-width: 0px;
             flex-direction: {compact.map(|compact| if compact { FlexDirection::Column } else { FlexDirection::Row })};
-            gap: {compact.map(|compact| Size::Px(if compact { 4. } else { 12. }))};
+            gap: {compact.map(|compact| px(if compact { 4. } else { 12. }))};
             align-items: {compact.map(|compact| Some(if compact { AlignItems::Stretch } else { AlignItems::Center }))};
         })
         .children((

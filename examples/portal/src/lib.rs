@@ -23,7 +23,7 @@ use mue_macroquad::{
     node::portal,
     paint::color::Color as MueColor,
     paint::shader::SharedTexture,
-    style::{Size, Styleable},
+    style::Styleable,
 };
 use session::{CommandQueue, GameUiCommand, MockSession, command_queue, drain};
 use target::TargetMap;
@@ -284,7 +284,7 @@ fn ui(
                                 height: 153px;
                                 flex-shrink: 0;
                             })
-                            .clip_radius(Size::Px(12.))
+                            .clip_radius(12.)
                             .children(portal(texture).style(mue_macroquad::style! {
                                 width: 100%;
                                 height: 100%;

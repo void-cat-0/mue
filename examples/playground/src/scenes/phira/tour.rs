@@ -12,7 +12,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     math::Rect,
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+    style::{Styleable, StyleableExt, Transform, TransformOp, px, values::Display},
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -169,8 +169,7 @@ pub fn view() -> Node {
             .iter()
             .map(|&(name, key)| {
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; })
-                    .gap(Size::Px(7.))
+                    .style(style! { flex-direction: row; align-items: center; gap: 7px; })
                     .children((icon(name, 15., ink(0.7)), label(d(key), 19.).color(ink(0.85)).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
                     .into_node()
             })
@@ -179,21 +178,20 @@ pub fn view() -> Node {
             .map(|i| {
                 flexbox()
                     .style(style! { border-radius: 999px; flex-shrink: 0; })
-                    .width(Size::Px(if i == k { 13. } else { 6. }))
-                    .height(Size::Px(6.))
+                    .width(if i == k { 13. } else { 6. })
+                    .height(6.)
                     .background(ink(if i == k { 0.9 } else { 0.25 }))
                     .into_node()
             })
             .collect::<Vec<_>>();
         acrylic()
-            .style(style! { flex-direction: column; border-radius: {Size::Px(11.)}; })
-            .style(style! { padding-left: {Size::Px(17.)}; padding-right: {Size::Px(17.)}; padding-top: {Size::Px(15.)}; padding-bottom: {Size::Px(13.)}; gap: {Size::Px(8.)}; })
-            .width(Size::Px(370.))
+            .style(style! { flex-direction: column; border-radius: 11px; })
+            .style(style! { padding-left: 17px; padding-right: 17px; padding-top: 15px; padding-bottom: 13px; gap: 8px; width: 370px; })
             .children((
                 bold(d(tip.title), 27.),
-                flexbox().style(style! { flex-direction: column; }).gap(Size::Px(4.)).children(lines),
-                flexbox().style(style! { flex-direction: row; align-items: center; margin-top: {Size::Px(3.)}; }).gap(Size::Px(7.)).children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; flex: 1; }).gap(Size::Px(3.)).children(dots),
+                flexbox().style(style! { flex-direction: column; gap: 4px; }).children(lines),
+                flexbox().style(style! { flex-direction: row; align-items: center; margin-top: 3px; gap: 7px; }).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; flex: 1; gap: 3px; }).children(dots),
                     card_button(d("tip-skip"), false, move || {
                         SEEN.with(|s| s.update(|s| s.push(tour)));
                         go(tour, usize::MAX);
@@ -217,20 +215,20 @@ pub fn view() -> Node {
             // with a vast outline in the scrim's color, one shape.
             flexbox()
                 .style(style! { position: absolute; border-radius: 14px; pointer-events: none; })
-                .inset_left(spot.map(|r| Size::Px(r.x)))
-                .inset_top(spot.map(|r| Size::Px(r.y)))
-                .width(spot.map(|r| Size::Px(r.w)))
-                .height(spot.map(|r| Size::Px(r.h)))
-                .outline(Size::Px(4000.), Brush::Solid(Color::new(0., 0., 0., 0.62)), Size::Px(0.))
+                .inset_left(spot.map(|r| px(r.x)))
+                .inset_top(spot.map(|r| px(r.y)))
+                .width(spot.map(|r| px(r.w)))
+                .height(spot.map(|r| px(r.h)))
+                .outline(px(4000.), Brush::Solid(Color::new(0., 0., 0., 0.62)), px(0.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(12.)),
             // Taps outside the card go nowhere while a tip shows.
             flexbox().style(style! { position: absolute; inset: 0px; }).on_activate(|| {}),
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(card_at.map(|(l, _)| Size::Px(l)))
-                .inset_top(card_at.map(|(_, t)| Size::Px(t)))
+                .inset_left(card_at.map(|(l, _)| px(l)))
+                .inset_top(card_at.map(|(_, t)| px(t)))
                 .opacity(card_shown)
-                .transform_list(card_shown.map(|p| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(8. * (1. - p)))])))
+                .transform_list(card_shown.map(|p| Transform(vec![TransformOp::Translate(px(0.), px(8. * (1. - p)))])))
                 .children(card),
         ))
         .into_node()
@@ -252,8 +250,7 @@ pub fn pump() {
 fn card_button(text: Prop<Rc<str>>, main: bool, action: impl Fn() + 'static) -> Node {
     super::widgets::card()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { padding-left: {Size::Px(13.)}; padding-right: {Size::Px(13.)}; })
-        .height(Size::Px(34.))
+        .style(style! { padding-left: 13px; padding-right: 13px; height: 34px; })
         .background(if main { ink(1.) } else { ink(0.08) })
         .on_activate(action)
         .children(label(text, 19.).color(if main { super::on_accent() } else { ink(0.85) }))

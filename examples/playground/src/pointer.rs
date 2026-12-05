@@ -6,7 +6,7 @@ use mue_macroquad::{
     input::pointer::{ClaimToken, PointerAction, PointerEvent, PointerId, PointerType},
     math::{Rect, Vector},
     node::{BuildNode, NodeContext, add_gesture, flexbox::use_container, use_rect},
-    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
+    style::{Style, Styleable, StyleableExt, Transform, TransformOp, percent, px},
 };
 use std::rc::Rc;
 
@@ -129,8 +129,8 @@ fn touch_card() -> Node {
                 touches.map(move |list| list.iter().position(|entry| entry.0 == id).unwrap_or(0));
             center()
                 .absolute()
-                .inset_left(position.map(|p| Size::Px(p.x - 28.)))
-                .inset_top(position.map(|p| Size::Px(p.y - 28.)))
+                .inset_left(position.map(|p| px(p.x - 28.)))
+                .inset_top(position.map(|p| px(p.y - 28.)))
                 .style(style! {
                     width: 56px; height: 56px;
                     border-radius: 28px;
@@ -297,7 +297,7 @@ fn map_card() -> Node {
         let offset = offset.get();
         let scale = scale.get();
         Transform(vec![
-            TransformOp::Translate(Size::Px(offset.x), Size::Px(offset.y)),
+            TransformOp::Translate(px(offset.x), px(offset.y)),
             TransformOp::Rotate(rotation.get()),
             TransformOp::Scale(scale, scale),
         ])
@@ -456,8 +456,8 @@ fn cursor_card() -> Node {
             hint("Hover to rotate around the center, the top-left corner, and the bottom edge."),
             row((
                 pivot("center", TransformOrigin::default()),
-                pivot("top left", TransformOrigin(Size::Percent(0.), Size::Percent(0.))),
-                pivot("bottom", TransformOrigin(Size::Percent(50.), Size::Percent(100.))),
+                pivot("top left", TransformOrigin(percent(0.), percent(0.))),
+                pivot("bottom", TransformOrigin(percent(50.), percent(100.))),
             )),
         ),
     )

@@ -15,6 +15,7 @@ use mue::{
     renderer::{
         paint::color::Color,
         paint::shader::{Brush, solid},
+        style::px,
     },
 };
 use std::rc::Rc;
@@ -51,8 +52,8 @@ fn light() -> Palette {
             button: FontSize::Px(16.),
         },
         sizes: token_set! {
-            radius: Size::Px(14.),
-            gap: Size::Px(14.),
+            radius: px(14.),
+            gap: px(14.),
         },
         numbers: token_set! { "body.opacity": 1_f32 },
     }
@@ -73,8 +74,8 @@ fn dark() -> Palette {
             button: FontSize::Px(16.),
         },
         sizes: token_set! {
-            radius: Size::Px(14.),
-            gap: Size::Px(14.),
+            radius: px(14.),
+            gap: px(14.),
         },
         numbers: token_set! { "body.opacity": 0.86_f32 },
     }

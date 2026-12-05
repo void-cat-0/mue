@@ -7,7 +7,7 @@ use super::widgets::{action, fade_scroll, language_picker, range_slider, segment
 use super::{Page, block, bold, digits, icons, ink, label, tabs_view};
 use mue_components::*;
 use mue_core::prelude::*;
-use mue_macroquad::style::{Size, Styleable, StyleableExt};
+use mue_macroquad::style::Styleable;
 use std::rc::Rc;
 
 /// A Phira settings message.
@@ -22,12 +22,11 @@ pub fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl Into
         text.push(label(note, 16.).color(ink(0.55)).into_node());
     }
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .height(Size::Px(73.))
-        .style(style! { padding-left: {Size::Px(34.)}; padding-right: {Size::Px(28.)}; gap: {Size::Px(22.)}; })
-        .style(style! { border-width: {(Size::Px(0.), Size::Px(0.), Size::Px(1.), Size::Px(0.))}; border-color: {ink(0.06)}; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; height: 73px; })
+        .style(style! { padding-left: 34px; padding-right: 28px; gap: 22px; })
+        .style(style! { border-width: 0px 0px 1px 0px; border-color: {ink(0.06)}; })
         .children((
-            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children(text),
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children(text),
             control.into_node(),
         ))
         .into_node()
@@ -40,12 +39,10 @@ fn toggle(on: bool) -> Node {
 /// A slider and its value.
 fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32) -> String) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .gap(Size::Px(17.))
-        .width(Size::Px(347.))
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 17px; width: 347px; })
         .children((
             range_slider(value, min, max, step),
-            digits(value.map(move |v| Rc::<str>::from(format(v))), 22.).style(style! { text-align: right; }).width(Size::Px(67.)),
+            digits(value.map(move |v| Rc::<str>::from(format(v))), 22.).style(style! { text-align: right; width: 67px; }),
         ))
         .into_node()
 }
@@ -53,17 +50,17 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
 /// A group heading between rows.
 pub fn heading(title: Prop<Rc<str>>) -> Node {
     label(title, 16.)
-        .letter_spacing(Size::Px(2.))
+        .letter_spacing(2.)
         .color(ink(0.45))
         .style(style! { flex-shrink: 0; })
-        .style(style! { padding: {(Size::Px(34.), Size::Px(17.), Size::Px(4.), Size::Px(34.))}; })
+        .style(style! { padding: 17px 34px 4px 34px; })
         .into_node()
 }
 
 pub fn list(rows: impl IntoChildren) -> Node {
     fade_scroll()
         .style(style! { position: absolute; inset: 0px; })
-        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(0.), Size::Px(6.))}; }).children(rows))
+        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: 6px 0px; }).children(rows))
         .into_node()
 }
 
@@ -186,16 +183,14 @@ fn about() -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .children(
             flexbox()
-                .style(style! { flex-direction: column; align-items: center; width: 100%; padding: {(Size::Px(34.), Size::Px(28.))}; gap: {Size::Px(13.)}; })
+                .style(style! { flex-direction: column; align-items: center; width: 100%; padding: 28px 34px; gap: 13px; })
                 .children((
                     image(icons().icon.clone())
                         .object_cover()
-                        .style(style! { border-radius: {Size::Px(17.)}; })
-                        .width(Size::Px(101.))
-                        .height(Size::Px(101.)),
+                        .style(style! { border-radius: 17px; width: 101px; height: 101px; }),
                     bold("Phira", 40.),
                     label("v0.6.7  ·  mue rebuild", 19.).color(ink(0.55)),
-                    flexbox().style(style! { flex-direction: row; }).gap(Size::Px(9.)).children((
+                    flexbox().style(style! { flex-direction: row; gap: 9px; }).children((
                         action("arrow-right", "phira.moe", || super::note("phira.moe")),
                         action("arrow-right", "GitHub", || super::note("github.com/TeamFlos/phira")),
                     )),

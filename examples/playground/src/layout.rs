@@ -92,7 +92,7 @@ fn flex_card() -> Node {
                     align-items: {align};
                     align-content: flex-start;
                     justify-content: {justify};
-                    gap: {gap.map(mue_macroquad::style::Size::Px)};
+                    gap: {gap};
                     transition: {SPRING};
                 })
                 .children(children),
@@ -242,8 +242,8 @@ fn touch_target_card() -> Node {
                 // The outline shows the hit area; the dot is what is drawn.
                 flexbox().style(style! {
                     position: absolute;
-                    width: {mue_macroquad::style::Size::Px(slop.max(16.))};
-                    height: {mue_macroquad::style::Size::Px(slop.max(16.))};
+                    width: {slop.max(16.)};
+                    height: {slop.max(16.)};
                     border-radius: 9999px;
                     border-width: 1px;
                     border-color: {CORAL};

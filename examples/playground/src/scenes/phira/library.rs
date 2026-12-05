@@ -26,7 +26,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+    style::{Size, Styleable, StyleableExt, Transform, TransformOp, px, values::Display},
 };
 use std::rc::Rc;
 
@@ -569,7 +569,7 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
     let round = super::Anim::new(0.);
     watch(picked, move |p| round.go(if p.get() { 1. } else { 0. }, 0.22));
     let rows = show.layout.map(|layout| layout == 1);
-    let radius = computed(move |_| Size::Px(if rows.get() { 7. } else { 4. } + 6. * round.get()));
+    let radius = computed(move |_| px(if rows.get() { 7. } else { 4. } + 6. * round.get()));
     let face_chart = chart.clone();
     card()
             .node_handle(handle)
@@ -672,7 +672,7 @@ fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: Rea
             // Top row: state and level.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
-                .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; top: {Size::Px(7.)}; })
+                .style(style! { left: 10px; right: 7px; top: 7px; })
                 .children((
                     flexbox()
                         .style(style! { display: {visible(show.state)}; transition: 200ms ease-out; })
@@ -685,20 +685,19 @@ fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: Rea
             // your best). With rating and charter off, the meta row goes
             // and the name sits at the bottom, your best beside it.
             flexbox()
-                .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(1.)}; pointer-events: none; })
-                .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; bottom: {Size::Px(6.)}; })
+                .style(style! { position: absolute; flex-direction: column; gap: 1px; pointer-events: none; })
+                .style(style! { left: 10px; right: 7px; bottom: 6px; })
                 .children((
                     label(chart.composer.clone(), 16.)
                         .color(paper(0.72))
                         .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
                         bold(chart.name.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
                         flexbox().style(style! { flex-shrink: 0; display: {meta.map(|m| if m { Display::None } else { Display::Flex })}; }).children(best_mark(mine)),
                     )),
                     flexbox()
-                        .style(style! { flex-direction: row; align-items: center; height: {Size::Px(17.)}; })
-                        .style(style! { display: {meta.map(|m| if m { Display::Flex } else { Display::None })}; })
-                        .gap(Size::Px(4.))
+                        .style(style! { flex-direction: row; align-items: center; height: 17px; })
+                        .style(style! { display: {meta.map(|m| if m { Display::Flex } else { Display::None })}; gap: 4px; })
                         .children((
                             flexbox().style(style! { flex-shrink: 0; display: {visible(show.rating)}; }).children(rating(chart, 15., false)),
                             label(Rc::<str>::from(format!("by {}", chart.charter)), 16.)
@@ -722,16 +721,14 @@ fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>
     };
     flexbox()
         .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; pointer-events: none; })
-        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(5.), Size::Px(11.), Size::Px(5.), Size::Px(9.))}; })
+        .style(style! { gap: 9px; padding: 11px 9px 5px 5px; })
         .children((
             flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                .width(Size::Px(71.))
-                .height(Size::Px(40.))
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 71px; height: 40px; })
                 .children(cover(chart, false)),
-            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
                 bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                flexbox().style(style! { flex-direction: row; align-items: center; min-width: 0px; }).gap(Size::Px(7.)).children((
+                flexbox().style(style! { flex-direction: row; align-items: center; min-width: 0px; gap: 7px; }).children((
                     level_pill(chart, 14., false),
                     credit(chart.composer.clone(), show.composer),
                     credit(Rc::from(format!("by {}", chart.charter)), show.charter),
@@ -748,8 +745,7 @@ fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>
 fn best_mark(mine: ReadSignal<Option<data::Record>>) -> ChildrenPlan {
     keyed(mine, |mine| match mine {
         Some(best) => flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-            .gap(Size::Px(2.))
+            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 2px; })
             .children((
                 rank_badge(best.grade(), 19.),
                 label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 16.).color(paper(0.85)),
@@ -789,19 +785,18 @@ fn drag_layer(library: Library) -> Node {
         flexbox()
             .style(style! { position: absolute; box-shadow: 0px 8px 24px rgba(0, 0, 0, 0.55); })
             .opacity(settled.map(|e| 1. - 0.15 * e))
-            .radius(Size::Px(10.))
-            .width(Size::Px(w))
-            .height(Size::Px(h))
-            .inset_left(place.map(|(x, _)| Size::Px(x)))
-            .inset_top(place.map(|(_, y)| Size::Px(y)))
+            .radius(10.)
+            .width(w)
+            .height(h)
+            .inset_left(place.map(|(x, _)| px(x)))
+            .inset_top(place.map(|(_, y)| px(y)))
             .transform_list(s.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
             .children((
                 chart_tile(chart, library.browse.show, None),
                 when(computed(move |_| count > 1), move || {
                     flexbox()
                         .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
-                        .style(style! { right: {Size::Px(-8.)}; top: {Size::Px(-8.)}; padding: {(Size::Px(8.), Size::Px(0.))}; })
-                        .height(Size::Px(26.))
+                        .style(style! { right: -8px; top: -8px; padding: 0px 8px; height: 26px; })
                         .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
                         .children(bold(Rc::<str>::from(count.to_string()), 19.))
                 }),
@@ -821,10 +816,10 @@ fn frame(cell: NodeHandle, show: Show, content: impl IntoNode + 'static, motion:
     flexbox()
         .node_handle(cell)
         .style(style! {
-            padding: {(Size::Px(7.),)};
+            padding: 7px;
             flex-shrink: 0;
             opacity: {motion.map(|(_, alpha)| alpha)};
-            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
         })
         .width(width)
         .height(height)
@@ -835,8 +830,8 @@ fn frame(cell: NodeHandle, show: Show, content: impl IntoNode + 'static, motion:
 /// A cell's size: a card's, or a row across the grid.
 fn cell_size(show: Show) -> (ReadSignal<Size>, ReadSignal<Size>) {
     let (card, row) = (card_width(), grid_width());
-    let width = computed(move |_| if show.layout.get() == 1 { Size::Px(row.get()) } else { card.get() });
-    let height = show.layout.map(|layout| Size::Px(if layout == 1 { ROW_H } else { CARD_H }));
+    let width = computed(move |_| if show.layout.get() == 1 { px(row.get()) } else { card.get() });
+    let height = show.layout.map(|layout| px(if layout == 1 { ROW_H } else { CARD_H }));
     (width, height)
 }
 
@@ -852,18 +847,16 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
     let fill = computed(move |_| full.get());
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-        .style(style! { border-radius: {fill.map(|f| Size::Px(4. + 6. * f))}; })
-        .outline(fill.map(|f| Size::Px(3.5 * f)), paper(0.95), Size::Px(-1.))
+        .style(style! { border-radius: {fill.map(|f| px(4. + 6. * f))}; })
+        .outline(fill.map(|f| px(3.5 * f)), paper(0.95), px(-1.))
         .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
         .opacity(shown)
         .children(
             flexbox()
                 .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
-                .style(style! { left: {Size::Px(8.)}; top: {Size::Px(6.)}; })
-                .width(Size::Px(21.))
-                .height(Size::Px(21.))
+                .style(style! { left: 8px; top: 6px; width: 21px; height: 21px; })
                 .background(fill.map(|f| paper(0.95 * f)))
-                .outline(Size::Px(1.), paper(0.8), Size::Px(-1.))
+                .outline(px(1.), paper(0.8), px(-1.))
                 .children(icon("check", 11., fill.map(|f| Brush::Solid(Color::new(0.16, 0.17, 0.2, f))))),
         )
         .into_node()
@@ -878,7 +871,7 @@ const GRID_PAD: f32 = 6.;
 /// not squeezed four abreast.
 fn card_width() -> ReadSignal<Size> {
     let inner = grid_width();
-    inner.map(|inner| Size::Px(inner / (inner / 231.).round().max(2.)))
+    inner.map(|inner| px(inner / (inner / 231.).round().max(2.)))
 }
 
 /// The grid's inner width: the panel spans the window but its margins
@@ -894,31 +887,31 @@ fn grid_width() -> ReadSignal<f32> {
 fn skeleton_card(show: Show) -> Node {
     let (width, height) = cell_size(show);
     flexbox()
-        .style(style! { padding: {(Size::Px(7.),)}; })
+        .style(style! { padding: 7px; })
         .width(width)
         .height(height)
         .children(keyed(show.layout, |&layout| {
             if layout == 1 {
                 return flexbox()
                     .style(style! { width: 100%; height: 100%; flex-direction: row; align-items: center; })
-                    .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(5.), Size::Px(9.), Size::Px(5.), Size::Px(5.))}; })
-                    .radius(Size::Px(7.))
+                    .style(style! { gap: 9px; padding: 9px 5px 5px 5px; })
+                    .radius(7.)
                     .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
-                    .children((skeleton(Some(71.), 40.), flexbox().style(style! { flex-direction: column; gap: {Size::Px(5.)}; }).children((skeleton(Some(150.), 16.), skeleton(Some(96.), 11.)))))
+                    .children((skeleton(Some(71.), 40.), flexbox().style(style! { flex-direction: column; gap: 5px; }).children((skeleton(Some(150.), 16.), skeleton(Some(96.), 11.)))))
                     .into_node();
             }
             flexbox()
                 .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
-                .radius(Size::Px(4.))
+                .radius(4.)
                 .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                 .children((
                     flexbox()
                         .style(style! { position: absolute; flex-direction: row; align-items: center; justify-content: space-between; })
-                        .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; top: {Size::Px(7.)}; })
+                        .style(style! { left: 10px; right: 7px; top: 7px; })
                         .children((skeleton(Some(42.), 14.), skeleton(Some(48.), 15.))),
                     flexbox()
-                        .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(3.)}; })
-                        .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; bottom: {Size::Px(8.)}; })
+                        .style(style! { position: absolute; flex-direction: column; gap: 3px; })
+                        .style(style! { left: 10px; right: 7px; bottom: 8px; })
                         .children((skeleton(Some(67.), 11.), skeleton(Some(123.), 18.), skeleton(Some(95.), 11.))),
                 ))
                 .into_node()
@@ -937,8 +930,8 @@ fn reveal_x(on: ReadSignal<bool>, height: f32, content: Node) -> Node {
     let shown = computed(move |_| p.get());
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; })
-        .height(Size::Px(height))
-        .width(computed(move |_| Size::Px(natural.get() * shown.get())))
+        .height(height)
+        .width(computed(move |_| px(natural.get() * shown.get())))
         .opacity(shown)
         .on_update(move |_: &f32| {
             if let Some(rect) = inner.rect()
@@ -971,15 +964,14 @@ fn filter_row(library: Library, count: ReadSignal<Option<u64>>, actions: Batch) 
     let to_bar = computed(move |_| mode.get());
     let filters = flexbox()
         .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: column; justify-content: center; })
-        .style(style! { padding-left: {Size::Px(13.)}; padding-right: {Size::Px(13.)}; padding-top: {Size::Px(9.)}; })
-        .height(Size::Px(56.))
+        .style(style! { padding-left: 13px; padding-right: 13px; padding-top: 9px; height: 56px; })
         .opacity(to_bar.map(|m| 1. - m))
-        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(-17. * m))])))
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
         .children(quick_filters(library.browse, count));
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; })
-        .height(height.map(|h| Size::Px(56. * h)))
+        .height(height.map(|h| px(56. * h)))
         .children((filters, batch_bar(library, picking, to_bar, actions)))
         .into_node()
 }
@@ -999,8 +991,7 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
         let ink_color = tint.map_or(ink(0.92), Brush::Solid);
         card()
             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-            .style(style! { gap: {Size::Px(4.)}; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(10.)}; })
-            .height(Size::Px(31.))
+            .style(style! { gap: 4px; padding-left: 9px; padding-right: 10px; height: 31px; })
             .background(tint.map_or(Brush::Solid(Color::new(1., 1., 1., 0.07)), |c| Brush::Solid(Color { a: 0.16, ..c })))
             .on_activate(move || run())
             .children((icon(name, 13., ink_color.clone()), label(text, 19.).color(ink_color)))
@@ -1022,22 +1013,19 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
         flexbox()
             .style(style! { flex-direction: row; flex-shrink: 0; })
             .opacity(p)
-            .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(Size::Px(17. * (1. - p)), Size::Px(0.))])))
+            .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(px(17. * (1. - p)), px(0.))])))
             .children(node)
             .into_node()
     };
     flexbox()
         .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
-        .style(style! { padding-left: {Size::Px(9.)}; padding-right: {Size::Px(13.)}; padding-top: {Size::Px(9.)}; gap: {Size::Px(6.)}; })
-        .height(Size::Px(56.))
+        .style(style! { padding-left: 9px; padding-right: 13px; padding-top: 9px; gap: 6px; height: 56px; })
         .opacity(to_bar)
-        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(17. * (1. - m)))])))
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(17. * (1. - m)))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
         .children((
             card()
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                .width(Size::Px(31.))
-                .height(Size::Px(31.))
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 31px; height: 31px; })
                 .on_activate(move || library.picked.set(Vec::new()))
                 .children(icon("close", 15., ink(0.9))),
             super::digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 22.),
@@ -1076,14 +1064,13 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
     let tags = signal(Vec::<Rc<str>>::new());
     let tag_dialog = super::widgets::modal(*actions.tags, 504., "plus", d("pick-tags"), move || actions.tags.set(false), move || {
         flexbox()
-            .style(style! { flex-direction: column; })
-            .gap(Size::Px(11.))
+            .style(style! { flex-direction: column; gap: 11px; })
             .children((
                 tags_input(tags)
                     .placeholder(t("tags", "edit"))
                     .max(12)
                     .size(mue_components::system::ControlSize::Lg)
-                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: {Size::Px(7.)}; min-height: {Size::Px(48.)}; }),
+                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: 7px; min-height: 48px; }),
                 super::widgets::primary(d("pick-tags-apply"), tags.map(|t| !t.is_empty()), computed(|_| false), move || {
                     let added = tags.get_clone_untracked();
                     let picked = library.picked.get_clone_untracked();
@@ -1110,15 +1097,13 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
     const MINE: [(&str, u32); 3] = [("Late-night stream", 14), ("Ranked practice", 32), ("Sightread queue", 7)];
     let collection_dialog = super::widgets::modal(*actions.collection, 448., "music", d("pick-collection"), move || actions.collection.set(false), move || {
         flexbox()
-            .style(style! { flex-direction: column; })
-            .gap(Size::Px(4.))
+            .style(style! { flex-direction: column; gap: 4px; })
             .children(
                 MINE.iter()
                     .map(|&(name, n)| {
                         card()
-                            .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                            .style(style! { gap: {Size::Px(9.)}; padding-left: {Size::Px(11.)}; padding-right: {Size::Px(11.)}; })
-                            .height(Size::Px(48.))
+                            .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
+                            .style(style! { gap: 9px; padding-left: 11px; padding-right: 11px; height: 48px; })
                             .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                             .on_activate(move || {
                                 let added = library.picked.get_clone_untracked().len();
@@ -1140,12 +1125,10 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
     let count = computed(move |_| library.picked.get_clone().len() as i64);
     let delete_dialog = super::widgets::modal(*actions.delete, 448., "alert", d("pick-delete-title"), move || actions.delete.set(false), move || {
         flexbox()
-            .style(style! { flex-direction: column; })
-            .gap(Size::Px(13.))
+            .style(style! { flex-direction: column; gap: 13px; })
             .children((
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; })
-                    .gap(Size::Px(7.))
+                    .style(style! { flex-direction: row; align-items: center; gap: 7px; })
                     .children((glyph(&super::icons().warn, 17., ink(0.7)), label(d("pick-delete-note"), 19.).color(ink(0.75)))),
                 super::widgets::danger(
                     "close",
@@ -1191,7 +1174,7 @@ fn local_cards(library: Library, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Node {
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
     .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
     .animate_height(false)
-    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(Size::Px(GRID_PAD),)}; })
+    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(px(GRID_PAD),)}; })
     .into_node()
 }
 
@@ -1199,11 +1182,11 @@ fn local_cards(library: Library, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Node {
 fn empty(library: Library) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
-        .style(style! { gap: {Size::Px(11.)}; })
+        .style(style! { gap: 11px; })
         .children((
             notice("search", t("common", "list-empty")),
             super::text_button(d("clear-filters"), 22., true)
-                .style(style! { padding: {(Size::Px(17.), Size::Px(7.))}; })
+                .style(style! { padding: 7px 17px; })
                 .on_activate(move || library.clear_filters()),
         ))
         .into_node()
@@ -1211,7 +1194,7 @@ fn empty(library: Library) -> Node {
 
 fn grid(library: Library, tab: usize) -> Node {
     let scroll = ScrollAreaHandle::new();
-    let wrap = || flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(Size::Px(GRID_PAD),)}; });
+    let wrap = || flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(px(GRID_PAD),)}; });
     if tab == 0 {
         let list = local_list(library);
         let is_empty = list.map(|l| l.is_empty());
@@ -1263,7 +1246,7 @@ fn grid(library: Library, tab: usize) -> Node {
                             wrap().children(cards(library, tab, list)),
                             when(more, || {
                                 flexbox()
-                                    .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(Size::Px(17.),)}; })
+                                    .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: 17px; })
                                     .children(spinner().size(mue_components::system::ControlSize::Sm))
                             }),
                         )),
@@ -1272,7 +1255,7 @@ fn grid(library: Library, tab: usize) -> Node {
                 flexbox()
                     .style(style! {
                         position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
-                        padding: {(Size::Px(GRID_PAD),)};
+                        padding: {(px(GRID_PAD),)};
                         display: {loading.map(|l| if l { Display::Flex } else { Display::None })};
                     })
                     .children((0..12).map(|_| skeleton_card(library.browse.show)).collect::<Vec<_>>()),
@@ -1281,11 +1264,11 @@ fn grid(library: Library, tab: usize) -> Node {
                 keyed(failed, move |failed| match failed {
                     Some(error) => flexbox()
                         .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
-                        .style(style! { gap: {Size::Px(11.)}; })
+                        .style(style! { gap: 11px; })
                         .children((
                             notice("refresh", error.clone()),
                             super::text_button(d("try-again"), 22., true)
-                                .style(style! { padding: {(Size::Px(17.), Size::Px(7.))}; })
+                                .style(style! { padding: 7px 17px; })
                                 .on_activate(move || library.retry.update(|r| *r += 1)),
                         ))
                         .into_node(),
@@ -1302,24 +1285,21 @@ fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Pro
     card()
         .style(style! {
             align-items: center; justify-content: center; flex-shrink: 0;
-            border-radius: {Size::Px(4.)};
+            border-radius: 4px;
             background: {on.map(|on| if on { ink(1.) } else { shade(0.4) })};
+            width: 50px; height: 50px;
         })
-        .width(Size::Px(50.))
-        .height(Size::Px(50.))
         .on_activate(move || if let Some(action) = &action { action() })
         .children((
             image(texture.clone())
                 .object_fill()
-                .width(Size::Px(36.))
-                .height(Size::Px(36.))
+                .width(36.)
+                .height(36.)
                 .color(on.map(|on| if on { super::on_accent() } else { ink(1.) })),
             when(badge.map(|n| n > 0), move || {
                 flexbox()
                     .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
-                    .style(style! { right: {Size::Px(-4.)}; top: {Size::Px(-4.)}; })
-                    .width(Size::Px(19.))
-                    .height(Size::Px(19.))
+                    .style(style! { right: -4px; top: -4px; width: 19px; height: 19px; })
                     .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
                     .children(label(badge.map(|n| Rc::<str>::from(n.to_string())), 15.))
             }),
@@ -1330,8 +1310,7 @@ fn tool(texture: &mue_macroquad::paint::shader::SharedTexture, on: impl Into<Pro
 /// A section of the filter panel: a caption over its controls.
 fn section(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
     flexbox()
-        .style(style! { flex-direction: column; flex-shrink: 0; })
-        .gap(Size::Px(6.))
+        .style(style! { flex-direction: column; flex-shrink: 0; gap: 6px; })
         .children((super::widgets::caption(title), flexbox().style(style! { flex-direction: column; }).children(content)))
         .into_node()
 }
@@ -1339,8 +1318,7 @@ fn section(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
 /// A row with a label and a switch.
 fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .height(Size::Px(34.))
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; height: 34px; })
         .children((label(text, 19.).style(style! { flex: 1; }), switch(on)))
         .into_node()
 }
@@ -1378,7 +1356,7 @@ fn toolbar(library: Library) -> Node {
     flexbox()
         .node_handle(super::tour::spot("library.tools"))
         .style(style! { position: absolute; flex-direction: row; })
-        .style(style! { right: {Size::Px(17.)}; top: {Size::Px(20.)}; gap: {Size::Px(11.)}; })
+        .style(style! { right: 17px; top: 20px; gap: 11px; })
         .on_update(move |_: &f32| {
             let typed = library.browse.query.get_clone_untracked();
             if typed != library.searched.get_clone_untracked() && now() - library.typed_at.get_untracked() > 0.5 {
@@ -1445,14 +1423,14 @@ pub(super) fn search_field(query: Signal<String>, beside: f32) -> Node {
         .node_handle(field)
         .style(style! {
             flex-direction: row; align-items: center; flex-shrink: 0; overflow: hidden;
-            border-radius: {Size::Px(4.)};
+            border-radius: 4px;
             transition: 250ms ease-out;
         })
-        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
+        .style(style! { gap: 7px; padding: 0px 9px; })
         // Solid while open over the title, so the title does not show through.
         .background(covering.map(|on| if on { surface(1.) } else { shade(0.4) }))
-        .width(width.map(|w| Size::Px(w)))
-        .height(Size::Px(50.))
+        .width(width.map(|w| px(w)))
+        .height(50.)
         .on_tap({
             let text = text.clone();
             move |_| {
@@ -1469,7 +1447,7 @@ pub(super) fn search_field(query: Signal<String>, beside: f32) -> Node {
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
                 .style(style! { display: {unfolded.map(|on| if on { Display::Flex } else { Display::None })}; })
-                .style(style! { font-size: {FontSize::Px(16.)}; }),
+                .style(style! { font-size: 16px; }),
             when(computed(move |_| unfolded.get() && !query.get_clone().is_empty()), move || {
                 card()
                     .on_activate(move || query.set(String::new()))
@@ -1503,7 +1481,7 @@ pub(super) fn order_pill(text: Prop<Rc<str>>, current: ReadSignal<bool>, down: R
 
 /// Order pills, wrapping.
 pub(super) fn order_pills(pills: Vec<Node>) -> Node {
-    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(4.)).children(pills).into_node()
+    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(pills).into_node()
 }
 
 /// The filter panel's sections: `orders`, the levels, the progress
@@ -1518,16 +1496,16 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: V
     let mut progress = vec![toggle_row(d("not-played"), browse.not_played), toggle_row(d("no-fc"), browse.not_fc)];
     progress.extend(more);
     flexbox()
-        .style(style! { flex-direction: column; padding: {(Size::Px(15.), Size::Px(13.))}; gap: {Size::Px(12.)}; })
+        .style(style! { flex-direction: column; padding: 13px 15px; gap: 12px; })
         .children((
             section(d("sort"), orders),
-            section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(4.)).children(levels)),
+            section(t("chart_info", "level-displayed"), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; }).children(levels)),
             section(d("progress"), flexbox().style(style! { flex-direction: column; }).children(progress)),
             section(
                 d("display"),
-                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; }).gap(Size::Px(4.)).children((
+                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }).children((
                     // Cards or rows.
-                    flexbox().style(style! { margin-right: {Size::Px(4.)}; }).children(super::widgets::mode_switch(show.layout)),
+                    flexbox().style(style! { margin-right: 4px; }).children(super::widgets::mode_switch(show.layout)),
                     chip(d("show-state"), show.state, None),
                     chip(t("chart_info", "composer"), show.composer, None),
                     chip(t("song", "info-rating"), show.rating, None),
@@ -1558,11 +1536,11 @@ pub(super) fn quick_filters(browse: Browse, count: ReadSignal<Option<u64>>) -> N
     flexbox()
         .style(style! { flex-direction: row; align-items: center; width: 100%; })
         .children((
-            reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: {Size::Px(7.)}; }).gap(Size::Px(4.)).children(levels).into_node()),
+            reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: 7px; gap: 4px; }).children(levels).into_node()),
             reveal_x(
                 *show.quick_progress,
                 31.,
-                flexbox().style(style! { flex-direction: row; }).gap(Size::Px(4.)).children((
+                flexbox().style(style! { flex-direction: row; gap: 4px; }).children((
                     chip(d("not-played"), browse.not_played, None),
                     chip(d("no-fc"), browse.not_fc, None),
                 )).into_node(),

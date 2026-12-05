@@ -6,7 +6,7 @@ use super::icons::ico;
 use mue_components::system::{ControlSize, Palette};
 use mue_components::*;
 use mue_core::prelude::*;
-use mue_macroquad::style::{Size, Styleable};
+use mue_macroquad::style::{Size, Styleable, percent};
 use std::rc::Rc;
 
 const PAGE: &str = "Components";
@@ -641,9 +641,9 @@ fn custom_toast(view: ToastView) -> mue_macroquad::node::FlexboxBuilder {
                 font-size: 0.875rem;
             }),
             mue_macroquad::node::flexbox()
-                .height(Size::Px(3.))
+                .height(3.)
                 .background(accent)
-                .transform_origin(TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
+                .transform_origin(TransformOrigin(percent(0.), percent(50.)))
                 .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
         ))
 }

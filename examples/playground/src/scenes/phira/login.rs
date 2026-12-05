@@ -14,7 +14,7 @@ use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::{TextInputAction, TextInputKind},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{Styleable, StyleableExt, px},
 };
 use std::rc::Rc;
 
@@ -65,11 +65,10 @@ pub fn entry(
     submit: impl Fn() + 'static,
 ) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-        .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; })
-        .height(Size::Px(48.))
+        .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
+        .style(style! { padding: 0px 11px; height: 48px; })
         .background(super::shade(0.35))
-        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
+        .outline(px(1.), ink(0.12), px(-1.))
         .children(
             input()
                 .model(model)
@@ -83,7 +82,7 @@ pub fn entry(
                 })
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
-                .style(style! { font-size: {FontSize::Px(16.)}; }),
+                .style(style! { font-size: 16px; }),
         )
         .into_node()
 }
@@ -165,23 +164,20 @@ pub fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32
     });
     let ready = left.map(|n| n == 0);
     flexbox()
-        .style(style! { flex-direction: column; align-items: center; })
-        .gap(Size::Px(10.))
+        .style(style! { flex-direction: column; align-items: center; gap: 10px; })
         .children((
             flexbox()
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; margin-top: {Size::Px(6.)}; })
-                .width(Size::Px(67.))
-                .height(Size::Px(67.))
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; margin-top: 6px; width: 67px; height: 67px; })
                 .background(ink(0.07))
-                .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
+                .outline(px(1.), ink(0.1), px(-1.))
                 .children(super::widgets::icon("mail", 31., ink(0.95))),
             bold(d("check-email"), 32.),
             label(to, 19.).color(ink(0.7)).text_wrap(true).style(style! { text-align: center; }),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
                 super::widgets::icon("upload", 15., ink(0.5)),
                 label(d("not-sent"), 16.).color(ink(0.55)),
             )),
-            flexbox().style(style! { flex-direction: column; width: 100%; margin-top: {Size::Px(6.)}; }).children(primary(resend_text, ready, computed(|_| false), move || {
+            flexbox().style(style! { flex-direction: column; width: 100%; margin-top: 6px; }).children(primary(resend_text, ready, computed(|_| false), move || {
                 left.set(RESEND_AFTER);
                 super::note(format!("{} · {}", super::i18n::now("demo", "resend"), super::i18n::now("demo", "not-sent")));
             })),
@@ -217,8 +213,7 @@ fn sheet() -> Node {
         });
     };
     let sign_in = flexbox()
-        .style(style! { flex-direction: column; })
-        .gap(Size::Px(11.))
+        .style(style! { flex-direction: column; gap: 11px; })
         .children((
             label(t("login", "login-sub"), 19.).text_wrap(true).color(ink(0.6)),
             next(email, t("login", "email"), TextInputKind::Email),
@@ -252,8 +247,7 @@ fn sheet() -> Node {
         step.set(RESET_SENT);
     };
     let forgot = flexbox()
-        .style(style! { flex-direction: column; })
-        .gap(Size::Px(11.))
+        .style(style! { flex-direction: column; gap: 11px; })
         .children((
             bold(d("reset-password"), 27.),
             last(email, t("login", "email"), TextInputKind::Email, email_ok, send_reset),
@@ -296,8 +290,7 @@ fn sheet() -> Node {
         step.set(ACTIVATE);
     };
     let register = flexbox()
-        .style(style! { flex-direction: column; })
-        .gap(Size::Px(11.))
+        .style(style! { flex-direction: column; gap: 11px; })
         .children((
             bold(t("login", "register"), 27.),
             next(email, t("login", "email"), TextInputKind::Email),

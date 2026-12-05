@@ -8,7 +8,7 @@ use mue_core::{
     scope::Scope,
     signal::{Access, ReadSignal, Signal, signal},
 };
-use mue_macroquad::style::{FontSize, Size};
+use mue_macroquad::style::{FontSize, Size, px};
 
 #[derive(Clone, Copy, PartialEq)]
 struct Metrics {
@@ -90,7 +90,7 @@ pub fn ui(value: impl Into<Prop<f32>>) -> Prop<Size> {
     let value = value.into();
     METRICS.with(|state| {
         state
-            .map(move |metrics| Size::Px(value.get() * metrics.scale))
+            .map(move |metrics| px(value.get() * metrics.scale))
             .into()
     })
 }

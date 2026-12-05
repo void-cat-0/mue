@@ -9,7 +9,7 @@ use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
     paint::{color::Color, shader::Brush},
-    style::{FontSize, Size, Style, Styleable, StyleableExt},
+    style::{Style, Styleable},
 };
 use std::rc::Rc;
 
@@ -97,32 +97,28 @@ impl IntoNode for TimelineBuilder {
             .map(|(k, item)| {
                 let color = if item.palette == Palette::Gray { Color::new(0.75, 0.78, 0.84, 1.) } else { item.palette.shade(300) };
                 let dot = flexbox()
-                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                    .width(Size::Px(20.))
-                    .height(Size::Px(20.))
+                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 20px; height: 20px; })
                     .background(Brush::Solid(Color { a: 0.18, ..color }))
-                    .style(style! { color: {Brush::Solid(color)}; font-size: {FontSize::Px(10.)}; })
+                    .style(style! { color: {Brush::Solid(color)}; font-size: 10px; })
                     .children(item.indicator.unwrap_or_else(|| flexbox().into_node()));
                 // The hairline down to the next entry.
                 let rail = flexbox()
-                    .style(style! { flex: 1; margin-top: {Size::Px(2.)}; })
-                    .width(Size::Px(1.))
+                    .style(style! { flex: 1; margin-top: 2px; width: 1px; })
                     .background(if k + 1 < count { ink(0.12) } else { ink(0.) });
                 let mut text: Vec<Node> = vec![label(item.title, 19.).color(ink(0.92)).text_wrap(true).into_node()];
                 if let Some(description) = item.description {
                     text.push(label(description, 16.).color(ink(0.5)).into_node());
                 }
                 if let Some(body) = item.body {
-                    text.push(flexbox().style(style! { margin-top: {Size::Px(3.)}; flex-direction: column; }).children(body).into_node());
+                    text.push(flexbox().style(style! { margin-top: 3px; flex-direction: column; }).children(body).into_node());
                 }
                 flexbox()
-                    .style(style! { flex-direction: row; })
-                    .gap(Size::Px(9.))
+                    .style(style! { flex-direction: row; gap: 9px; })
                     .children((
-                        flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; }).width(Size::Px(20.)).children((dot, rail)),
+                        flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; width: 20px; }).children((dot, rail)),
                         flexbox()
                             .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                            .style(style! { gap: {Size::Px(1.)}; padding-top: {Size::Px(2.)}; padding-bottom: {Size::Px(11.)}; })
+                            .style(style! { gap: 1px; padding-top: 2px; padding-bottom: 11px; })
                             .children(text),
                     ))
                     .into_node()

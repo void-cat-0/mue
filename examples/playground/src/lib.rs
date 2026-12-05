@@ -44,7 +44,7 @@ use mue_macroquad::{
     motion::transition::Transition,
     node::NodeHandle,
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt},
+    style::{Size, Styleable, StyleableExt, px},
 };
 use std::rc::Rc;
 
@@ -120,7 +120,7 @@ fn header_inset(header: ReadSignal<f32>) -> Prop<Size> {
     let compact = responsive::compact();
     computed(move |_| {
         let gap = if compact.get() { 16. } else { 24. };
-        Size::Px(header.get() + gap * responsive::scale())
+        px(header.get() + gap * responsive::scale())
     })
     .into()
 }
@@ -155,7 +155,7 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
         _ => fonts::licenses(),
     };
     let compact = responsive::compact();
-    let side = computed(move |_| Size::Px(responsive::scale() * if compact.get() { 16. } else { 24. }));
+    let side = computed(move |_| px(responsive::scale() * if compact.get() { 16. } else { 24. }));
     scroll_area()
         .handle(SCROLLERS.with(|scrollers| scrollers[index].clone()))
         .style(style! { width: 100%; height: 100%; })
@@ -349,7 +349,7 @@ fn nav_list(selected: Signal<usize>, horizontal: bool) -> (Node, Rc<Vec<NodeHand
         })
     };
     let part = move |pick: fn((f32, f32, f32, f32)) -> f32| {
-        geometry.map(move |geometry| Size::Px(geometry.map_or(0., pick)))
+        geometry.map(move |geometry| px(geometry.map_or(0., pick)))
     };
     // Slide only once the selection has been placed, so it does not fly in.
     let ready = signal(false);
@@ -448,7 +448,7 @@ fn sidebar(selected: Signal<usize>, header: ReadSignal<f32>) -> Node {
         })
         .content_style(style! {
             padding: {(system::space(3.), system::space(3.))};
-            padding-top: {computed(move |_| Size::Px(header.get() + 12. * responsive::scale()))};
+            padding-top: {computed(move |_| px(header.get() + 12. * responsive::scale()))};
         })
         .children(list)
         .into_node()
@@ -707,7 +707,7 @@ fn app_shell() -> Node {
                     width: 100%;
                     gap: 0px;
                     background: {header_fill()};
-                    backdrop-filter: {frosted_header().map(|on| Size::Px(if on { 12. } else { 0. }))};
+                    backdrop-filter: {frosted_header().map(|on| px(if on { 12. } else { 0. }))};
                     border-bottom-width: 1px;
                     border-color: {border()};
                 })

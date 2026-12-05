@@ -14,7 +14,7 @@ use mue_macroquad::{
     input::files::{FileKind, FilePicker, PickedFile, has_file_picker, pick_files},
     input::text_input::TextInputKind,
     overlay::layer::{Layer, teleport},
-    style::{Size, Styleable, StyleableExt},
+    style::{Styleable, StyleableExt, percent},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -198,8 +198,8 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         }
     };
     let file_card = super::super::widgets::card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(10.), Size::Px(11.))}; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; transition: 160ms ease-out; })
+        .style(style! { gap: 9px; padding: 11px 10px; })
         .background(file.map(|f| if f.is_some() { ink(0.12) } else { ink(0.06) }))
         .on_activate(move || {
             if !has_file_picker() {
@@ -223,7 +223,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         })
         .children((
             icon("studio-file", 22., ink(0.8)),
-            flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(2.)).children((
+            flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 2px; }).children((
                 keyed(file, |f| match f {
                     Some(f) => bold(f.clone(), 19.).style(style! { text-overflow: ellipsis; }).into_node(),
                     None => bold(d("file-choose"), 19.).into_node(),
@@ -248,21 +248,19 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         });
         parts.push(
             flexbox()
-                .style(style! { flex-direction: column; flex-shrink: 0; })
-                .gap(Size::Px(6.))
+                .style(style! { flex-direction: column; flex-shrink: 0; gap: 6px; })
                 .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
                         caption(d("studio-slots")).style(style! { flex: 1; }),
                         keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 19.).into_node()),
                     )),
                     flexbox()
-                        .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })
-                        .height(Size::Px(6.))
+                        .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; height: 6px; })
                         .background(ink(0.12))
                         .children(
                             flexbox()
                                 .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; border-radius: 999px; })
-                                .width(computed(move |_| Size::Percent(fraction.get() * 100.)))
+                                .width(computed(move |_| percent(fraction.get() * 100.)))
                                 .background(ink(0.85)),
                         ),
                     icon_line("star", d("slot-rule-stable"), ink(0.6)),
@@ -276,8 +274,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         parts.push(field(name, t("chart_info", "chart-name"), TextInputKind::Text));
         parts.push(
             flexbox()
-                .style(style! { flex-direction: row; flex-shrink: 0; })
-                .gap(Size::Px(7.))
+                .style(style! { flex-direction: row; flex-shrink: 0; gap: 7px; })
                 .children((
                     flexbox()
                         .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
@@ -297,8 +294,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     // Phira's rules, the ones an upload fails on.
     parts.push(
         flexbox()
-            .style(style! { flex-direction: column; flex-shrink: 0; })
-            .gap(Size::Px(6.))
+            .style(style! { flex-direction: column; flex-shrink: 0; gap: 6px; })
             .children((
                 caption(t("song", "upload-rules")),
                 icon_line("user-check", d("rule-own"), ink(0.75)),
@@ -313,13 +309,12 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     parts.push(
         presence(busy, move || {
             flexbox()
-                .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })
-                .height(Size::Px(4.))
+                .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; height: 4px; })
                 .background(ink(0.12))
                 .children(
                     flexbox()
                         .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; border-radius: 999px; })
-                        .width(fill.map(|f| Size::Percent(f * 100.)))
+                        .width(fill.map(|f| percent(f * 100.)))
                         .background(ink(0.85)),
                 )
         })
@@ -332,5 +327,5 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         busy.set(true);
         animate_for(1.3);
     }));
-    flexbox().style(style! { flex-direction: column; }).gap(Size::Px(12.)).children(parts).into_node()
+    flexbox().style(style! { flex-direction: column; gap: 12px; }).children(parts).into_node()
 }

@@ -23,7 +23,7 @@ use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
 use mue_macroquad::{
-    style::{Size, Styleable, StyleableExt},
+    style::{Styleable, StyleableExt, px},
 };
 use std::rc::Rc;
 
@@ -244,20 +244,17 @@ fn vote_dots(item: &Item) -> Node {
         .iter()
         .map(|v| {
             let color = solid(if v.approve { green() } else { red() }, 1.);
-            flexbox().style(style! { border-radius: 999px; flex-shrink: 0; }).width(Size::Px(7.)).height(Size::Px(7.)).background(color).into_node()
+            flexbox().style(style! { border-radius: 999px; flex-shrink: 0; width: 7px; height: 7px; }).background(color).into_node()
         })
         .collect();
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .gap(Size::Px(2.))
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 2px; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children(fixed),
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 2px; }).children(fixed),
             presence(mine.map(|m| m.is_some()), move || {
                 let approve = mine.get_clone_untracked().is_some_and(|m| m.0);
                 flexbox()
-                    .style(style! { border-radius: 999px; flex-shrink: 0; })
-                    .width(Size::Px(7.))
-                    .height(Size::Px(7.))
+                    .style(style! { border-radius: 999px; flex-shrink: 0; width: 7px; height: 7px; })
                     .background(solid(if approve { green() } else { red() }, 1.))
             })
             .animation(PresenceAnimation::fade().scale(0.4)),
@@ -280,8 +277,7 @@ fn row(item: Item, pick: Picker) -> Node {
     let warnings = item.findings.iter().filter(|f| f.level == Level::Warning).count();
     let flag: Node = if problems > 0 {
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; })
-            .gap(Size::Px(2.))
+            .style(style! { flex-direction: row; align-items: center; gap: 2px; })
             .children((level_icon(Level::Problem, 12.), label(Rc::<str>::from(problems.to_string()), 16.).color(solid(red(), 1.))))
             .into_node()
     } else if warnings > 0 {
@@ -292,22 +288,20 @@ fn row(item: Item, pick: Picker) -> Node {
     let voted = item.mine.map(|m| m.is_some());
     pick.row(id, (
         flexbox()
-            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-            .width(Size::Px(73.))
-            .height(Size::Px(41.))
+            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
             .children(cover(&chart, false)),
-        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
             bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
                 item.kind.pill(),
                 label(item.uploader.clone(), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; flex-shrink: 1; min-width: 0px; }),
                 presence(voted, || pill(d("voted"), Palette::Gray)).animation(PresenceAnimation::fade()),
             )),
         )),
-        flexbox().style(style! { flex-direction: column; align-items: flex-end; flex-shrink: 0; }).gap(Size::Px(4.)).children((
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+        flexbox().style(style! { flex-direction: column; align-items: flex-end; flex-shrink: 0; gap: 4px; }).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
                 flag,
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 2px; }).children((
                     icon("clock", 11., ink(0.5)),
                     label(waited(item.waited), 16.).color(ink(0.6)),
                 )),
@@ -316,7 +310,7 @@ fn row(item: Item, pick: Picker) -> Node {
         )),
     ))
     .style(style! { flex-direction: row; align-items: center; })
-    .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
+    .style(style! { gap: 9px; padding: 7px 7px; })
     .into_node()
 }
 
@@ -340,8 +334,7 @@ fn checks(item: &Item) -> Node {
             let toggle: Node = if problem {
                 card()
                     .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-                    .style(style! { padding: {(Size::Px(8.), Size::Px(0.))}; })
-                    .height(Size::Px(25.))
+                    .style(style! { padding: 0px 8px; height: 25px; })
                     .background(is_ignored.map(|on| if on { ink(0.9) } else { ink(0.08) }))
                     .on_activate(move || {
                         ignored.update(|list| {
@@ -359,13 +352,13 @@ fn checks(item: &Item) -> Node {
             };
             let color = if problem { red() } else { amber() };
             flexbox()
-                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 200ms ease-out; })
-                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(8.), Size::Px(9.))}; })
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; transition: 200ms ease-out; })
+                .style(style! { gap: 8px; padding: 9px 8px; })
                 .background(solid(color, 0.12))
                 .opacity(is_ignored.map(|on| if on { 0.5 } else { 1. }))
                 .children((
                     level_icon(f.level, 17.),
-                    flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(1.)).children((
+                    flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 1px; }).children((
                         label(check.name(), 19.),
                         label(f.detail.clone(), 16.).color(solid(color, 1.)).text_wrap(true),
                     )),
@@ -381,19 +374,17 @@ fn checks(item: &Item) -> Node {
         .map(|f| {
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-                .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(8.), Size::Px(0.))}; })
-                .height(Size::Px(27.))
+                .style(style! { gap: 4px; padding: 0px 8px; height: 27px; })
                 .background(ink(0.05))
                 .children((icon(f.check.icon(), 12., ink(0.6)), label(f.check.name(), 16.).color(ink(0.75)), icon("check", 12., solid(green(), 1.))))
                 .into_node()
         })
         .collect::<Vec<_>>();
     flexbox()
-        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(Size::Px(4.))
+        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 4px; })
         .children((
-            flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(4.)).children(rows),
-            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(Size::Px(4.)).children(clean),
+            flexbox().style(style! { flex-direction: column; width: 100%; gap: 4px; }).children(rows),
+            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: 4px; }).children(clean),
         ))
         .into_node()
 }
@@ -407,23 +398,21 @@ fn checklist(item: &Item) -> Node {
         .map(|(i, key)| {
             let on = ticked.map(move |t| t[i]);
             card()
-                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; })
-                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(7.), Size::Px(8.))}; })
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
+                .style(style! { gap: 8px; padding: 8px 7px; })
                 .on_activate(move || ticked.update(|t| t[i] = !t[i]))
                 .children((
                     flexbox()
-                        .style(style! { align-items: center; justify-content: center; border-radius: {Size::Px(4.)}; flex-shrink: 0; transition: 160ms ease-out; })
-                        .width(Size::Px(20.))
-                        .height(Size::Px(20.))
+                        .style(style! { align-items: center; justify-content: center; border-radius: 4px; flex-shrink: 0; transition: 160ms ease-out; width: 20px; height: 20px; })
                         .background(on.map(|on| if on { ink(1.) } else { ink(0.) }))
-                        .outline(Size::Px(2.), on.map(|on| if on { ink(1.) } else { ink(0.35) }), Size::Px(-2.))
+                        .outline(px(2.), on.map(|on| if on { ink(1.) } else { ink(0.35) }), px(-2.))
                         .children(icon("check", 15., on.map(|on| if on { on_accent() } else { ink(0.) }))),
                     label(d(key), 19.).color(on.map(|on| if on { ink(0.95) } else { ink(0.75) })).text_wrap(true).style(style! { flex: 1; min-width: 0px; }),
                 ))
                 .into_node()
         })
         .collect::<Vec<_>>();
-    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).gap(Size::Px(1.)).children(rows).into_node()
+    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 1px; }).children(rows).into_node()
 }
 
 /// The votes so far, yours on top once cast.
@@ -476,13 +465,12 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
             .map(|&(check, found)| {
                 let mut row: Vec<Node> = Vec::new();
                 if found {
-                    row.push(flexbox().style(style! { border-radius: 999px; flex-shrink: 0; }).width(Size::Px(7.)).height(Size::Px(7.)).background(solid(red(), 1.)).into_node());
+                    row.push(flexbox().style(style! { border-radius: 999px; flex-shrink: 0; width: 7px; height: 7px; }).background(solid(red(), 1.)).into_node());
                 }
                 row.push(label(check.name(), 16.).color(ink(0.85)).into_node());
                 card()
                     .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-                    .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-                    .height(Size::Px(28.))
+                    .style(style! { gap: 4px; padding: 0px 9px; height: 28px; })
                     .background(ink(0.08))
                     .on_activate(move || {
                         let body = text_now("demo", check.template());
@@ -498,9 +486,8 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
             })
             .collect::<Vec<_>>();
         flexbox()
-            .style(style! { flex-direction: column; width: 100%; })
-            .gap(Size::Px(6.))
-            .children((caption(d("templates")), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(Size::Px(4.)).children(chips)))
+            .style(style! { flex-direction: column; width: 100%; gap: 6px; })
+            .children((caption(d("templates")), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: 4px; }).children(chips)))
     })
     .collapse(true)
     .animation(PresenceAnimation::fade())
@@ -528,8 +515,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
     };
     let label_text = pick(vec![d("vote-approve"), d("vote-deny")], move || choice.get());
     flexbox()
-        .style(style! { flex-direction: column; width: 100%; })
-        .gap(Size::Px(9.))
+        .style(style! { flex-direction: column; width: 100%; gap: 9px; })
         .children((
             flexbox().style(style! { flex-direction: row; }).children(super::super::widgets::segmented(vec![(t("song", "review-approve"), 0), (t("song", "review-deny"), 1)], choice, 19.)),
             templates,
@@ -548,23 +534,23 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
     let open_chart = chart.clone();
     let header = card()
         .node_handle(handle)
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(7.)}; })
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 7px; })
         .on_activate(move || {
             if let Some(rect) = handle.rect() {
                 super::super::song::open(open_chart.clone(), rect);
             }
         })
-        .height(Size::Px(123.))
+        .height(123.)
         .children((
             cover(&chart, true),
             flexbox().style(style! { position: absolute; inset: 0px; background: {shade(0.45)}; }),
             flexbox()
                 .style(style! { position: absolute; flex-direction: column; })
-                .style(style! { left: {Size::Px(13.)}; bottom: {Size::Px(11.)}; right: {Size::Px(13.)}; gap: {Size::Px(4.)}; })
+                .style(style! { left: 13px; bottom: 11px; right: 13px; gap: 4px; })
                 .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((item.kind.pill(), level_pill(&chart, 16., true))),
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((item.kind.pill(), level_pill(&chart, 16., true))),
                     bold(chart.name.clone(), 36.).style(style! { text-overflow: ellipsis; }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
                         initial(&item.uploader, 8.),
                         label(item.uploader.clone(), 19.),
                         label(chart.composer.clone(), 19.).color(ink(0.6)).style(style! { text-overflow: ellipsis; min-width: 0px; flex-shrink: 1; }),
@@ -587,7 +573,7 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {Size::Px(SECTION_GAP)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(22.), Size::Px(0.))}; })
+                .style(style! { gap: {SECTION_GAP}; padding: 0px 0px 22px 0px; })
                 .children(sections),
         )
         .into_node()
@@ -618,8 +604,8 @@ fn decision_flow(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
                             lines.push(label(comment.clone(), 19.).text_wrap(true).color(ink(0.75)).into_node());
                         }
                         flexbox()
-                            .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
-                            .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(10.), Size::Px(10.))}; })
+                            .style(style! { flex-direction: column; border-radius: 7px; width: 100%; })
+                            .style(style! { gap: 7px; padding: 10px 10px; })
                             .background(ink(0.05))
                             .children(lines)
                             .into_node()
@@ -655,8 +641,7 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
     let open = signal(false);
     let trigger = card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-        .height(Size::Px(28.))
+        .style(style! { gap: 4px; padding: 0px 9px; height: 28px; })
         .background(ink(0.08))
         .children((
             icon("studio-sort", 12., ink(0.8)),
@@ -666,16 +651,15 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
     dropdown(trigger, open, 224., move || {
         flexbox()
             .style(style! { flex-direction: column; })
-            .style(style! { padding: {(Size::Px(6.),)}; })
+            .style(style! { padding: 6px; })
             .children(
                 Sort::ALL
                     .iter()
                     .map(|&option| {
                         let on = sort.map(move |s| s == option);
                         card()
-                            .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                            .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-                            .height(Size::Px(39.))
+                            .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
+                            .style(style! { gap: 7px; padding: 0px 9px; height: 39px; })
                             .on_activate(move || {
                                 sort.set(option);
                                 open.set(false);
@@ -724,8 +708,7 @@ pub fn view(board: bool) -> Node {
     let list = transition_group(shown, |i: &Item| i.chart.id, move |i| row(i.clone(), pick))
         .animation(PresenceAnimation::fade().slide(0., 8.))
         .animate_height(true)
-        .style(style! { flex-direction: column; width: 100%; })
-        .gap(Size::Px(3.));
+        .style(style! { flex-direction: column; width: 100%; gap: 3px; });
     let all = items.clone();
     let shown_detail = pick.page(move |id| match id.and_then(|id| all.iter().find(|i| i.chart.id == id).cloned()) {
         Some(item) => detail(item, cast_count),
@@ -741,8 +724,7 @@ pub fn view(board: bool) -> Node {
         (pending.len(), cast, wait, approved as f32 / cast as f32)
     });
     let stats = flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; })
-        .gap(Size::Px(25.))
+        .style(style! { flex-direction: row; flex-shrink: 0; gap: 25px; })
         .children((
             stat(d("queue"), numbers.map(|n| Rc::<str>::from(n.0.to_string())), 22.),
             stat(d("my-votes"), numbers.map(|n| Rc::<str>::from(n.1.to_string())), 22.),
@@ -757,12 +739,11 @@ pub fn view(board: bool) -> Node {
         437.,
         move || super::role().get() == side,
         pick,
-        panel().style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; }).children((
+        panel().style(style! { padding: 9px 11px; gap: 9px; }).children((
             // Aligned with the rows' content below.
-            flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: {Size::Px(11.)}; padding: {(Size::Px(0.), Size::Px(7.))}; }).children((
+            flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: 11px; padding: 7px 0px; }).children((
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                    .gap(Size::Px(7.))
+                    .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; })
                     .children((caption(d(if board { "sample-board" } else { "sample-queue" })).style(style! { flex: 1; }), sort_menu(sort))),
                 stats,
                 if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
@@ -771,6 +752,6 @@ pub fn view(board: bool) -> Node {
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
                 .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
         )),
-        panel().style(style! { padding: {(Size::Px(13.), Size::Px(13.))}; }).children(shown_detail),
+        panel().style(style! { padding: 13px 13px; }).children(shown_detail),
     )
 }

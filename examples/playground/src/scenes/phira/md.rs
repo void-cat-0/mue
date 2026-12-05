@@ -19,7 +19,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     font::FamilyOwned,
     paint::{color::Color, shader::Brush},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{Styleable, StyleableExt, px},
 };
 use std::rc::Rc;
 
@@ -307,8 +307,8 @@ fn paragraph(parts: &[Inline], size: f32, weight: Option<Weight>, color: Prop<Br
         })
         .collect::<Vec<_>>();
     document(Document::rich(spans))
-        .font_size(FontSize::Px(size / 1.362))
-        .line_height(Size::Px(size * 1.18))
+        .font_size(size / 1.362)
+        .line_height(size * 1.18)
         .color(color)
         .style(style! { width: 100%; flex-shrink: 0; })
         .into_node()
@@ -318,10 +318,10 @@ fn paragraph(parts: &[Inline], size: f32, weight: Option<Weight>, color: Prop<Br
 /// others.
 fn picture(url: &str, row: Option<f32>, max_height: f32) -> Node {
     let frame = move |ratio: f32| {
-        let frame = flexbox().style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; });
+        let frame = flexbox().style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; });
         match row {
-            Some(height) => frame.height(Size::Px(height)).style(style! { aspect-ratio: {Some(ratio)}; }),
-            None => frame.style(style! { width: 100%; aspect-ratio: {Some(ratio)}; max-height: {Size::Px(max_height)}; }),
+            Some(height) => frame.height(height).style(style! { aspect-ratio: {Some(ratio)}; }),
+            None => frame.style(style! { width: 100%; aspect-ratio: {Some(ratio)}; max-height: {max_height}; }),
         }
     };
     if let Some(id) = url.strip_prefix("cover:").and_then(|id| id.trim().parse::<i32>().ok()) {
@@ -384,8 +384,7 @@ fn mixed(parts: &[Inline], size: f32, color: Prop<Brush>) -> Vec<Node> {
             Group::Images(urls) if urls.len() == 1 => Some(picture(urls[0], None, size * 13.75)),
             Group::Images(urls) => Some(
                 flexbox()
-                    .style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; width: 100%; })
-                    .gap(Size::Px(6.))
+                    .style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; width: 100%; gap: 6px; })
                     .children(urls.iter().map(|url| picture(url, Some(size * 5.), 0.)).collect::<Vec<_>>())
                     .into_node(),
             ),
@@ -418,7 +417,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
                     vec![
                         flexbox()
                             .style(style! { width: 100%; flex-shrink: 0; })
-                            .style(style! { margin-top: {Size::Px(if level <= 2 { 7. } else { 2. })}; })
+                            .style(style! { margin-top: {px(if level <= 2 { 7. } else { 2. })}; })
                             .children(paragraph(&parts, size * scale, Some(Weight::BOLD), color.clone()))
                             .into_node(),
                     ]
@@ -429,18 +428,17 @@ pub fn markdown(source: &str, size: f32) -> Node {
                     vec![
                         flexbox()
                             .style(style! { flex-direction: row; align-items: flex-start; width: 100%; flex-shrink: 0; })
-                            .style(style! { padding-left: {Size::Px(17. * depth as f32)}; gap: {Size::Px(4.)}; })
+                            .style(style! { padding-left: {px(17. * depth as f32)}; gap: 4px; })
                             .children((
                                 text(marker)
-                                    .font_size(FontSize::Px(size / 1.362))
-                                    .line_height(Size::Px(size * 1.18))
+                                    .font_size(size / 1.362)
+                                    .line_height(size * 1.18)
                                     .color(if ordered { muted.clone() } else { color.clone() })
                                     .text_wrap(false)
                                     .style(style! { flex-shrink: 0; text-align: right; })
-                                    .width(Size::Px(size * if ordered { 0.875 } else { 0.5 })),
+                                    .width(size * if ordered { 0.875 } else { 0.5 }),
                                 flexbox()
-                                    .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
-                                    .gap(Size::Px(4.))
+                                    .style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 4px; })
                                     .children(mixed(&content, size, color.clone())),
                             ))
                             .into_node(),
@@ -448,31 +446,30 @@ pub fn markdown(source: &str, size: f32) -> Node {
                 }
                 Block::Quote(parts) => vec![
                     flexbox()
-                        .style(style! { flex-direction: row; width: 100%; flex-shrink: 0; })
-                        .gap(Size::Px(9.))
+                        .style(style! { flex-direction: row; width: 100%; flex-shrink: 0; gap: 9px; })
                         .children((
-                            flexbox().style(style! { flex-shrink: 0; border-radius: 999px; }).width(Size::Px(3.)).background(faint.clone().map(|b| match b {
+                            flexbox().style(style! { flex-shrink: 0; border-radius: 999px; width: 3px; }).background(faint.clone().map(|b| match b {
                                 Brush::Solid(c) => Brush::Solid(Color { a: (c.a * 2.5).min(1.), ..c }),
                                 other => other,
                             })),
                             flexbox()
                                 .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
-                                .style(style! { padding: {(Size::Px(0.), Size::Px(2.))}; })
+                                .style(style! { padding: 2px 0px; })
                                 .children(mixed(&parts, size, muted.clone())),
                         ))
                         .into_node(),
                 ],
                 Block::Code(body) => vec![
                     flexbox()
-                        .style(style! { width: 100%; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                        .style(style! { padding: {(Size::Px(9.), Size::Px(8.))}; })
+                        .style(style! { width: 100%; flex-shrink: 0; border-radius: 4px; })
+                        .style(style! { padding: 8px 9px; })
                         .background(Brush::Solid(Color::new(0., 0., 0., 0.28)))
-                        .outline(Size::Px(1.), faint.clone(), Size::Px(-1.))
+                        .outline(px(1.), faint.clone(), px(-1.))
                         .children(
                             text(body)
                                 .font_family(FamilyOwned::Monospace)
-                                .font_size(FontSize::Px(size * 0.9 / 1.362))
-                                .line_height(Size::Px(size * 1.1))
+                                .font_size(size * 0.9 / 1.362)
+                                .line_height(size * 1.1)
                                 .color(muted.clone())
                                 .text_wrap(true)
                                 .style(style! { width: 100%; }),
@@ -481,8 +478,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
                 ],
                 Block::Rule => vec![
                     flexbox()
-                        .style(style! { width: 100%; flex-shrink: 0; margin: {(Size::Px(0.), Size::Px(3.))}; })
-                        .height(Size::Px(1.))
+                        .style(style! { width: 100%; flex-shrink: 0; margin: 3px 0px; height: 1px; })
                         .background(faint.clone())
                         .into_node(),
                 ],
@@ -491,7 +487,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
         .collect::<Vec<_>>();
     flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(Size::Px(size * 0.5))
+        .gap(size * 0.5)
         .children(nodes)
         .into_node()
 }

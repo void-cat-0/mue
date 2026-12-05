@@ -23,7 +23,7 @@ use mue_macroquad::{
         shader::{Brush, ColorStop, linear_gradient},
     },
     node::when,
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
+    style::{Styleable, StyleableExt, Transform, TransformOp, percent, px, values::Display},
 };
 use std::rc::Rc;
 
@@ -158,26 +158,22 @@ fn loading(p: &Play) -> Node {
             // The chart's card, rising in.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: flex-end; })
-                .style(style! { left: {Size::Px(56.)}; right: {Size::Px(56.)}; bottom: {Size::Px(78.)}; gap: {Size::Px(22.)}; })
+                .style(style! { left: 56px; right: 56px; bottom: 78px; gap: 22px; })
                 .opacity(shown)
-                .transform_list(shown.map(|p| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(28. * (1. - p)))])))
+                .transform_list(shown.map(|p| Transform(vec![TransformOp::Translate(px(0.), px(28. * (1. - p)))])))
                 .children((
                     flexbox()
-                        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(7.)}; box-shadow: 0px 8px 30px rgba(0, 0, 0, 0.6); })
-                        .width(Size::Px(403.))
-                        .height(Size::Px(227.))
+                        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 7px; box-shadow: 0px 8px 30px rgba(0, 0, 0, 0.6); width: 403px; height: 227px; })
                         .children(cover(&chart, true)),
                     flexbox()
-                        .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                        .gap(Size::Px(8.))
+                        .style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 8px; })
                         .children((
-                            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                            flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
                                 level_pill(&chart, 22., true),
                                 when(p.practice, || {
                                     flexbox()
                                         .style(style! { align-items: center; border-radius: 999px; })
-                                        .style(style! { padding: {(Size::Px(9.), Size::Px(0.))}; })
-                                        .height(Size::Px(22.))
+                                        .style(style! { padding: 0px 9px; height: 22px; })
                                         .background(paper(0.16))
                                         .children(label(t("song", "exercise"), 18.))
                                 }),
@@ -191,7 +187,7 @@ fn loading(p: &Play) -> Node {
             // You: a plain avatar, your name, and RKS.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
-                .style(style! { right: {Size::Px(28.)}; top: {Size::Px(28.)}; gap: {Size::Px(9.)}; padding: {(Size::Px(17.), Size::Px(6.), Size::Px(6.), Size::Px(6.))}; })
+                .style(style! { right: 28px; top: 28px; gap: 9px; padding: 6px 6px 6px 17px; })
                 .background(dim(0.45))
                 .opacity(shown)
                 .children((
@@ -202,9 +198,8 @@ fn loading(p: &Play) -> Node {
                     avatar(picture, 28.),
                 )),
             flexbox()
-                .style(style! { position: absolute; left: 0px; bottom: 0px; })
-                .height(Size::Px(3.))
-                .width(fill.map(|f| Size::Percent(cubic_out(f) * 100.)))
+                .style(style! { position: absolute; left: 0px; bottom: 0px; height: 3px; })
+                .width(fill.map(|f| percent(cubic_out(f) * 100.)))
                 .background(paper(0.85)),
         ))
         .into_node()
@@ -255,22 +250,18 @@ fn playing(p: &Play) -> Node {
     });
     let dot = |color: Option<Color>| {
         flexbox()
-            .style(style! { border-radius: 999px; flex-shrink: 0; })
-            .width(Size::Px(8.))
-            .height(Size::Px(8.))
+            .style(style! { border-radius: 999px; flex-shrink: 0; width: 8px; height: 8px; })
             .background(Brush::Solid(color.unwrap_or(Color::TRANSPARENT)))
             .into_node()
     };
     let row = |name: Prop<Rc<str>>, color: Option<Color>, value: Signal<f32>, min: Prop<f32>, max: Prop<f32>| {
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; })
-            .gap(Size::Px(13.))
+            .style(style! { flex-direction: row; align-items: center; gap: 13px; })
             .children((
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).width(Size::Px(123.)).children((dot(color), label(name, 21.))),
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; width: 123px; }).children((dot(color), label(name, 21.))),
                 range_slider(value, min, max, 1.),
                 digits(value.map(|v| Rc::<str>::from(format!("{}", v as u32))), 22.)
-                    .style(style! { text-align: right; })
-                    .width(Size::Px(56.)),
+                    .style(style! { text-align: right; width: 56px; }),
             ))
             .into_node()
     };
@@ -284,12 +275,12 @@ fn playing(p: &Play) -> Node {
             // The chart, top left, and Quit.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                .style(style! { left: {Size::Px(34.)}; top: {Size::Px(28.)}; gap: {Size::Px(11.)}; })
+                .style(style! { left: 34px; top: 28px; gap: 11px; })
                 .children((
                     icon_button("close", 45., || {
                         play().set(None);
                     }),
-                    flexbox().style(style! { flex-direction: column; }).gap(Size::Px(2.)).children((
+                    flexbox().style(style! { flex-direction: column; gap: 2px; }).children((
                         bold(chart.name.clone(), 31.),
                         level_pill(&chart, 17., true),
                     )),
@@ -297,31 +288,30 @@ fn playing(p: &Play) -> Node {
             // The sliders.
             panel()
                 .style(style! { position: absolute; })
-                .style(style! { left: {Size::Px(34.)}; top: {Size::Px(123.)}; width: {Size::Px(560.)}; gap: {Size::Px(10.)}; padding: {(Size::Px(17.), Size::Px(15.))}; })
+                .style(style! { left: 34px; top: 123px; width: 560px; gap: 10px; padding: 15px 17px; })
                 .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(13.)).children((
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).width(Size::Px(123.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 13px; }).children((
+                        flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; width: 123px; }).children((
                             dot(Some(judgment_color(0))),
                             label("Perfect", 21.),
                         )),
                         flexbox().style(style! { flex: 1; }),
-                        digits(perfect, 22.).style(style! { text-align: right; }).width(Size::Px(56.)),
+                        digits(perfect, 22.).style(style! { text-align: right; width: 56px; }),
                     )),
                     row(Prop::Static("Good".into()), Some(judgment_color(1)), good, Prop::Static(0.), good_max.into()),
                     row(Prop::Static("Bad".into()), Some(judgment_color(2)), bad, Prop::Static(0.), bad_max.into()),
                     row(Prop::Static("Miss".into()), Some(judgment_color(3)), miss, Prop::Static(0.), miss_max.into()),
-                    flexbox().height(Size::Px(1.)).style(style! { width: 100%; }).background(paper(0.08)),
+                    flexbox().height(1.).style(style! { width: 100%; }).background(paper(0.08)),
                     row(t("ending", "max-combo"), None, combo, combo_min.into(), combo_max.into()),
                     row(t("ending", "error"), None, error, Prop::Static(4.), Prop::Static(80.)),
                 )),
             // The live result.
             flexbox()
                 .style(style! { position: absolute; flex-direction: column; align-items: flex-end; })
-                .style(style! { right: {Size::Px(45.)}; top: {Size::Px(123.)}; gap: {Size::Px(7.)}; })
+                .style(style! { right: 45px; top: 123px; gap: 7px; })
                 .children(keyed(record, move |r| {
                     flexbox()
-                        .style(style! { flex-direction: column; align-items: flex-end; })
-                        .gap(Size::Px(7.))
+                        .style(style! { flex-direction: column; align-items: flex-end; gap: 7px; })
                         .children((
                             rank_badge(r.grade(), 112.),
                             digits(Rc::<str>::from(format!("{:07}", r.score)), 45.),
@@ -336,9 +326,9 @@ fn playing(p: &Play) -> Node {
                     position: absolute; flex-direction: row; align-items: center; justify-content: center;
                     border-radius: 999px; background: {paper(1.)};
                 })
-                .style(style! { right: {Size::Px(45.)}; bottom: {Size::Px(45.)}; gap: {Size::Px(8.)}; padding: {(Size::Px(28.), Size::Px(0.))}; })
+                .style(style! { right: 45px; bottom: 45px; gap: 8px; padding: 0px 28px; })
                 .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
-                .height(Size::Px(56.))
+                .height(56.)
                 .on_activate(move || {
                     let mut record = record.get_clone_untracked();
                     record.chart = finish_chart.id;
@@ -387,18 +377,18 @@ fn rolling_score(score: u32, start: f32, size: f32) -> Node {
                 v
             });
             let up = roll.map(|v| v.floor() as u32 % 10);
-            let offset = roll.map(move |v| Size::Px(-h * (v - v.floor())));
+            let offset = roll.map(move |v| px(-h * (v - v.floor())));
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; })
-                .width(Size::Px(w))
-                .height(Size::Px(h))
+                .width(w)
+                .height(h)
                 .children(
                     flexbox()
                         .style(style! { position: absolute; left: 0px; right: 0px; flex-direction: column; align-items: center; })
                         .inset_top(offset)
                         .children((
-                            super::digits(up.map(|d| Rc::<str>::from(d.to_string())), size).line_height(Size::Px(h)),
-                            super::digits(up.map(|d| Rc::<str>::from(((d + 1) % 10).to_string())), size).line_height(Size::Px(h)),
+                            super::digits(up.map(|d| Rc::<str>::from(d.to_string())), size).line_height(h),
+                            super::digits(up.map(|d| Rc::<str>::from(((d + 1) % 10).to_string())), size).line_height(h),
                         )),
                 )
                 .into_node()
@@ -418,8 +408,8 @@ fn count_up(start: f32, from: f32, to: f32, value: f32) -> ReadSignal<f32> {
 /// Content placed at a point (px; x from the window's center, y from its
 /// middle): left-aligned from `x`, or right-aligned ending at `x`.
 fn at(x: f32, y: f32, right: bool, content: impl IntoNode + 'static) -> Node {
-    let node = flexbox().style(style! { position: absolute; flex-direction: row; align-items: center; }).inset_top(Size::Px(y));
-    let node = if right { node.inset_right(Size::Px(-x)) } else { node.inset_left(Size::Px(x)) };
+    let node = flexbox().style(style! { position: absolute; flex-direction: row; align-items: center; }).inset_top(y);
+    let node = if right { node.inset_right(-x) } else { node.inset_left(x) };
     node.children(content.into_node()).into_node()
 }
 
@@ -535,10 +525,10 @@ fn results(p: &Play) -> Node {
             // The band behind the score, darkest on the left.
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(-wide))
-                .inset_top(Size::Px(band_y))
-                .width(Size::Px(2. * wide))
-                .height(Size::Px(190.))
+                .inset_left(-wide)
+                .inset_top(band_y)
+                .width(2. * wide)
+                .height(190.)
                 .background(linear_gradient(
                     (0., 0.),
                     (1., 0.),
@@ -549,19 +539,19 @@ fn results(p: &Play) -> Node {
             // A hairline along its bottom edge.
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(-wide))
-                .inset_top(Size::Px(band_y + 190.))
-                .width(Size::Px(2. * wide))
-                .height(Size::Px(1.))
+                .inset_left(-wide)
+                .inset_top(band_y + 190.)
+                .width(2. * wide)
+                .height(1.)
                 .background(paper(0.12))
                 .into_node(),
             // The band brightens for a moment as the grade lands.
             flexbox()
                 .style(style! { position: absolute; pointer-events: none; })
-                .inset_left(Size::Px(-wide))
-                .inset_top(Size::Px(band_y))
-                .width(Size::Px(2. * wide))
-                .height(Size::Px(190.))
+                .inset_left(-wide)
+                .inset_top(band_y)
+                .width(2. * wide)
+                .height(190.)
                 .background(linear_gradient(
                     (0., 0.5),
                     (1., 0.5),
@@ -575,10 +565,10 @@ fn results(p: &Play) -> Node {
             // The chart's name and level on a thin band above.
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(-wide))
-                .inset_top(Size::Px(name_y))
-                .width(Size::Px(2. * wide))
-                .height(Size::Px(39.))
+                .inset_left(-wide)
+                .inset_top(name_y)
+                .width(2. * wide)
+                .height(39.)
                 .background(dim(0.35))
                 .into_node(),
             at(slope(name_y, -297., 672.), name_y + 7., false, label(chart.name.clone(), 25.).color(paper(0.75))),
@@ -590,10 +580,10 @@ fn results(p: &Play) -> Node {
                 lf - 10.,
                 digits_y + 78.,
                 false,
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(11.)).children((
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 11px; }).children((
                     bold(t("ending", "accuracy"), 22.).color(paper(0.6)),
                     bold(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 22.).color(paper(0.9)),
-                    flexbox().width(Size::Px(11.)),
+                    flexbox().width(11.),
                     bold(t("ending", "error"), 22.).color(paper(0.6)),
                     bold(Rc::<str>::from(record.std.map_or("-".to_string(), |s| format!("±{}ms", (s * 1000.).round() as i32))), 22.).color(paper(0.9)),
                 )),
@@ -609,10 +599,9 @@ fn results(p: &Play) -> Node {
                 digits_y - 28.,
                 true,
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: baseline; })
-                    .gap(Size::Px(10.))
+                    .style(style! { flex-direction: row; align-items: baseline; gap: 10px; })
                     .opacity(fade)
-                    .transform_list(fade.map(|p| Transform(vec![TransformOp::Translate(Size::Px(11. * (1. - cubic_out(p))), Size::Px(0.))])))
+                    .transform_list(fade.map(|p| Transform(vec![TransformOp::Translate(px(11. * (1. - cubic_out(p))), px(0.))])))
                     .children((
                         bold(t("ending", "new-best"), 22.),
                         bold(Rc::<str>::from(format!("{improvement:+07}")), 22.).color(paper(0.8)),
@@ -649,12 +638,12 @@ fn results(p: &Play) -> Node {
         nodes.push(
             flexbox()
                 .style(style! { position: absolute; overflow: hidden; border-radius: 999px; })
-                .inset_left(Size::Px(mx + 17.))
-                .inset_top(Size::Px(jy + 3.))
-                .width(Size::Px(bar_w))
-                .height(Size::Px(27.))
+                .inset_left(mx + 17.)
+                .inset_top(jy + 3.)
+                .width(bar_w)
+                .height(27.)
                 .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.75)))
-                .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
+                .outline(px(1.), paper(0.14), px(-1.))
                 .children((
                     // White over the track...
                     flexbox()
@@ -663,12 +652,12 @@ fn results(p: &Play) -> Node {
                     // ...black over the fill, which clips a full-width copy.
                     flexbox()
                         .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; overflow: hidden; border-radius: 999px; })
-                        .width(fill.map(|f| Size::Percent(f * 100.)))
+                        .width(fill.map(|f| percent(f * 100.)))
                         .background(paper(1.))
                         .children(
                             flexbox()
                                 .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; })
-                                .width(Size::Px(bar_w))
+                                .width(bar_w)
                                 .children(bold(combo_text, 18.).color(dim(1.))),
                         ),
                 ))
@@ -701,7 +690,7 @@ fn results(p: &Play) -> Node {
                 .clip_sector(sector(|p| (p * 1.4 - 0.3).max(0.), center_angle * 0.5))
                 .children(
                     flexbox()
-                        .style(style! { position: absolute; left: {Size::Px(-84.)}; right: {Size::Px(-84.)}; top: {Size::Px(-84.)}; bottom: {Size::Px(-84.)}; })
+                        .style(style! { position: absolute; left: -84px; right: -84px; top: -84px; bottom: -84px; })
                         .children(cover(&chart, true)),
                 ),
             // The grade, stamped in: it falls from 1.5x as it fades in,
@@ -719,10 +708,10 @@ fn results(p: &Play) -> Node {
                 center_layer(s, vec![
                         flexbox()
                             .style(style! { position: absolute; pointer-events: none; })
-                            .inset_left(Size::Px(420. - side))
-                            .inset_top(Size::Px(cy - side))
-                            .width(Size::Px(side * 2.))
-                            .height(Size::Px(side * 2.))
+                            .inset_left(420. - side)
+                            .inset_top(cy - side)
+                            .width(side * 2.)
+                            .height(side * 2.)
                             .background(mue_macroquad::paint::shader::radial_gradient(
                                 (0.5, 0.5),
                                 0.5,
@@ -749,8 +738,8 @@ fn results(p: &Play) -> Node {
                             .into_node(),
                         flexbox()
                             .style(style! { position: absolute; })
-                            .inset_left(Size::Px(420. - side / 2.))
-                            .inset_top(Size::Px(cy - side / 2.))
+                            .inset_left(420. - side / 2.)
+                            .inset_top(cy - side / 2.)
                             .opacity(fall.map(|p| cubic_out(p.min(1.) * 1.4).min(1.)))
                             .transform_list(computed(move |_| {
                                 // Falling: accelerating toward 1x; then a
@@ -770,19 +759,19 @@ fn results(p: &Play) -> Node {
                 center_layer(s, vec![
                     flexbox()
                         .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
-                        .style(style! { gap: {Size::Px(9.)}; padding-left: {Size::Px(6.)}; padding-right: {Size::Px(16.)}; })
-                        .inset_left(Size::Px(22. - wide))
-                        .inset_top(Size::Px(22. - half))
-                        .height(Size::Px(56.))
+                        .style(style! { gap: 9px; padding-left: 6px; padding-right: 16px; })
+                        .inset_left(22. - wide)
+                        .inset_top(22. - half)
+                        .height(56.)
                         .opacity(fade)
                         .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
-                        .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
+                        .outline(px(1.), paper(0.14), px(-1.))
                         .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
                         .children((avatar(picture.clone(), 22.), label(name.clone(), 25.)))
                         .into_node(),
                     flexbox()
                         .style(style! { position: absolute; flex-direction: row; })
-                        .style(style! { right: {Size::Px(22. - wide)}; bottom: {Size::Px(22. - half)}; gap: {Size::Px(11.)}; })
+                        .style(style! { right: {22. - wide}; bottom: {px(22. - half)}; gap: 11px; })
                         .opacity(fade)
                         .children((
                             result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)),
@@ -794,14 +783,14 @@ fn results(p: &Play) -> Node {
         ))
         .opacity(leave.map(|x| 1. - (x / 0.45).min(1.)))
         .into_node();
-    let window_part = move |f: fn(mue_macroquad::math::Rect) -> f32| window.map(move |(r, _)| Size::Px(f(r)));
+    let window_part = move |f: fn(mue_macroquad::math::Rect) -> f32| window.map(move |(r, _)| px(f(r)));
     flexbox()
         .style(style! { position: absolute; overflow: hidden; })
         .inset_left(window_part(|r| r.x))
         .inset_top(window_part(|r| r.y))
         .width(window_part(|r| r.w))
         .height(window_part(|r| r.h))
-        .style(style! { border-radius: {window.map(|(_, x)| Size::Px(6. * x.min(1.) * 1.5))}; })
+        .style(style! { border-radius: {window.map(|(_, x)| px(6. * x.min(1.) * 1.5))}; })
         // The art over the card fades into it at the end.
         .opacity(window.map(|(_, x)| 1. - ((x - 0.65) / 0.35).clamp(0., 1.)))
         .children(
@@ -809,8 +798,8 @@ fn results(p: &Play) -> Node {
                 .style(style! { position: absolute; })
                 .inset_left(window_part(|r| -r.x))
                 .inset_top(window_part(|r| -r.y))
-                .width(viewport.map(|v| Size::Px(v.width)))
-                .height(viewport.map(|v| Size::Px(v.height)))
+                .width(viewport.map(|v| px(v.width)))
+                .height(viewport.map(|v| px(v.height)))
                 .children((
                     // What the results fade to as the window closes in.
                     flexbox().style(style! { position: absolute; inset: 0px; }).opacity(leave.map(|x| (x / 0.45).min(1.))).children((
@@ -830,9 +819,9 @@ fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
     let chip = || {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
-            .height(Size::Px(h))
+            .height(h)
             .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
-            .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
+            .outline(px(1.), paper(0.14), px(-1.))
             .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
     };
     let mut row: Vec<Node> = Vec::new();
@@ -841,8 +830,8 @@ fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
         let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
         row.push(
             chip()
-                .style(style! { gap: {Size::Px(4.)}; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(11.)}; })
-                .outline(Size::Px(1.), Brush::Solid(Color { a: 0.55, ..amber }), Size::Px(-1.))
+                .style(style! { gap: 4px; padding-left: 9px; padding-right: 11px; })
+                .outline(px(1.), Brush::Solid(Color { a: 0.55, ..amber }), px(-1.))
                 .children((glyph(&icons().warn, 15., Brush::Solid(amber)), bold(tag, 18.).color(Brush::Solid(amber))))
                 .into_node(),
         );
@@ -856,15 +845,15 @@ fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
             // The Instant Deaths have no icon: their initials.
             None => bold(if k == 4 { "AP" } else { "FC" }, 16.).color(paper(0.92)).into_node(),
         };
-        row.push(chip().width(Size::Px(h)).children(content).into_node());
+        row.push(chip().width(h).children(content).into_node());
     }
-    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children(row).into_node()
+    flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children(row).into_node()
 }
 
 /// Opacity and a slide from the left for a row appearing at `at`.
 fn stagger(at: f32) -> (ReadSignal<f32>, ReadSignal<Transform>) {
     let p = computed(move |_| cubic_out(progress(at, 0.4)));
-    (p, p.map(|p| Transform(vec![TransformOp::Translate(Size::Px(-28. * (1. - p)), Size::Px(0.))])))
+    (p, p.map(|p| Transform(vec![TransformOp::Translate(px(-28. * (1. - p)), px(0.))])))
 }
 
 /// Phira's pills, as on the song screen: the main action white, the other
@@ -873,11 +862,9 @@ fn result_button(text: Prop<Rc<str>>, main: bool, texture: mue_macroquad::paint:
     let ink = if main { chosen_text() } else { paper(1.) };
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.45); })
-        .style(style! { gap: {Size::Px(8.)}; })
-        .width(Size::Px(151.))
-        .height(Size::Px(53.))
+        .style(style! { gap: 8px; width: 151px; height: 53px; })
         .background(if main { paper(1.) } else { Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)) })
-        .outline(Size::Px(1.), paper(if main { 0. } else { 0.16 }), Size::Px(-1.))
+        .outline(px(1.), paper(if main { 0. } else { 0.16 }), px(-1.))
         .on_activate(action)
         .children((glyph(&texture, 28., ink.clone()), bold(text, 20.).color(ink)))
         .into_node()

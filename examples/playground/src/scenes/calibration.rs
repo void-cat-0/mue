@@ -12,7 +12,7 @@ use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     CallbackResult, RootInput, Scene, SceneContext, SceneEvent, SceneFrame, SceneRender, SceneRoot,
-    input::back::use_back_handler, math::Rect, node::NodeHandle, style::{Size, Styleable, StyleableExt},
+    input::back::use_back_handler, math::Rect, node::NodeHandle, style::{Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -258,9 +258,7 @@ fn view(taps: Signal<Vec<f32>>, chrome: [NodeHandle; 2]) -> Node {
     let dots = (0..3)
         .map(|k| {
             flexbox()
-                .style(style! { border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-                .width(Size::Px(9.))
-                .height(Size::Px(9.))
+                .style(style! { border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; width: 9px; height: 9px; })
                 .background(count.map(move |n| if n > k { paper(0.95) } else { paper(0.2) }))
                 .into_node()
         })
@@ -272,44 +270,44 @@ fn view(taps: Signal<Vec<f32>>, chrome: [NodeHandle; 2]) -> Node {
             flexbox()
                 .node_handle(chrome[0])
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                .style(style! { left: {Size::Px(17.)}; top: {Size::Px(18.)}; gap: {Size::Px(11.)}; })
+                .style(style! { left: 17px; top: 18px; gap: 11px; })
                 .children((
                     flexbox()
                         .on_activate(|| request(|ctx| pop(ctx, None)))
                         .children(glyph(&icons().back, 45., paper(1.))),
-                    bold(super::phira::tr("cali", "label"), 54.).letter_spacing(Size::Px(7.)),
+                    bold(super::phira::tr("cali", "label"), 54.).letter_spacing(7.),
                 )),
             // The offset, the taps so far, and the actions.
             flexbox()
                 .node_handle(chrome[1])
-                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: {Size::Px(9.)}; })
-                .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; bottom: {Size::Px(28.)}; gap: {Size::Px(22.)}; padding: {(Size::Px(17.), Size::Px(15.))}; })
+                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 9px; })
+                .style(style! { left: 34px; right: 34px; bottom: 28px; gap: 22px; padding: 15px 17px; })
                 .background(dim(0.45))
                 .children((
-                    flexbox().style(style! { flex-direction: column; }).gap(Size::Px(3.)).children((
+                    flexbox().style(style! { flex-direction: column; gap: 3px; }).children((
                         label(super::phira::tr("settings", "item-cali"), 16.).color(paper(0.55)),
-                        flexbox().style(style! { flex-direction: row; align-items: flex-end; }).gap(Size::Px(7.)).children((
+                        flexbox().style(style! { flex-direction: row; align-items: flex-end; gap: 7px; }).children((
                             digits(measured.map(move |ms| Rc::<str>::from(format!("{:+.0}", ms.unwrap_or(previous)))), 45.),
-                            label("ms", 22.).color(paper(0.6)).style(style! { margin-bottom: {Size::Px(6.)}; }),
+                            label("ms", 22.).color(paper(0.6)).style(style! { margin-bottom: 6px; }),
                         )),
                     )),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children(dots),
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children(dots),
                     label(count.map(|n| Rc::<str>::from(format!("{n}"))), 19.).color(paper(0.55)),
                     flexbox().style(style! { flex: 1; }),
                     super::phira::pressable()
-                        .style(style! { align-items: center; justify-content: center; border-radius: {Size::Px(3.)}; })
+                        .style(style! { align-items: center; justify-content: center; border-radius: 3px; })
                         .background(dim(0.4))
-                        .width(Size::Px(50.))
-                        .height(Size::Px(45.))
+                        .width(50.)
+                        .height(45.)
                         .on_activate(move || taps.set(Vec::new()))
-                        .children(super::super::icons::ico("refresh").size(Size::Px(20.)).color(paper(0.9))),
+                        .children(super::super::icons::ico("refresh").size(20.).color(paper(0.9))),
                     text_button(super::phira::tr("common", "cancel"), 22., false)
-                        .width(Size::Px(123.))
-                        .height(Size::Px(45.))
+                        .width(123.)
+                        .height(45.)
                         .on_activate(|| request(|ctx| pop(ctx, None))),
                     text_button(super::phira::tr("song", "edit-save"), 22., true)
-                        .width(Size::Px(123.))
-                        .height(Size::Px(45.))
+                        .width(123.)
+                        .height(45.)
                         .opacity(measured.map(|ms| if ms.is_some() { 1. } else { 0.4 }))
                         .on_activate(move || {
                             if let Some(ms) = measured.get_untracked() {

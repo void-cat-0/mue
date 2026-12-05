@@ -7,7 +7,7 @@ use super::widgets::{Picker, caption, fade_scroll, notice, panel, skeleton, spli
 use super::{Page, block, bold, ink, label};
 use mue_components::*;
 use mue_core::prelude::*;
-use mue_macroquad::style::{Size, Styleable, StyleableExt};
+use mue_macroquad::style::{Styleable, StyleableExt};
 use serde::Deserialize;
 use std::rc::Rc;
 
@@ -42,30 +42,29 @@ fn reader(messages: Rc<[Message]>) -> Node {
                 label(subtitle(message), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
             ))
             .style(style! { flex-direction: column; width: 100%; })
-            .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(10.))}; })
+            .style(style! { gap: 6px; padding: 10px 12px; })
             .into_node()
         })
         .collect::<Vec<_>>();
     let list = panel()
-        .style(style! { padding: {(Size::Px(7.), Size::Px(12.), Size::Px(0.), Size::Px(7.))}; gap: {Size::Px(7.)}; })
+        .style(style! { padding: 12px 7px 0px 7px; gap: 7px; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(Size::Px(10.), Size::Px(9.))}; }).children(caption(d("inbox"))),
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: 9px 10px; }).children(caption(d("inbox"))),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
-                .children(flexbox().style(style! { flex-direction: column; width: 100%; padding-bottom: {Size::Px(7.)}; }).gap(Size::Px(2.)).children(rows)),
+                .children(flexbox().style(style! { flex-direction: column; width: 100%; padding-bottom: 7px; gap: 2px; }).children(rows)),
         ));
-    let page = panel().style(style! { padding: {(Size::Px(17.),)}; }).children(pick.page(move |id| {
+    let page = panel().style(style! { padding: 17px; }).children(pick.page(move |id| {
         let Some(message) = messages.iter().find(|m| Some(m.id) == *id) else { return flexbox().into_node() };
         fade_scroll()
             .style(style! { position: absolute; inset: 0px; })
             .children(
                 flexbox()
-                    .style(style! { flex-direction: column; width: 100%; })
-                    .gap(Size::Px(8.))
+                    .style(style! { flex-direction: column; width: 100%; gap: 8px; })
                     .children((
                         bold(Rc::<str>::from(message.title.as_str()), 36.).text_wrap(true),
                         label(subtitle(message), 16.).color(ink(0.55)),
-                        flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(ink(0.1)),
+                        flexbox().style(style! { width: 100%; height: 1px; }).background(ink(0.1)),
                         label(Rc::<str>::from(message.content.as_str()), 22.).text_wrap(true).color(ink(0.85)),
                     )),
             )
@@ -83,12 +82,11 @@ pub fn view() -> Node {
                 Page::Mail,
                 0,
                 flexbox()
-                    .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
-                    .gap(Size::Px(11.))
+                    .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; })
                     .children((
                         notice("user-plus", d("mail-sign-in")),
                         super::text_button(t("login", "login"), 22., true)
-                            .style(style! { padding: {(Size::Px(17.), Size::Px(7.))}; })
+                            .style(style! { padding: 7px 17px; })
                             .on_activate(super::login::open),
                     )),
             );
@@ -96,8 +94,7 @@ pub fn view() -> Node {
         let messages: Signal<Load<Vec<Message>>> = net::fetch("/message/list");
         let list = keyed(messages, move |messages| match messages {
             Load::Loading => flexbox()
-                .style(style! { position: absolute; left: {Size::Px(34.)}; top: {Size::Px(84.)}; flex-direction: column; })
-                .gap(Size::Px(6.))
+                .style(style! { position: absolute; left: 34px; top: 84px; flex-direction: column; gap: 6px; })
                 .children((0..5).map(|_| skeleton(Some(336.), 66.)).collect::<Vec<_>>())
                 .into_node(),
             Load::Failed(error) => notice("refresh", error.clone()),
@@ -108,7 +105,7 @@ pub fn view() -> Node {
     });
     // Feedback, beside the messages whether signed in or not.
     let feedback = flexbox()
-        .style(style! { position: absolute; flex-direction: row; right: {Size::Px(34.)}; top: {Size::Px(31.)}; })
+        .style(style! { position: absolute; flex-direction: row; right: 34px; top: 31px; })
         .children(super::widgets::action("help", d("feedback"), super::feedback::open));
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })

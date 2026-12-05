@@ -14,7 +14,7 @@ use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt},
+    style::{Styleable, StyleableExt, px},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -156,8 +156,7 @@ fn not_sent(what: Rc<str>) {
 /// A caption over its control.
 fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
     flexbox()
-        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(Size::Px(6.))
+        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 6px; })
         .children((caption(name), control))
         .into_node()
 }
@@ -194,8 +193,7 @@ pub fn create_sheet(open: Signal<bool>) -> Node {
             super::open(id);
         };
         flexbox()
-            .style(style! { flex-direction: column; width: 100%; })
-            .gap(Size::Px(13.))
+            .style(style! { flex-direction: column; width: 100%; gap: 13px; })
             .children((
                 labeled(d("coll-name"), limited_field(name, d("coll-name"), 40)),
                 labeled(d("coll-description"), text_area(description, d("coll-description-hint"), 3, Some(300))),
@@ -220,16 +218,14 @@ fn cover_tile(choice: Option<Rc<Chart>>, info: Rc<Summary>, picked: Signal<Optio
         }
     };
     let tile = card()
-        .style(style! { position: relative; overflow: hidden; width: 100%; border-radius: {Size::Px(4.)}; transition: 160ms ease-out; })
+        .style(style! { position: relative; overflow: hidden; width: 100%; border-radius: 4px; transition: 160ms ease-out; })
         .aspect_ratio(Some(99. / 55.))
-        .outline(Size::Px(2.), on.map(|on| if on { ink(0.95) } else { ink(0.) }), Size::Px(-2.))
+        .outline(px(2.), on.map(|on| if on { ink(0.95) } else { ink(0.) }), px(-2.))
         .on_activate(move || picked.set(id))
         .children((
             art,
             flexbox()
-                .style(style! { position: absolute; right: {Size::Px(4.)}; top: {Size::Px(4.)}; align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; })
-                .width(Size::Px(18.))
-                .height(Size::Px(18.))
+                .style(style! { position: absolute; right: 4px; top: 4px; align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; width: 18px; height: 18px; })
                 .background(paper(1.))
                 .opacity(on.map(|on| if on { 1. } else { 0. }))
                 .children(icon("check", 11., Brush::Solid(Color::new(0.16, 0.17, 0.2, 1.)))),
@@ -277,16 +273,15 @@ fn cover_picker(info: Rc<Summary>, charts: Rc<[Rc<Chart>]>, picked: Signal<Optio
             let row: Vec<Node> = tiles.by_ref().take(ROW).collect();
             (!row.is_empty()).then(|| {
                 let gaps = (row.len()..ROW).map(|_| flexbox().style(style! { flex: 1; }).into_node());
-                flexbox().style(style! { flex-direction: row; width: 100%; }).gap(Size::Px(7.)).children(row.into_iter().chain(gaps).collect::<Vec<_>>()).into_node()
+                flexbox().style(style! { flex-direction: row; width: 100%; gap: 7px; }).children(row.into_iter().chain(gaps).collect::<Vec<_>>()).into_node()
             })
         })
         .collect();
-        flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(7.)).children(rows)
+        flexbox().style(style! { flex-direction: column; width: 100%; gap: 7px; }).children(rows)
     });
     let none = computed(move |_| found.get_clone().is_empty());
     flexbox()
-        .style(style! { flex-direction: column; width: 100%; })
-        .gap(Size::Px(9.))
+        .style(style! { flex-direction: column; width: 100%; gap: 9px; })
         .children((
             limited_field(query, d("search"), 40),
             flexbox().style(style! { flex-direction: column; width: 100%; }).children(grid),
@@ -328,15 +323,14 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
         };
         let charts: Rc<[Rc<Chart>]> = current.charts.iter().map(|item| item.chart.clone()).collect();
         flexbox()
-            .style(style! { flex-direction: column; width: 100%; })
-            .gap(Size::Px(13.))
+            .style(style! { flex-direction: column; width: 100%; gap: 13px; })
             .children((
                 labeled(d("coll-name"), limited_field(name, d("coll-name"), 40)),
                 labeled(d("coll-description"), text_area(description, d("coll-description-hint"), 3, Some(300))),
                 labeled(d("coll-visibility"), visibility(public)),
                 labeled(d("coll-cover"), cover_picker(info.clone(), charts, picked)),
                 primary(d("save"), ready, computed(|_| false), save),
-                flexbox().height(Size::Px(2.)).into_node(),
+                flexbox().height(2.).into_node(),
                 danger_action("trash", d("coll-delete"), move || {
                     open.set(false);
                     delete_open.set(true);
@@ -352,14 +346,12 @@ fn delete_sheet(open: Signal<bool>, id: i32) -> Node {
         let name: Rc<str> = super::summary(id).map_or_else(|| Rc::from(""), |s| Rc::from(s.name.as_str()));
         let warn = Brush::Solid(Color::from_rgba(0xFF, 0xA0, 0xA0, 255));
         flexbox()
-            .style(style! { flex-direction: column; width: 100%; })
-            .gap(Size::Px(13.))
+            .style(style! { flex-direction: column; width: 100%; gap: 13px; })
             .children((
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: flex-start; width: 100%; })
-                    .gap(Size::Px(7.))
+                    .style(style! { flex-direction: row; align-items: flex-start; width: 100%; gap: 7px; })
                     .children((
-                        flexbox().style(style! { flex-shrink: 0; margin-top: {Size::Px(2.)}; }).children(icon("alert", 17., warn.clone())),
+                        flexbox().style(style! { flex-shrink: 0; margin-top: 2px; }).children(icon("alert", 17., warn.clone())),
                         label(
                             super::super::i18n::tf("demo", "coll-delete-forever", move || {
                                 let mut args = mue_i18n::FluentArgs::new();
@@ -417,9 +409,7 @@ pub fn arrange_toggle(on: Signal<bool>) -> Node {
 /// A small round button in a row; dim and inert while `enabled` is false.
 fn row_button(name: &'static str, enabled: ReadSignal<bool>, run: impl Fn() + 'static) -> Node {
     card()
-        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-        .width(Size::Px(31.))
-        .height(Size::Px(31.))
+        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; width: 31px; height: 31px; })
         .background(ink(0.07))
         .opacity(enabled.map(|on| if on { 1. } else { 0.3 }))
         .pointer_events(enabled.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
@@ -450,18 +440,16 @@ pub fn arrange_list(id: i32) -> Node {
             }
         };
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; border-radius: {Size::Px(7.)}; })
-            .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(6.))}; })
+            .style(style! { flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; border-radius: 7px; })
+            .style(style! { gap: 9px; padding: 6px 7px; })
             .children((
-                digits(place.map(|k| Rc::<str>::from((k + 1).to_string())), 19.).color(ink(0.45)).width(Size::Px(22.)),
+                digits(place.map(|k| Rc::<str>::from((k + 1).to_string())), 19.).color(ink(0.45)).width(22.),
                 flexbox()
-                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                    .width(Size::Px(62.))
-                    .height(Size::Px(35.))
+                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 62px; height: 35px; })
                     .children(cover(&chart, false)),
-                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
                     bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
                         level_pill(&chart, 14., true),
                         label(chart.charter.clone(), 16.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
                     )),
@@ -478,6 +466,6 @@ pub fn arrange_list(id: i32) -> Node {
     .animation(PresenceAnimation::fade().slide(-12., 0.))
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
     .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.28))
-    .style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(6.), Size::Px(2.), Size::Px(17.), Size::Px(6.))}; gap: {Size::Px(2.)}; });
+    .style(style! { flex-direction: column; width: 100%; padding: 2px 6px 17px 6px; gap: 2px; });
     fade_scroll().style(style! { position: absolute; inset: 0px; }).children(rows).into_node()
 }

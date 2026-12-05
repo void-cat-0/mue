@@ -5,7 +5,7 @@ use mue_macroquad::{
     app::runtime::set_timeout,
     motion::transition::{Transition, animated},
     paint::shader::Brush,
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp},
+    style::{Styleable, StyleableExt, Transform, TransformOp, percent, px},
 };
 use mue_components::motion::transition_group::transition_group;
 use mue_components::motion::presence::{PresenceAnimation, presence};
@@ -34,7 +34,7 @@ fn transitions_card() -> Node {
     let transform = computed(move |_| {
         Transform(vec![
             TransformOp::Perspective(700.),
-            TransformOp::Translate(Size::Px(if moved.get() { 60. } else { 0. }), Size::Px(0.)),
+            TransformOp::Translate(px(if moved.get() { 60. } else { 0. }), px(0.)),
             TransformOp::RotateX(if tilted.get() { 0.5 } else { 0. }),
             TransformOp::RotateY(if tilted.get() { -0.4 } else { 0. }),
             TransformOp::Rotate(if turned.get() { 0.4 } else { 0. }),
@@ -251,9 +251,9 @@ fn springs_card() -> Node {
                         .children(
                             flexbox()
                                 .absolute()
-                                .inset_top(Size::Px(0.))
+                                .inset_top(0.)
                                 // Percent insets resolve against the track width.
-                                .inset_left(progress.map(|p| Size::Percent(p * 100.)))
+                                .inset_left(progress.map(|p| percent(p * 100.)))
                                 .style(style! {
                                     width: 1.75rem; height: 1.75rem;
                                     border-radius: 9999px;
@@ -261,7 +261,7 @@ fn springs_card() -> Node {
                                 })
                                 .transform_list(progress.map(|p| {
                                     // Keep the ball inside the track: shift it back by its own width at the end.
-                                    Transform(vec![TransformOp::Translate(Size::Percent(-100. * p), Size::Px(0.))])
+                                    Transform(vec![TransformOp::Translate(percent(-100. * p), px(0.))])
                                 })),
                         ),
                 ))
@@ -320,7 +320,7 @@ fn stagger_card() -> Node {
                 .transform_list(enter.map(|enter| {
                     let scale = 0.4 + 0.6 * enter;
                     Transform(vec![
-                        TransformOp::Translate(Size::Px(0.), Size::Px((1. - enter) * 14.)),
+                        TransformOp::Translate(px(0.), px((1. - enter) * 14.)),
                         TransformOp::Scale(scale, scale),
                     ])
                 }))
@@ -366,8 +366,8 @@ fn clock_card() -> Node {
             let color = ACCENT_A.lerp(ACCENT_B, index as f32 / 7.);
             flexbox()
                 .absolute()
-                .inset_left(Size::Percent(50.))
-                .inset_top(Size::Percent(50.))
+                .inset_left(percent(50.))
+                .inset_top(percent(50.))
                 .style(style! {
                     width: 0.875rem; height: 0.875rem;
                     margin-left: -0.4375rem; margin-top: -0.4375rem;
@@ -379,8 +379,8 @@ fn clock_card() -> Node {
                     let radius = 46. + 10. * (t * 2. + phase * 2.).sin();
                     let scale = super::responsive::scale();
                     Transform(vec![TransformOp::Translate(
-                        Size::Px(angle.cos() * radius * scale),
-                        Size::Px(angle.sin() * radius * scale),
+                        px(angle.cos() * radius * scale),
+                        px(angle.sin() * radius * scale),
                     )])
                 }))
                 .into_node()
@@ -396,7 +396,7 @@ fn clock_card() -> Node {
                 .background(accent_gradient())
                 .height(clock.map(move |t| {
                     let wave = (t * 3. - index as f32 * 0.45).sin() * 0.5 + 0.5;
-                    Size::Percent(20. + 80. * wave)
+                    percent(20. + 80. * wave)
                 }))
                 .into_node()
         })

@@ -181,7 +181,7 @@ fn shadow_card() -> Node {
                         .style(style! {
                             width: 11.25rem; height: 6.25rem;
                             background: {panel_brush()};
-                            border-radius: {radius.map(mue_macroquad::style::Size::Px)};
+                            border-radius: {radius};
                             transition: 200ms ease-out;
                         })
                         .box_shadow(shadow)
@@ -219,7 +219,7 @@ fn corner_card() -> Node {
                                 background: {BLUE};
                                 border: 2px solid #ffffff;
                                 outline: 2px #7fd1a8; outline-offset: 3px;
-                                border-radius: {radius.map(mue_macroquad::style::Size::Px)};
+                                border-radius: {radius};
                             })
                             .corner_shape(shape),
                     )
@@ -627,7 +627,7 @@ fn clips_card() -> Node {
             [ColorStop::new(0., Color::from_rgba(255, 211, 110, 255)), ColorStop::new(1., Color::from_rgba(194, 65, 122, 255))],
         )
     };
-    let size = mue_macroquad::style::Size::Px(96.);
+    let size = 96.;
     let pie = flexbox()
         .width(size)
         .height(size)
@@ -640,11 +640,11 @@ fn clips_card() -> Node {
         .width(size)
         .height(size)
         .style(style! { overflow: hidden; })
-        .clip_radius(mue_macroquad::style::Size::Px(28.))
+        .clip_radius(28.)
         .children(
             flexbox()
-                .width(mue_macroquad::style::Size::Px(140.))
-                .height(mue_macroquad::style::Size::Px(140.))
+                .width(140.)
+                .height(140.)
                 .background(gradient()),
         );
     card(
