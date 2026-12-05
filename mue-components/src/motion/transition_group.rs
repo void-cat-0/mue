@@ -7,10 +7,13 @@
 //!   [`PresenceAnimation`];
 //! - **leave**: a removed item stays where it was (taken out of the flow)
 //!   while it animates out, then it is disposed;
-//! - **move**: items whose position changed (because of insertions,
-//!   removals, or reordering) slide from their old place to the new one,
+//! - **move**: items whose position changed because of insertions,
+//!   removals, or reordering slide from their old place to the new one,
 //!   using the FLIP technique (a transform that starts at the old position
-//!   and eases to zero), so layout is computed once.
+//!   and eases to zero), so layout is computed once. Only a change of the
+//!   list moves items: when the group is laid out again for another reason
+//!   (the window resized, the group's first layouts), its items take their
+//!   new places at once, as a browser's FLIP list does.
 //!
 //! Items present when the group is built appear without animation, as in Vue
 //! without `appear`.
@@ -35,7 +38,7 @@
 //! ```
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     hash::Hash,
     rc::Rc,
@@ -186,6 +189,15 @@ impl GroupFrames {
     }
 }
 
+/// Whether the group's items may slide to new places: armed when the list
+/// changes, and taken by the group's next layout, which its items' layout
+/// hooks follow.
+#[derive(Default)]
+struct Moves {
+    armed: Cell<bool>,
+    now: Cell<bool>,
+}
+
 struct State<K> {
     order: Vec<K>,
     items: HashMap<K, Item>,
@@ -245,18 +257,23 @@ where
             let group_rect: Rc<RefCell<Option<mue_core::signal::ReadSignal<Rect>>>> =
                 Rc::new(RefCell::new(None));
             let frames: Rc<std::cell::Cell<GroupFrames>> = Rc::default();
+            let moves: Rc<Moves> = Rc::default();
 
             // Reconcile the list: create entering items, mark leaving ones.
             {
                 let state = state.clone();
                 let group_rect = group_rect.clone();
                 let frames = frames.clone();
+                let moves = moves.clone();
                 watch_effect(move || {
                     let values = list.get_clone();
                     untracked(|| {
                         let mut state = state.borrow_mut();
                         let initial = !state.initialized;
                         state.initialized = true;
+                        if !initial {
+                            moves.armed.set(true);
+                        }
                         let keys: Vec<K> = values.iter().map(&mut key_fn).collect();
                         for (value, key) in values.iter().zip(&keys) {
                             if let Some(item) = state.items.get_mut(key) {
@@ -276,6 +293,7 @@ where
                                         if initial { 1. } else { 0. },
                                         group_rect.clone(),
                                         frames.clone(),
+                                        moves.clone(),
                                         move_transition,
                                     )
                                 });
@@ -346,7 +364,9 @@ where
             // see this frame's group rectangle and the previous one.
             style.on_layout.append({
                 let frames = frames.clone();
+                let moves = moves.clone();
                 move |_| {
+                    moves.now.set(moves.armed.replace(false));
                     let now = rect.get_untracked();
                     let mut f = frames.get();
                     if f.current != Some(now) {
@@ -437,6 +457,7 @@ fn build_item(
     initial: f32,
     group_rect: Rc<RefCell<Option<mue_core::signal::ReadSignal<Rect>>>>,
     frames: Rc<std::cell::Cell<GroupFrames>>,
+    moves: Rc<Moves>,
     move_transition: Transition,
 ) -> Item {
     let progress = signal(initial);
@@ -507,7 +528,7 @@ fn build_item(
                 } else {
                     last.y - relative.y
                 };
-                if (dx != 0. || dy != 0.) && move_transition.duration() > 0. {
+                if (dx != 0. || dy != 0.) && move_transition.duration() > 0. && moves.now.get() {
                     // Start from where it is drawn now (mid-move included).
                     flip.from = Vector::new(dx, dy) + shift.get_untracked();
                     flip.time = 0.;

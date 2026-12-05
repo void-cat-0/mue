@@ -149,7 +149,9 @@ keyed list and animates its changes. New items enter and removed items leave
 with the group's `PresenceAnimation` (`.animation(..)`, `.transition(..)`);
 a leaving item stays in place until its exit finishes. Items that remain
 slide from their old positions to their new ones (FLIP), timed by
-`.move_transition(..)`. The group's own height eases along (it is wrapped in
+`.move_transition(..)`; only a change of the list moves them, so when the
+window resizes and the items wrap differently, they take their new places at
+once. The group's own height eases along (it is wrapped in
 `auto_height`), so what follows the list glides too; `.animate_height(false)`
 turns that off.
 
