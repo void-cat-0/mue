@@ -781,7 +781,7 @@ pub fn view(board: bool) -> Node {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
                     .gap(Size::Px(7.))
-                    .children((caption(d(if board { "board-vote" } else { "sample-queue" })).style(style! { flex: 1; }), sort_menu(sort))),
+                    .children((caption(d(if board { "sample-board" } else { "sample-queue" })).style(style! { flex: 1; }), sort_menu(sort))),
                 stats,
                 if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
             )),

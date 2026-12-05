@@ -226,6 +226,7 @@ tl-votes = { $n } of { $total } votes
 tl-coauthors = Waiting for co-authors
 tl-unconfirmed = { $who } has not confirmed
 sample-queue = SAMPLE QUEUE
+sample-board = SAMPLE STABLE VOTES
 queue = Queue
 my-votes = My votes
 avg-wait = Avg wait

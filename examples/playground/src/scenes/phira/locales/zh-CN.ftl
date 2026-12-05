@@ -211,6 +211,7 @@ tl-votes = { $n }/{ $total } 票
 tl-coauthors = 等待合作者
 tl-unconfirmed = { $who } 尚未确认
 sample-queue = 示例队列
+sample-board = 示例稳定投票
 queue = 待审
 my-votes = 我的投票
 avg-wait = 平均等待
