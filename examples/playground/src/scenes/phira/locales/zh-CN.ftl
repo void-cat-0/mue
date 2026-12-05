@@ -285,7 +285,6 @@ security = 安全
 privacy = 隐私
 devices = 设备
 your-data-tab = 数据
-h-profile = 资料
 h-email = 邮箱
 h-password = 密码
 h-linked = 关联账号

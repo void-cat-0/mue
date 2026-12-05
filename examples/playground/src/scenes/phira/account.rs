@@ -194,19 +194,19 @@ fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode
 
 /// [`row`] led by an icon.
 fn row_with(lead: Option<&'static str>, title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
-    let mut text: Vec<Node> = vec![label(title, 27.).style(style! { text-overflow: ellipsis; }).into_node()];
+    let mut text: Vec<Node> = vec![label(title, 22.).style(style! { text-overflow: ellipsis; }).into_node()];
     if let Some(note) = note {
         text.push(label(note, 16.).color(ink(0.55)).into_node());
     }
     let mut parts: Vec<Node> = Vec::new();
     if let Some(name) = lead {
-        parts.push(icon(name, 22., ink(0.8)));
+        parts.push(icon(name, 19., ink(0.8)));
     }
     parts.push(flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children(text).into_node());
     parts.push(control.into_node());
     flexbox()
         .style(style! { position: relative; flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
-        .style(style! { min-height: 73px; padding: {(px(PAD), px(11.))}; gap: 17px; })
+        .style(style! { min-height: 62px; padding: {(px(PAD), px(10.))}; gap: 14px; })
         .children((
             parts,
             flexbox()
@@ -569,7 +569,6 @@ fn profile_tab(user: Rc<User>) -> Node {
                 action("pencil", d("change-avatar"), move || avatar_open.set(true)),
                 avatar_sheet(avatar_open, user.clone()),
             )),
-        heading(d("h-profile")),
         row(t("login", "username"), None, flexbox().style(style! { flex-shrink: 0; flex-direction: column; width: 336px; }).children(last(name, t("login", "username"), TextInputKind::Text, enter_ready, {
             let save = save.clone();
             move || save()
@@ -581,11 +580,11 @@ fn profile_tab(user: Rc<User>) -> Node {
         row(d("character"), None, character_choice(character)),
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; })
-            .style(style! { padding: {(px(PAD), px(17.), px(6.), px(PAD))}; gap: 8px; })
+            .style(style! { padding: {(px(PAD), px(14.), px(6.), px(PAD))}; gap: 12px; })
             .children((
                 flexbox().style(style! { flex-direction: row; align-items: center; }).children((
-                    label(d("bio"), 27.).style(style! { flex: 1; }),
-                    segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 16.),
+                    label(d("bio"), 22.).style(style! { flex: 1; }),
+                    segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 19.),
                 )),
                 steps(preview, vec![editor, rendered]),
             )),
@@ -778,9 +777,9 @@ fn devices_tab() -> Node {
             let control: Node = if k == 0 {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-                    .style(style! { padding: 0px 11px; gap: 4px; height: 28px; })
+                    .style(style! { padding: 0px 12px; gap: 6px; height: 36px; })
                     .background(Brush::Solid(Color::new(0.42, 0.84, 0.54, 0.16)))
-                    .children((icon("check", 12., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))), label(d("current"), 16.).color(Brush::Solid(Color::from_rgba(0x9B, 0xE6, 0xB0, 255)))))
+                    .children((icon("check", 15., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))), label(d("current"), 19.).color(Brush::Solid(Color::from_rgba(0x9B, 0xE6, 0xB0, 255)))))
                     .into_node()
             } else {
                 action("log-out", t("profile", "logout"), move || {
