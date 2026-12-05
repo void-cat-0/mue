@@ -193,7 +193,7 @@ fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, actio
         .height(h)
         .on_activate(action)
         .children((
-            label(title, size).style(style! { position: absolute; left: 15px; }).inset_top(if tall { 15. } else { 11. }),
+            super::fit(title, size, w - 30.).style(style! { position: absolute; left: 15px; }).inset_top(if tall { 15. } else { 11. }),
             flexbox()
                 .style(style! { position: absolute; })
                 .inset_left(if tall { 11. } else { w - side - 7. })

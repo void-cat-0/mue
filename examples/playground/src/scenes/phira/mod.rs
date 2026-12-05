@@ -109,6 +109,20 @@ pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::no
     label(content, size).font_family(FamilyOwned::Name("Saira".into())).font_size(size)
 }
 
+/// A one-line [`label`] scaled down, never up, to fit in `width` px, from
+/// its left edge: a translation longer than the English (リソースパック on a
+/// home tile) stays whole and inside its button.
+pub fn fit(content: impl Into<Prop<Rc<str>>>, size: f32, width: f32) -> mue_macroquad::node::TextBuilder {
+    let handle = NodeHandle::new();
+    let scale = computed(move |_| {
+        let natural = handle.get().and_then(|node| node.rect()).map_or(0., |rect| rect.get().w);
+        if natural > width { width / natural } else { 1. }
+    });
+    label(content, size)
+        .node_handle(handle)
+        .style(style! { transform-origin: left center; transform: {scale.map(|k| Transform(vec![TransformOp::Scale(k, k)]))}; })
+}
+
 /// A theme token as a brush, its alpha scaled by `alpha`. Tracked inside
 /// a computed value; elsewhere it is read once, and switching the theme
 /// rebuilds the screens (see [`view`]).
