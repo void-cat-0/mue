@@ -21,6 +21,32 @@ pub struct Message {
     pub time: String,
 }
 
+mue::core::local! {
+    /// The newest message's time when Messages last showed the list; the
+    /// home button's red dot is for messages after it.
+    static READ_UP_TO: Signal<String> = Scope::null().run(|| signal(String::new()));
+}
+
+/// Whether a message came after Messages was last open. Asks the API for
+/// the list when called signed in, and again on each sign-in.
+pub fn unread() -> ReadSignal<bool> {
+    let me = super::data::store().me;
+    let newest = signal(None::<String>);
+    let ask = move |signed_in: bool| {
+        newest.set(None);
+        if signed_in {
+            net::get("/message/list", move |list: Result<Vec<Message>, String>| {
+                let _ = newest.try_set(list.ok().and_then(|list| list.into_iter().map(|m| m.time).max()));
+            });
+        }
+    };
+    let signed_in = me.map(|me| me.is_some());
+    ask(signed_in.get_untracked());
+    watch(signed_in, move |on| ask(on.get_untracked()));
+    let read = READ_UP_TO.with(|r| *r);
+    computed(move |_| newest.get_clone().is_some_and(|time| time > read.get_clone()))
+}
+
 fn subtitle(message: &Message) -> Prop<Rc<str>> {
     let author = message.author.clone();
     let time = super::data::ago(&message.time).to_string();
@@ -33,6 +59,9 @@ fn subtitle(message: &Message) -> Prop<Rc<str>> {
 }
 
 fn reader(messages: Rc<[Message]>) -> Node {
+    if let Some(newest) = messages.iter().map(|m| &m.time).max() {
+        READ_UP_TO.with(|r| r.set(newest.clone()));
+    }
     let pick = Picker::new(messages.first().map(|m| m.id));
     let rows = messages
         .iter()

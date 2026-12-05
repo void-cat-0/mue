@@ -236,7 +236,8 @@ fn tiles() -> Node {
 
 /// A small square in the top bar (Rankings, Messages, Settings), with an
 /// optional red dot.
-fn small_button(name: &str, dot: bool, action: impl Fn() + 'static) -> Node {
+fn small_button(name: &str, dot: impl Into<Prop<bool>>, action: impl Fn() + 'static) -> Node {
+    let dot = dot.into();
     card()
         .style(style! {
             align-items: center; justify-content: center; flex-shrink: 0;
@@ -248,10 +249,9 @@ fn small_button(name: &str, dot: bool, action: impl Fn() + 'static) -> Node {
         .on_activate(action)
         .children((
             icon(name, 20., paper(0.95)),
-            mue_macroquad::node::when(dot, || {
-                flexbox()
-                    .style(style! { position: absolute; border-radius: 999px; background: #e62938; right: 4px; top: 4px; width: 9px; height: 9px; })
-            }),
+            flexbox()
+                .style(style! { position: absolute; border-radius: 999px; background: #e62938; right: 4px; top: 4px; width: 9px; height: 9px; })
+                .style(style! { transition: 200ms ease-out; opacity: {dot.map(|on| if on { 1. } else { 0. })}; }),
         ))
         .into_node()
 }
@@ -304,7 +304,7 @@ fn user() -> Node {
         .style(style! { right: 17px; top: 17px; gap: 8px; })
         .children((
             small_button("podium", false, move || s.push(Page::Ranking)),
-            small_button("mail", true, move || s.push(Page::Mail)),
+            small_button("mail", super::mail::unread(), move || s.push(Page::Mail)),
             small_button("settings", false, move || s.push(Page::Settings)),
             pill.into_node(),
         ))
