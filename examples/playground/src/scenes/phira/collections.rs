@@ -591,7 +591,7 @@ pub fn view() -> Node {
             block(
                 Page::Collections,
                 0,
-                tabs_view_with_header(selected, tabs, Some(header(browse)), move |tab| match tab {
+                tabs_view_with_header(selected, tabs, Some(header(browse)), super::Tabs::Kept, move |tab| match tab {
                     1 => liked_grid(browse),
                     tab => online_grid(browse, tab),
                 }),

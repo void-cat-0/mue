@@ -1607,7 +1607,7 @@ pub fn view() -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count, batch)), move |tab| grid(library, tab))),
+            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count, batch)), super::Tabs::Kept, move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),
             batch_dialogs(library, batch),
             drag_layer(library),

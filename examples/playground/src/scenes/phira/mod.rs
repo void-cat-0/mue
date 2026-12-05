@@ -736,11 +736,22 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
         .children(label(content, size).color(chosen.map(|on| if on { on_accent() } else { ink(1.) })))
 }
 
-/// Phira's tab column and content panel (Library, Settings): dark cells,
+/// Phira's tab column and content panel (Settings, Account): dark cells,
 /// a white pill whose leading edge moves in 0.24 s and trailing edge in
-/// 0.35 s, and content that slides 34 px while it cross-fades.
-pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: impl Fn(usize) -> Node) -> Node {
-    tabs_view_with_header(selected, labels, None, content)
+/// 0.35 s, and content that slides 34 px while it cross-fades. A tab is
+/// built each time it is shown, so what was typed into a form (a password)
+/// is gone once you look elsewhere.
+pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: impl Fn(usize) -> Node + 'static) -> Node {
+    tabs_view_with_header(selected, labels, None, Tabs::Fresh, content)
+}
+
+/// Whether a tab's content outlives being hidden.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tabs {
+    /// Built again each time it is shown.
+    Fresh,
+    /// Built once and kept, scroll position and all (a browser's lists).
+    Kept,
 }
 
 /// [`tabs_view`] with `header` fixed at the top of the content panel: it
@@ -749,8 +760,10 @@ pub fn tabs_view_with_header(
     selected: Signal<usize>,
     labels: Vec<Prop<Rc<str>>>,
     header: Option<Node>,
-    content: impl Fn(usize) -> Node,
+    tabs: Tabs,
+    content: impl Fn(usize) -> Node + 'static,
 ) -> Node {
+    let content = Rc::new(content);
     let count = labels.len();
     // The cells are this tall; the pill's edges are tracked in px.
     const CELL: f32 = 70.;
@@ -845,15 +858,19 @@ pub fn tabs_view_with_header(
                     (0., 0.)
                 }
             });
-            flexbox()
-                .style(style! {
-                    position: absolute; inset: 0px;
-                    opacity: {motion.map(|(_, alpha)| alpha)};
-                    transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
-                    display: {motion.map(|(_, alpha)| if alpha > 0. { Display::Flex } else { Display::None })};
-                })
-                .children(content(index))
-                .into_node()
+            let shown = motion.map(|(_, alpha)| alpha > 0.);
+            let content = content.clone();
+            let layer = flexbox().style(style! {
+                position: absolute; inset: 0px;
+                opacity: {motion.map(|(_, alpha)| alpha)};
+                transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
+                display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
+            });
+            match tabs {
+                Tabs::Kept => layer.children(content(index)),
+                Tabs::Fresh => layer.children(keyed(shown, move |&on| if on { content(index) } else { flexbox().into_node() })),
+            }
+            .into_node()
         })
         .collect::<Vec<_>>();
     let panel = flexbox()

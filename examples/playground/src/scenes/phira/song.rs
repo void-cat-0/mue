@@ -1123,7 +1123,7 @@ const SIDES: [Side; 6] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Revie
 /// panel while one is open keeps the panel in place: the old content slides
 /// out toward the button it came from and the new one comes in from the
 /// other side. Each content is built the first time it shows, then kept.
-fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn FnOnce() -> Node>)>) -> Node {
+fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -> Node {
     let side = side();
     let switch = switch();
     let p = computed(move |_| match side.get() {
@@ -1167,21 +1167,9 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn FnOnce() -> Node>)
                 (current == Some(which)).then_some((0., 1.))
             });
             let shown = motion.map(|m| m.is_some());
-            let opened = signal(false);
-            watch(shown, move |shown| {
-                if shown.get() {
-                    opened.set(true);
-                }
-            });
-            let mut build = Some(build);
-            let body = keyed(opened, move |&on| match (on, build.take()) {
-                (true, Some(build)) => build(),
-                (false, kept) => {
-                    build = kept;
-                    flexbox().into_node()
-                }
-                (true, None) => flexbox().into_node(),
-            });
+            // Built while shown: an expanded row or a half-typed comment is
+            // gone once you look at another panel.
+            let body = keyed(shown, move |&on| if on { build() } else { flexbox().into_node() });
             flexbox()
                 .style(style! {
                     position: absolute; inset: 0px; flex-direction: column;
@@ -1508,20 +1496,8 @@ fn heading(title: Prop<Rc<str>>, extra: impl IntoChildren) -> Node {
 /// Leaderboard: everyone or the players you follow, by score or purity;
 /// ranked rows expand into their judgments, and your best sits among them
 /// at its rank. Opened from your standing, it scrolls to your row.
-fn leaderboard_panel(chart: Rc<Chart>) -> Node {
-    let purity = signal(false);
-    let scope = signal(Circle::Global);
+fn leaderboard_panel(chart: Rc<Chart>, purity: Signal<bool>, scope: Signal<Circle>) -> Node {
     let expanded: Signal<Option<i32>> = signal(None);
-    {
-        let chart = chart.clone();
-        let first = std::cell::Cell::new(true);
-        watch(*purity, move |purity| {
-            let value = purity.get();
-            if !first.replace(false) {
-                load_board(&chart, value);
-            }
-        });
-    }
     let notes_chart = chart.clone();
     let rows_chart = chart.clone();
     let list = computed(move |_| (standings(&rows_chart, purity.get(), scope.get()), matches!(board().get_clone(), Load::Failed(_)), purity.get(), scope.get()));
@@ -2509,6 +2485,20 @@ pub fn view() -> Node {
             keyed(content, move |content| {
                 let Some((chart, _)) = content.clone() else { return flexbox().into_node() };
                 let (a, b, c, e, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone(), chart.clone());
+                // The board's order and circle outlive the panel; the row
+                // left open does not.
+                let purity = signal(false);
+                let scope = signal(Circle::Global);
+                {
+                    let chart = chart.clone();
+                    let first = std::cell::Cell::new(true);
+                    watch(*purity, move |purity| {
+                        let value = purity.get();
+                        if !first.replace(false) {
+                            load_board(&chart, value);
+                        }
+                    });
+                }
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                     .opacity(fade)
@@ -2519,15 +2509,15 @@ pub fn view() -> Node {
                             .transform_list(follow.map(|(y, _)| Transform(vec![TransformOp::Translate(px(0.), px(y))])))
                             .children((info_block(chart.clone(), entered), play_block(chart.clone(), entered))),
                         side_panels(chart.clone(), vec![
-                            (Side::Leaderboard, Box::new(move || leaderboard_panel(a))),
-                            (Side::Info, Box::new(move || info_panel(b))),
+                            (Side::Leaderboard, Box::new(move || leaderboard_panel(a.clone(), purity, scope))),
+                            (Side::Info, Box::new(move || info_panel(b.clone()))),
                             (Side::Mods, Box::new(mods_panel)),
                             (Side::Review, Box::new({
                                 let c = c.clone();
-                                move || review_panel(c)
+                                move || review_panel(c.clone())
                             })),
-                            (Side::Board, Box::new(move || board_panel(c))),
-                            (Side::Edit, Box::new(move || edit_panel(e))),
+                            (Side::Board, Box::new(move || board_panel(c.clone()))),
+                            (Side::Edit, Box::new(move || edit_panel(e.clone()))),
                         ]),
                         top_bar(f, appeared),
                         // The back arrow, above everything on this screen.

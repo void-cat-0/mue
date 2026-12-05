@@ -720,7 +720,7 @@ pub fn view() -> Node {
         .children(block(
             Page::Ranking,
             0,
-            tabs_view_with_header(board.tab, tabs, Some(header(board)), move |tab| match tab {
+            tabs_view_with_header(board.tab, tabs, Some(header(board)), super::Tabs::Kept, move |tab| match tab {
                 0 => global(board),
                 1 => followed(board),
                 _ => by_language(board),
