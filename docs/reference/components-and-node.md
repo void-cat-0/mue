@@ -121,7 +121,7 @@ A measurement installed with `Layout::set_measure_fn` and its reactive subscript
 
 It runs in the Taffy solver: read sizing inputs (or `Layout::rect.get_untracked()` for previously published geometry), but do not mutate reactive/layout state or call `with_taffy` from it.
 
-Use `style.on_layout.append(...)` for geometry correction. It runs once the pass has published every rect it changed, so it sees its own and its children's new rects; parents run before children. It runs when the node is laid out again, moves, or when anything it read tracked changes, and may run repeatedly while layout stabilizes. Read other nodes' rects tracked (`rect.get()`) so the hook runs again when they move, and do not advance time there.
+Use `style.on_layout.append(...)` for geometry correction. It runs once the pass has published every rect it changed, so it sees its own and its children's new rects; parents run before children. It runs when the node is laid out again, moves, or when anything it read tracked changes, and may run repeatedly while layout stabilizes. A frame gives that up to 64 passes; hooks that keep changing what they read after that draw with the latest geometry and carry on in the next frame. Read other nodes' rects tracked (`rect.get()`) so the hook runs again when they move, and do not advance time there.
 
 Use `style.on_update.append(...)` for frame state such as momentum or elapsed time, and keep `on_render` / `on_after_children` limited to drawing and render caches. App snapshots the active node list for updates: deleted nodes are skipped, and nodes mounted during an update start updating next frame.
 
