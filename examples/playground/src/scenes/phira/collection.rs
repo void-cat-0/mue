@@ -986,7 +986,7 @@ fn cell_box(view: View) -> FlexboxBuilder {
     flexbox()
         .style(style! { padding: {(Size::Px(7.),)}; flex-shrink: 0; })
         .width(view.columns.map(|n| Size::Percent(100. / n as f32)))
-        .aspect_ratio(Some(CELL_W / 0.29))
+        .aspect_ratio(Some(CELL_W / 162.))
 }
 
 /// The skeleton of a card cell.
