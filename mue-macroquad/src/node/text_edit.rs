@@ -1551,6 +1551,12 @@ fn key_down(field: &Rc<Field>, event: &KeyEvent) {
     if !field.state.borrow().focused {
         return;
     }
+    // While the IME composes, its keys (Backspace, Enter, arrows) edit the
+    // composition; the field acting on them too deleted or repeated text.
+    if field.state.borrow().value.is_composing() {
+        event.stop_propagation();
+        return;
+    }
     let mods = event.modifiers;
     let command = event.command();
     let shift = mods.shift;
