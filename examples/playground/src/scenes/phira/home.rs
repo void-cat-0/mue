@@ -203,10 +203,11 @@ fn play_card() -> Node {
     plane(rect, anchor, 0.08, surface).into_node()
 }
 
-/// The cards' and buttons' dark shadow, `y` px down and `blur` px soft;
-/// none in low quality.
+/// The cards' and buttons' shadow, `y` px down and `blur` px soft: dark
+/// on the dark page, faint on the light one; none in low quality.
 fn card_shadow(y: f32, blur: f32) -> mue_macroquad::BoxShadows {
-    super::theme::shadow(mue_macroquad::BoxShadows::from([mue_macroquad::BoxShadow::new(0., y, blur, Color::new(0., 0., 0., 0.7))]))
+    let alpha = if untracked(super::theme::mode) == super::theme::Mode::Light { 0.16 } else { 0.7 };
+    super::theme::shadow(mue_macroquad::BoxShadows::from([mue_macroquad::BoxShadow::new(0., y, blur, Color::new(0., 0., 0., alpha))]))
 }
 
 /// A tile with a label and a big icon cut off by its bottom edge: tall
@@ -283,7 +284,7 @@ fn small_button(name: &str, dot: impl Into<Prop<bool>>, action: impl Fn() + 'sta
         .box_shadow(card_shadow(0., 2.))
         .on_activate(action)
         .children((
-            icon(name, 20., paper(0.95)),
+            icon(name, 20., ink(0.95)),
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; background: #e62938; right: 4px; top: 4px; width: 9px; height: 9px; })
                 .style(style! { transition: 200ms ease-out; opacity: {dot.map(|on| if on { 1. } else { 0. })}; }),
@@ -319,9 +320,9 @@ fn user() -> Node {
                 ),
                 None => (super::i18n::t("home", "not-logged-in"), None, avatar(None, 16.)),
             };
-            let mut lines = vec![label(name, 22.).color(paper(0.95)).into_node()];
+            let mut lines = vec![label(name, 22.).color(ink(0.95)).into_node()];
             if let Some(rks) = rks {
-                lines.push(label(rks, 16.).color(paper(0.6)).into_node());
+                lines.push(label(rks, 16.).color(ink(0.6)).into_node());
             }
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; gap: 9px; })
@@ -406,7 +407,7 @@ fn recent(width: ReadSignal<f32>, scale: ReadSignal<f32>) -> Node {
                             super::widgets::rank_badge(record.grade(), 22.),
                             super::digits(Rc::<str>::from(format!("{:07}", record.score)), 19.),
                             label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 16.)
-                                .color(paper(0.65))
+                                .color(ink(0.65))
                                 .style(style! { display: {width.map(|w| if w < 280. { Display::None } else { Display::Flex })}; }),
                         )),
                     )),
@@ -461,9 +462,9 @@ pub fn view() -> Node {
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
             block(Page::Home, 1, centered(super::on_art(play_card))),
-            block(Page::Home, 2, centered(super::on_art(tiles))),
+            block(Page::Home, 2, centered(tiles())),
             block(Page::Home, 4, user()),
-            block(Page::Home, 0, super::on_art(move || recent(recent_w, recent_k))),
+            block(Page::Home, 0, recent(recent_w, recent_k)),
             block(Page::Home, 5, exit()),
         ))
         .into_node()

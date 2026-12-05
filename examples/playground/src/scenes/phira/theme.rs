@@ -36,7 +36,8 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 /// - `accent`: the chosen pill or the primary button; `on-accent` is text on it.
 /// - `bg-*`, `glow`, `stripe`: the page background's gradient, glow, and
 ///   blinds.
-/// - `tile`: the home page's dark glass tiles, which carry white text.
+/// - `tile`: the home page's glass tiles (dark on the dark page, frosted
+///   white on the light one), which carry the page's ink.
 fn tokens(mode: Mode) -> TokenSet<Color> {
     match mode {
         Mode::Dark => token_set! {
@@ -69,7 +70,7 @@ fn tokens(mode: Mode) -> TokenSet<Color> {
             "bg-c": rgb(200, 210, 228),
             glow: rgb(255, 255, 255),
             stripe: Color::new(1., 1., 1., 0.35),
-            tile: Color::new(0.15, 0.18, 0.25, 0.9),
+            tile: Color::new(1., 1., 1., 0.62),
         },
     }
 }
