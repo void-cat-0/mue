@@ -124,15 +124,30 @@ impl From<i64> for ArgValue {
     }
 }
 
+/// A pill's tint: light on the dark page, deep on the light page.
+fn tint(palette: Palette) -> Color {
+    palette.shade(if super::theme::mode() == super::theme::Mode::Light { 700 } else { 300 })
+}
+
 /// A small tinted label: a state, a kind, a tag.
 pub(super) fn pill(text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
-    // Light tints read on the dark page, deep ones on the light page.
-    let color = palette.shade(if super::theme::mode() == super::theme::Mode::Light { 700 } else { 300 });
+    let color = tint(palette);
     flexbox()
         .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: 0px 7px; height: 19px; })
         .background(Brush::Solid(Color { a: 0.18, ..color }))
         .children(bold(text, 16.).color(Brush::Solid(color)).line_height(19.))
+        .into_node()
+}
+
+/// A [`pill`] led by an icon: a chart's state or division.
+pub(super) fn tag(name: &'static str, text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
+    let color = tint(palette);
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { gap: 4px; padding: 0px 7px 0px 6px; height: 19px; })
+        .background(Brush::Solid(Color { a: 0.18, ..color }))
+        .children((icon(name, 12., Brush::Solid(color)), bold(text, 16.).color(Brush::Solid(color)).line_height(19.)))
         .into_node()
 }
 
@@ -355,15 +370,45 @@ impl Entry {
     }
 }
 
-/// A review state's name and color.
-fn review_state(state: &str) -> (Prop<Rc<str>>, Palette) {
+/// A review state's icon, name, and color.
+fn review_state(state: &str) -> (&'static str, Prop<Rc<str>>, Palette) {
     match state {
-        "awaiting_first_review" => (d("state-in-review"), Palette::Yellow),
-        "awaiting_collaborators" => (d("state-coauthors"), Palette::Purple),
-        "has_pending_edit" => (d("state-edit-review"), Palette::Blue),
-        "rejected_edit" => (d("state-edit-rejected"), Palette::Red),
-        _ => (d("state-published"), Palette::Green),
+        "awaiting_first_review" => ("clock", d("state-in-review"), Palette::Yellow),
+        "awaiting_collaborators" => ("user-plus", d("state-coauthors"), Palette::Purple),
+        "has_pending_edit" => ("pencil", d("state-edit-review"), Palette::Blue),
+        "rejected_edit" => ("close", d("state-edit-rejected"), Palette::Red),
+        _ => ("check", d("state-published"), Palette::Green),
     }
+}
+
+/// A stable chart's division: Ranked or Loved.
+fn division(ranked: bool) -> (&'static str, Prop<Rc<str>>, Palette) {
+    if ranked { ("medal", t("common", "chart-ranked"), Palette::Cyan) } else { ("heart", d("loved"), Palette::Pink) }
+}
+
+/// A chart's tags: its review state while one is open, and its division
+/// once stable (a stable chart with nothing open shows only the division).
+/// In a row (`stacked`) they stand one over the other at its end, with
+/// the co-authors' state put shortly.
+fn tags(entry: &Entry, stacked: bool) -> Node {
+    let (stable, ranked) = (entry.seed.stable, entry.seed.ranked);
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .children(keyed(entry.review, move |state| {
+            let mut tags = Vec::new();
+            if state.as_ref() != "published" || !stable {
+                let (name, text, palette) = review_state(state);
+                let text = if stacked && state.as_ref() == "awaiting_collaborators" { d("coauthors") } else { text };
+                tags.push(tag(name, text, palette));
+            }
+            if stable {
+                let (name, text, palette) = division(ranked);
+                tags.push(tag(name, text, palette));
+            }
+            let list = flexbox().style(style! { align-items: flex-end; gap: 4px; });
+            if stacked { list.style(style! { flex-direction: column; }) } else { list.style(style! { flex-direction: row; }) }.children(tags).into_node()
+        }))
+        .into_node()
 }
 
 /// A version status's name and color.
@@ -496,33 +541,6 @@ fn stage(entry: &Entry) -> (usize, bool) {
     }
 }
 
-/// The ladder, small, for a row: four segments.
-fn mini_ladder(entry: &Entry) -> Node {
-    let entry = entry.clone();
-    let stage = computed(move |_| stage(&entry));
-    flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 2px; })
-        .children(
-            (0..4)
-                .map(|i| {
-                    flexbox()
-                        .style(style! { border-radius: 999px; transition: 200ms ease-out; width: 12px; height: 4px; })
-                        .background(stage.map(move |(done, going)| {
-                            if i < done {
-                                ink(0.85)
-                            } else if i == done && going {
-                                solid(amber(), 0.8)
-                            } else {
-                                ink(0.14)
-                            }
-                        }))
-                        .into_node()
-                })
-                .collect::<Vec<_>>(),
-        )
-        .into_node()
-}
-
 /// The ladder for the chosen chart, with the stable vote's tally while it
 /// runs. `votes` is the tally from the server, for your own charts.
 fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
@@ -627,19 +645,15 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
 fn row(entry: Entry, pick: Picker) -> Node {
     let id = entry.id();
     let chart = entry.seed.chart.clone();
-    let state = entry.review;
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
     pick.row(id, (
         flexbox()
             .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
             .children(cover(&chart, false)),
-        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
+        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; overflow: hidden; }).children((
             bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
             flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
-                keyed(state, |state| {
-                    let (text, palette) = review_state(state);
-                    pill(text, palette)
-                }),
+                level_pill(&chart, 14., false),
                 flexbox().style(style! { flex-direction: row; align-items: center; gap: 2px; }).children((
                     icon("play", 11., ink(0.5)),
                     label(data::compact(entry.seed.plays), 16.).color(ink(0.55)),
@@ -650,7 +664,7 @@ fn row(entry: Entry, pick: Picker) -> Node {
                 )),
             )),
         )),
-        mini_ladder(&entry),
+        tags(&entry, true),
     ))
     .style(style! { flex-direction: row; align-items: center; })
     .style(style! { gap: 9px; padding: 7px 7px; })
@@ -874,10 +888,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 .style(style! { left: 13px; bottom: 11px; right: 13px; gap: 4px; })
                 .children((
                     flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
-                        keyed(review, |state| {
-                            let (text, palette) = review_state(state);
-                            pill(text, palette)
-                        }),
+                        tags(&entry, false),
                         level_pill(&chart, 16., true),
                         presence(entry.hidden, || pill(d("hidden-short"), Palette::Gray)).animation(PresenceAnimation::fade()),
                     )),
