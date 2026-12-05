@@ -94,6 +94,7 @@ review-actions = Actions
 history = History
 kept-here = Saved on this device only
 not-sent = Not sent from the demo
+picture-unreadable = This picture can’t be opened
 my-best = MY BEST
 all-off = Turn all off
 finish = Finish

@@ -1,16 +1,17 @@
 //! Uploading a chart or a new version of one, as the client does it: the
 //! slots it takes, Phira's rules, the chart file, and the info (or what
-//! changed). The demo picks a sample file and sends nothing: the chart
-//! joins the list waiting for its first review, or the version waits for
-//! review.
+//! changed). The file comes from the system's file picker (a sample one
+//! where there is none); nothing is sent: the chart joins the list waiting
+//! for its first review, or the version waits for review.
 use super::super::data::{Chart, Cover, State, noise, today};
 use super::super::i18n::{d, now, t};
 use super::super::widgets::{caption, field, icon, modal, primary};
 use super::super::{Anim, animate_for, bold, cubic_out, ink, label, progress};
 use super::{Entry, Seed, VersionRow, amber, icon_line, solid, tf1};
 use mue_components::*;
-use mue_core::prelude::*;
+use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
+    input::files::{FileKind, FilePicker, PickedFile, has_file_picker, pick_files},
     input::text_input::TextInputKind,
     overlay::layer::{Layer, teleport},
     style::{Size, Styleable, StyleableExt},
@@ -50,6 +51,16 @@ fn file_name(name: &str) -> Rc<str> {
     let stem: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
     let stem = if stem.trim_matches('_').is_empty() { "chart".to_string() } else { stem };
     format!("{stem}.pez").into()
+}
+
+/// A file's size as the client writes it: 4.2 MB.
+fn size_text(file: &PickedFile) -> Rc<str> {
+    let bytes = match &file.path {
+        Some(path) => std::fs::metadata(path).map_or(0, |meta| meta.len()),
+        None => file.bytes().map_or(0, |bytes| bytes.len() as u64),
+    };
+    let mb = bytes as f64 / 1_048_576.;
+    if mb >= 0.1 { format!("{mb:.1} MB") } else { format!("{:.0} KB", (bytes as f64 / 1024.).max(1.)) }.into()
 }
 
 /// A demo chart from what the form holds.
@@ -124,6 +135,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     let level = signal(String::new());
     let changes = signal(String::new());
     let file = signal(None::<Rc<str>>);
+    let size = signal(Rc::<str>::from(""));
     let busy = signal(false);
     let started = signal(-10_f32);
     let is_new = matches!(which, Target::New);
@@ -168,27 +180,46 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             super::super::note(format!("{} · {}", now("demo", "upload-sent"), now("demo", "not-sent")));
         });
     }
-    // The file: a sample one, picked by a tap.
+    // The file: from the system's picker, or a sample one where there is none.
     let pick_name = base_name.clone();
+    // A new chart's info comes from its file, as in the client.
+    let fill_info = move |stem: &str| {
+        if !is_new {
+            return;
+        }
+        if name.get_clone_untracked().trim().is_empty() {
+            name.set(if stem.is_empty() { "Lumen Drift".into() } else { stem.into() });
+        }
+        if composer.get_clone_untracked().trim().is_empty() {
+            composer.set("Odd Meridian".into());
+        }
+        if level.get_clone_untracked().trim().is_empty() {
+            level.set("IN Lv.13".into());
+        }
+    };
     let file_card = super::super::widgets::card()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(10.), Size::Px(11.))}; })
         .background(file.map(|f| if f.is_some() { ink(0.12) } else { ink(0.06) }))
         .on_activate(move || {
-            // A new chart's info comes from its file, as in the client.
-            if is_new {
-                if name.get_clone_untracked().trim().is_empty() {
-                    name.set("Lumen Drift".into());
-                }
-                if composer.get_clone_untracked().trim().is_empty() {
-                    composer.set("Odd Meridian".into());
-                }
-                if level.get_clone_untracked().trim().is_empty() {
-                    level.set("IN Lv.13".into());
-                }
+            if !has_file_picker() {
+                fill_info("");
+                let n = if is_new { name.get_clone_untracked() } else { pick_name.to_string() };
+                file.set(Some(file_name(&n)));
+                size.set("4.2 MB".into());
+                return;
             }
-            let n = if is_new { name.get_clone_untracked() } else { pick_name.to_string() };
-            file.set(Some(file_name(&n)));
+            spawn(async move {
+                let picker = FilePicker::new(FileKind::Any).extensions(&["zip", "pez"]);
+                let Some(picked) = pick_files(picker).await.into_iter().next() else {
+                    return;
+                };
+                let stem = picked.name.rsplit_once('.').map_or(picked.name.as_str(), |(stem, _)| stem);
+                fill_info(stem);
+                size.set(size_text(&picked));
+                file.set(Some(picked.name.as_str().into()));
+            })
+            .detach();
         })
         .children((
             icon("studio-file", 22., ink(0.8)),
@@ -197,7 +228,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                     Some(f) => bold(f.clone(), 19.).style(style! { text-overflow: ellipsis; }).into_node(),
                     None => bold(d("file-choose"), 19.).into_node(),
                 }),
-                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 16.).color(ink(0.5)))
+                presence(file.map(|f| f.is_some()), move || label(size, 16.).color(ink(0.5)))
                     .collapse(true)
                     .animation(PresenceAnimation::fade()),
             )),

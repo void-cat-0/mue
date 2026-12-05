@@ -11,8 +11,9 @@ use super::i18n::{self, d, t};
 use super::widgets::{Picker, caption, card, choice_chip, fade_scroll, icon, panel, primary, problem, segmented, split, steps, text_area};
 use super::{Page, bold, digits, ink, label, note, on_accent};
 use mue_components::*;
-use mue_core::prelude::*;
+use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
+    input::files::{FileKind, FilePicker, has_file_picker, pick_files},
     input::text_input::TextInputKind,
     paint::{color::Color, shader::Brush},
     style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp},
@@ -693,23 +694,39 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
     .animation(PresenceAnimation::fade().slide(0., -8.))
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.26))
     .style(style! { width: 100%; flex-shrink: 0; });
-    let attach = {
+    // Attach what the system's file picker gives (a sample screenshot where
+    // there is no picker); each upload finishes a moment later.
+    let add_file = {
         let next_file = next_file.clone();
-        move || {
+        Rc::new(move |name: Rc<str>| {
             let n = next_file.get();
             next_file.set(n + 1);
             let up = signal(false);
-            // The upload finishes a moment later.
             mue_macroquad::app::runtime::set_timeout(0.9, move || {
                 let _ = up.try_set(true);
             });
             super::animate_for(1.);
-            let name: Rc<str> = Rc::from(format!("screenshot-{n}.png"));
             files.update(|list| {
                 let mut next: Vec<_> = list.iter().cloned().collect();
                 next.push(Upload { n, name, up });
                 *list = next.into();
             });
+        })
+    };
+    let attach = {
+        let next_file = next_file.clone();
+        move || {
+            if !has_file_picker() {
+                add_file(Rc::from(format!("screenshot-{}.png", next_file.get())));
+                return;
+            }
+            let add_file = add_file.clone();
+            spawn(async move {
+                for file in pick_files(FilePicker::new(FileKind::Any).multiple(true)).await {
+                    add_file(file.name.into());
+                }
+            })
+            .detach();
         }
     };
     let file_list = transition_group(files, |f: &Upload| f.n, move |f| {

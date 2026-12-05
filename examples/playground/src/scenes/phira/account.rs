@@ -16,11 +16,12 @@ use super::widgets::{
 };
 use super::{Page, bold, ink, label, net, note, tabs_view};
 use mue_components::*;
-use mue_core::prelude::*;
+use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
+    input::files::{FileKind, FilePicker, has_file_picker, pick_files},
     input::text_input::TextInputKind,
     node::{NodeHandle, circle},
-    paint::{color::Color, shader::Brush},
+    paint::{color::Color, shader::{Brush, SharedTexture}},
     style::{FontSize, Size, Styleable, StyleableExt},
 };
 use std::rc::Rc;
@@ -34,6 +35,18 @@ pub enum Picture {
     Url(Rc<str>),
     /// A demo chart's drawn cover, standing in for a photo on the device.
     Cover(i32),
+    /// A photo from the system's file picker.
+    Device(Photo),
+}
+
+/// A photo picked on the device, decoded.
+#[derive(Clone, PartialEq)]
+pub struct Photo(SharedTexture);
+
+impl std::fmt::Debug for Photo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Photo")
+    }
 }
 
 impl Picture {
@@ -42,6 +55,7 @@ impl Picture {
         match self {
             Self::Url(_) => 1.,
             Self::Cover(_) => 16. / 9.,
+            Self::Device(Photo(texture)) => texture.width() / texture.height().max(1.),
         }
     }
 }
@@ -133,6 +147,9 @@ fn cropped_picture(crop: ReadSignal<Crop>) -> Node {
                     None => flexbox().into_node(),
                 }))
                 .into_node(),
+            Picture::Device(Photo(texture)) => {
+                image(texture.clone()).object_cover().style(style! { position: absolute; inset: 0px; }).into_node()
+            }
         }))
         .into_node()
 }
@@ -331,9 +348,43 @@ fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
             choices.push(Picture::Url(url.into()));
         }
         choices.extend([-1, -3, -4, -6, -10, -12, -13, -17].map(Picture::Cover));
-        let tiles = choices
+        // A photo from the device opens the crop step on it.
+        let choose = move |choice: Picture| {
+            if picture.get_clone_untracked() != choice {
+                picture.set(choice);
+                zoom.set(1.);
+                offset.set((0., 0.));
+            }
+            step.set(1);
+        };
+        let device: Vec<Node> = has_file_picker()
+            .then(|| {
+                card()
+                    .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; })
+                    .width(Size::Px(106.))
+                    .height(Size::Px(106.))
+                    .background(ink(0.06))
+                    .on_activate(move || {
+                        spawn(async move {
+                            let Some(file) = pick_files(FilePicker::new(FileKind::Image)).await.into_iter().next() else {
+                                return;
+                            };
+                            let decoded = file.bytes().and_then(|bytes| macroquad::texture::Image::from_file_with_format(&bytes, None).ok());
+                            match decoded {
+                                Some(photo) => choose(Picture::Device(Photo(macroquad::texture::Texture2D::from_image(&photo).into()))),
+                                None => note(i18n::now("demo", "picture-unreadable")),
+                            }
+                        })
+                        .detach();
+                    })
+                    .children(icon("folder", 30., ink(0.7)))
+                    .into_node()
+            })
             .into_iter()
-            .map(|choice| {
+            .collect();
+        let tiles = device
+            .into_iter()
+            .chain(choices.into_iter().map(|choice| {
                 let chosen = picture.map({
                     let choice = choice.clone();
                     move |p| p == choice
@@ -347,17 +398,10 @@ fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
                     .width(Size::Px(106.))
                     .height(Size::Px(106.))
                     .outline(Size::Px(2.), chosen.map(|on| if on { ink(0.9) } else { ink(0.) }), Size::Px(-2.))
-                    .on_activate(move || {
-                        if picture.get_clone_untracked() != choice {
-                            picture.set(choice.clone());
-                            zoom.set(1.);
-                            offset.set((0., 0.));
-                        }
-                        step.set(1);
-                    })
+                    .on_activate(move || choose(choice.clone()))
                     .children(cropped_picture(shown))
                     .into_node()
-            })
+            }))
             .collect::<Vec<_>>();
         let pick = flexbox()
             .style(style! { flex-direction: column; width: 100%; })

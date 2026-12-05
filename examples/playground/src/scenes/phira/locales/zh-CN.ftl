@@ -88,6 +88,7 @@ review-actions = 操作
 history = 历史
 kept-here = 仅保存在本设备
 not-sent = 演示不会发送
+picture-unreadable = 无法打开这张图片
 my-best = 我的最佳
 all-off = 全部关闭
 finish = 完成
