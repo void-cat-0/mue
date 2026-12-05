@@ -209,7 +209,6 @@ days-left = { $n ->
    *[other] { $n } days left
 }
 versions = Versions
-version-current = Live
 vs-published = Published
 vs-pending = In review
 vs-rejected = Rejected

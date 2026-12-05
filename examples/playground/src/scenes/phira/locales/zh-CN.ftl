@@ -194,7 +194,6 @@ ladder-community = 社区
 ladder-stable = 稳定投票
 days-left = 剩余 { $n } 天
 versions = 版本
-version-current = 当前
 vs-published = 已发布
 vs-pending = 审核中
 vs-rejected = 已拒绝

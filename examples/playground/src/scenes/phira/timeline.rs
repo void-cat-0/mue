@@ -1,6 +1,7 @@
 //! Phira's timeline: a compact history (review votes, versions) in the
 //! scene's type scale. Each entry is a small tinted dot with its icon on a
-//! hairline, a title, a muted date, and an optional body under them.
+//! hairline, a title, a muted date, and an optional body under them; or,
+//! [`inline`](TimelineBuilder::inline), the title and the date on one line.
 //!
 //! The builders mirror mue-components' `timeline` and `timeline_item`, so
 //! a screen switches by importing these instead.
@@ -52,11 +53,12 @@ impl TimelineItem {
 /// Builder returned by [`timeline`].
 pub struct TimelineBuilder {
     items: Vec<TimelineItem>,
+    inline: bool,
     style: Style,
 }
 
 pub fn timeline() -> TimelineBuilder {
-    TimelineBuilder { items: Vec::new(), style: Style::new() }
+    TimelineBuilder { items: Vec::new(), inline: false, style: Style::new() }
 }
 
 impl TimelineBuilder {
@@ -67,6 +69,12 @@ impl TimelineBuilder {
 
     /// Kept for the mue-components API; the line is a hairline of ink.
     pub fn line_color(self, _brush: impl Into<Prop<Brush>>) -> Self {
+        self
+    }
+
+    /// Each entry's title and date on one line, the date at its end.
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
         self
     }
 
@@ -90,6 +98,7 @@ impl Styleable for TimelineBuilder {
 impl IntoNode for TimelineBuilder {
     fn into_node(self) -> Node {
         let count = self.items.len();
+        let inline = self.inline;
         let rows = self
             .items
             .into_iter()
@@ -105,10 +114,17 @@ impl IntoNode for TimelineBuilder {
                 let rail = flexbox()
                     .style(style! { flex: 1; margin-top: 2px; width: 1px; })
                     .background(if k + 1 < count { ink(0.12) } else { ink(0.) });
-                let mut text: Vec<Node> = vec![label(item.title, 19.).color(ink(0.92)).text_wrap(true).into_node()];
-                if let Some(description) = item.description {
-                    text.push(label(description, 16.).color(ink(0.5)).into_node());
-                }
+                let mut text: Vec<Node> = if inline {
+                    let title = label(item.title, 19.).color(ink(0.92)).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; });
+                    let date = item.description.map(|description| label(description, 16.).color(ink(0.5)).style(style! { flex-shrink: 0; }).into_node());
+                    vec![flexbox().style(style! { flex-direction: row; align-items: center; gap: 9px; }).children((title, date.unwrap_or_else(|| flexbox().into_node()))).into_node()]
+                } else {
+                    let mut text = vec![label(item.title, 19.).color(ink(0.92)).text_wrap(true).into_node()];
+                    if let Some(description) = item.description {
+                        text.push(label(description, 16.).color(ink(0.5)).into_node());
+                    }
+                    text
+                };
                 if let Some(body) = item.body {
                     text.push(flexbox().style(style! { margin-top: 3px; flex-direction: column; }).children(body).into_node());
                 }
@@ -118,7 +134,7 @@ impl IntoNode for TimelineBuilder {
                         flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; width: 20px; }).children((dot, rail)),
                         flexbox()
                             .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                            .style(style! { gap: 1px; padding-top: 2px; padding-bottom: 11px; })
+                            .style(style! { gap: 1px; padding-top: {if inline { 0. } else { 2. }}; padding-bottom: {if inline { 9. } else { 11. }}; })
                             .children(text),
                     ))
                     .into_node()

@@ -25,8 +25,8 @@ mod upload;
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{Picker, action, action_when, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
-use super::{Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
+use super::widgets::{Picker, action, action_when, card, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
+use super::{Page, block, bold, cubic_out, ink, label, now, on_accent, paper, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
@@ -541,64 +541,45 @@ fn stage(entry: &Entry) -> (usize, bool) {
     }
 }
 
-/// The ladder for the chosen chart, with the stable vote's tally while it
-/// runs. `votes` is the tally from the server, for your own charts.
+/// The ladder for the chosen chart, top to bottom, one line a step:
+/// uploaded, Community, the stable vote (with its tally while it runs),
+/// and Stable with the division it reached. `votes` is the tally from the
+/// server, for your own charts.
 fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
     let e = entry.clone();
     let stage = computed(move |_| stage(&e));
-    let ranked = entry.seed.ranked;
-    let step = move |i: usize, name: &'static str, text: Prop<Rc<str>>| {
+    // A step: its dot on the rail down to the next, its name, and what
+    // follows the name on its line or under it.
+    let step = move |i: usize, name: &'static str, text: Prop<Rc<str>>, beside: Node, under: Node| {
         let done = stage.map(move |(done, _)| i < done);
         let going = stage.map(move |(done, going)| i == done && going);
         let ring = computed(move |_| if going.get() { solid(amber(), 0.9) } else { ink(0.) });
+        let dot = flexbox()
+            .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 220ms ease-out; width: 22px; height: 22px; })
+            .background(done.map(|on| if on { ink(1.) } else { ink(0.1) }))
+            .outline(px(2.), ring, px(-2.))
+            .children(icon(name, 12., done.map(|on| if on { on_accent() } else { ink(0.5) })));
+        let rail = flexbox()
+            .style(style! { flex: 1; transition: 220ms ease-out; margin-top: 2px; width: 2px; min-height: 9px; })
+            .background(stage.map(move |(done, _)| if i + 1 >= 4 { ink(0.) } else if i + 1 < done { ink(0.6) } else { ink(0.14) }));
         flexbox()
-            .style(style! { flex-direction: column; align-items: center; flex-shrink: 0; gap: 4px; width: 73px; })
+            .style(style! { flex-direction: row; flex-shrink: 0; gap: 9px; })
             .children((
+                flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; width: 22px; }).children((dot, rail)),
                 flexbox()
-                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; transition: 220ms ease-out; width: 26px; height: 26px; })
-                    .background(done.map(|on| if on { ink(1.) } else { ink(0.1) }))
-                    .outline(px(2.), ring, px(-2.))
-                    .children(icon(name, 13., done.map(|on| if on { on_accent() } else { ink(0.5) }))),
-                label(text, 16.).color(done.map(|on| if on { ink(0.95) } else { ink(0.55) })).style(style! { text-align: center; }),
+                    .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
+                    .style(style! { padding-bottom: {if i + 1 < 4 { 9. } else { 0. }}; })
+                    .children((
+                        flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; height: 22px; }).children((
+                            label(text, 19.).color(done.map(|on| if on { ink(0.95) } else { ink(0.55) })),
+                            beside,
+                        )),
+                        under,
+                    )),
             ))
             .into_node()
     };
-    let link = move |i: usize| {
-        flexbox()
-            .style(style! { flex: 1; min-width: 0px; transition: 220ms ease-out; })
-            .style(style! { margin-top: 12px; height: 2px; })
-            .background(stage.map(move |(done, _)| if i < done { ink(0.6) } else { ink(0.14) }))
-            .into_node()
-    };
-    // The last step names both ends, the reached one lit.
-    let end = |text: Prop<Rc<str>>, lit: bool| {
-        let lit = stage.map(move |(done, _)| done >= 4 && lit);
-        flexbox()
-            .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; transition: 220ms ease-out; })
-            .style(style! { padding: 0px 6px; height: 20px; })
-            .background(lit.map(|on| if on { ink(1.) } else { ink(0.08) }))
-            .children(bold(text, 16.).line_height(20.).color(lit.map(|on| if on { on_accent() } else { ink(0.5) })))
-            .into_node()
-    };
-    let last = flexbox()
-        .style(style! { flex-direction: column; align-items: center; flex-shrink: 0; gap: 4px; })
-        .children((
-            flexbox()
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; transition: 220ms ease-out; width: 26px; height: 26px; })
-                .background(stage.map(|(done, _)| if done >= 4 { ink(1.) } else { ink(0.1) }))
-                .children(icon("star", 13., stage.map(|(done, _)| if done >= 4 { on_accent() } else { ink(0.5) }))),
-            flexbox().style(style! { flex-direction: row; gap: 3px; }).children((end(t("common", "chart-ranked"), ranked), end(d("loved"), !ranked))),
-        ))
-        .into_node();
-    let row = flexbox().style(style! { flex-direction: row; align-items: flex-start; width: 100%; flex-shrink: 0; }).children((
-        step(0, "upload", d("ladder-uploaded")),
-        link(0),
-        step(1, "user-check", d("ladder-community")),
-        link(1),
-        step(2, "check", d("ladder-stable")),
-        link(2),
-        last,
-    ));
+    let none = || flexbox().into_node();
     // The tally: approvals, denials, and the days left.
     let e = entry.clone();
     let voting = computed(move |_| e.stable_request.get() && !e.seed.stable);
@@ -631,15 +612,23 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
             parts.push(icon_line("clock", tf1("days-left", "n", days), ink(0.65)));
         }
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; border-radius: 7px; })
-            .style(style! { gap: 17px; padding: 10px 8px; margin-top: 7px; })
-            .background(ink(0.05))
+            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; })
+            .style(style! { column-gap: 17px; row-gap: 4px; padding-top: 4px; })
             .children(parts)
     })
     .collapse(true)
     .animation(PresenceAnimation::fade())
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24));
-    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).children((row, tally)).into_node()
+    // Stable, and the division it reached.
+    let (name, text, palette) = division(entry.seed.ranked);
+    let reached = presence(stage.map(|(done, _)| done >= 4), move || tag(name, text.clone(), palette)).animation(PresenceAnimation::fade());
+    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).children((
+        step(0, "upload", d("ladder-uploaded"), none(), none()),
+        step(1, "user-check", d("ladder-community"), none(), none()),
+        step(2, "users", d("ladder-stable"), none(), tally.into_node()),
+        step(3, "star", d("kind-stable"), reached.into_node(), none()),
+    ))
+    .into_node()
 }
 
 fn row(entry: Entry, pick: Picker) -> Node {
@@ -673,7 +662,7 @@ fn row(entry: Entry, pick: Picker) -> Node {
 
 /// The history of a chart: versions and review votes, newest first.
 fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
-    let line = |t: TimelineBuilder| t.palette(Palette::Gray).line_color(ink(0.14)).style(style! { color: #ffffff; });
+    let line = |t: TimelineBuilder| t.palette(Palette::Gray).line_color(ink(0.14)).inline().style(style! { color: #ffffff; });
     if entry.seed.sample {
         // The sample's story as loaded, then what this session uploaded.
         let seed = entry.seed.clone();
@@ -780,39 +769,33 @@ fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
         .into_node()
 }
 
-/// The versions of a chart, newest first.
+/// The versions of a chart, newest first, a line each; the current one
+/// lighter.
 fn versions(entry: &Entry) -> Node {
     flexbox()
         .style(style! { flex-direction: column; width: 100%; })
         .children(keyed(entry.versions, |versions| match versions {
             Load::Loading => flexbox()
-                .style(style! { flex-direction: column; gap: 9px; })
-                .children((skeleton(None, 34.), skeleton(None, 34.)))
+                .style(style! { flex-direction: column; gap: 4px; })
+                .children((skeleton(None, 37.), skeleton(None, 37.)))
                 .into_node(),
             Load::Failed(error) => notice("refresh", error.clone()),
             Load::Ready(list) => {
-                let count = list.len();
                 let rows = list
                     .iter()
                     .enumerate()
                     .rev()
                     .map(|(n, v)| {
                         let (state, palette) = version_state(&v.status);
-                        let mut tags = vec![pill(state, palette)];
-                        if v.current {
-                            tags.push(pill(d("version-current"), Palette::Gray));
-                        }
                         flexbox()
                             .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
-                            .style(style! { gap: 8px; padding: 9px 8px; })
-                            .background(ink(if n + 1 == count { 0.07 } else { 0.035 }))
+                            .style(style! { gap: 8px; padding: 0px 8px; height: 37px; })
+                            .background(ink(if v.current { 0.08 } else { 0.035 }))
                             .children((
-                                icon("layers", 17., ink(0.6)),
-                                flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 2px; }).children((
-                                    bold(tf1("tl-version", "n", n as i64 + 1), 19.),
-                                    label(Rc::<str>::from(format!("#{} · {}", v.id, v.created)), 16.).color(ink(0.5)),
-                                )),
-                                flexbox().style(style! { flex-direction: row; gap: 4px; }).children(tags),
+                                icon(if v.current { "check" } else { "layers" }, 15., ink(if v.current { 0.9 } else { 0.55 })),
+                                bold(tf1("tl-version", "n", n as i64 + 1), 19.).style(style! { flex-shrink: 0; }),
+                                label(v.created.clone(), 16.).color(ink(0.5)).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                                pill(state, palette),
                             ))
                             .into_node()
                     })
@@ -843,13 +826,69 @@ fn callout(name: &'static str, color: Color, title: Prop<Rc<str>>, body: Node) -
 /// to each other than to the parts around them.
 pub(super) fn section(head: impl IntoNode, content: impl IntoNode) -> Node {
     flexbox()
-        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 7px; })
+        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 9px; })
         .children((head.into_node(), content.into_node()))
         .into_node()
 }
 
 /// The gap between the parts of a detail pane.
 pub(super) const SECTION_GAP: f32 = 18.;
+
+/// A detail pane's two columns, side by side when the pane has room for
+/// both (each 240 px or more), the second under the first otherwise.
+pub(super) fn columns(first: Vec<Node>, second: Vec<Node>) -> Node {
+    let column = |parts: Vec<Node>| {
+        flexbox()
+            .style(style! { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 240px; min-width: 0px; })
+            .style(style! { gap: {SECTION_GAP}; })
+            .children(parts)
+            .into_node()
+    };
+    fade_scroll()
+        .style(style! { flex: 1; min-height: 0px; width: 100%; })
+        .children(
+            flexbox()
+                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: flex-start; width: 100%; })
+                .style(style! { column-gap: 22px; row-gap: {SECTION_GAP}; padding: 0px 0px 17px 0px; })
+                .children((column(first), column(second))),
+        )
+        .into_node()
+}
+
+/// A figure on a cover: a muted name over the value in score digits.
+pub(super) fn figure(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>) -> Node {
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; gap: 2px; })
+        .children((label(name, 16.).color(paper(0.7)), super::digits(value, 22.).color(paper(1.))))
+        .into_node()
+}
+
+/// A chart's card at the top of a detail pane: the cover, darkened, with
+/// `top` (its tags) at the top and the name over `bottom` at the bottom;
+/// it opens the chart's song screen, growing from it.
+pub(super) fn chart_card(chart: &Rc<Chart>, top: Node, bottom: Node) -> Node {
+    let handle = mue_macroquad::node::NodeHandle::new();
+    let open_chart = chart.clone();
+    card()
+        .node_handle(handle)
+        .style(style! { position: relative; overflow: hidden; flex-direction: column; justify-content: space-between; flex-shrink: 0; border-radius: 7px; })
+        .style(style! { gap: 22px; padding: 13px; min-height: 160px; })
+        .on_activate(move || {
+            if let Some(rect) = handle.rect() {
+                super::song::open(open_chart.clone(), rect);
+            }
+        })
+        .children((
+            cover(chart, true),
+            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(Brush::Solid(Color::new(0., 0., 0., 0.5))),
+            flexbox().style(style! { position: relative; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; pointer-events: none; }).children(top),
+            flexbox().style(style! { position: relative; flex-direction: column; gap: 9px; pointer-events: none; }).children((
+                bold(chart.name.clone(), 29.).color(paper(1.)).style(style! { text-overflow: ellipsis; }),
+                bottom,
+            )),
+        ))
+        .into_node()
+}
 
 fn detail(entry: Entry, actions: Actions) -> Node {
     entry.fetch_versions();
@@ -868,45 +907,33 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         _ => None,
     });
     let review = entry.review;
-    // The cover opens the chart's song screen, growing from it.
-    let handle = mue_macroquad::node::NodeHandle::new();
-    let open_chart = chart.clone();
-    let header = card()
-        .node_handle(handle)
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 7px; })
-        .on_activate(move || {
-            if let Some(rect) = handle.rect() {
-                super::song::open(open_chart.clone(), rect);
-            }
-        })
-        .height(123.)
-        .children((
-            cover(&chart, true),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {shade(0.45)}; }),
-            flexbox()
-                .style(style! { position: absolute; flex-direction: column; })
-                .style(style! { left: 13px; bottom: 11px; right: 13px; gap: 4px; })
-                .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
-                        tags(&entry, false),
-                        level_pill(&chart, 16., true),
-                        presence(entry.hidden, || pill(d("hidden-short"), Palette::Gray)).animation(PresenceAnimation::fade()),
-                    )),
-                    bold(chart.name.clone(), 36.).style(style! { text-overflow: ellipsis; }),
+    // The card, with the chart's numbers on it (they wrap on a narrow one).
+    let header = chart_card(
+        &chart,
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; width: 100%; gap: 6px; })
+            .children((
+                tags(&entry, false),
+                level_pill(&chart, 16., true),
+                presence(entry.hidden, || pill(d("hidden-short"), Palette::Gray)).animation(PresenceAnimation::fade()),
+                flexbox().style(style! { flex: 1; }),
+                // When it last changed.
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
+                    icon("clock", 13., paper(0.7)),
+                    label(chart.updated.clone(), 16.).color(paper(0.8)),
                 )),
-        ))
-        .into_node();
-    // On a narrow panel the stats wrap instead of running out of it.
-    let stats = flexbox()
-        .style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; })
-        .style(style! { column-gap: 28px; row-gap: 9px; })
-        .children((
-            stat(d("plays"), data::compact(seed.plays), 25.),
-            stat(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 25.),
-            stat(d("votes"), Rc::<str>::from(chart.votes.to_string()), 25.),
-            stat(d("updated"), chart.updated.clone(), 25.),
-        ))
-        .into_node();
+            ))
+            .into_node(),
+        flexbox()
+            .style(style! { flex-direction: row; flex-wrap: wrap; })
+            .style(style! { column-gap: 22px; row-gap: 7px; })
+            .children((
+                figure(d("plays"), data::compact(seed.plays)),
+                figure(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}")))),
+                figure(d("votes"), Rc::<str>::from(chart.votes.to_string())),
+            ))
+            .into_node(),
+    );
     // Uploading needs the chart out of a first review; a stable vote, a
     // Community chart that is not stable and not voting yet.
     let e = entry.clone();
@@ -975,27 +1002,15 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         let entry = entry.clone();
         slides(tab, 2, true, move |i| if i == 0 { history(&entry, votes) } else { versions(&entry) })
     };
-    // The cover with its numbers and actions under it, as one part.
+    // The card with its actions under it, as one part.
     let top = flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 9px; })
-        .children((header, stats, buttons.into_node()))
+        .children((header, buttons.into_node()))
         .into_node();
-    let sections: Vec<Node> = vec![
-        top,
-        rejection.into_node(),
-        coauthor_box.into_node(),
-        section(caption(d("progress")), ladder(&entry, tally)),
-        section(tabs(tab, vec![d("history"), d("versions")]), pages),
-    ];
-    fade_scroll()
-        .style(style! { flex: 1; min-height: 0px; width: 100%; })
-        .children(
-            flexbox()
-                .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {SECTION_GAP}; padding: 0px 0px 17px 0px; })
-                .children(sections),
-        )
-        .into_node()
+    columns(
+        vec![top, rejection.into_node(), coauthor_box.into_node(), ladder(&entry, tally)],
+        vec![section(tabs(tab, vec![d("history"), d("versions")]), pages)],
+    )
 }
 
 /// What the Mapper side does to its list: open the upload flow for a new
