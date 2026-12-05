@@ -4,13 +4,13 @@
 use super::data::{Chart, User};
 use super::i18n::{d, t};
 use super::widgets::{avatar, card, caption, cover, icon, modal, primary};
-use super::{bold, ink, label, on_accent, u};
+use super::{bold, ink, label, on_accent};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -66,20 +66,20 @@ fn target_chip(target: &Target) -> Node {
     let (picture, name): (Node, Rc<str>) = match target {
         Target::Chart(chart) => (
             flexbox()
-                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
-                .width(u(0.1))
-                .height(u(0.056))
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
+                .width(Size::Px(56.))
+                .height(Size::Px(32.))
                 .children(cover(chart, false))
                 .into_node(),
             chart.name.clone(),
         ),
-        Target::User(user) => (avatar(user.avatar.as_deref().map(Rc::from), 0.028), user.name.as_str().into()),
+        Target::User(user) => (avatar(user.avatar.as_deref().map(Rc::from), 16.), user.name.as_str().into()),
     };
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
-        .style(style! { gap: {u(0.014)}; padding: {(u(0.014), u(0.012))}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
+        .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(8.), Size::Px(7.))}; })
         .background(Brush::Solid(Color::new(0., 0., 0., 0.3)))
-        .children((picture, bold(name, 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
+        .children((picture, bold(name, 16.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
         .into_node()
 }
 
@@ -118,24 +118,24 @@ fn sheet(target: Target) -> Node {
                     let on = category.map(move |c| c == Some(k));
                     card()
                         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
-                        .style(style! { padding: {(u(0.018), Size::Px(0.))}; })
-                        .height(u(0.056))
+                        .style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; })
+                        .height(Size::Px(32.))
                         .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                         .on_activate(move || category.set(Some(k)))
-                        .children(label(d(key), 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
+                        .children(label(d(key), 14.).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
                         .into_node()
                 })
                 .collect::<Vec<_>>();
             flexbox()
                 .style(style! { flex-direction: column; })
-                .gap(u(0.02))
+                .gap(Size::Px(12.))
                 .children((
                     target_chip(&target),
                     caption(d("report-reason")),
-                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(u(0.01)).children(chips),
+                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(6.)).children(chips),
                     flexbox()
-                        .style(style! { flex-direction: column; border-radius: {u(0.012)}; })
-                        .style(style! { padding: {(u(0.018), u(0.014))}; gap: {u(0.006)}; })
+                        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; })
+                        .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; gap: {Size::Px(3.)}; })
                         .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
                         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
                         .children((
@@ -146,8 +146,8 @@ fn sheet(target: Target) -> Node {
                                 .placeholder(d("report-what"))
                                 .variant(InputVariant::Unstyled)
                                 .style(style! { width: 100%; color: #ffffff; })
-                                .style(style! { font-size: {super::uf(0.08 * 0.46 / 1.362)}; }),
-                            label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 0.32)
+                                .style(style! { font-size: {FontSize::Px(15.)}; }),
+                            label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 11.)
                                 .color(ink(0.45))
                                 .style(style! { align-self: flex-end; }),
                         )),
@@ -168,24 +168,24 @@ fn sheet(target: Target) -> Node {
         None => form(),
         Some(body) => flexbox()
             .style(style! { flex-direction: column; })
-            .gap(u(0.02))
+            .gap(Size::Px(12.))
             .children((
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
-                    icon("check", 0.034, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
-                    bold(d("report-ready"), 0.6),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                    icon("check", 20., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
+                    bold(d("report-ready"), 20.),
                 )),
-                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.01)).children((
-                    icon("upload", 0.026, ink(0.55)),
-                    label(d("not-sent"), 0.42).color(ink(0.65)),
+                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
+                    icon("upload", 14., ink(0.55)),
+                    label(d("not-sent"), 14.).color(ink(0.65)),
                 )),
                 flexbox()
-                    .style(style! { border-radius: {u(0.012)}; })
-                    .style(style! { padding: {(u(0.018), u(0.014))}; })
+                    .style(style! { border-radius: {Size::Px(7.)}; })
+                    .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; })
                     .background(Brush::Solid(Color::new(0., 0., 0., 0.35)))
                     .children(
                         text(body.clone())
                             .font_family(mue_macroquad::font::FamilyOwned::Monospace)
-                            .font_size(super::uf(0.022))
+                            .font_size(FontSize::Px(12.))
                             .color(ink(0.8)),
                     ),
                 primary(t("common", "confirm"), computed(|_| true), computed(|_| false), || {
@@ -207,7 +207,7 @@ pub fn view() -> Node {
         }
     });
     let is_open = open.map(|o| o.is_some());
-    modal(is_open, 1.0, "flag", d("report"), || {
+    modal(is_open, 560., "flag", d("report"), || {
         close();
     }, move || {
         flexbox()

@@ -4,7 +4,7 @@
 //! units (`u`, half the window width) and Phira text sizes.
 use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, cover_stops, difficulty_color};
 use super::net::Load;
-use super::{bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade, u};
+use super::{bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::ControlSize, *};
 use mue_core::prelude::*;
@@ -14,7 +14,7 @@ use mue_macroquad::{
         color::Color,
         shader::Brush,
     },
-    style::{Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -199,8 +199,8 @@ pub fn avatar(picture: Option<Rc<str>>, radius: f32) -> Node {
             align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;
             border-radius: 999px;
         })
-        .width(u(radius * 2.))
-        .height(u(radius * 2.))
+        .width(Size::Px(radius * 2.))
+        .height(Size::Px(radius * 2.))
         .background(Brush::Solid(Color::from_rgba(58, 66, 80, 255)))
         .outline(Size::Px(1.), paper(0.18), Size::Px(-1.));
     let fallback = move || glyph(&icons().user, radius * 1.1, paper(0.75));
@@ -247,16 +247,16 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 /// ("14.6") on the difficulty scale's color.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = class_color(&chart.class);
-    let height = size * 0.075;
+    let height = (size * 1.3).round();
     let segment = |text: Rc<str>, color: Color| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
         // differ, so either face is centered on the pill's own line height.
         let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
         flexbox()
             .style(style! { flex-direction: row; align-items: center; justify-content: center; })
-            .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
+            .style(style! { padding: {(Size::Px((size * 0.5).round()), Size::Px(0.))}; })
             .background(Brush::Solid(color))
-            .children(words.color(on(color)).line_height(u(height)))
+            .children(words.color(on(color)).line_height(Size::Px(height)))
             .into_node()
     };
     let mut parts = vec![segment(chart.level_text(), class)];
@@ -266,7 +266,7 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     }
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
-        .height(u(height))
+        .height(Size::Px(height))
         .children(parts)
         .into_node()
 }
@@ -281,14 +281,14 @@ pub fn state_badge(state: State, size: f32) -> Node {
     };
     let mut badge = flexbox()
         .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: 999px; })
-        .style(style! { padding: {(u(size * 0.028), Size::Px(0.))}; })
-        .height(u(size * 0.075))
+        .style(style! { padding: {(Size::Px((size * 0.5).round()), Size::Px(0.))}; })
+        .height(Size::Px((size * 1.3).round()))
         .background(background);
     if let Some(color) = outline {
         badge = badge.outline(Size::Px(1.), Brush::Solid(color), Size::Px(-1.));
     }
     badge
-        .children(bold(state.text(), size * 0.92).color(foreground).line_height(u(size * 0.075)))
+        .children(bold(state.text(), size * 0.92).color(foreground).line_height(Size::Px((size * 1.3).round())))
         .into_node()
 }
 
@@ -301,7 +301,7 @@ pub fn rank_badge(grade: Grade, side: f32) -> Node {
 /// A star icon, centered on the line, and the rating out of 5; with
 /// `votes`, the vote count after it. Unrated charts show a dash.
 pub fn rating(chart: &Chart, size: f32, votes: bool) -> Node {
-    let side = size * 0.06;
+    let side = size;
     let mut row: Vec<Node> = vec![
         glyph(&icons().star, side, Brush::Solid(Color::from_rgba(0xFF, 0xD5, 0x6A, 255))),
         label(
@@ -316,7 +316,7 @@ pub fn rating(chart: &Chart, size: f32, votes: bool) -> Node {
     }
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .gap(u(size * 0.012))
+        .gap(Size::Px((size * 0.25).round()))
         .children(row)
         .into_node()
 }
@@ -327,7 +327,7 @@ pub fn clear_strip(chart: i32, width: f32) -> Node {
     let clear = computed(move |_| data::best(chart).map(|best| Clear::of(&best)));
     flexbox()
         .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; pointer-events: none; })
-        .width(u(width))
+        .width(Size::Px(width))
         .background(clear.map(|clear| Brush::Solid(clear.map_or(Color::TRANSPARENT, Clear::color))))
         .into_node()
 }
@@ -336,7 +336,7 @@ pub fn clear_strip(chart: i32, width: f32) -> Node {
 pub fn panel() -> FlexboxBuilder {
     flexbox().style(style! {
         flex-direction: column;
-        border-radius: {u(0.012)};
+        border-radius: {Size::Px(7.)};
         background: {shade(0.4)};
     })
 }
@@ -352,15 +352,15 @@ pub fn card() -> RippleSurface {
 
 /// A Phira icon or a playground icon, `side` units square.
 pub fn icon(name: &str, side: f32, tint: impl Into<Prop<Brush>>) -> Node {
-    ico(name).size(u(side)).color(tint).style(style! { flex-shrink: 0; }).into_node()
+    ico(name).size(Size::Px(side)).color(tint).style(style! { flex-shrink: 0; }).into_node()
 }
 
 /// A round icon button.
 pub fn icon_button(name: &str, side: f32, action: impl Fn() + 'static) -> Node {
     card()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .width(u(side))
-        .height(u(side))
+        .width(Size::Px(side))
+        .height(Size::Px(side))
         .background(shade(0.4))
         .on_activate(action)
         .children(icon(name, side * 0.5, ink(0.95)))
@@ -376,17 +376,17 @@ pub fn switch(on: Signal<bool>) -> Node {
             flex-shrink: 0; border-radius: 999px;
             transition: 180ms ease-out;
         })
-        .width(u(0.08))
-        .height(u(0.044))
+        .width(Size::Px(44.))
+        .height(Size::Px(24.))
         .background(track)
         .on_activate(move || on.toggle())
         .children(
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; transition: 180ms ease-out; })
-                .inset_top(u(0.006))
-                .inset_left(on.map(|on| u(if on { 0.042 } else { 0.006 })))
-                .width(u(0.032))
-                .height(u(0.032))
+                .inset_top(Size::Px(3.))
+                .inset_left(on.map(|on| Size::Px(if on { 23. } else { 3. })))
+                .width(Size::Px(18.))
+                .height(Size::Px(18.))
                 .background(knob),
         )
         .into_node()
@@ -399,21 +399,21 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
         row.push(
             flexbox()
                 .style(style! { border-radius: 999px; flex-shrink: 0; })
-                .width(u(0.014))
-                .height(u(0.014))
+                .width(Size::Px(8.))
+                .height(Size::Px(8.))
                 .background(Brush::Solid(color))
                 .into_node(),
         );
     }
-    row.push(label(text, 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.78) })).into_node());
+    row.push(label(text, 14.).color(on.map(|on| if on { on_accent() } else { ink(0.78) })).into_node());
     card()
         .style(style! {
             flex-direction: row; align-items: center; flex-shrink: 0;
             border-radius: 999px;
             background: {on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) })};
         })
-        .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
-        .height(u(0.055))
+        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
+        .height(Size::Px(30.))
         .on_activate(move || on.toggle())
         .children(row)
         .into_node()
@@ -485,8 +485,8 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
             card()
                 .node_handle(handles[k])
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                .style(style! { padding: {(u(size * 0.04), Size::Px(0.))}; })
-                .height(u(size * 0.11))
+                .style(style! { padding: {(Size::Px(super::kit::S3), Size::Px(0.))}; })
+                .height(Size::Px(super::kit::CONTROL - 4.))
                 .on_activate(move || value.set(option))
                 .children(label(name, size).color(tint))
                 .into_node()
@@ -495,7 +495,7 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
     flexbox()
         .node_handle(row)
         .style(style! { position: relative; flex-direction: row; flex-shrink: 0; border-radius: 999px; })
-        .style(style! { padding: {(u(0.004),)}; gap: {u(0.004)}; })
+        .style(style! { padding: {(Size::Px(2.),)}; gap: {Size::Px(2.)}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
         // Placed once the buttons have their size (and again if it moves).
         .on_update(move |_: &f32| {
@@ -506,7 +506,7 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
         .children((
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
-                .style(style! { top: {u(0.004)}; bottom: {u(0.004)}; })
+                .style(style! { top: {Size::Px(2.)}; bottom: {Size::Px(2.)}; })
                 .background(ink(1.))
                 .inset_left(computed(move |_| Size::Px(x.get())))
                 .width(computed(move |_| Size::Px(w.get()))),
@@ -515,15 +515,15 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
         .into_node()
 }
 
-/// A loading placeholder of the given size in units, with a shimmer.
+/// A loading placeholder `width` by `height` px, with a shimmer.
 pub fn skeleton(width: Option<f32>, height: f32) -> Node {
     let mut block = flexbox()
         .style(style! { position: relative; overflow: hidden; flex-shrink: 0; })
-        .radius(u(height.min(0.012)))
-        .height(u(height))
+        .radius(Size::Px(height.min(super::kit::R_SMALL)))
+        .height(Size::Px(height))
         .background(Brush::Solid(Color::new(1., 1., 1., 0.08)));
     block = match width {
-        Some(width) => block.width(u(width)),
+        Some(width) => block.width(Size::Px(width)),
         None => block.style(style! { width: 100%; }),
     };
     block.children(shimmer().color(Color::new(1., 1., 1., 0.12))).into_node()
@@ -533,8 +533,8 @@ pub fn skeleton(width: Option<f32>, height: f32) -> Node {
 pub fn skeleton_circle(radius: f32) -> Node {
     flexbox()
         .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
-        .width(u(radius * 2.))
-        .height(u(radius * 2.))
+        .width(Size::Px(radius * 2.))
+        .height(Size::Px(radius * 2.))
         .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
         .children(shimmer().color(Color::new(1., 1., 1., 0.12)))
         .into_node()
@@ -547,14 +547,14 @@ pub fn fade_scroll() -> ScrollAreaBuilder {
 
 /// A small uppercase caption.
 pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
-    label(text, 0.32).letter_spacing(u(0.003)).color(ink(0.5))
+    label(text, 11.).letter_spacing(Size::Px(2.)).color(ink(0.5))
 }
 
 /// A muted caption over a value in Phira's score digits.
 pub fn stat(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>, size: f32) -> Node {
     flexbox()
         .style(style! { flex-direction: column; min-width: 0px; })
-        .gap(u(0.004))
+        .gap(Size::Px(2.))
         .children((caption(name), super::digits(value, size)))
         .into_node()
 }
@@ -563,8 +563,8 @@ pub fn stat(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>, siz
 pub fn notice(icon_name: &str, text: impl Into<Prop<Rc<str>>>) -> Node {
     flexbox()
         .style(style! { flex-direction: column; align-items: center; justify-content: center; width: 100%; })
-        .style(style! { gap: {u(0.016)}; padding: {(u(0.04),)}; })
-        .children((icon(icon_name, 0.06, ink(0.5)), label(text, 0.5).color(ink(0.6)).text_wrap(true).style(style! { text-align: center; })))
+        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(22.),)}; })
+        .children((icon(icon_name, 34., ink(0.5)), label(text, 16.).color(ink(0.6)).text_wrap(true).style(style! { text-align: center; })))
         .into_node()
 }
 
@@ -590,7 +590,7 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
     flexbox()
         .node_handle(track)
         .style(style! { position: relative; justify-content: center; flex: 1; min-width: 0px; })
-        .height(u(0.05))
+        .height(Size::Px(28.))
         .on_pointer_event(move |event| match event.action() {
             PointerAction::Down => {
                 dragging.set(true);
@@ -603,22 +603,22 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
         .children((
             flexbox()
                 .style(style! { position: absolute; left: 0px; right: 0px; border-radius: 999px; })
-                .inset_top(u(0.021))
-                .height(u(0.008))
+                .inset_top(Size::Px(12.))
+                .height(Size::Px(4.))
                 .background(ink(0.16)),
             flexbox()
                 .style(style! { position: absolute; left: 0px; border-radius: 999px; })
-                .inset_top(u(0.021))
-                .height(u(0.008))
+                .inset_top(Size::Px(12.))
+                .height(Size::Px(4.))
                 .width(fraction.map(|f| Size::Percent(f * 100.)))
                 .background(ink(0.85)),
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.6); })
-                .style(style! { margin-left: {u(-0.014)}; })
+                .style(style! { margin-left: {Size::Px(-8.)}; })
                 .inset_left(fraction.map(|f| Size::Percent(f * 100.)))
-                .inset_top(u(0.011))
-                .width(u(0.028))
-                .height(u(0.028))
+                .inset_top(Size::Px(6.))
+                .width(Size::Px(16.))
+                .height(Size::Px(16.))
                 .background(ink(1.)),
         ))
         .into_node()
@@ -642,7 +642,7 @@ pub fn acrylic() -> FlexboxBuilder {
 
 /// The panel of a dropdown: acrylic, rounded.
 pub fn overlay_panel() -> FlexboxBuilder {
-    acrylic().style(style! { flex-direction: column; border-radius: {u(0.012)}; })
+    acrylic().style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; })
 }
 
 /// `trigger` with a panel that drops down from it into the overlay layer
@@ -676,8 +676,8 @@ pub fn dropdown(
             let content = content.take().map_or_else(|| flexbox().into_node(), |content| content());
             anchored(anchor)
                 .placement(Placement::BottomEnd)
-                .offset(u(0.012))
-                .children(overlay_panel().node_handle(panel).width(u(width)).on_tap(|_| {}).children(content))
+                .offset(Size::Px(7.))
+                .children(overlay_panel().node_handle(panel).width(Size::Px(width)).on_tap(|_| {}).children(content))
         })
         .keep_mounted(true)
         .animation(PresenceAnimation::fade().slide(0., -8.))
@@ -722,21 +722,21 @@ pub fn modal(
         let close = close.clone();
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 1; min-height: 0px; })
-            .gap(u(0.022))
+            .gap(Size::Px(12.))
             .children((
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                    .gap(u(0.014))
+                    .gap(Size::Px(8.))
                     .children((
                         flexbox()
                             .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                            .width(u(0.064))
-                            .height(u(0.064))
+                            .width(Size::Px(36.))
+                            .height(Size::Px(36.))
                             .background(ink(0.07))
                             .outline(Size::Px(1.), ink(0.08), Size::Px(-1.))
-                            .children(icon(icon_name, 0.032, ink(0.95))),
-                        bold(title.clone(), 0.72).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
-                        icon_button("close", 0.064, move || close()),
+                            .children(icon(icon_name, 18., ink(0.95))),
+                        bold(title.clone(), 24.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                        icon_button("close", 36., move || close()),
                     )),
                 // The body scrolls when the dialog would not fit (a short
                 // screen, the keyboard open): the buttons at its end stay
@@ -756,9 +756,10 @@ pub fn modal(
                 .background(p.map(super::scrim))
                 .on_activate(move || dismiss()),
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.02)}; max-height: 94%; overflow: hidden; })
-                .style(style! { padding: {(u(0.036), u(0.034))}; })
-                .width(u(width))
+                .style(style! { flex-direction: column; border-radius: {Size::Px(12.)}; max-height: 94%; overflow: hidden; })
+                .style(style! { padding: {(Size::Px(20.), Size::Px(20.))}; })
+                .width(Size::Px(width))
+                .style(style! { max-width: 94%; })
                 // Neutral frosted glass: the page shows through, blurred.
                 .style(style! { backdrop-filter: blur(26px); })
                 .background(super::acrylic_tint(1.))
@@ -768,7 +769,7 @@ pub fn modal(
                 .transform_list(p.map(|p| {
                     let s = 0.94 + 0.06 * p;
                     mue_macroquad::style::Transform(vec![
-                        mue_macroquad::style::TransformOp::Translate(Size::Px(0.), u(0.02 * (1. - p))),
+                        mue_macroquad::style::TransformOp::Translate(Size::Px(0.), Size::Px(12. * (1. - p))),
                         mue_macroquad::style::TransformOp::Scale(s, s),
                     ])
                 }))
@@ -818,15 +819,15 @@ pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
         .into_iter()
         .enumerate()
         .map(|(index, panel)| {
-            // Offset in units, opacity, and whether it holds the height.
+            // Offset in px, opacity, and whether it holds the height.
             let motion = computed(move |_| {
                 let (start, from, to) = switched.get();
                 let p = super::cubic_out(super::progress(start, 0.38));
                 let sign = if to > from { 1. } else { -1. };
                 if index == to {
-                    (0.08 * (1. - p) * sign, p, true)
+                    (40. * (1. - p) * sign, p, true)
                 } else if index == from && p < 1. {
-                    (-0.08 * p * sign, 1. - p, false)
+                    (-40. * p * sign, 1. - p, false)
                 } else {
                     (0., 0., false)
                 }
@@ -835,7 +836,7 @@ pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
                 .style(style! { flex-direction: column; width: 100%; top: 0px; left: 0px; })
                 .position(motion.map(|(_, _, held)| if held { taffy::Position::Relative } else { taffy::Position::Absolute }))
                 .opacity(motion.map(|(_, alpha, _)| alpha))
-                .transform_list(motion.map(|(dx, _, _)| mue_macroquad::style::Transform(vec![mue_macroquad::style::TransformOp::Translate(u(dx), Size::Px(0.))])))
+                .transform_list(motion.map(|(dx, _, _)| mue_macroquad::style::Transform(vec![mue_macroquad::style::TransformOp::Translate(Size::Px(dx), Size::Px(0.))])))
                 .display(motion.map(|(_, alpha, _)| if alpha > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None }))
                 .pointer_events(motion.map(|(_, _, held)| if held { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
                 .children(panel)
@@ -864,10 +865,10 @@ pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
     presence(shown, move || {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; width: 100%; })
-            .gap(u(0.01))
+            .gap(Size::Px(6.))
             .children((
-                glyph(&icons().warn, 0.03, Brush::Solid(Color::from_rgba(0xFF, 0x9A, 0x9A, 255))),
-                label(last, 0.42).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
+                glyph(&icons().warn, 16., Brush::Solid(Color::from_rgba(0xFF, 0x9A, 0x9A, 255))),
+                label(last, 14.).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
             ))
     })
     .collapse(true)
@@ -880,10 +881,10 @@ pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
 /// A quiet text button (a link in a form): `text` in muted ink.
 pub fn text_link(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> Node {
     card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.01), u(0.008))}; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(6.), Size::Px(4.))}; })
         .on_activate(action)
-        .children(label(text, 0.42).color(ink(0.7)))
+        .children(label(text, 14.).color(ink(0.7)))
         .into_node()
 }
 
@@ -909,7 +910,7 @@ pub fn field_with(
         .placeholder(placeholder)
         .variant(InputVariant::Unstyled)
         .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
-        .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; });
+        .style(style! { font-size: {FontSize::Px(16.)}; });
     if let Some(submit) = submit {
         entry = entry.on_submit(move |action| {
             if !matches!(action, TextInputAction::Next | TextInputAction::Previous) {
@@ -918,9 +919,9 @@ pub fn field_with(
         });
     }
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; })
-        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
-        .height(u(0.085))
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(48.))
         .background(shade(0.35))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
         .children(entry)
@@ -933,13 +934,13 @@ pub fn danger(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> No
     let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
-        .height(u(0.085))
+        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
+        .height(Size::Px(48.))
         .background(Brush::Solid(red))
         .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
         .ripple_color(paper(1.))
         .on_activate(action)
-        .children((icon("close", 0.026, paper(1.)), bold(text, 0.5).color(paper(1.))))
+        .children((icon("close", 14., paper(1.)), bold(text, 16.).color(paper(1.))))
         .into_node()
 }
 
@@ -948,8 +949,8 @@ pub fn danger(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> No
 pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: ReadSignal<bool>, action: impl Fn() + 'static) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
-        .height(u(0.085))
+        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
+        .height(Size::Px(48.))
         .background(enabled.map(|on| if on { ink(1.) } else { ink(0.1) }))
         .outline(Size::Px(1.), enabled.map(|on| if on { ink(0.) } else { ink(0.12) }), Size::Px(-1.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
@@ -960,7 +961,7 @@ pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: 
         })
         .children((
             mue_macroquad::node::when(busy, || spinner().size(ControlSize::Sm).style(style! { color: #444444; })),
-            bold(text, 0.5).color(enabled.map(|on| if on { on_accent() } else { ink(0.4) })),
+            bold(text, 16.).color(enabled.map(|on| if on { on_accent() } else { ink(0.4) })),
         ))
         .into_node()
 }
@@ -993,10 +994,10 @@ pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) 
                 let sign = if to > from { 1. } else { -1. };
                 if from != to && e < 1. {
                     if index == to {
-                        return Some((0.08 * (1. - e) * sign, ((e - 0.25) / 0.75).clamp(0., 1.)));
+                        return Some((40. * (1. - e) * sign, ((e - 0.25) / 0.75).clamp(0., 1.)));
                     }
                     if index == from {
-                        return Some((-0.08 * e * sign, (1. - e / 0.4).max(0.)));
+                        return Some((-40. * e * sign, (1. - e / 0.4).max(0.)));
                     }
                 }
                 (selected.get() == index).then_some((0., 1.))
@@ -1025,7 +1026,8 @@ pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) 
                     display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
                 })
                 .opacity(motion.map(|m| m.map_or(0., |(_, a)| a)))
-                .transform_list(motion.map(|m| Transform(vec![TransformOp::Translate(u(m.map_or(0., |(dx, _)| dx)), Size::Px(0.))])))
+                .transform_list(motion.map(|m| Transform(vec![TransformOp::Translate(Size::Px(m.map_or(0., |(dx, _)| dx)), Size::Px(0.))
+])))
                 .children(body)
                 .into_node()
         })
@@ -1069,17 +1071,17 @@ pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: u
         let gone = tag.clone();
         flexbox()
             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-            .style(style! { gap: {u(0.006)}; padding-left: {u(0.016)}; padding-right: {u(0.006)}; margin-right: {u(0.008)}; margin-bottom: {u(0.006)}; margin-top: {u(0.006)}; })
-            .height(u(0.05))
+            .style(style! { gap: {Size::Px(3.)}; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(3.)}; margin-right: {Size::Px(4.)}; margin-bottom: {Size::Px(3.)}; margin-top: {Size::Px(3.)}; })
+            .height(Size::Px(28.))
             .background(ink(0.1))
             .children((
-                label(Rc::<str>::from(format!("#{tag}")), 0.42),
+                label(Rc::<str>::from(format!("#{tag}")), 14.),
                 card()
                     .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                    .width(u(0.038))
-                    .height(u(0.038))
+                    .width(Size::Px(22.))
+                    .height(Size::Px(22.))
                     .on_activate(move || tags.update(|tags| tags.retain(|t| *t != gone)))
-                    .children(icon("close", 0.018, ink(0.7))),
+                    .children(icon("close", 10., ink(0.7))),
             ))
             .into_node()
     };
@@ -1097,20 +1099,20 @@ pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: u
         let picked = tag.clone();
         card()
             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-            .style(style! { gap: {u(0.004)}; padding-left: {u(0.012)}; padding-right: {u(0.016)}; margin-right: {u(0.008)}; margin-bottom: {u(0.008)}; })
-            .height(u(0.046))
+            .style(style! { gap: {Size::Px(2.)}; padding-left: {Size::Px(7.)}; padding-right: {Size::Px(9.)}; margin-right: {Size::Px(4.)}; margin-bottom: {Size::Px(4.)}; })
+            .height(Size::Px(26.))
             .outline(Size::Px(1.), ink(0.14), Size::Px(-1.))
             .on_activate(move || add(&picked))
-            .children((icon("plus", 0.018, ink(0.6)), label(tag.clone(), 0.42).color(ink(0.75))))
+            .children((icon("plus", 10., ink(0.6)), label(tag.clone(), 14.).color(ink(0.75))))
             .into_node()
     };
     flexbox()
         .style(style! { flex-direction: column; flex-shrink: 0; })
-        .gap(u(0.012))
+        .gap(Size::Px(7.))
         .children((
             flexbox()
-                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: {u(0.012)}; })
-                .style(style! { padding-left: {u(0.012)}; padding-right: {u(0.02)}; padding-top: {u(0.008)}; padding-bottom: {u(0.008)}; min-height: {u(0.085)}; })
+                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: {Size::Px(7.)}; })
+                .style(style! { padding-left: {Size::Px(7.)}; padding-right: {Size::Px(12.)}; padding-top: {Size::Px(4.)}; padding-bottom: {Size::Px(4.)}; min-height: {Size::Px(48.)}; })
                 .background(shade(0.35))
                 .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
                 .children((
@@ -1123,8 +1125,8 @@ pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: u
                             add(&typed.get_clone_untracked());
                             typed.set(String::new());
                         })
-                        .style(style! { flex: 1; min-width: {u(0.2)}; color: {super::text_color()}; })
-                        .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+                        .style(style! { flex: 1; min-width: {Size::Px(112.)}; color: {super::text_color()}; })
+                        .style(style! { font-size: {FontSize::Px(16.)}; }),
                 )),
             transition_group(open_suggestions, |tag: &Rc<str>| tag.clone(), suggestion)
                 .animation(PresenceAnimation::fade().scale(0.85))

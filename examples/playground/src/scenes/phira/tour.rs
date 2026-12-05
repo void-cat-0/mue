@@ -6,7 +6,7 @@
 //! name; a tip whose part is not on screen is skipped.
 use super::i18n::d;
 use super::widgets::{acrylic, icon};
-use super::{Anim, Page, animate_for, bold, cubic_out, ink, label, now, progress, shell, u};
+use super::{Anim, Page, animate_for, bold, cubic_out, ink, label, now, progress, shell};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -153,10 +153,9 @@ pub fn view() -> Node {
     // The card under the spotlight, or above it when it would not fit.
     let card_at = computed(move |_| {
         let (r, v) = (spot.get(), viewport.get());
-        let unit = super::unit_px(v);
-        let width = 0.66 * unit;
+        let width = 360_f32.min(v.width - 24.);
         let below = r.y + r.h + 14.;
-        let top = if below + 0.36 * unit < v.height { below } else { (r.y - 14. - 0.36 * unit).max(12.) };
+        let top = if below + 200. < v.height { below } else { (r.y - 14. - 200.).max(12.) };
         let left = (r.x + r.w / 2. - width / 2.).clamp(12., (v.width - width - 12.).max(12.));
         (left, top)
     });
@@ -171,8 +170,8 @@ pub fn view() -> Node {
             .map(|&(name, key)| {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; })
-                    .gap(u(0.012))
-                    .children((icon(name, 0.026, ink(0.7)), label(d(key), 0.42).color(ink(0.85)).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
+                    .gap(Size::Px(7.))
+                    .children((icon(name, 14., ink(0.7)), label(d(key), 14.).color(ink(0.85)).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
                     .into_node()
             })
             .collect::<Vec<_>>();
@@ -180,21 +179,22 @@ pub fn view() -> Node {
             .map(|i| {
                 flexbox()
                     .style(style! { border-radius: 999px; flex-shrink: 0; })
-                    .width(u(if i == k { 0.024 } else { 0.01 }))
-                    .height(u(0.01))
+                    .width(Size::Px(if i == k { 14. } else { 6. }))
+
+                    .height(Size::Px(6.))
                     .background(ink(if i == k { 0.9 } else { 0.25 }))
                     .into_node()
             })
             .collect::<Vec<_>>();
         acrylic()
-            .style(style! { flex-direction: column; border-radius: {u(0.02)}; })
-            .style(style! { padding-left: {u(0.03)}; padding-right: {u(0.03)}; padding-top: {u(0.026)}; padding-bottom: {u(0.024)}; gap: {u(0.014)}; })
-            .width(u(0.66))
+            .style(style! { flex-direction: column; border-radius: {Size::Px(12.)}; })
+            .style(style! { padding-left: {Size::Px(16.)}; padding-right: {Size::Px(16.)}; padding-top: {Size::Px(14.)}; padding-bottom: {Size::Px(14.)}; gap: {Size::Px(8.)}; })
+            .width(Size::Px(368.))
             .children((
-                bold(d(tip.title), 0.6),
-                flexbox().style(style! { flex-direction: column; }).gap(u(0.008)).children(lines),
-                flexbox().style(style! { flex-direction: row; align-items: center; margin-top: {u(0.006)}; }).gap(u(0.012)).children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; flex: 1; }).gap(u(0.006)).children(dots),
+                bold(d(tip.title), 20.),
+                flexbox().style(style! { flex-direction: column; }).gap(Size::Px(4.)).children(lines),
+                flexbox().style(style! { flex-direction: row; align-items: center; margin-top: {Size::Px(3.)}; }).gap(Size::Px(7.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; flex: 1; }).gap(Size::Px(3.)).children(dots),
                     card_button(d("tip-skip"), false, move || {
                         SEEN.with(|s| s.update(|s| s.push(tour)));
                         go(tour, usize::MAX);
@@ -253,10 +253,10 @@ pub fn pump() {
 fn card_button(text: Prop<Rc<str>>, main: bool, action: impl Fn() + 'static) -> Node {
     super::widgets::card()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { padding-left: {u(0.024)}; padding-right: {u(0.024)}; })
-        .height(u(0.06))
+        .style(style! { padding-left: {Size::Px(14.)}; padding-right: {Size::Px(14.)}; })
+        .height(Size::Px(34.))
         .background(if main { ink(1.) } else { ink(0.08) })
         .on_activate(action)
-        .children(label(text, 0.42).color(if main { super::on_accent() } else { ink(0.85) }))
+        .children(label(text, 14.).color(if main { super::on_accent() } else { ink(0.85) }))
         .into_node()
 }

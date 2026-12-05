@@ -4,12 +4,12 @@
 //!
 //! The builders mirror mue-components' `timeline` and `timeline_item`, so
 //! a screen switches by importing these instead.
-use super::{ink, label, u};
+use super::{ink, label};
 use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
     paint::{color::Color, shader::Brush},
-    style::{Size, Style, Styleable, StyleableExt},
+    style::{FontSize, Size, Style, Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -98,31 +98,31 @@ impl IntoNode for TimelineBuilder {
                 let color = if item.palette == Palette::Gray { Color::new(0.75, 0.78, 0.84, 1.) } else { item.palette.shade(300) };
                 let dot = flexbox()
                     .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                    .width(u(0.036))
-                    .height(u(0.036))
+                    .width(Size::Px(20.))
+                    .height(Size::Px(20.))
                     .background(Brush::Solid(Color { a: 0.18, ..color }))
-                    .style(style! { color: {Brush::Solid(color)}; font-size: {super::uf(0.018)}; })
+                    .style(style! { color: {Brush::Solid(color)}; font-size: {FontSize::Px(10.)}; })
                     .children(item.indicator.unwrap_or_else(|| flexbox().into_node()));
                 // The hairline down to the next entry.
                 let rail = flexbox()
-                    .style(style! { flex: 1; margin-top: {u(0.004)}; })
+                    .style(style! { flex: 1; margin-top: {Size::Px(2.)}; })
                     .width(Size::Px(1.))
                     .background(if k + 1 < count { ink(0.12) } else { ink(0.) });
-                let mut text: Vec<Node> = vec![label(item.title, 0.42).color(ink(0.92)).text_wrap(true).into_node()];
+                let mut text: Vec<Node> = vec![label(item.title, 14.).color(ink(0.92)).text_wrap(true).into_node()];
                 if let Some(description) = item.description {
-                    text.push(label(description, 0.32).color(ink(0.5)).into_node());
+                    text.push(label(description, 11.).color(ink(0.5)).into_node());
                 }
                 if let Some(body) = item.body {
-                    text.push(flexbox().style(style! { margin-top: {u(0.006)}; flex-direction: column; }).children(body).into_node());
+                    text.push(flexbox().style(style! { margin-top: {Size::Px(3.)}; flex-direction: column; }).children(body).into_node());
                 }
                 flexbox()
                     .style(style! { flex-direction: row; })
-                    .gap(u(0.016))
+                    .gap(Size::Px(9.))
                     .children((
-                        flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; }).width(u(0.036)).children((dot, rail)),
+                        flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; }).width(Size::Px(20.)).children((dot, rail)),
                         flexbox()
                             .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                            .style(style! { gap: {u(0.002)}; padding-top: {u(0.004)}; padding-bottom: {u(0.02)}; })
+                            .style(style! { gap: {Size::Px(1.)}; padding-top: {Size::Px(2.)}; padding-bottom: {Size::Px(12.)}; })
                             .children(text),
                     ))
                     .into_node()

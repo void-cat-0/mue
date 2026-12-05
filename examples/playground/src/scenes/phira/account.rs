@@ -15,14 +15,14 @@ use super::widgets::{
     avatar, card, caption, cover, dropdown, fade_scroll, icon, primary, problem, range_slider, segmented,
     sheet, steps, switch, text_link,
 };
-use super::{Page, bold, ink, label, net, note, tabs_view, u};
+use super::{Page, bold, ink, label, net, note, tabs_view};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
     node::{NodeHandle, circle},
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt},
 };
 use std::rc::Rc;
 
@@ -142,8 +142,8 @@ fn cropped_picture(crop: ReadSignal<Crop>) -> Node {
 fn cropped(crop: ReadSignal<Crop>, radius: f32) -> Node {
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; border-radius: 999px; })
-        .width(u(radius * 2.))
-        .height(u(radius * 2.))
+        .width(Size::Px(radius * 2.))
+        .height(Size::Px(radius * 2.))
         .background(Brush::Solid(Color::from_rgba(58, 66, 80, 255)))
         .outline(Size::Px(1.), super::paper(0.18), Size::Px(-1.))
         .children(cropped_picture(crop))
@@ -168,7 +168,7 @@ pub fn avatar_of(user: &User, radius: f32) -> Node {
 // Parts.
 
 /// The side padding of every row, heading, and group in the tabs.
-const PAD: f32 = 0.05;
+const PAD: f32 = 24.;
 
 /// A row: its title (with a note under it) and its control at the right
 /// edge, over a hairline inset as far as the text.
@@ -178,24 +178,24 @@ fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode
 
 /// [`row`] led by an icon.
 fn row_with(lead: Option<&'static str>, title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
-    let mut text: Vec<Node> = vec![label(title, 0.6).style(style! { text-overflow: ellipsis; }).into_node()];
+    let mut text: Vec<Node> = vec![label(title, 20.).style(style! { text-overflow: ellipsis; }).into_node()];
     if let Some(note) = note {
-        text.push(label(note, 0.36).color(ink(0.55)).into_node());
+        text.push(label(note, 12.).color(ink(0.55)).into_node());
     }
     let mut parts: Vec<Node> = Vec::new();
     if let Some(name) = lead {
-        parts.push(icon(name, 0.04, ink(0.8)));
+        parts.push(icon(name, 22., ink(0.8)));
     }
-    parts.push(flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.006)).children(text).into_node());
+    parts.push(flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children(text).into_node());
     parts.push(control.into_node());
     flexbox()
         .style(style! { position: relative; flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
-        .style(style! { min-height: {u(0.13)}; padding: {(u(PAD), u(0.02))}; gap: {u(0.03)}; })
+        .style(style! { min-height: {Size::Px(72.)}; padding: {(Size::Px(PAD), Size::Px(12.))}; gap: {Size::Px(16.)}; })
         .children((
             parts,
             flexbox()
                 .style(style! { position: absolute; bottom: 0px; height: 1px; pointer-events: none; })
-                .style(style! { left: {u(PAD)}; right: {u(PAD)}; })
+                .style(style! { left: {Size::Px(PAD)}; right: {Size::Px(PAD)}; })
                 .background(ink(0.06)),
         ))
         .into_node()
@@ -203,18 +203,18 @@ fn row_with(lead: Option<&'static str>, title: Prop<Rc<str>>, note: Option<Prop<
 
 /// A group's heading, aligned with the rows' titles.
 fn heading(title: Prop<Rc<str>>) -> Node {
-    label(title, 0.36)
-        .letter_spacing(u(0.004))
+    label(title, 12.)
+        .letter_spacing(Size::Px(2.))
         .color(ink(0.45))
         .style(style! { flex-shrink: 0; })
-        .style(style! { padding: {(u(PAD), u(0.05), u(0.006), u(PAD))}; })
+        .style(style! { padding: {(Size::Px(PAD), Size::Px(28.), Size::Px(3.), Size::Px(PAD))}; })
         .into_node()
 }
 
 fn list(rows: impl IntoChildren) -> Node {
     fade_scroll()
         .style(style! { position: absolute; inset: 0px; })
-        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(0.), Size::Px(0.), u(0.04), Size::Px(0.))}; }).children(rows))
+        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(22.), Size::Px(0.))}; }).children(rows))
         .into_node()
 }
 
@@ -223,9 +223,9 @@ fn entry(model: Signal<String>, placeholder: Prop<Rc<str>>, kind: TextInputKind,
     use mue_macroquad::input::text_input::TextInputAction;
     let action = if submit.is_some() { TextInputAction::Go } else { TextInputAction::Next };
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; width: 100%; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
-        .height(u(0.08))
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(44.))
         .background(ink(0.07))
         .children(
             input()
@@ -240,7 +240,7 @@ fn entry(model: Signal<String>, placeholder: Prop<Rc<str>>, kind: TextInputKind,
                 })
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
-                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+                .style(style! { font-size: {FontSize::Px(16.)}; }),
         )
         .into_node()
 }
@@ -269,8 +269,8 @@ fn danger(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, run: impl F
     let red = Color::from_rgba(0xE5, 0x4B, 0x4B, 255);
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
-        .height(u(0.085))
+        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
+        .height(Size::Px(48.))
         .background(enabled.map(move |on| Brush::Solid(if on { red } else { Color { a: 0.18, ..red } })))
         .ripple_color(super::paper(1.))
         .on_activate(move || {
@@ -278,7 +278,7 @@ fn danger(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, run: impl F
                 run();
             }
         })
-        .children(bold(text, 0.5).color(enabled.map(|on| super::paper(if on { 1. } else { 0.45 }))))
+        .children(bold(text, 16.).color(enabled.map(|on| super::paper(if on { 1. } else { 0.45 }))))
         .into_node()
 }
 
@@ -287,11 +287,11 @@ fn danger_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl F
     let red = Color::from_rgba(0xFF, 0x8A, 0x8A, 255);
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
-        .height(u(0.064))
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(36.))
         .background(Brush::Solid(Color::new(0.9, 0.3, 0.3, 0.16)))
         .on_activate(run)
-        .children((icon(name, 0.026, Brush::Solid(red)), label(text, 0.42).color(Brush::Solid(red))))
+        .children((icon(name, 14., Brush::Solid(red)), label(text, 14.).color(Brush::Solid(red))))
         .into_node()
 }
 
@@ -299,10 +299,10 @@ fn danger_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl F
 fn fact_line(name: &'static str, text: impl Into<Prop<Rc<str>>>, tint: Brush) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: flex-start; width: 100%; })
-        .gap(u(0.012))
+        .gap(Size::Px(7.))
         .children((
-            flexbox().style(style! { flex-shrink: 0; margin-top: {u(0.003)}; }).children(icon(name, 0.03, tint.clone())),
-            label(text, 0.42).text_wrap(true).color(tint).style(style! { flex: 1; min-width: 0px; }),
+            flexbox().style(style! { flex-shrink: 0; margin-top: {Size::Px(2.)}; }).children(icon(name, 16., tint.clone())),
+            label(text, 14.).text_wrap(true).color(tint).style(style! { flex: 1; min-width: 0px; }),
         ))
         .into_node()
 }
@@ -311,7 +311,7 @@ fn fact_line(name: &'static str, text: impl Into<Prop<Rc<str>>>, tint: Brush) ->
 fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
     flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(u(0.008))
+        .gap(Size::Px(4.))
         .children((caption(name), control))
         .into_node()
 }
@@ -323,8 +323,8 @@ fn save_bar(changed: ReadSignal<bool>, valid: ReadSignal<bool>, text: Prop<Rc<st
         let save = save.clone();
         flexbox()
             .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; })
-            .style(style! { padding: {(u(PAD), u(0.03), u(0.01), u(PAD))}; })
-            .children(flexbox().style(style! { flex-direction: column; }).width(u(0.4)).children(primary(text.clone(), valid, computed(|_| false), move || save())))
+            .style(style! { padding: {(Size::Px(PAD), Size::Px(16.), Size::Px(6.), Size::Px(PAD))}; })
+            .children(flexbox().style(style! { flex-direction: column; }).width(Size::Px(224.)).children(primary(text.clone(), valid, computed(|_| false), move || save())))
     })
     .collapse(true)
     .animation(PresenceAnimation::fade().slide(0., -6.))
@@ -345,7 +345,7 @@ fn not_sent(what: Rc<str>) {
 
 /// The avatar sheet: pick a picture, then move and zoom it in the circle.
 fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
-    sheet(open, 1.1, "user-check", d("change-avatar"), move || {
+    sheet(open, 616., "user-check", d("change-avatar"), move || {
         let step = signal(0usize);
         let start = edits().avatar.get_clone_untracked().unwrap_or_else(|| {
             Crop::new(user.avatar.as_deref().map_or(Picture::Cover(-1), |url| Picture::Url(url.into())))
@@ -375,9 +375,9 @@ fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
                     move |_| Crop::new(choice.clone())
                 });
                 card()
-                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
-                    .width(u(0.19))
-                    .height(u(0.19))
+                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
+                    .width(Size::Px(108.))
+                    .height(Size::Px(108.))
                     .outline(Size::Px(2.), chosen.map(|on| if on { ink(0.9) } else { ink(0.) }), Size::Px(-2.))
                     .on_activate(move || {
                         if picture.get_clone_untracked() != choice {
@@ -393,21 +393,22 @@ fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
             .collect::<Vec<_>>();
         let pick = flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.016))
+            .gap(Size::Px(9.))
             .children((
                 caption(d("choose-picture")),
-                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(u(0.016)).children(tiles),
+                flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(Size::Px(9.)).children(tiles),
             ))
             .into_node();
         // Crop: drag to move, the slider to zoom.
         let frame = NodeHandle::new();
         let grab = Rc::new(std::cell::Cell::new(None::<((f32, f32), (f32, f32))>));
-        let side = 0.42;
+        let side = 236.;
         let viewer = flexbox()
             .node_handle(frame)
-            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.012)}; })
-            .width(u(side))
-            .height(u(side))
+            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(7.)}; })
+            .width(Size::Px(side))
+            .height(Size::Px(side))
+
             .background(Brush::Solid(Color::from_rgba(30, 34, 44, 255)))
             .on_pointer_event({
                 use mue_macroquad::input::pointer::PointerAction;
@@ -452,21 +453,21 @@ fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
         };
         let adjust = flexbox()
             .style(style! { flex-direction: row; width: 100%; })
-            .gap(u(0.04))
+            .gap(Size::Px(22.))
             .children((
                 viewer,
-                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; justify-content: space-between; }).gap(u(0.02)).children((
-                    flexbox().style(style! { flex-direction: row; align-items: flex-end; }).gap(u(0.024)).children((
-                        cropped(crop, 0.075),
-                        cropped(crop, 0.045),
-                        cropped(crop, 0.024),
+                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; justify-content: space-between; }).gap(Size::Px(12.)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: flex-end; }).gap(Size::Px(14.)).children((
+                        cropped(crop, 40.),
+                        cropped(crop, 26.),
+                        cropped(crop, 14.),
                     )),
-                    labeled(d("zoom"), flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(u(0.016)).children((
-                        icon("minus", 0.026, ink(0.6)),
+                    labeled(d("zoom"), flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(Size::Px(9.)).children((
+                        icon("minus", 14., ink(0.6)),
                         range_slider(zoom, 1., 3., 0.01),
-                        icon("plus", 0.026, ink(0.6)),
+                        icon("plus", 14., ink(0.6)),
                     )).into_node()),
-                    flexbox().style(style! { flex-direction: column; width: 100%; }).gap(u(0.01)).children((
+                    flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(6.)).children((
                         primary(d("save-avatar"), computed(|_| true), computed(|_| false), save),
                         flexbox().style(style! { flex-direction: row; }).children(text_link(d("choose-another"), move || step.set(0))),
                     )),
@@ -486,34 +487,34 @@ fn language_choice(chosen: Signal<usize>) -> Node {
         .map(|(i, (_, name))| {
             let on = chosen.map(move |c| c == i);
             card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; flex-shrink: 0; })
-                .style(style! { padding: {(u(0.02), Size::Px(0.))}; gap: {u(0.01)}; })
-                .height(u(0.064))
+                .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; flex-shrink: 0; })
+                .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; gap: {Size::Px(6.)}; })
+                .height(Size::Px(36.))
                 .background(on.map(|on| if on { ink(0.08) } else { Brush::Solid(Color::TRANSPARENT) }))
                 .on_activate(move || {
                     chosen.set(i);
                     open.set(false);
                 })
                 .children((
-                    label(*name, 0.42).style(style! { flex: 1; }),
-                    keyed(on, |&on| if on { icon("check", 0.026, ink(0.9)) } else { flexbox().into_node() }),
+                    label(*name, 14.).style(style! { flex: 1; }),
+                    keyed(on, |&on| if on { icon("check", 14., ink(0.9)) } else { flexbox().into_node() }),
                 ))
                 .into_node()
         })
         .collect::<Vec<_>>();
     let trigger = card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {u(0.01)}; padding: {(u(0.024), Size::Px(0.))}; })
-        .height(u(0.064))
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(14.), Size::Px(0.))}; })
+        .height(Size::Px(36.))
         .background(ink(0.1))
         .children((
-            image(super::icons().language.clone()).object_cover().width(u(0.034)).height(u(0.034)).color(ink(1.)),
-            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 0.42),
-            icon("chevron-down", 0.024, ink(0.7)),
+            image(super::icons().language.clone()).object_cover().width(Size::Px(20.)).height(Size::Px(20.)).color(ink(1.)),
+            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 14.),
+            icon("chevron-down", 14., ink(0.7)),
         ));
-    dropdown(trigger, open, 0.4, move || {
+    dropdown(trigger, open, 224., move || {
         fade_scroll()
-            .style(style! { height: {u(0.5)}; width: 100%; padding: {(u(0.008),)}; })
+            .style(style! { height: {Size::Px(280.)}; width: 100%; padding: {(Size::Px(4.),)}; })
             .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(items))
             .into_node()
     })
@@ -539,7 +540,7 @@ fn character_choice(chosen: Signal<usize>) -> Node {
     flexbox()
         .style(style! { flex-direction: row; flex-shrink: 0; })
         .children(keyed(names, move |names| {
-            segmented(names.iter().enumerate().map(|(i, name)| (Prop::Static(name.clone()), i)).collect(), chosen, 0.42)
+            segmented(names.iter().enumerate().map(|(i, name)| (Prop::Static(name.clone()), i)).collect(), chosen, 14.)
         }))
         .into_node()
 }
@@ -561,8 +562,8 @@ fn profile_tab(user: Rc<User>) -> Node {
     // The bio: written, or previewed as the profile shows it.
     let preview = signal(0usize);
     let editor = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
-        .style(style! { padding: {(u(0.02), u(0.016))}; gap: {u(0.006)}; })
+        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(9.))}; gap: {Size::Px(3.)}; })
         .background(ink(0.07))
         .children((
             textarea()
@@ -572,13 +573,13 @@ fn profile_tab(user: Rc<User>) -> Node {
                 .placeholder(d("bio-hint"))
                 .variant(InputVariant::Unstyled)
                 .style(style! { width: 100%; color: {super::text_color()}; })
-                .style(style! { font-size: {super::uf(0.08 * 0.44 / 1.362)}; }),
-            label(bio.map(|t| Rc::<str>::from(format!("{} / 2000", t.chars().count()))), 0.32).color(ink(0.45)).style(style! { align-self: flex-end; }),
+                .style(style! { font-size: {FontSize::Px(14.)}; }),
+            label(bio.map(|t| Rc::<str>::from(format!("{} / 2000", t.chars().count()))), 11.).color(ink(0.45)).style(style! { align-self: flex-end; }),
         ))
         .into_node();
     let rendered = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
-        .style(style! { padding: {(u(0.022), u(0.02))}; })
+        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(12.))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children(keyed(computed(move |_| (preview.get(), bio.get_clone())), |(on, source)| {
             if *on == 1 { super::md::markdown(source, 0.44) } else { flexbox().into_node() }
@@ -601,18 +602,18 @@ fn profile_tab(user: Rc<User>) -> Node {
     let enter_ready = computed(move |_| changed.get() && valid.get());
     let avatar_user = {
         let user = (*user).clone();
-        move || avatar_of(&user, 0.07)
+        move || avatar_of(&user, 40.)
     };
     list((
         flexbox()
             .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-            .style(style! { padding: {(u(PAD), u(0.05), u(0.02), u(PAD))}; gap: {u(0.03)}; })
+            .style(style! { padding: {(Size::Px(PAD), Size::Px(28.), Size::Px(12.), Size::Px(PAD))}; gap: {Size::Px(16.)}; })
             .children((
                 avatar_user(),
-                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.008)).children({
-                    let mut lines = vec![bold(name.map(|n| Rc::<str>::from(n.as_str())), 0.8).style(style! { text-overflow: ellipsis; }).into_node()];
+                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(4.)).children({
+                    let mut lines = vec![bold(name.map(|n| Rc::<str>::from(n.as_str())), 28.).style(style! { text-overflow: ellipsis; }).into_node()];
                     if let Some(email) = user.email.clone().filter(|e| !e.is_empty()) {
-                        lines.push(label(Rc::<str>::from(email), 0.36).color(ink(0.55)).into_node());
+                        lines.push(label(Rc::<str>::from(email), 12.).color(ink(0.55)).into_node());
                     }
                     lines
                 }),
@@ -620,27 +621,27 @@ fn profile_tab(user: Rc<User>) -> Node {
                 avatar_sheet(avatar_open, user.clone()),
             )),
         heading(d("h-profile")),
-        row(t("login", "username"), None, flexbox().style(style! { flex-shrink: 0; flex-direction: column; }).width(u(0.6)).children(last(name, t("login", "username"), TextInputKind::Text, enter_ready, {
+        row(t("login", "username"), None, flexbox().style(style! { flex-shrink: 0; flex-direction: column; }).width(Size::Px(336.)).children(last(name, t("login", "username"), TextInputKind::Text, enter_ready, {
             let save = save.clone();
             move || save()
         }))),
         flexbox()
-            .style(style! { flex-shrink: 0; padding: {(u(PAD), Size::Px(0.))}; })
+            .style(style! { flex-shrink: 0; padding: {(Size::Px(PAD), Size::Px(0.))}; })
             .children(problem(name_issue)),
         row(t("settings", "item-lang"), None, language_choice(language)),
         row(d("character"), None, character_choice(character)),
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; })
-            .style(style! { padding: {(u(PAD), u(0.03), u(0.01), u(PAD))}; gap: {u(0.014)}; })
+            .style(style! { padding: {(Size::Px(PAD), Size::Px(16.), Size::Px(6.), Size::Px(PAD))}; gap: {Size::Px(8.)}; })
             .children((
                 flexbox().style(style! { flex-direction: row; align-items: center; }).children((
-                    label(d("bio"), 0.6).style(style! { flex: 1; }),
-                    segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 0.36),
+                    label(d("bio"), 20.).style(style! { flex: 1; }),
+                    segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 12.),
                 )),
                 steps(preview, vec![editor, rendered]),
             )),
         save_bar(changed, valid, d("save-profile"), move || save()),
-        flexbox().height(u(0.04)),
+        flexbox().height(Size::Px(22.)),
     ))
 }
 
@@ -649,7 +650,7 @@ fn profile_tab(user: Rc<User>) -> Node {
 /// The sheet behind an email action: the email (and your password where
 /// asked), then "check your email" with a countdown.
 fn email_sheet(open: Signal<bool>, title: &'static str, with_password: bool, line: &'static str, done: Rc<str>) -> Node {
-    sheet(open, 0.8, "mail", d(title), move || {
+    sheet(open, 448., "mail", d(title), move || {
         let step = signal(0usize);
         let email = signal(String::new());
         let password = signal(String::new());
@@ -683,7 +684,7 @@ fn email_sheet(open: Signal<bool>, title: &'static str, with_password: bool, lin
         }
         form.push(problem(issue));
         form.push(primary(d("send-confirmation"), ready, computed(|_| false), move || send()));
-        let form = flexbox().style(style! { flex-direction: column; width: 100%; }).gap(u(0.02)).children(form).into_node();
+        let form = flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(12.)).children(form).into_node();
         let sent = check_email(sent_to, line, left, move || open.set(false));
         steps(step, vec![form, sent])
     })
@@ -691,11 +692,11 @@ fn email_sheet(open: Signal<bool>, title: &'static str, with_password: bool, lin
 
 /// Unlinking 3839 Games: what it costs, then a confirmation.
 fn unlink_sheet(open: Signal<bool>, linked: Signal<Option<u32>>) -> Node {
-    sheet(open, 0.8, "close", d("unlink-title"), move || {
+    sheet(open, 448., "close", d("unlink-title"), move || {
         let warn = Brush::Solid(Color::from_rgba(0xFF, 0xC0, 0x90, 255));
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.02))
+            .gap(Size::Px(12.))
             .children((
                 fact_line("log-out", d("unlink-cost"), warn.clone()),
                 fact_line("mail", d("unlink-keep-email"), ink(0.75)),
@@ -741,18 +742,18 @@ fn security_tab(user: Rc<User>) -> Node {
     });
     let email: Rc<str> = user.email.clone().unwrap_or_default().into();
     list((
-        flexbox().height(u(0.02)),
+        flexbox().height(Size::Px(12.)),
         row(t("login", "email"), (!email.is_empty()).then(|| Prop::Static(email.clone())), action("mail", d("change-email"), move || email_open.set(true))),
         heading(d("h-password")),
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; })
-            .style(style! { padding: {(u(PAD), u(0.02), u(0.03), u(PAD))}; gap: {u(0.016)}; })
+            .style(style! { padding: {(Size::Px(PAD), Size::Px(12.), Size::Px(16.), Size::Px(PAD))}; gap: {Size::Px(9.)}; })
             .children((
                 next(old, d("current-password"), TextInputKind::Password),
                 next(new, d("new-password"), TextInputKind::Password),
                 last(again, d("confirm-password"), TextInputKind::Password, ready, change),
                 problem(issue),
-                flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(flexbox().style(style! { flex-direction: column; }).width(u(0.4)).children(primary(d("change-password"), ready, computed(|_| false), change))),
+                flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(flexbox().style(style! { flex-direction: column; }).width(Size::Px(224.)).children(primary(d("change-password"), ready, computed(|_| false), change))),
             )),
         heading(d("h-linked")),
         row(
@@ -770,7 +771,7 @@ fn security_tab(user: Rc<User>) -> Node {
             })),
         ),
         row(t("profile", "hykb-transfer"), None, action("arrow-right", d("transfer"), move || transfer_open.set(true))),
-        flexbox().height(u(0.04)),
+        flexbox().height(Size::Px(22.)),
         email_sheet(email_open, "change-email", true, "confirm-sent-to", i18n::now("demo", "change-email")),
         email_sheet(transfer_open, "transfer", false, "confirm-sent-to", i18n::now("profile", "hykb-transfer")),
         unlink_sheet(unlink_open, linked),
@@ -828,10 +829,10 @@ fn devices_tab() -> Node {
             let control: Node = if k == 0 {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-                    .style(style! { padding: {(u(0.02), Size::Px(0.))}; gap: {u(0.008)}; })
-                    .height(u(0.05))
+                    .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; gap: {Size::Px(4.)}; })
+                    .height(Size::Px(28.))
                     .background(Brush::Solid(Color::new(0.42, 0.84, 0.54, 0.16)))
-                    .children((icon("check", 0.022, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))), label(d("current"), 0.36).color(Brush::Solid(Color::from_rgba(0x9B, 0xE6, 0xB0, 255)))))
+                    .children((icon("check", 12., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))), label(d("current"), 12.).color(Brush::Solid(Color::from_rgba(0x9B, 0xE6, 0xB0, 255)))))
                     .into_node()
             } else {
                 action("log-out", t("profile", "logout"), move || {
@@ -862,11 +863,11 @@ fn devices_tab() -> Node {
     });
     let sign_out_all = {
         let others = others.clone();
-        sheet(all_open, 0.8, "log-out", d("sign-out-others"), move || {
+        sheet(all_open, 448., "log-out", d("sign-out-others"), move || {
             let others = others.clone();
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .gap(u(0.02))
+                .gap(Size::Px(12.))
                 .children((
                     fact_line("monitor", d("keeps-this-device"), ink(0.75)),
                     danger(d("sign-out-others"), computed(|_| true), move || {
@@ -886,7 +887,7 @@ fn devices_tab() -> Node {
         presence(any_other, move || {
             flexbox()
                 .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; })
-                .style(style! { padding: {(u(PAD), u(0.03), u(0.01), u(PAD))}; })
+                .style(style! { padding: {(Size::Px(PAD), Size::Px(16.), Size::Px(6.), Size::Px(PAD))}; })
                 .children(danger_action("log-out", d("sign-out-others"), move || all_open.set(true)))
         })
         .collapse(true)
@@ -903,7 +904,7 @@ fn devices_tab() -> Node {
 /// The export sheet: what to include and the format, then a mock
 /// preparation, then the file.
 fn export_sheet(open: Signal<bool>) -> Node {
-    sheet(open, 0.9, "download", d("export-data"), move || {
+    sheet(open, 504., "download", d("export-data"), move || {
         let step = signal(0usize);
         let parts = [("export-profile", true), ("export-plays", true), ("export-charts", true), ("export-messages", false)].map(|(key, on)| (key, signal(on)));
         let json = signal(true);
@@ -917,15 +918,15 @@ fn export_sheet(open: Signal<bool>) -> Node {
         });
         let choose = flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.02))
+            .gap(Size::Px(12.))
             .children((
                 caption(d("export-include")),
                 flexbox()
                     .style(style! { flex-direction: row; flex-wrap: wrap; })
-                    .gap(u(0.01))
+                    .gap(Size::Px(6.))
                     .children(parts.iter().map(|(key, on)| super::widgets::chip(d(key), *on, None)).collect::<Vec<_>>()),
                 caption(d("export-format")),
-                flexbox().style(style! { flex-direction: row; }).children(segmented(vec![(Prop::Static("JSON".into()), true), (Prop::Static("CSV".into()), false)], json, 0.42)),
+                flexbox().style(style! { flex-direction: row; }).children(segmented(vec![(Prop::Static("JSON".into()), true), (Prop::Static("CSV".into()), false)], json, 14.)),
                 primary(d("export-prepare"), any, computed(|_| false), move || {
                     started.set(super::now());
                     super::animate_for(2.4);
@@ -935,13 +936,13 @@ fn export_sheet(open: Signal<bool>) -> Node {
             .into_node();
         let preparing = flexbox()
             .style(style! { flex-direction: column; align-items: center; width: 100%; })
-            .style(style! { padding: {(Size::Px(0.), u(0.04))}; gap: {u(0.024)}; })
+            .style(style! { padding: {(Size::Px(0.), Size::Px(22.))}; gap: {Size::Px(14.)}; })
             .children((
                 spinner().size(mue_components::system::ControlSize::Lg).style(style! { color: {super::text_color()}; }),
-                label(d("export-preparing"), 0.5).color(ink(0.75)),
+                label(d("export-preparing"), 16.).color(ink(0.75)),
                 flexbox()
                     .style(style! { width: 100%; border-radius: 999px; overflow: hidden; })
-                    .height(u(0.01))
+                    .height(Size::Px(6.))
                     .background(ink(0.12))
                     .children(flexbox().style(style! { height: 100%; border-radius: 999px; }).width(progress.map(|p| Size::Percent(super::cubic_out(p) * 100.))).background(ink(0.85))),
             ))
@@ -949,17 +950,17 @@ fn export_sheet(open: Signal<bool>) -> Node {
         let file = json.map(|json| Rc::<str>::from(format!("phira-export-{}.{}", &data::today()[..10.min(data::today().len())], if json { "zip" } else { "csv.zip" })));
         let ready = flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.02))
+            .gap(Size::Px(12.))
             .children((
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; width: 100%; })
-                    .style(style! { gap: {u(0.02)}; padding: {(u(0.022), u(0.02))}; })
+                    .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; width: 100%; })
+                    .style(style! { gap: {Size::Px(12.)}; padding: {(Size::Px(12.), Size::Px(12.))}; })
                     .background(ink(0.06))
                     .children((
-                        icon("download", 0.05, ink(0.9)),
-                        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.004)).children((
-                            bold(file, 0.5).style(style! { text-overflow: ellipsis; }),
-                            label("1.2 MB", 0.36).color(ink(0.55)),
+                        icon("download", 28., ink(0.9)),
+                        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(2.)).children((
+                            bold(file, 16.).style(style! { text-overflow: ellipsis; }),
+                            label("1.2 MB", 12.).color(ink(0.55)),
                         )),
                     )),
                 primary(d("export-save"), computed(|_| true), computed(|_| false), move || {
@@ -974,7 +975,7 @@ fn export_sheet(open: Signal<bool>) -> Node {
 
 /// Deleting the account: what it costs, then your name to confirm.
 fn delete_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
-    sheet(open, 0.9, "close", t("profile", "delete"), move || {
+    sheet(open, 504., "close", t("profile", "delete"), move || {
         let typed = signal(String::new());
         let name: Rc<str> = name_of(&user);
         let matches = computed({
@@ -996,7 +997,7 @@ fn delete_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
         });
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.02))
+            .gap(Size::Px(12.))
             .children((
                 fact_line("close", d("delete-forever"), red),
                 fact_line("clock", d("delete-pending"), ink(0.75)),
@@ -1060,11 +1061,11 @@ pub fn view() -> Node {
                 0,
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
-                    .gap(u(0.02))
+                    .gap(Size::Px(12.))
                     .children((
-                        icon("user-plus", 0.06, ink(0.5)),
-                        super::text_button(t("login", "login"), 0.5, true)
-                            .style(style! { padding: {(u(0.03), u(0.012))}; })
+                        icon("user-plus", 34., ink(0.5)),
+                        super::text_button(t("login", "login"), 16., true)
+                            .style(style! { padding: {(Size::Px(16.), Size::Px(7.))}; })
                             .on_activate(super::login::open),
                     )),
             ),

@@ -5,7 +5,7 @@ use super::i18n::t;
 use super::net::{self, Load};
 use super::uml::{self, Doc, Frame, Item, Placed, Var};
 use super::widgets::{card, fade_scroll, notice, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out, u};
+use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -129,11 +129,11 @@ fn event_card(event: Rc<Event>) -> Node {
     on_art(move || {
         card()
             .node_handle(handle)
-            .style(style! { flex-direction: column; justify-content: flex-end; border-radius: {u(0.012)}; overflow: hidden; })
+            .style(style! { flex-direction: column; justify-content: flex-end; border-radius: {Size::Px(7.)}; overflow: hidden; })
             .opacity(opacity)
-            .style(style! { padding: {(u(0.022), u(0.018))}; gap: {u(0.006)}; })
-            .width(u(0.8))
-            .height(u(0.45))
+            .style(style! { padding: {(Size::Px(12.), Size::Px(10.))}; gap: {Size::Px(3.)}; })
+            .width(Size::Px(448.))
+            .height(Size::Px(252.))
             .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
             .on_activate(move || {
                 if let Some(rect) = handle.rect() {
@@ -159,18 +159,18 @@ fn event_card(event: Rc<Event>) -> Node {
                         ],
                     )),
                 flexbox()
-                    .style(style! { position: absolute; border-radius: 999px; padding: {(u(0.014), u(0.004))}; })
-                    .style(style! { right: {u(0.016)}; top: {u(0.016)}; })
+                    .style(style! { position: absolute; border-radius: 999px; padding: {(Size::Px(8.), Size::Px(2.))}; })
+                    .style(style! { right: {Size::Px(9.)}; top: {Size::Px(9.)}; })
                     .background(dim(0.55))
-                    .children(label(status(&event), 0.36)),
-                bold(Rc::<str>::from(event.name.as_str()), 0.6).style(style! { text-overflow: ellipsis; }),
+                    .children(label(status(&event), 12.)),
+                bold(Rc::<str>::from(event.name.as_str()), 20.).style(style! { text-overflow: ellipsis; }),
                 label(
                     Rc::<str>::from(format!(
                         "{} – {}",
                         event.time_start.get(..10).unwrap_or(""),
                         event.time_end.get(..10).unwrap_or("")
                     )),
-                    0.36,
+                    12.,
                 )
                 .color(paper(0.7)),
             ))
@@ -183,8 +183,8 @@ pub fn view() -> Node {
     let events: Signal<Load<super::data::Page<Event>>> = net::fetch("/event?page=1&pageNum=24");
     let body = keyed(events, |events| match events {
         Load::Loading => flexbox()
-            .style(style! { flex-direction: row; flex-wrap: wrap; gap: {u(0.03)}; })
-            .children((0..6).map(|_| skeleton(Some(0.8), 0.45)).collect::<Vec<_>>())
+            .style(style! { flex-direction: row; flex-wrap: wrap; gap: {Size::Px(16.)}; })
+            .children((0..6).map(|_| skeleton(Some(448.), 252.)).collect::<Vec<_>>())
             .into_node(),
         Load::Failed(error) => notice("refresh", error.clone()),
         Load::Ready(page) if page.results.is_empty() => notice("star", t("common", "list-empty")),
@@ -192,7 +192,7 @@ pub fn view() -> Node {
             .style(style! { position: absolute; inset: 0px; })
             .children(
                 flexbox()
-                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {u(0.03)}; padding: {(u(0.01), u(0.01), u(0.05), u(0.01))}; })
+                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {Size::Px(16.)}; padding: {(Size::Px(6.), Size::Px(6.), Size::Px(28.), Size::Px(6.))}; })
                     .children(page.results.iter().map(|event| event_card(Rc::new(event.clone()))).collect::<Vec<_>>()),
             )
             .into_node(),
@@ -203,7 +203,7 @@ pub fn view() -> Node {
             Page::Event,
             0,
             flexbox()
-                .style(style! { position: absolute; left: {u(0.12)}; right: {u(0.06)}; top: {u(0.17)}; bottom: {u(0.0)}; })
+                .style(style! { position: absolute; left: {Size::Px(68.)}; right: {Size::Px(34.)}; top: {Size::Px(96.)}; bottom: {Size::Px(0.)}; })
                 .children(body),
         ))
         .into_node()
@@ -278,7 +278,7 @@ struct Collection {
 }
 
 /// The cell padding of Phira's chart grid.
-const CHART_PADDING: f32 = 0.013;
+const CHART_PADDING: f32 = 8.;
 
 /// One chart of a collection, as Phira's chart grid draws it: its
 /// illustration darkened toward the bottom, its level on a slate tag at the
@@ -359,7 +359,7 @@ fn collection(cid: i32, columns: usize, placed: ReadSignal<Placed>) -> Node {
         }
         Load::Ready(found) if found.charts.is_empty() => flexbox()
             .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
-            .children(page_text(t("common", "list-empty"), 1.))
+            .children(page_text(t("common", "list-empty"), 16.))
             .into_node(),
         Load::Ready(found) => {
             let charts: Rc<[super::data::ApiChart]> = found.charts.clone().into();
@@ -457,7 +457,7 @@ fn element(k: usize, doc: &Doc, frame: ReadSignal<Rc<Frame>>, measured: Signal<V
             // Phira wraps multiline text at its maximum width and cuts a
             // single line there with an ellipsis; without one, only line
             // breaks break lines.
-            let words = label(text.clone(), 1.)
+            let words = label(text.clone(), 14.)
                 .node_handle(handle)
                 .font_size(size.map(|s| FontSize::Vw(0.08 * s / 1.362 * 50.)))
                 .line_height(size.map(|s| pu(0.08 * s)))
@@ -741,7 +741,7 @@ fn detail(event: Rc<Event>, geometry: ReadSignal<Option<(Rect, f32, f32)>>, cont
         .style(style! { position: absolute; left: 0px; width: 100%; justify-content: center; pointer-events: none; })
         .inset_bottom(pu(0.03 - 0.08 * 0.4 * uml::DESCENT))
         .opacity(hint_alpha)
-        .children(page_text(t("event", "scroll-down-for-more"), 0.4));
+        .children(page_text(t("event", "scroll-down-for-more"), 14.));
     // The art, in the rect it grows through; the card's smaller picture
     // stands in until the large one has loaded.
     let small = net::image(&event.illustration, 800);
@@ -750,7 +750,7 @@ fn detail(event: Rc<Event>, geometry: ReadSignal<Option<(Rect, f32, f32)>>, cont
     let art = flexbox()
         .style(style! {
             position: absolute; overflow: hidden; pointer-events: none;
-            border-radius: {geometry.map(|g| u(0.012 * (1. - g.map_or(1., |(_, p, _)| p))))};
+            border-radius: {geometry.map(|g| Size::Px(7. * (1. - g.map_or(1., |(_, p, _)| p))))};
         })
         .inset_left(part(|r| r.x))
         .inset_top(part(|r| r.y))
@@ -780,7 +780,7 @@ fn detail(event: Rc<Event>, geometry: ReadSignal<Option<(Rect, f32, f32)>>, cont
                         flexbox().style(style! { position: relative; width: 100%; flex-direction: column; }).children((
                             // The name sits on the first screen's bottom, its
                             // baseline 0.05 above it.
-                            page_text(Rc::<str>::from(event.name.as_str()), 1.5)
+                            page_text(Rc::<str>::from(event.name.as_str()), 40.)
                                 .style(style! { position: absolute; })
                                 .inset_left(pu(0.05))
                                 .inset_top(header.map(|h| pu(h - 0.05 - 0.12 * (1. - uml::DESCENT)))),
@@ -813,7 +813,7 @@ fn join_button(event: &Event, status: Signal<Load<Status>>, chrome: ReadSignal<f
                 .children(child)
                 .into_node()
         };
-        let words = |key: &'static str| page_text(t("event", key), 0.8).into_node();
+        let words = |key: &'static str| page_text(t("event", key), 28.).into_node();
         match status {
             Load::Loading => pill(dim(0.4), spinner().color(paper(1.)).into_node()),
             Load::Ready(s) if s.joined && after => pill(dim(0.4), words("btn-ended")),
@@ -825,7 +825,7 @@ fn join_button(event: &Event, status: Signal<Load<Status>>, chrome: ReadSignal<f
                     .gap(pu(0.01))
                     .children((
                         image(icons().leaderboard.clone()).object_contain().width(pu(0.1)).height(pu(0.1)),
-                        page_text(Rc::<str>::from(format!("#{}", s.rank.unwrap_or(0))), 0.7),
+                        page_text(Rc::<str>::from(format!("#{}", s.rank.unwrap_or(0))), 24.),
                     ))
                     .into_node(),
             ),

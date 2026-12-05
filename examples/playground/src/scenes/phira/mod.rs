@@ -3,8 +3,8 @@
 //! glance (layout, proportions, colors, fonts, icons, and motion) with a few
 //! additions where a component makes the screen better.
 //!
-//! Layout follows Phira's units: one unit is half the window width (50 vw),
-//! so everything scales with the width and a taller window only gains room.
+//! Lengths are logical pixels (density-independent on phones), so text keeps
+//! one readable size and a larger window gets more room.
 //! Text sizes use Phira's `size` scale, where a size of 1 is a line 0.08
 //! units tall.
 //!
@@ -27,6 +27,7 @@ mod data;
 mod event;
 mod feedback;
 mod home;
+pub mod kit;
 mod i18n;
 mod library;
 mod login;
@@ -66,57 +67,9 @@ use std::{cell::Cell, rc::Rc};
 
 // Units and text.
 
-/// How tall the screens are laid out, in units: a window shorter than
-/// this (a phone held sideways is about 0.9 units tall at half its width
-/// per unit) takes its units from its height instead.
-const DESIGN_HEIGHT: f32 = 1.15;
-
-mue::core::local! {
-    /// Whether units come from the window's height (see [`u`]). Set when
-    /// the screens are built, which happens again when it changes.
-    static FROM_HEIGHT: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Whether a window this size is too short for the screens at half its
-/// width per unit. Tracked.
-fn short_window() -> bool {
-    let v = mue_macroquad::app::viewport::use_viewport().get();
-    v.width > v.height * 2. / DESIGN_HEIGHT
-}
-
-/// A length in Phira units: half the window width, or on a short window
-/// (wider than 2 : 1.15) the window height over 1.15, so everything fits
-/// its height and the extra width opens between the parts.
-pub fn u(value: f32) -> Size {
-    if FROM_HEIGHT.get() {
-        Size::Vh(value * 100. / DESIGN_HEIGHT)
-    } else {
-        Size::Vw(value * 50.)
-    }
-}
-
-/// A font size in Phira units.
-pub fn uf(value: f32) -> FontSize {
-    if FROM_HEIGHT.get() {
-        FontSize::Vh(value * 100. / DESIGN_HEIGHT)
-    } else {
-        FontSize::Vw(value * 50.)
-    }
-}
-
-/// One unit in pixels for a window of `viewport`'s size.
-pub fn unit_px(viewport: mue_macroquad::app::viewport::Viewport) -> f32 {
-    if FROM_HEIGHT.get() { viewport.height / DESIGN_HEIGHT } else { viewport.width / 2. }
-}
-
-/// Text in the regular face at Phira `size` (line box 0.08·size units).
+/// Text in the regular face, `size` px.
 pub fn label(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
-    // Noto Sans: ascent − descent is 1.362 em.
-    text(content)
-        .font_size(uf(0.08 * size / 1.362))
-        .line_height(u(0.08 * size))
-        .color(text_color())
-        .text_wrap(false)
+    kit::text_px(content, size)
 }
 
 /// The color text takes unless told otherwise: the theme's ink on the page,
@@ -131,25 +84,15 @@ pub fn on_art<T: IntoNode>(view: impl FnOnce() -> T) -> Node {
     mue_macroquad::inherit::provide_foreground(paper(1.), view).into_node()
 }
 
-/// Text in Onest Bold, Phira's title face.
+/// Text in Onest Bold, Phira's title face, `size` px.
 pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
-    // Onest: ascent − descent is 1.275 em.
-    text(content)
-        .font_family(FamilyOwned::Name("Onest".into()))
-        .font_size(uf(0.08 * size / 1.275))
-        .line_height(u(0.08 * size))
-        .color(text_color())
-        .text_wrap(false)
+    label(content, size).font_family(FamilyOwned::Name("Onest".into()))
 }
 
-/// Digits in Phira's score face.
+/// Numbers (scores, counts) in Noto Sans Bold, whose digits all have one
+/// width, so a changing score does not jitter.
 pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
-    text(content)
-        .font_family(FamilyOwned::Name("Untitled2".into()))
-        .font_size(uf(0.08 * size))
-        .line_height(u(0.08 * size))
-        .color(text_color())
-        .text_wrap(false)
+    label(content, size).font_weight(cosmic_text::Weight::BOLD)
 }
 
 /// A theme token as a brush, its alpha scaled by `alpha`. Tracked inside
@@ -323,13 +266,25 @@ pub fn icons() -> Rc<Icons> {
     ICONS.with(Rc::clone)
 }
 
-/// An icon square of `side` units, tinted `tint`.
+/// An icon square of `side` px, tinted `tint`.
 pub fn glyph(texture: &SharedTexture, side: f32, tint: impl Into<Prop<Brush>>) -> Node {
     image(texture.clone())
         .object_fill()
         .style(style! { flex-shrink: 0; })
-        .width(u(side))
-        .height(u(side))
+        .width(Size::Px(side))
+        .height(Size::Px(side))
+        .color(tint)
+        .into_node()
+}
+
+/// [`glyph`] at a side in pixels that may change.
+pub fn glyph_sized(texture: &SharedTexture, side: impl Into<Prop<Size>>, tint: impl Into<Prop<Brush>>) -> Node {
+    let side = side.into();
+    image(texture.clone())
+        .object_fill()
+        .style(style! { flex-shrink: 0; })
+        .width(side.clone())
+        .height(side)
         .color(tint)
         .into_node()
 }
@@ -474,6 +429,9 @@ pub struct Shell {
 }
 
 const PAGE_TIME: f32 = 0.7;
+/// How far an entering page rises into place, and the page below sinks.
+const RISE: f32 = 56.;
+const SINK: f32 = 32.;
 const STAGGER: f32 = 0.04;
 
 impl Shell {
@@ -521,7 +479,7 @@ pub fn shell() -> Shell {
 }
 
 /// How a page is placed during the current transition: its vertical
-/// offset in units and its opacity, for the block at `index`.
+/// offset in pixels and its opacity, for the block at `index`.
 fn page_motion(page: Page, index: usize) -> (f32, f32) {
     let s = shell();
     let (start, back) = s.transition.get();
@@ -533,16 +491,16 @@ fn page_motion(page: Page, index: usize) -> (f32, f32) {
     let q = (1. - p).powi(3);
     if !back {
         if page == top {
-            (0.2 * q, e)
+            (RISE * q, e)
         } else if Some(page) == below {
-            (0.12 * e, 1. - e)
+            (SINK * e, 1. - e)
         } else {
             (0., 0.)
         }
     } else if Some(page) == s.leaving.get() {
-        (0.2 * e, 1. - e)
+        (RISE * e, 1. - e)
     } else if page == top {
-        (0.12 * q, 1. - q)
+        (SINK * q, 1. - q)
     } else {
         (0., 0.)
     }
@@ -557,7 +515,7 @@ pub fn block(page: Page, index: usize, child: impl IntoNode + 'static) -> Node {
             position: absolute; inset: 0px;
             pointer-events: box-none;
             opacity: {motion.map(|(_, alpha)| alpha)};
-            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
         })
         .children(child.into_node())
         .into_node()
@@ -656,8 +614,8 @@ fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
             let fade = dragged.map(|(x, y)| (1. - (x.abs() / 160.).max(y / 90.)).clamp(0., 1.));
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; backdrop-filter: blur(26px); })
-                .style(style! { gap: {u(0.012)}; padding-left: {u(0.016)}; padding-right: {u(0.03)}; max-width: {u(1.2)}; })
-                .height(u(0.075))
+                .style(style! { gap: {Size::Px(7.)}; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(16.)}; max-width: {Size::Px(672.)}; })
+                .height(Size::Px(40.))
                 .background(acrylic_tint(1.))
                 .outline(Size::Px(1.), line(), Size::Px(-1.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
@@ -713,16 +671,16 @@ fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
                 .children((
                     flexbox()
                         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                        .width(u(0.046))
-                        .height(u(0.046))
+                        .width(Size::Px(26.))
+                        .height(Size::Px(26.))
                         .background(Brush::Solid(Color { a: 0.2, ..color }))
-                        .children(widgets::icon(icon_name, 0.028, Brush::Solid(color))),
-                    label(title, 0.5).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                        .children(widgets::icon(icon_name, 16., Brush::Solid(color))),
+                    label(title, 16.).style(style! { text-overflow: ellipsis; min-width: 0px; }),
                     // Phira's countdown: what is left of the time, along the
                     // bottom edge, clipped by the rounded ends.
                     flexbox()
                         .style(style! { position: absolute; left: 0px; right: 0px; bottom: 0px; })
-                        .height(u(0.004))
+                        .height(Size::Px(2.))
                         .background(Brush::Solid(Color { a: 0.7, ..color }))
                         .transform_origin(mue_macroquad::style::TransformOrigin(Size::Percent(0.), Size::Percent(50.)))
                         .transform(remaining.map(|left| Transform(vec![TransformOp::Scale(left, 1.)]))),
@@ -747,7 +705,7 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
         .style(style! {
             align-items: center;
             justify-content: center;
-            border-radius: {u(0.008)};
+            border-radius: {Size::Px(4.)};
             background: {chosen.map(|on| if on { ink(1.) } else { shade(0.4) })};
         })
         .children(label(content, size).color(chosen.map(|on| if on { on_accent() } else { ink(1.) })))
@@ -755,7 +713,7 @@ pub fn text_button(content: impl Into<Prop<Rc<str>>>, size: f32, chosen: impl In
 
 /// Phira's tab column and content panel (Library, Settings): dark cells,
 /// a white pill whose leading edge moves in 0.24 s and trailing edge in
-/// 0.35 s, and content that slides 0.06 units while it cross-fades.
+/// 0.35 s, and content that slides while it cross-fades.
 pub fn tabs_view(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, content: impl Fn(usize) -> Node) -> Node {
     tabs_view_with_header(selected, labels, None, content)
 }
@@ -768,9 +726,11 @@ pub fn tabs_view_with_header(
     header: Option<Node>,
     content: impl Fn(usize) -> Node,
 ) -> Node {
+    let m = kit::metrics();
     let count = labels.len();
-    let upper = Anim::new(selected.get_untracked() as f32 * 0.125);
-    let lower = Anim::new(selected.get_untracked() as f32 * 0.125 + 0.125);
+    // The pill's edges, in cells.
+    let upper = Anim::new(selected.get_untracked() as f32);
+    let lower = Anim::new(selected.get_untracked() as f32 + 1.);
     let previous = Rc::new(Cell::new(selected.get_untracked()));
     let initial = selected.get_untracked();
     let switched = signal((-10_f32, initial, initial));
@@ -782,7 +742,7 @@ pub fn tabs_view_with_header(
             if from == to {
                 return;
             }
-            let (top, bottom) = (to as f32 * 0.125, to as f32 * 0.125 + 0.125);
+            let (top, bottom) = (to as f32, to as f32 + 1.);
             // The edge in the direction of travel leads.
             let (fast, slow) = (0.24, 0.35);
             if to > from {
@@ -796,16 +756,18 @@ pub fn tabs_view_with_header(
             animate_for(0.45);
         });
     }
+    let cell_w = kit::by_metrics(|m| m.tab_width);
+    let cell_h = kit::by_metrics(|m| m.tab_height);
     let cells = labels
         .iter()
         .enumerate()
         .map(|(index, name)| {
             flexbox()
                 .style(style! { align-items: center; justify-content: center; background: {shade(0.4)}; })
-                .width(u(0.2))
-                .height(u(0.125))
+                .width(cell_w.clone())
+                .height(cell_h.clone())
                 .on_activate(move || selected.set(index))
-                .children(label(name.clone(), 0.5))
+                .children(kit::text_of(name.clone(), kit::Type::Body))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -816,37 +778,39 @@ pub fn tabs_view_with_header(
         .map(|name| {
             flexbox()
                 .style(style! { align-items: center; justify-content: center; flex-shrink: 0; })
-                .width(u(0.2))
-                .height(u(0.125))
-                .children(label(name.clone(), 0.5).color(on_accent()))
+                .width(cell_w.clone())
+                .height(cell_h.clone())
+                .children(kit::text_of(name.clone(), kit::Type::Body).color(on_accent()))
                 .into_node()
         })
         .collect::<Vec<_>>();
-    let pill_top = computed(move |_| upper.get() + 0.012);
-    let pill_height = computed(move |_| lower.get() - upper.get() - 0.024);
+    const PILL_INSET: f32 = 6.;
+    const PILL_OUT: f32 = 4.;
+    let pill_top = computed(move |_| upper.get() * m.get().tab_height + PILL_INSET);
+    let pill_height = computed(move |_| ((lower.get() - upper.get()) * m.get().tab_height - 2. * PILL_INSET).max(0.));
     let pill = flexbox()
         .style(style! {
             position: absolute;
             overflow: hidden;
-            border-radius: {u(0.008)};
+            border-radius: 5px;
             background: {accent(1.)};
             box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.5);
         })
-        .inset_left(u(-0.007))
-        .width(u(0.214))
-        .inset_top(pill_top.map(u))
-        .height(pill_height.map(|h| u(h.max(0.))))
+        .inset_left(Size::Px(-PILL_OUT))
+        .width(kit::by_metrics(|m| m.tab_width + 2. * PILL_OUT))
+        .inset_top(pill_top.map(Size::Px))
+        .height(pill_height.map(Size::Px))
         .children(
             flexbox()
                 .style(style! { position: absolute; flex-direction: column; })
-                .inset_left(u(0.007))
-                .inset_top(pill_top.map(|y| u(-y)))
+                .inset_left(Size::Px(PILL_OUT))
+                .inset_top(pill_top.map(|y| Size::Px(-y)))
                 .children(pill_labels),
         );
     let column = flexbox()
         .style(style! { position: absolute; flex-direction: column; })
-        .inset_left(u(0.06))
-        .inset_top(u(0.16))
+        .inset_left(kit::by_metrics(|m| m.left))
+        .inset_top(kit::by_metrics(|m| m.header))
         .children((flexbox().style(style! { flex-direction: column; }).children(cells), pill));
     // Content panels: the old one slides out and fades while the new one
     // comes in from the other side.
@@ -857,9 +821,9 @@ pub fn tabs_view_with_header(
                 let p = cubic_out(progress(start, 0.4));
                 let sign = if to > from { 1. } else { -1. };
                 if index == to {
-                    (0.06 * (1. - p) * sign, p)
+                    (24. * (1. - p) * sign, p)
                 } else if index == from && p < 1. {
-                    (-0.06 * p * sign, 1. - p)
+                    (-24. * p * sign, 1. - p)
                 } else if index == selected.get() {
                     (0., 1.)
                 } else {
@@ -870,7 +834,7 @@ pub fn tabs_view_with_header(
                 .style(style! {
                     position: absolute; inset: 0px;
                     opacity: {motion.map(|(_, alpha)| alpha)};
-                    transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+                    transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
                     display: {motion.map(|(_, alpha)| if alpha > 0. { Display::Flex } else { Display::None })};
                 })
                 .children(content(index))
@@ -881,10 +845,14 @@ pub fn tabs_view_with_header(
         .style(style! {
             position: absolute;
             overflow: hidden;
-            border-radius: {u(0.008)};
+            border-radius: {Size::Px(kit::R_MEDIUM)};
             background: {shade(0.4)};
+            flex-direction: column;
         })
-        .style(style! { left: {u(0.3)}; top: {u(0.15)}; right: {u(0.03)}; bottom: {u(0.03)}; flex-direction: column; })
+        .inset_left(kit::by_metrics(|m| m.beside_tabs()))
+        .inset_top(kit::by_metrics(|m| m.header))
+        .inset_right(kit::by_metrics(|m| m.right))
+        .inset_bottom(kit::by_metrics(|m| m.bottom))
         .children((
             header.unwrap_or_else(|| flexbox().into_node()),
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children(panels),
@@ -1053,10 +1021,9 @@ fn background() -> Node {
         offset = (offset + dt * width * 0.0125).rem_euclid(period);
         shader.set_uniform("u_period", period);
         shader.set_uniform("u_offset", offset);
-        // In Phira units, from the top right corner: the same circle behind
-        // the home cards on any window.
-        let unit = unit_px(v);
-        shader.set_uniform("u_glow_at", macroquad::math::vec3(v.width - 0.25 * unit, 0.3 * unit, 0.72 * unit));
+        // From the top right corner: the same circle behind the home cards
+        // on any window.
+        shader.set_uniform("u_glow_at", macroquad::math::vec3(v.width - 140., 168., 400.));
     };
     upload(0.);
     // The colors from the theme's tokens.
@@ -1080,6 +1047,7 @@ fn background() -> Node {
 /// while the old one rolls out (0.44 s, cubic out).
 fn title_band() -> Node {
     let s = shell();
+    let m = kit::metrics();
     let titles = [
         Page::Home,
         Page::Library,
@@ -1116,27 +1084,36 @@ fn title_band() -> Node {
                 None
             }
         });
-        let x = if page == Page::Home { 0.05 } else { 0.13 };
+        let title_size = m.map(|m| FontSize::Px(m.title));
+        let title_line = m.map(|m| Size::Px(kit::line_height(m.title)));
         // Per-letter tracking, as Phira draws the title glyph by glyph.
-        let mut row = vec![bold(page.title(), 1.2).letter_spacing(u(0.012)).into_node()];
+        let mut row = vec![
+            bold(page.title(), 14.)
+                .font_size(title_size)
+                .line_height(title_line)
+                .letter_spacing(m.map(|m| Size::Px(m.title * 0.12)))
+                .into_node(),
+        ];
         if page == Page::Home {
-            row.push(bold("v0.6.7", 0.5).color(ink(0.4)).style(style! { margin-left: {u(0.01)}; margin-bottom: {u(0.012)}; }).into_node());
+            row.push(kit::text_of("v0.6.7", kit::Type::Caption).color(ink(0.4)).style(style! { margin-left: 6px; margin-bottom: 6px; }).into_node());
         }
+        let left = kit::by_metrics(move |m| if page == Page::Home { m.left } else { m.left + m.back + kit::S2 });
         flexbox()
             .style(style! {
-                position: absolute; top: 0px; flex-direction: row; align-items: flex-end;
+                position: absolute; top: 0px; bottom: 0px; flex-direction: row; align-items: center;
                 display: {offset.map(|o| if o.is_some() { Display::Flex } else { Display::None })};
-                transform: {offset.map(|o| Transform(vec![TransformOp::Translate(Size::Px(0.), u(o.unwrap_or(0.) * 0.096))]))};
             })
-            .inset_left(u(x))
-            .height(u(0.096))
+            .transform(computed(move |_| {
+                let o = offset.get().unwrap_or(0.);
+                Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(o * m.get().header))])
+            }))
+            .inset_left(left)
             .children(row)
             .into_node()
     });
     flexbox()
-        .style(style! { position: absolute; left: 0px; width: 100%; overflow: hidden; pointer-events: none; })
-        .inset_top(u(0.08 - 0.048))
-        .height(u(0.096))
+        .style(style! { position: absolute; left: 0px; top: 0px; width: 100%; overflow: hidden; pointer-events: none; })
+        .height(kit::by_metrics(|m| m.header))
         .children(Vec::from(titles))
         .into_node()
 }
@@ -1145,6 +1122,7 @@ fn title_band() -> Node {
 /// page opens over home, and wipes down when home returns.
 fn back_button() -> Node {
     let s = shell();
+    let m = kit::metrics();
     let hidden = computed(move |_| {
         let (start, back) = s.transition.get();
         let depth = s.stack.get_clone().len();
@@ -1157,20 +1135,19 @@ fn back_button() -> Node {
         }
     });
     flexbox()
-        .style(style! { position: absolute; overflow: hidden; })
-        .inset_left(u(0.03))
-        .inset_top(u(0.04))
-        .width(u(0.08))
-        .height(u(0.08))
+        .style(style! { position: absolute; overflow: hidden; align-items: center; justify-content: center; })
+        .inset_left(kit::by_metrics(|m| m.left - 6.))
+        .inset_top(kit::by_metrics(|m| (m.header - m.back) / 2.))
+        .width(kit::by_metrics(|m| m.back))
+        .height(kit::by_metrics(|m| m.back))
+        .hit_slop(6.)
         .on_activate(move || {
             s.pop();
         })
         .children(
             flexbox()
-                .style(style! {
-                    transform: {hidden.map(|h| Transform(vec![TransformOp::Translate(Size::Px(0.), u(h * 0.08))]))};
-                })
-                .children(glyph(&icons().back, 0.08, ink(1.))),
+                .transform(computed(move |_| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(hidden.get() * m.get().back))])))
+                .children(glyph_sized(&icons().back, kit::by_metrics(|m| m.back * 0.7), ink(1.))),
         )
         .into_node()
 }
@@ -1180,8 +1157,7 @@ fn back_button() -> Node {
 fn view() -> Node {
     flexbox()
         .style(style! { width: 100%; height: 100%; })
-        .children(keyed(computed(|_| (theme::mode(), short_window())), |&(_, short)| {
-            FROM_HEIGHT.set(short);
+        .children(keyed(computed(|_| theme::mode()), |_| {
             mue_macroquad::inherit::provide_foreground(ink(1.), screens).into_node()
         }))
         .into_node()

@@ -8,13 +8,13 @@
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
 use super::super::widgets::{caption, card, cover, fade_scroll, icon, icon_button, level_pill, primary, segmented, sheet};
-use super::super::{bold, digits, ink, label, note, paper, shell, u};
+use super::super::{bold, digits, ink, label, note, paper, shell};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -156,9 +156,9 @@ fn not_sent(what: Rc<str>) {
 /// A text field in the page's tint.
 fn field(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; width: 100%; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
-        .height(u(0.075))
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(40.))
         .background(ink(0.07))
         .children(
             input()
@@ -167,7 +167,7 @@ fn field(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node 
                 .max_length(Some(max))
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {super::super::text_color()}; })
-                .style(style! { font-size: {super::super::uf(0.08 * 0.5 / 1.362)}; }),
+                .style(style! { font-size: {FontSize::Px(16.)}; }),
         )
         .into_node()
 }
@@ -175,8 +175,8 @@ fn field(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node 
 /// A few lines of text in the page's tint.
 fn area(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node {
     flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.008)}; width: 100%; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.02), u(0.016))}; gap: {u(0.006)}; })
+        .style(style! { flex-direction: column; border-radius: {Size::Px(4.)}; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(9.))}; gap: {Size::Px(3.)}; })
         .background(ink(0.07))
         .children((
             textarea()
@@ -186,8 +186,8 @@ fn area(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node {
                 .placeholder(placeholder)
                 .variant(InputVariant::Unstyled)
                 .style(style! { width: 100%; color: {super::super::text_color()}; })
-                .style(style! { font-size: {super::super::uf(0.08 * 0.44 / 1.362)}; }),
-            label(model.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 0.32).color(ink(0.45)).style(style! { align-self: flex-end; }),
+                .style(style! { font-size: {FontSize::Px(14.)}; }),
+            label(model.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 11.).color(ink(0.45)).style(style! { align-self: flex-end; }),
         ))
         .into_node()
 }
@@ -196,7 +196,7 @@ fn area(model: Signal<String>, placeholder: Prop<Rc<str>>, max: usize) -> Node {
 fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
     flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(u(0.01))
+        .gap(Size::Px(6.))
         .children((caption(name), control))
         .into_node()
 }
@@ -205,7 +205,7 @@ fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
 fn visibility(public: Signal<bool>) -> Node {
     flexbox()
         .style(style! { flex-direction: row; flex-shrink: 0; })
-        .children(segmented(vec![(d("coll-public"), true), (d("private"), false)], public, 0.42))
+        .children(segmented(vec![(d("coll-public"), true), (d("private"), false)], public, 14.))
         .into_node()
 }
 
@@ -214,12 +214,12 @@ fn danger(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> 
     let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.04), Size::Px(0.))}; })
-        .height(u(0.085))
+        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
+        .height(Size::Px(48.))
         .background(Brush::Solid(red))
         .ripple_color(paper(1.))
         .on_activate(run)
-        .children((icon(name, 0.028, paper(1.)), bold(text, 0.5).color(paper(1.))))
+        .children((icon(name, 16., paper(1.)), bold(text, 16.).color(paper(1.))))
         .into_node()
 }
 
@@ -228,11 +228,11 @@ fn danger_link(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static
     let red = Brush::Solid(Color::from_rgba(0xFF, 0x8A, 0x8A, 255));
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; align-self: flex-start; })
-        .style(style! { gap: {u(0.01)}; padding: {(u(0.022), Size::Px(0.))}; })
-        .height(u(0.064))
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(36.))
         .background(Brush::Solid(Color::new(0.9, 0.3, 0.3, 0.14)))
         .on_activate(run)
-        .children((icon(name, 0.026, red.clone()), label(text, 0.42).color(red)))
+        .children((icon(name, 14., red.clone()), label(text, 14.).color(red)))
         .into_node()
 }
 
@@ -241,7 +241,7 @@ fn danger_link(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static
 /// The sheet that makes a collection, then opens it.
 pub fn create_sheet(open: Signal<bool>) -> Node {
     register_icons();
-    sheet(open, 0.9, "plus", d("coll-new"), move || {
+    sheet(open, 504., "plus", d("coll-new"), move || {
         let name = signal(String::new());
         let description = signal(String::new());
         let public = signal(true);
@@ -261,7 +261,7 @@ pub fn create_sheet(open: Signal<bool>) -> Node {
         };
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.024))
+            .gap(Size::Px(14.))
             .children((
                 labeled(d("coll-name"), field(name, d("coll-name"), 40)),
                 labeled(d("coll-description"), area(description, d("coll-description-hint"), 300)),
@@ -286,27 +286,27 @@ fn cover_tile(choice: Option<Rc<Chart>>, info: Rc<Summary>, picked: Signal<Optio
         }
     };
     card()
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; transition: 160ms ease-out; })
-        .width(u(0.176))
-        .height(u(0.099))
+        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; transition: 160ms ease-out; })
+        .width(Size::Px(100.))
+        .height(Size::Px(56.))
         .outline(Size::Px(2.), on.map(|on| if on { ink(0.95) } else { ink(0.) }), Size::Px(-2.))
         .on_activate(move || picked.set(id))
         .children((
             art,
             flexbox()
-                .style(style! { position: absolute; right: {u(0.008)}; top: {u(0.008)}; align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; })
-                .width(u(0.032))
-                .height(u(0.032))
+                .style(style! { position: absolute; right: {Size::Px(4.)}; top: {Size::Px(4.)}; align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; })
+                .width(Size::Px(18.))
+                .height(Size::Px(18.))
                 .background(paper(1.))
                 .opacity(on.map(|on| if on { 1. } else { 0. }))
-                .children(icon("check", 0.02, Brush::Solid(Color::new(0.16, 0.17, 0.2, 1.)))),
+                .children(icon("check", 12., Brush::Solid(Color::new(0.16, 0.17, 0.2, 1.)))),
         ))
         .into_node()
 }
 
 /// The sheet that edits collection `id`; its end leads to deleting it.
 fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
-    sheet(open, 1.0, "pencil", d("coll-edit"), move || {
+    sheet(open, 560., "pencil", d("coll-edit"), move || {
         let Some(current) = detail(id).get_clone_untracked().ready().cloned() else { return flexbox().into_node() };
         let info = current.info.clone();
         let name = signal(info.name.clone());
@@ -329,17 +329,17 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
         tiles.extend(current.charts.iter().take(11).map(|item| cover_tile(Some(item.chart.clone()), info.clone(), picked)));
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.024))
+            .gap(Size::Px(14.))
             .children((
                 labeled(d("coll-name"), field(name, d("coll-name"), 40)),
                 labeled(d("coll-description"), area(description, d("coll-description-hint"), 300)),
                 labeled(d("coll-visibility"), visibility(public)),
                 labeled(
                     d("coll-cover"),
-                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(u(0.012)).children(tiles).into_node(),
+                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(Size::Px(7.)).children(tiles).into_node(),
                 ),
                 primary(d("save"), ready, computed(|_| false), save),
-                flexbox().height(u(0.004)).into_node(),
+                flexbox().height(Size::Px(2.)).into_node(),
                 danger_link("trash", d("coll-delete"), move || {
                     open.set(false);
                     delete_open.set(true);
@@ -351,25 +351,25 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
 
 /// The confirmation before collection `id` is deleted.
 fn delete_sheet(open: Signal<bool>, id: i32) -> Node {
-    sheet(open, 0.8, "trash", d("coll-delete"), move || {
+    sheet(open, 448., "trash", d("coll-delete"), move || {
         let name: Rc<str> = super::summary(id).map_or_else(|| Rc::from(""), |s| Rc::from(s.name.as_str()));
         let warn = Brush::Solid(Color::from_rgba(0xFF, 0xA0, 0xA0, 255));
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.024))
+            .gap(Size::Px(14.))
             .children((
                 flexbox()
                     .style(style! { flex-direction: row; align-items: flex-start; width: 100%; })
-                    .gap(u(0.012))
+                    .gap(Size::Px(7.))
                     .children((
-                        flexbox().style(style! { flex-shrink: 0; margin-top: {u(0.003)}; }).children(icon("alert", 0.03, warn.clone())),
+                        flexbox().style(style! { flex-shrink: 0; margin-top: {Size::Px(2.)}; }).children(icon("alert", 16., warn.clone())),
                         label(
                             super::super::i18n::tf("demo", "coll-delete-forever", move || {
                                 let mut args = mue_i18n::FluentArgs::new();
                                 args.set("name", name.to_string());
                                 args
                             }),
-                            0.42,
+                            14.,
                         )
                         .text_wrap(true)
                         .color(warn)
@@ -399,7 +399,7 @@ pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
     let edit_open = signal(false);
     let delete_open = signal(false);
     vec![
-        icon_button("pencil", 0.064, move || edit_open.set(true)),
+        icon_button("pencil", 36., move || edit_open.set(true)),
         edit_sheet(edit_open, delete_open, id),
         delete_sheet(delete_open, id),
     ]
@@ -411,13 +411,13 @@ pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
 pub fn arrange_toggle(on: Signal<bool>) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-        .style(style! { gap: {u(0.008)}; padding: {(u(0.018), Size::Px(0.))}; })
-        .height(u(0.05))
+        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
+        .height(Size::Px(28.))
         .background(on.map(|on| if on { ink(1.) } else { ink(0.07) }))
         .on_activate(move || on.toggle())
         .children((
-            flexbox().children(keyed(*on, |&on| icon(if on { "check" } else { "list" }, 0.022, if on { super::super::on_accent() } else { ink(0.85) }))),
-            label(d("coll-arrange"), 0.42).color(on.map(|on| if on { super::super::on_accent() } else { ink(0.85) })),
+            flexbox().children(keyed(*on, |&on| icon(if on { "check" } else { "list" }, 12., if on { super::super::on_accent() } else { ink(0.85) }))),
+            label(d("coll-arrange"), 14.).color(on.map(|on| if on { super::super::on_accent() } else { ink(0.85) })),
         ))
         .into_node()
 }
@@ -426,13 +426,13 @@ pub fn arrange_toggle(on: Signal<bool>) -> Node {
 fn row_button(name: &'static str, enabled: ReadSignal<bool>, run: impl Fn() + 'static) -> Node {
     card()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-        .width(u(0.056))
-        .height(u(0.056))
+        .width(Size::Px(32.))
+        .height(Size::Px(32.))
         .background(ink(0.07))
         .opacity(enabled.map(|on| if on { 1. } else { 0.3 }))
         .pointer_events(enabled.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
         .on_activate(run)
-        .children(icon(name, 0.024, ink(0.9)))
+        .children(icon(name, 14., ink(0.9)))
         .into_node()
 }
 
@@ -458,20 +458,20 @@ pub fn arrange_list(id: i32) -> Node {
             }
         };
         flexbox()
-            .style(style! { flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; border-radius: {u(0.012)}; })
-            .style(style! { gap: {u(0.016)}; padding: {(u(0.012), u(0.01))}; })
+            .style(style! { flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; border-radius: {Size::Px(7.)}; })
+            .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(6.))}; })
             .children((
-                digits(place.map(|k| Rc::<str>::from((k + 1).to_string())), 0.42).color(ink(0.45)).width(u(0.04)),
+                digits(place.map(|k| Rc::<str>::from((k + 1).to_string())), 14.).color(ink(0.45)).width(Size::Px(22.)),
                 flexbox()
-                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {u(0.008)}; })
-                    .width(u(0.11))
-                    .height(u(0.062))
+                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
+                    .width(Size::Px(60.))
+                    .height(Size::Px(34.))
                     .children(cover(&chart, false)),
-                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(u(0.006)).children((
-                    bold(chart.name.clone(), 0.5).style(style! { text-overflow: ellipsis; }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
-                        level_pill(&chart, 0.32, true),
-                        label(chart.charter.clone(), 0.36).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
+                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+                    bold(chart.name.clone(), 16.).style(style! { text-overflow: ellipsis; }),
+                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                        level_pill(&chart, 11., true),
+                        label(chart.charter.clone(), 12.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
                     )),
                 )),
                 row_button("arrow-up", place.map(|k| k > 0), shift(-1)),
@@ -486,6 +486,6 @@ pub fn arrange_list(id: i32) -> Node {
     .animation(PresenceAnimation::fade().slide(-12., 0.))
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
     .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.28))
-    .style(style! { flex-direction: column; width: 100%; padding: {(u(0.01), u(0.004), u(0.03), u(0.01))}; gap: {u(0.004)}; });
+    .style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(6.), Size::Px(2.), Size::Px(16.), Size::Px(6.))}; gap: {Size::Px(2.)}; });
     fade_scroll().style(style! { position: absolute; inset: 0px; }).children(rows).into_node()
 }

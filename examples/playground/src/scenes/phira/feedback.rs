@@ -9,13 +9,13 @@
 use super::data;
 use super::i18n::{self, d, t};
 use super::widgets::{caption, card, fade_scroll, icon, panel, primary, problem, segmented, steps};
-use super::{Page, bold, digits, ink, label, note, on_accent, u};
+use super::{Page, bold, digits, ink, label, note, on_accent};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
     paint::{color::Color, shader::Brush},
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp},
+    style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::rc::Rc;
 
@@ -249,10 +249,10 @@ fn now_iso() -> Rc<str> {
 fn pill(text: Prop<Rc<str>>, color: Color) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.012), Size::Px(0.))}; gap: {u(0.006)}; })
-        .height(u(0.036))
+        .style(style! { padding: {(Size::Px(7.), Size::Px(0.))}; gap: {Size::Px(3.)}; })
+        .height(Size::Px(20.))
         .background(Brush::Solid(Color { a: 0.2, ..color }))
-        .children(label(text, 0.36).color(Brush::Solid(Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. })))
+        .children(label(text, 12.).color(Brush::Solid(Color { r: color.r * 0.5 + 0.5, g: color.g * 0.5 + 0.5, b: color.b * 0.5 + 0.5, a: 1. })))
         .into_node()
 }
 
@@ -284,27 +284,27 @@ fn ticket_card(ticket: &Ticket, chosen: Signal<Option<i32>>) -> Node {
     let count = messages_count(ticket.records.len());
     let tail = computed(move |_| Rc::<str>::from(format!("{when} · {}", count.get_clone())));
     card()
-        .style(style! { position: relative; flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
-        .style(style! { gap: {u(0.01)}; padding: {(u(0.022), u(0.018))}; })
+        .style(style! { position: relative; flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(10.))}; })
         .background(on.map(|on| if on { ink(0.09) } else { ink(0.) }))
         .on_activate(move || chosen.set(Some(id)))
         .children((
             // The chosen ticket's slim bar, as the tab column marks its tab.
             flexbox()
                 .style(style! { position: absolute; left: 0px; border-radius: 999px; transition: 160ms ease-out; })
-                .style(style! { top: {u(0.03)}; bottom: {u(0.03)}; })
-                .width(u(0.006))
+                .style(style! { top: {Size::Px(16.)}; bottom: {Size::Px(16.)}; })
+                .width(Size::Px(3.))
                 .background(ink(0.9))
                 .opacity(on.map(|on| if on { 1. } else { 0. })),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
-                digits(Rc::<str>::from(format!("#{id}")), 0.42).color(ink(0.5)),
-                bold(ticket.title.clone(), 0.5).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
+                digits(Rc::<str>::from(format!("#{id}")), 14.).color(ink(0.5)),
+                bold(ticket.title.clone(), 16.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
             )),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
                 kind_badge(ticket.kind),
                 status_badge(ticket.status),
                 flexbox().style(style! { flex: 1; }),
-                label(tail, 0.36).color(ink(0.5)),
+                label(tail, 12.).color(ink(0.5)),
             )),
         ))
         .into_node()
@@ -314,10 +314,10 @@ fn ticket_card(ticket: &Ticket, chosen: Signal<Option<i32>>) -> Node {
 fn fact(name: Prop<Rc<str>>, value: Node) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
-        .style(style! { gap: {u(0.02)}; min-height: {u(0.046)}; })
+        .style(style! { gap: {Size::Px(12.)}; min-height: {Size::Px(26.)}; })
         .children((
-            label(name, 0.42).color(ink(0.55)).width(u(0.18)).style(style! { flex-shrink: 0; }),
-            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; flex-wrap: wrap; }).gap(u(0.008)).children(value),
+            label(name, 14.).color(ink(0.55)).width(Size::Px(100.)).style(style! { flex-shrink: 0; }),
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; flex-wrap: wrap; }).gap(Size::Px(4.)).children(value),
         ))
         .into_node()
 }
@@ -325,10 +325,10 @@ fn fact(name: Prop<Rc<str>>, value: Node) -> Node {
 fn file_chip(name: Rc<str>) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.014), Size::Px(0.))}; gap: {u(0.008)}; })
-        .height(u(0.044))
+        .style(style! { padding: {(Size::Px(8.), Size::Px(0.))}; gap: {Size::Px(4.)}; })
+        .height(Size::Px(24.))
         .background(ink(0.08))
-        .children((icon("paperclip", 0.022, ink(0.7)), label(name, 0.36).color(ink(0.85))))
+        .children((icon("paperclip", 12., ink(0.7)), label(name, 12.).color(ink(0.85))))
         .into_node()
 }
 
@@ -348,20 +348,20 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
     watch(*open, move |o| turn.go(if o.get() { 1. } else { 0. }, 0.24));
     panel()
         .style(style! { flex-shrink: 0; width: 100%; })
-        .style(style! { padding: {(u(0.02), u(0.014))}; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(8.))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children((
             card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; })
-                .style(style! { padding: {(Size::Px(0.), u(0.006))}; })
+                .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; })
+                .style(style! { padding: {(Size::Px(0.), Size::Px(3.))}; })
                 .on_activate(move || open.toggle())
                 .children((
                     caption(title).style(style! { flex: 1; }),
                     flexbox()
                         .transform_list(computed(move |_| Transform(vec![TransformOp::Rotate(turn.get() * std::f32::consts::PI)])))
-                        .children(icon("chevron-down", 0.024, ink(0.6))),
+                        .children(icon("chevron-down", 14., ink(0.6))),
                 )),
-            presence(open, move || flexbox().style(style! { flex-direction: column; width: 100%; padding-top: {u(0.008)}; }).children(content()))
+            presence(open, move || flexbox().style(style! { flex-direction: column; width: 100%; padding-top: {Size::Px(4.)}; }).children(content()))
                 .collapse(true)
                 .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
                 .style(style! { width: 100%; }),
@@ -372,14 +372,14 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
 /// A Markdown editor: write, or preview it as it will show.
 /// A caption over its control.
 fn group(title: Node, control: Node) -> Node {
-    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).gap(u(0.012)).children((title, control)).into_node()
+    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).gap(Size::Px(7.)).children((title, control)).into_node()
 }
 
 fn markdown_editor(text: Signal<String>, title: Option<Prop<Rc<str>>>, placeholder: Prop<Rc<str>>, rows: usize, max: usize) -> Node {
     let preview = signal(0usize);
     let editor = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
-        .style(style! { padding: {(u(0.02), u(0.016))}; gap: {u(0.006)}; })
+        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(9.))}; gap: {Size::Px(3.)}; })
         .background(ink(0.07))
         .children((
             textarea()
@@ -389,13 +389,13 @@ fn markdown_editor(text: Signal<String>, title: Option<Prop<Rc<str>>>, placehold
                 .placeholder(placeholder)
                 .variant(InputVariant::Unstyled)
                 .style(style! { width: 100%; color: {super::text_color()}; })
-                .style(style! { font-size: {super::uf(0.08 * 0.44 / 1.362)}; }),
-            label(text.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 0.32).color(ink(0.45)).style(style! { align-self: flex-end; }),
+                .style(style! { font-size: {FontSize::Px(14.)}; }),
+            label(text.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 11.).color(ink(0.45)).style(style! { align-self: flex-end; }),
         ))
         .into_node();
     let rendered = flexbox()
-        .style(style! { flex-direction: column; border-radius: {u(0.012)}; width: 100%; })
-        .style(style! { padding: {(u(0.02), u(0.018))}; })
+        .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(10.))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children(keyed(computed(move |_| (preview.get(), text.get_clone())), |(on, source)| {
             if *on == 1 { super::md::markdown(source, 0.44) } else { flexbox().into_node() }
@@ -403,14 +403,14 @@ fn markdown_editor(text: Signal<String>, title: Option<Prop<Rc<str>>>, placehold
         .into_node();
     flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(u(0.01))
+        .gap(Size::Px(6.))
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; }).children((
                 match title {
                     Some(title) => caption(title).style(style! { flex: 1; }).into_node(),
                     None => flexbox().style(style! { flex: 1; }).into_node(),
                 },
-                segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 0.36),
+                segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 12.),
             )),
             steps(preview, vec![editor, rendered]),
         ))
@@ -422,9 +422,9 @@ fn entry(model: Signal<String>, placeholder: Prop<Rc<str>>, kind: TextInputKind,
     use mue_macroquad::input::text_input::TextInputAction;
     let action = if submit.is_some() { TextInputAction::Go } else { TextInputAction::Next };
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.012)}; width: 100%; flex-shrink: 0; })
-        .style(style! { padding: {(u(0.02), Size::Px(0.))}; })
-        .height(u(0.08))
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(44.))
         .background(ink(0.07))
         .children(
             input()
@@ -439,7 +439,7 @@ fn entry(model: Signal<String>, placeholder: Prop<Rc<str>>, kind: TextInputKind,
                 })
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {super::text_color()}; })
-                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+                .style(style! { font-size: {FontSize::Px(16.)}; }),
         )
         .into_node()
 }
@@ -457,26 +457,26 @@ fn record_card(record: &Record) -> Node {
         None => d("you"),
     };
     let mut head: Vec<Node> = vec![
-        icon(if mine { "user-check" } else { "message" }, 0.026, ink(0.7)),
-        bold(who, 0.42).into_node(),
+        icon(if mine { "user-check" } else { "message" }, 14., ink(0.7)),
+        bold(who, 14.).into_node(),
     ];
     if let Some(op) = record.operation {
         head.push(
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
-                .gap(u(0.006))
-                .children((icon("refresh", 0.02, ink(0.55)), status_badge(op)))
+                .gap(Size::Px(3.))
+                .children((icon("refresh", 12., ink(0.55)), status_badge(op)))
                 .into_node(),
         );
     }
     head.push(flexbox().style(style! { flex: 1; }).into_node());
-    head.push(label(data::ago(&record.time), 0.36).color(ink(0.5)).into_node());
+    head.push(label(data::ago(&record.time), 12.).color(ink(0.5)).into_node());
     panel()
         .style(style! { flex-shrink: 0; width: 100%; })
-        .style(style! { padding: {(u(0.022), u(0.018))}; gap: {u(0.012)}; })
+        .style(style! { padding: {(Size::Px(12.), Size::Px(10.))}; gap: {Size::Px(7.)}; })
         .background(if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.16)) } else { ink(0.06) })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(u(0.01)).children(head),
+            flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(Size::Px(6.)).children(head),
             super::md::markdown(&record.text, 0.42),
         ))
         .into_node()
@@ -510,18 +510,18 @@ fn detail(id: i32) -> Node {
         note(format!("{} · {}", i18n::now("demo", "replied"), i18n::now("demo", "not-sent")));
     };
     let mut facts = vec![
-        fact(d("submitted"), label(data::day(&ticket.created), 0.42).into_node()),
-        fact(d("contact"), label(ticket.email.clone(), 0.42).style(style! { text-overflow: ellipsis; }).into_node()),
+        fact(d("submitted"), label(data::day(&ticket.created), 14.).into_node()),
+        fact(d("contact"), label(ticket.email.clone(), 14.).style(style! { text-overflow: ellipsis; }).into_node()),
     ];
     if matches!(ticket.kind, Kind::Report(_)) {
-        facts.push(fact(d("target"), label(target_text(ticket.target), 0.42).into_node()));
+        facts.push(fact(d("target"), label(target_text(ticket.target), 14.).into_node()));
     }
     if !ticket.attachments.is_empty() {
         facts.push(fact(
             d("attachments"),
             flexbox()
                 .style(style! { flex-direction: row; flex-wrap: wrap; })
-                .gap(u(0.008))
+                .gap(Size::Px(4.))
                 .children(ticket.attachments.iter().map(|name| file_chip(name.clone())).collect::<Vec<_>>())
                 .into_node(),
         ));
@@ -529,34 +529,34 @@ fn detail(id: i32) -> Node {
     let device = ticket.device.clone();
     let body = flexbox()
         .style(style! { flex-direction: column; width: 100%; })
-        .style(style! { gap: {u(0.018)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.03), Size::Px(0.))}; })
+        .style(style! { gap: {Size::Px(10.)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(16.), Size::Px(0.))}; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: flex-start; width: 100%; }).gap(u(0.014)).children((
-                digits(Rc::<str>::from(format!("#{id}")), 0.8).color(ink(0.5)),
-                bold(ticket.title.clone(), 0.8).text_wrap(true).style(style! { flex: 1; min-width: 0px; }),
+            flexbox().style(style! { flex-direction: row; align-items: flex-start; width: 100%; }).gap(Size::Px(8.)).children((
+                digits(Rc::<str>::from(format!("#{id}")), 28.).color(ink(0.5)),
+                bold(ticket.title.clone(), 28.).text_wrap(true).style(style! { flex: 1; min-width: 0px; }),
             )),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
                 kind_badge(ticket.kind),
                 flexbox().children(keyed(status, |&s| status_badge(s))),
             )),
             panel()
                 .style(style! { flex-shrink: 0; width: 100%; })
-                .style(style! { padding: {(u(0.02), u(0.014))}; })
+                .style(style! { padding: {(Size::Px(12.), Size::Px(8.))}; })
                 .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
                 .children(facts),
             disclosure(d("device-info"), device_open, move || {
                 flexbox()
                     .style(style! { flex-direction: column; width: 100%; })
-                    .children(device.iter().map(|(k, v)| fact(device_key(k), label(v.clone(), 0.42).into_node())).collect::<Vec<_>>())
+                    .children(device.iter().map(|(k, v)| fact(device_key(k), label(v.clone(), 14.).into_node())).collect::<Vec<_>>())
                     .into_node()
             }),
             transition_group(records, |r: &Record| (r.time.clone(), r.text.clone()), record_card)
                 .animation(PresenceAnimation::fade().slide(0., 12.))
-                .style(style! { flex-direction: column; width: 100%; gap: {u(0.012)}; }),
+                .style(style! { flex-direction: column; width: 100%; gap: {Size::Px(7.)}; }),
             markdown_editor(reply, None, d("reply-hint"), 3, 2000),
             flexbox()
                 .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; })
-                .children(flexbox().style(style! { flex-direction: column; }).width(u(0.3)).children(primary(d("send"), ready, computed(|_| false), send))),
+                .children(flexbox().style(style! { flex-direction: column; }).width(Size::Px(168.)).children(primary(d("send"), ready, computed(|_| false), send))),
         ))
         .into_node();
     fade_scroll().style(style! { position: absolute; inset: 0px; }).children(body).into_node()
@@ -687,13 +687,13 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
         .map(|(k, (glyph, key))| {
             let on = intent.map(move |i| i == k);
             card()
-                .style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; border-radius: {u(0.012)}; transition: 160ms ease-out; })
-                .style(style! { gap: {u(0.012)}; padding: {(u(0.02), u(0.02))}; })
+                .style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
+                .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(12.), Size::Px(12.))}; })
                 .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.06)) }))
                 .on_activate(move || intent.set(k))
                 .children((
-                    flexbox().children(keyed(on, move |&on| icon(glyph, 0.03, if on { on_accent() } else { ink(0.8) }))),
-                    label(d(key), 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.9) })).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                    flexbox().children(keyed(on, move |&on| icon(glyph, 16., if on { on_accent() } else { ink(0.8) }))),
+                    label(d(key), 14.).color(on.map(|on| if on { on_accent() } else { ink(0.9) })).style(style! { text-overflow: ellipsis; min-width: 0px; }),
                 ))
                 .into_node()
         })
@@ -705,11 +705,11 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
             let on = category.map(move |c| c == Some(k));
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
-                .style(style! { padding: {(u(0.018), Size::Px(0.))}; })
-                .height(u(0.052))
+                .style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; })
+                .height(Size::Px(30.))
                 .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                 .on_activate(move || category.set(Some(k)))
-                .children(label(d(key), 0.42).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
+                .children(label(d(key), 14.).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -718,11 +718,11 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
         let chips = chips.take().unwrap_or_default();
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
-            .gap(u(0.026))
+            .gap(Size::Px(14.))
             .children((
-                group(caption(d("report-reason")).into_node(), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(u(0.01)).children(chips).into_node()),
-                group(caption(d("target")).into_node(), flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(u(0.014)).children((
-                    segmented(TARGETS.iter().enumerate().map(|(k, key)| (d(key), k)).collect(), target_kind, 0.42),
+                group(caption(d("report-reason")).into_node(), flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(Size::Px(6.)).children(chips).into_node()),
+                group(caption(d("target")).into_node(), flexbox().style(style! { flex-direction: row; align-items: center; width: 100%; }).gap(Size::Px(8.)).children((
+                    segmented(TARGETS.iter().enumerate().map(|(k, key)| (d(key), k)).collect(), target_kind, 14.),
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).children(entry(target_id, d("target-id"), TextInputKind::Number, None)),
                 )).into_node()),
             ))
@@ -754,43 +754,43 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
         let (n, name, up) = (f.n, &f.name, f.up);
         flexbox()
             .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-            .style(style! { padding: {(u(0.014), Size::Px(0.))}; gap: {u(0.008)}; })
-            .height(u(0.048))
+            .style(style! { padding: {(Size::Px(8.), Size::Px(0.))}; gap: {Size::Px(4.)}; })
+            .height(Size::Px(26.))
             .background(ink(0.08))
             .children((
                 flexbox().children(keyed(up, |&up| {
                     if up {
-                        icon("check", 0.022, Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255)))
+                        icon("check", 12., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255)))
                     } else {
-                        spinner().size(mue_components::system::ControlSize::Sm).width(u(0.022)).height(u(0.022)).style(style! { color: {super::text_color()}; }).into_node()
+                        spinner().size(mue_components::system::ControlSize::Sm).width(Size::Px(12.)).height(Size::Px(12.)).style(style! { color: {super::text_color()}; }).into_node()
                     }
                 })),
-                label(name.clone(), 0.36).color(ink(0.85)),
+                label(name.clone(), 12.).color(ink(0.85)),
                 card()
                     .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                    .width(u(0.034))
-                    .height(u(0.034))
+                    .width(Size::Px(20.))
+                    .height(Size::Px(20.))
                     .on_activate(move || {
                         files.update(|list| *list = list.iter().filter(|f| f.n != n).cloned().collect());
                     })
-                    .children(icon("close", 0.018, ink(0.7))),
+                    .children(icon("close", 10., ink(0.7))),
             ))
             .into_node()
     })
     .animation(PresenceAnimation::fade().scale(0.9))
-    .style(style! { flex-direction: row; flex-wrap: wrap; gap: {u(0.01)}; width: 100%; });
+    .style(style! { flex-direction: row; flex-wrap: wrap; gap: {Size::Px(6.)}; width: 100%; });
     let body = flexbox()
         .style(style! { flex-direction: column; width: 100%; })
-        .style(style! { gap: {u(0.026)}; padding: {(Size::Px(0.), Size::Px(0.), u(0.03), Size::Px(0.))}; })
+        .style(style! { gap: {Size::Px(14.)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(16.), Size::Px(0.))}; })
         .children((
-            bold(d("new-ticket"), 0.8),
-            flexbox().style(style! { flex-direction: row; width: 100%; }).gap(u(0.012)).children(intents),
+            bold(d("new-ticket"), 28.),
+            flexbox().style(style! { flex-direction: row; width: 100%; }).gap(Size::Px(7.)).children(intents),
             report_part,
             group(caption(d("ticket-title")).into_node(), entry(title, d("ticket-title"), TextInputKind::Text, None)),
             markdown_editor(text, Some(d("details")), d("detail-hint"), 6, 2000),
             group(
                 caption(d("attachments")).into_node(),
-                flexbox().style(style! { flex-direction: column; width: 100%; }).gap(u(0.012)).children((
+                flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(7.)).children((
                     file_list,
                     flexbox().style(style! { flex-direction: row; }).children(super::settings::action("paperclip", d("attach"), attach)),
                 )).into_node(),
@@ -800,7 +800,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                 move || {
                     flexbox()
                         .style(style! { flex-direction: column; width: 100%; })
-                        .children(device.iter().map(|(k, v)| fact(device_key(k), label(v.clone(), 0.42).into_node())).collect::<Vec<_>>())
+                        .children(device.iter().map(|(k, v)| fact(device_key(k), label(v.clone(), 14.).into_node())).collect::<Vec<_>>())
                         .into_node()
                 }
             }),
@@ -837,13 +837,13 @@ fn swap<K: Clone + PartialEq + 'static>(key: ReadSignal<K>, build: impl Fn(&K) -
         .map(|i| {
             let motion = computed(move |_| {
                 let p = super::cubic_out(super::progress(switched.get(), 0.4));
-                if active.get() == i { (0.05 * (1. - p), p) } else if p < 1. { (-0.03 * p, 1. - p) } else { (0., 0.) }
+                if active.get() == i { (28. * (1. - p), p) } else if p < 1. { (-16. * p, 1. - p) } else { (0., 0.) }
             });
             let build = build.clone();
             flexbox()
                 .style(style! { position: absolute; inset: 0px; flex-direction: column; })
                 .opacity(motion.map(|(_, a)| a))
-                .transform_list(motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))])))
+                .transform_list(motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))])))
                 .display(motion.map(|(_, a)| if a > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None }))
                 .pointer_events(computed(move |_| if active.get() == i { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
                 .children(keyed(slots[i], move |k| match k {
@@ -862,21 +862,21 @@ pub fn view() -> Node {
     let chosen = signal(all.get_clone_untracked().first().map(|t| t.id));
     let list = transition_group(all, |t: &Ticket| t.id, move |t| ticket_card(t, chosen))
         .animation(PresenceAnimation::fade().slide(0., -12.))
-        .style(style! { flex-direction: column; width: 100%; gap: {u(0.004)}; padding-bottom: {u(0.012)}; });
+        .style(style! { flex-direction: column; width: 100%; gap: {Size::Px(2.)}; padding-bottom: {Size::Px(7.)}; });
     // The list on a panel of its own, as the ticket is: its rows are
     // quiet, the chosen one tinted and marked.
     let left = panel()
-        .style(style! { position: absolute; left: {u(0.06)}; top: {u(0.15)}; bottom: {u(0.03)}; width: {u(0.6)}; })
-        .style(style! { padding: {(u(0.012), u(0.022), Size::Px(0.), u(0.012))}; gap: {u(0.012)}; })
+        .style(style! { position: absolute; left: {Size::Px(34.)}; top: {Size::Px(84.)}; bottom: {Size::Px(16.)}; width: {Size::Px(336.)}; })
+        .style(style! { padding: {(Size::Px(7.), Size::Px(12.), Size::Px(0.), Size::Px(7.))}; gap: {Size::Px(7.)}; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(u(0.018), Size::Px(0.))}; }).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; }).children((
                 caption(d("my-tickets")).style(style! { flex: 1; }),
                 super::settings::action("plus", d("new-ticket"), move || chosen.set(None)),
             )),
             fade_scroll().style(style! { flex: 1; min-height: 0px; width: 100%; }).children(list),
         ));
     let right = panel()
-        .style(style! { position: absolute; left: {u(0.7)}; right: {u(0.06)}; top: {u(0.15)}; bottom: {u(0.03)}; padding: {(u(0.03),)}; })
+        .style(style! { position: absolute; left: {Size::Px(392.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; bottom: {Size::Px(16.)}; padding: {(Size::Px(16.),)}; })
         .children(
             flexbox()
                 .style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; overflow: hidden; })

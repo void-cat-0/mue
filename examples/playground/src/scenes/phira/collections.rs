@@ -13,7 +13,7 @@ use super::data::{self, Page as ApiPage};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, fade_scroll, icon, notice, segmented, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, tabs_view_with_header, u};
+use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -22,18 +22,18 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp},
+    style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::rc::Rc;
 
 /// Collections per page.
 const PER_PAGE: u64 = 24;
 /// The narrowest a card gets, and its width over its height.
-const CARD_W: f32 = 1.65 / 3.;
-const CARD_ASPECT: f32 = CARD_W / 0.38;
+const CARD_W: f32 = 308.;
+const CARD_ASPECT: f32 = CARD_W / 212.;
 /// What lies beside the grid: the tab column, the panel's margin, and the
 /// grid's padding, in units.
-const BESIDE: f32 = 0.3 + 0.03 + 0.02;
+const BESIDE: f32 = 196.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Order {
@@ -202,8 +202,8 @@ fn online(browse: Browse, tab: usize, owner: ReadSignal<Option<i32>>) -> (Signal
 fn pill(content: impl IntoChildren) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; pointer-events: none; })
-        .style(style! { gap: {u(0.006)}; padding: {(u(0.012), Size::Px(0.))}; })
-        .height(u(0.034))
+        .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(7.), Size::Px(0.))}; })
+        .height(Size::Px(20.))
         .background(super::dim(0.5))
         .children(content)
         .into_node()
@@ -215,7 +215,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
     let motion = computed(move |_| {
         let start = browse.shown.get()[tab] + order.min(12) as f32 * 0.04;
         let e = cubic_out(progress(start, 0.7));
-        (0.06 * (1. - e), e)
+        (34. * (1. - e), e)
     });
     let id = summary.id;
     let owner = summary.owner;
@@ -230,8 +230,8 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
         let summary = summary.clone();
         super::on_art(move || {
         card()
-            .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: {u(0.012)}; })
-            .style(style! { top: {u(STACK_PEEK)}; })
+            .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: {Size::Px(7.)}; })
+            .style(style! { top: {Size::Px(STACK_PEEK)}; })
             .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
             .on_activate(move || collection::open(id))
             .children((
@@ -250,16 +250,16 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                 // The chart count (once loaded) and the likes.
                 flexbox()
                     .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
-                    .style(style! { left: {u(0.016)}; right: {u(0.016)}; top: {u(0.016)}; })
+                    .style(style! { left: {Size::Px(9.)}; right: {Size::Px(9.)}; top: {Size::Px(9.)}; })
                     .children((
                         flexbox().opacity(count.map(|c| if c.is_some() { 1. } else { 0. })).style(style! { transition: 200ms ease-out; }).children(pill((
-                            icon("layers", 0.02, paper(0.9)),
-                            super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 0.36),
+                            icon("layers", 12., paper(0.9)),
+                            super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 12.),
                         ))),
                         if summary.public {
                             flexbox().into_node()
                         } else {
-                            flexbox().style(style! { margin-left: {u(0.008)}; }).children(pill(icon("lock", 0.02, paper(0.9)))).into_node()
+                            flexbox().style(style! { margin-left: {Size::Px(4.)}; }).children(pill(icon("lock", 12., paper(0.9)))).into_node()
                         },
                         flexbox().style(style! { flex: 1; }),
                         pill({
@@ -269,25 +269,25 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                                 keyed(on, |&on| {
                                     icon(
                                         if on { "heart" } else { "heart-line" },
-                                        0.02,
+                                        12.,
                                         if on { Brush::Solid(Color::from_rgba(0xFF, 0x6B, 0x8B, 255)) } else { paper(0.9) },
                                     )
                                 }),
-                                super::digits(computed(move |_| data::compact(collection::likes(&summary).max(0) as u64)), 0.36),
+                                super::digits(computed(move |_| data::compact(collection::likes(&summary).max(0) as u64)), 12.),
                             )
                         }),
                     )),
                 flexbox()
                     .style(style! { position: absolute; flex-direction: column; pointer-events: none; })
-                    .style(style! { left: {u(0.02)}; right: {u(0.02)}; bottom: {u(0.016)}; gap: {u(0.006)}; })
+                    .style(style! { left: {Size::Px(12.)}; right: {Size::Px(12.)}; bottom: {Size::Px(9.)}; gap: {Size::Px(3.)}; })
                     .children((
-                        bold(summary.name.as_str(), 0.6).style(style! { text-overflow: ellipsis; }),
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.008)).children((
+                        bold(summary.name.as_str(), 20.).style(style! { text-overflow: ellipsis; }),
+                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
                             collection::owner_avatar(owner, 0.014),
                             collection::owner_name(owner, 0.36).color(paper(0.75)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
                             flexbox().style(style! { flex: 1; }),
-                            icon("clock", 0.02, paper(0.5)),
-                            label(data::ago(&summary.updated), 0.36).color(paper(0.6)),
+                            icon("clock", 12., paper(0.5)),
+                            label(data::ago(&summary.updated), 12.).color(paper(0.6)),
                         )),
                     )),
             ))
@@ -297,7 +297,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
     cell(browse)
         .style(style! {
             opacity: {motion.map(|(_, alpha)| alpha)};
-            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
         })
         .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK), keyed(info, face))))
         .into_node()
@@ -306,31 +306,31 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
 /// A grid cell: a column's width, the card's shape.
 fn cell(browse: Browse) -> FlexboxBuilder {
     flexbox()
-        .style(style! { padding: {(u(0.014),)}; flex-shrink: 0; })
+        .style(style! { padding: {(Size::Px(8.),)}; flex-shrink: 0; })
         .width(browse.columns.map(|n| Size::Percent(100. / n as f32)))
         .aspect_ratio(Some(CARD_ASPECT))
 }
 
 /// How far the stack's sheets show above a card.
-const STACK_PEEK: f32 = 0.028;
+const STACK_PEEK: f32 = 16.;
 
 fn skeleton_card(browse: Browse) -> Node {
     cell(browse)
         .children(
             flexbox()
                 .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
-                .style(style! { margin-top: {u(STACK_PEEK)}; })
-                .radius(u(0.012))
+                .style(style! { margin-top: {Size::Px(STACK_PEEK)}; })
+                .radius(Size::Px(7.))
                 .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                 .children((
                     flexbox()
                         .style(style! { position: absolute; flex-direction: row; justify-content: space-between; })
-                        .style(style! { left: {u(0.016)}; right: {u(0.016)}; top: {u(0.016)}; })
-                        .children((skeleton(Some(0.06), 0.034), skeleton(Some(0.07), 0.034))),
+                        .style(style! { left: {Size::Px(9.)}; right: {Size::Px(9.)}; top: {Size::Px(9.)}; })
+                        .children((skeleton(Some(34.), 20.), skeleton(Some(40.), 20.))),
                     flexbox()
-                        .style(style! { position: absolute; flex-direction: column; gap: {u(0.008)}; })
-                        .style(style! { left: {u(0.02)}; right: {u(0.02)}; bottom: {u(0.02)}; })
-                        .children((skeleton(Some(0.26), 0.036), skeleton(Some(0.18), 0.022))),
+                        .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(4.)}; })
+                        .style(style! { left: {Size::Px(12.)}; right: {Size::Px(12.)}; bottom: {Size::Px(12.)}; })
+                        .children((skeleton(Some(144.), 20.), skeleton(Some(100.), 12.))),
                 )),
         )
         .into_node()
@@ -346,12 +346,12 @@ fn cards(browse: Browse, tab: usize, list: ReadSignal<Rc<[Rc<Summary>]>>, skip: 
 }
 
 fn wrap() -> FlexboxBuilder {
-    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(u(0.01), u(0.01), u(0.04), u(0.01))}; })
+    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(Size::Px(6.), Size::Px(6.), Size::Px(22.), Size::Px(6.))}; })
 }
 
 fn centered(content: impl IntoChildren) -> Node {
     flexbox()
-        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: {u(0.02)}; })
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: {Size::Px(12.)}; })
         .children(content)
         .into_node()
 }
@@ -424,7 +424,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
                     wrap().children((first, cards(browse, tab, list, if tab == 2 { 1 } else { 0 }))),
                     when(more, || {
                         flexbox()
-                            .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(u(0.03),)}; })
+                            .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(Size::Px(16.),)}; })
                             .children(spinner().size(mue_components::system::ControlSize::Sm))
                     }),
                 ))),
@@ -432,7 +432,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
                 flexbox()
                     .style(style! {
                         position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
-                        padding: {(u(0.01),)};
+                        padding: {(Size::Px(6.),)};
                     })
                     .children((0..6).map(|_| skeleton_card(browse)).collect::<Vec<_>>())
             })
@@ -445,8 +445,8 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
             keyed(failed, move |failed| match failed {
                 Some(error) => centered((
                     notice("refresh", error.clone()),
-                    super::text_button(d("try-again"), 0.5, true)
-                        .style(style! { padding: {(u(0.03), u(0.012))}; })
+                    super::text_button(d("try-again"), 16., true)
+                        .style(style! { padding: {(Size::Px(16.), Size::Px(7.))}; })
                         .on_activate(move || browse.retry.update(|r| *r += 1)),
                 )),
                 None => flexbox().into_node(),
@@ -460,27 +460,27 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
 fn create_card(browse: Browse, open: Signal<bool>) -> Node {
     let motion = computed(move |_| {
         let e = cubic_out(progress(browse.shown.get()[2], 0.7));
-        (0.06 * (1. - e), e)
+        (34. * (1. - e), e)
     });
     cell(browse)
         .style(style! {
             opacity: {motion.map(|(_, alpha)| alpha)};
-            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), u(dy))]))};
+            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
         })
         .children(
             card()
-                .style(style! { width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; border-radius: {u(0.012)}; })
-                .style(style! { margin-top: {u(STACK_PEEK)}; gap: {u(0.016)}; })
+                .style(style! { width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; border-radius: {Size::Px(7.)}; })
+                .style(style! { margin-top: {Size::Px(STACK_PEEK)}; gap: {Size::Px(9.)}; })
                 .background(ink(0.06))
                 .on_activate(move || open.set(true))
                 .children((
                     flexbox()
                         .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                        .width(u(0.08))
-                        .height(u(0.08))
+                        .width(Size::Px(44.))
+                        .height(Size::Px(44.))
                         .background(ink(0.08))
-                        .children(icon("plus", 0.036, ink(0.9))),
-                    label(d("coll-new"), 0.5).color(ink(0.85)),
+                        .children(icon("plus", 20., ink(0.9))),
+                    label(d("coll-new"), 16.).color(ink(0.85)),
                 )),
         )
         .into_node()
@@ -513,12 +513,12 @@ fn header(browse: Browse) -> Node {
         2 => Some(browse.totals[2].get().unwrap_or(0) + browse.mine_extra.get()),
         tab => browse.totals[tab].get(),
     });
-    let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 0.42));
+    let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 14.));
     // The liked tab keeps its own order.
     let online = browse.tab.map(|tab| tab != 1);
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {u(0.008)}; padding: {(u(0.024), u(0.018), u(0.004), u(0.024))}; height: {u(0.1)}; })
+        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(14.), Size::Px(10.), Size::Px(2.), Size::Px(14.))}; height: {Size::Px(56.)}; })
         .children((
             flexbox()
                 .style(style! { flex-direction: row; transition: 200ms ease-out; })
@@ -532,7 +532,7 @@ fn header(browse: Browse) -> Node {
                     args.set("count", count.get().unwrap_or(0) as i64);
                     args
                 }),
-                0.36,
+                12.,
             )
             .color(ink(0.55))
             .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
@@ -542,27 +542,27 @@ fn header(browse: Browse) -> Node {
 
 fn toolbar(browse: Browse) -> Node {
     let search = flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {u(0.008)}; background: {shade(0.4)}; })
-        .style(style! { gap: {u(0.012)}; padding: {(u(0.016), Size::Px(0.))}; })
-        .width(u(0.6))
-        .height(u(0.09))
+        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; background: {shade(0.4)}; })
+        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
+        .width(Size::Px(336.))
+        .height(Size::Px(52.))
         .children((
-            glyph(&icons().search, 0.055, ink(0.8)),
+            glyph(&icons().search, 30., ink(0.8)),
             input()
                 .model(browse.query)
                 .placeholder(d("search"))
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
-                .style(style! { font-size: {super::uf(0.08 * 0.5 / 1.362)}; }),
+                .style(style! { font-size: {FontSize::Px(16.)}; }),
             when(browse.query.map(|q| !q.is_empty()), move || {
-                card().on_activate(move || browse.query.set(String::new())).children(glyph(&icons().close, 0.05, ink(0.8)))
+                card().on_activate(move || browse.query.set(String::new())).children(glyph(&icons().close, 28., ink(0.8)))
             }),
         ));
     // Searches once typing pauses for half a second.
     watch(*browse.query, move |_| browse.typed_at.set(now()));
     flexbox()
         .style(style! { position: absolute; flex-direction: row; })
-        .style(style! { right: {u(0.03)}; top: {u(0.035)}; gap: {u(0.02)}; })
+        .style(style! { right: {Size::Px(16.)}; top: {Size::Px(20.)}; gap: {Size::Px(12.)}; })
         .on_update(move |_: &f32| {
             let typed = browse.query.get_clone_untracked();
             if typed != browse.searched.get_clone_untracked() && now() - browse.typed_at.get_untracked() > 0.5 {
@@ -590,7 +590,7 @@ pub fn view() -> Node {
             let viewport = mue_macroquad::app::viewport::use_viewport();
             computed(move |_| {
                 let v = viewport.get();
-                ((v.width / super::unit_px(v) - BESIDE) / CARD_W).floor().max(1.) as usize
+                ((v.width - BESIDE) / CARD_W).floor().max(1.) as usize
             })
         },
     };

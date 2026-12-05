@@ -6,14 +6,14 @@
 use super::super::data::{Chart, Cover, State, noise, today};
 use super::super::i18n::{d, now, t};
 use super::super::widgets::{caption, field, icon, modal, primary};
-use super::super::{Anim, animate_for, bold, cubic_out, ink, label, progress, u};
+use super::super::{Anim, animate_for, bold, cubic_out, ink, label, progress};
 use super::{Entry, Seed, VersionRow, amber, icon_line, solid, tf1};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::text_input::TextInputKind,
     overlay::layer::{Layer, teleport},
-    style::{Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -103,7 +103,7 @@ pub fn dialog(target: Signal<Option<Target>>, slots: ReadSignal<(usize, usize)>,
     let title = super::pick(vec![d("upload-chart"), d("upload-version")], move || usize::from(matches!(shown.get_clone(), Some((Target::Version(_), _)))));
     let done = Rc::new(done);
     teleport(Layer::Modal, move || {
-        modal(open, 1.0, "upload", title, move || target.set(None), move || {
+        modal(open, 560., "upload", title, move || target.set(None), move || {
             let done = done.clone();
             flexbox()
                 .style(style! { flex-direction: column; })
@@ -170,8 +170,8 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     // The file: a sample one, picked by a tap.
     let pick_name = base_name.clone();
     let file_card = super::super::widgets::card()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {u(0.012)}; transition: 160ms ease-out; })
-        .style(style! { gap: {u(0.016)}; padding: {(u(0.018), u(0.02))}; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
+        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(10.), Size::Px(12.))}; })
         .background(file.map(|f| if f.is_some() { ink(0.12) } else { ink(0.06) }))
         .on_activate(move || {
             // A new chart's info comes from its file, as in the client.
@@ -190,17 +190,17 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             file.set(Some(file_name(&n)));
         })
         .children((
-            icon("studio-file", 0.04, ink(0.8)),
-            flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(u(0.004)).children((
+            icon("studio-file", 22., ink(0.8)),
+            flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(2.)).children((
                 keyed(file, |f| match f {
-                    Some(f) => bold(f.clone(), 0.42).style(style! { text-overflow: ellipsis; }).into_node(),
-                    None => bold(d("file-choose"), 0.42).into_node(),
+                    Some(f) => bold(f.clone(), 14.).style(style! { text-overflow: ellipsis; }).into_node(),
+                    None => bold(d("file-choose"), 14.).into_node(),
                 }),
-                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 0.36).color(ink(0.5)))
+                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 12.).color(ink(0.5)))
                     .collapse(true)
                     .animation(PresenceAnimation::fade()),
             )),
-            keyed(file, |f| icon(if f.is_some() { "refresh" } else { "plus" }, 0.026, ink(0.6))),
+            keyed(file, |f| icon(if f.is_some() { "refresh" } else { "plus" }, 14., ink(0.6))),
         ))
         .into_node();
     let mut parts: Vec<Node> = Vec::new();
@@ -217,15 +217,15 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         parts.push(
             flexbox()
                 .style(style! { flex-direction: column; flex-shrink: 0; })
-                .gap(u(0.01))
+                .gap(Size::Px(6.))
                 .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(u(0.012)).children((
+                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
                         caption(d("studio-slots")).style(style! { flex: 1; }),
-                        keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 0.42).into_node()),
+                        keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 14.).into_node()),
                     )),
                     flexbox()
                         .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })
-                        .height(u(0.01))
+                        .height(Size::Px(6.))
                         .background(ink(0.12))
                         .children(
                             flexbox()
@@ -245,7 +245,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         parts.push(
             flexbox()
                 .style(style! { flex-direction: row; flex-shrink: 0; })
-                .gap(u(0.012))
+                .gap(Size::Px(7.))
                 .children((
                     flexbox()
                         .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
@@ -259,8 +259,8 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     } else {
         parts.push(
             flexbox()
-                .style(style! { flex-direction: column; border-radius: {u(0.012)}; flex-shrink: 0; })
-                .style(style! { padding: {(u(0.018), u(0.014))}; })
+                .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; })
+                .style(style! { padding: {(Size::Px(10.), Size::Px(8.))}; })
                 .background(super::super::shade(0.35))
                 .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
                 .children(
@@ -271,7 +271,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                         .placeholder(d("upload-changes"))
                         .variant(InputVariant::Unstyled)
                         .style(style! { width: 100%; color: {super::super::text_color()}; })
-                        .style(style! { font-size: {super::super::uf(0.08 * 0.46 / 1.362)}; }),
+                        .style(style! { font-size: {FontSize::Px(15.)}; }),
                 )
                 .into_node(),
         );
@@ -281,7 +281,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     parts.push(
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; })
-            .gap(u(0.01))
+            .gap(Size::Px(6.))
             .children((
                 caption(t("song", "upload-rules")),
                 icon_line("user-check", d("rule-own"), ink(0.75)),
@@ -297,7 +297,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         presence(busy, move || {
             flexbox()
                 .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })
-                .height(u(0.008))
+                .height(Size::Px(4.))
                 .background(ink(0.12))
                 .children(
                     flexbox()
@@ -315,5 +315,5 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         busy.set(true);
         animate_for(1.3);
     }));
-    flexbox().style(style! { flex-direction: column; }).gap(u(0.022)).children(parts).into_node()
+    flexbox().style(style! { flex-direction: column; }).gap(Size::Px(12.)).children(parts).into_node()
 }
