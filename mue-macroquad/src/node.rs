@@ -100,6 +100,8 @@ pub(crate) struct NodeInner {
     transform_origin: Prop<TransformOrigin>,
     pub(crate) font_size: Option<Prop<FontSize>>,
     pub(crate) computed_font_size: Signal<f32>,
+    /// Whether `computed_font_size` was resolved since the node was built.
+    pub(crate) font_resolved: bool,
     /// Bounds of this node's subtree after its own and its descendants'
     /// transforms, in its parent's drawing space, as of the last published
     /// geometry. `None` when unknown (3D transforms, nodes without layout):
@@ -204,6 +206,7 @@ impl NodeInner {
             transform_origin: Prop::default(),
             font_size: None,
             computed_font_size: Signal::null(),
+            font_resolved: false,
             ink_bounds: None,
             opacity: Prop::Static(1.),
             geometry: frame::NodeGeometry::default(),
@@ -584,8 +587,9 @@ impl NodeRef {
     pub(crate) fn resolve_font_subtree(node: NodeRef, parent: f32, root: Option<f32>) -> bool {
         fn visit(node: NodeRef, parent: f32, root: Option<f32>) -> bool {
             let state = Runtime::with(|rt| {
-                let nodes = rt.nodes.borrow();
-                let node = nodes.get(node.id)?;
+                let mut nodes = rt.nodes.borrow_mut();
+                let node = nodes.get_mut(node.id)?;
+                node.font_resolved = true;
                 Some((
                     node.font_size,
                     node.computed_font_size,

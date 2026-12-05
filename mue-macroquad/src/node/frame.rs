@@ -527,6 +527,7 @@ impl NodeRef {
             child_offset: Option<mue_core::signal::ReadSignal<Vector>>,
             published_children: Rc<[NodeRef]>,
             children: Children,
+            font_resolved: bool,
         }
         let state = Runtime::with(|rt| {
             let nodes = rt.nodes.borrow();
@@ -567,9 +568,19 @@ impl NodeRef {
                 child_offset: node.child_offset,
                 published_children: geometry.children.clone(),
                 children: *node.children,
+                font_resolved: node.font_resolved,
             })
         });
         let Some(state) = state else { return };
+        if !state.font_resolved {
+            // Built after this pass resolved fonts: a lazy children list that
+            // the walk above just read (a `keyed` view that follows a rect,
+            // say). Resolve it now; its new size leaves layout dirty, so the
+            // next pass measures it again.
+            let inherited = parent.and_then(|parent| parent.font_size()).unwrap_or(FontSize::DEFAULT_PX);
+            let root = crate::style::units::root_font_size().get_untracked();
+            NodeRef::resolve_font_subtree(*self, inherited, parent.map(|_| root));
+        }
         let same = |signal: mue_core::signal::Signal<Edges>, value: Edges| {
             signal.is_null() || signal.get_untracked() == value
         };
