@@ -607,15 +607,10 @@ pub fn fade_scroll() -> ScrollAreaBuilder {
 
 /// A round Back to Top button for the scroll area `handle` drives, at the
 /// bottom right of its parent (put it beside the area, over it). It shows
-/// only when it would help: well down the list (past a screen) and
-/// scrolling back up; scrolling down or nearing the top puts it away.
+/// once the list is a screen down, and goes near the top or while its own
+/// scroll to the top runs.
 pub fn back_to_top(handle: ScrollAreaHandle) -> Node {
     let shown = signal(false);
-    // Which way it scrolls, where it turned that way, and the offset last
-    // frame.
-    let rising = std::cell::Cell::new(false);
-    let turn = std::cell::Cell::new(0_f32);
-    let last = std::cell::Cell::new(0_f32);
     // Set while its own scroll to the top runs.
     let returning = Rc::new(std::cell::Cell::new(false));
     let back = returning.clone();
@@ -627,23 +622,13 @@ pub fn back_to_top(handle: ScrollAreaHandle) -> Node {
             let handle = handle.clone();
             move |_: &f32| {
                 let y = handle.offset().y;
-                if y == last.get() {
-                    return;
-                }
                 let screen = area.rect().map_or(0., |r| r.h);
-                let up = y < last.get();
-                if up != rising.get() {
-                    rising.set(up);
-                    turn.set(last.get());
-                }
-                last.set(y);
                 if y < screen {
                     returning.set(false);
                 }
-                if returning.get() || y < screen || (!up && y - turn.get() > 24.) {
-                    shown.set(false);
-                } else if up && turn.get() - y > 48. {
-                    shown.set(true);
+                let show = !returning.get() && screen > 0. && y >= screen;
+                if show != shown.get_untracked() {
+                    shown.set(show);
                 }
             }
         })
