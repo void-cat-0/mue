@@ -820,8 +820,9 @@ fn pill_button(name: &'static str, text: Prop<Rc<str>>, action: impl Fn() + 'sta
         .into_node()
 }
 
-/// Level, state, and rating; the title; the credits on one line; the
-/// uploader and the practice and offset buttons.
+/// Level, state, and rating; the title; the credits (composer, charter,
+/// illustrator) on one line; the uploader and the practice and offset
+/// buttons.
 fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let (alpha, lift) = rise(start, 0.08);
     let credit = |name: &'static str, value: Rc<str>| {
@@ -859,7 +860,7 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; max-width: 100%; })
                 .style(style! { gap: 17px; })
-                .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()))),
+                .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()), credit("brush", chart.illustrator.clone()))),
             flexbox()
                 .node_handle(super::tour::spot("song.tools"))
                 .style(style! { flex-direction: row; align-items: center; })
