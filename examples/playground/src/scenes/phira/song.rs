@@ -75,6 +75,8 @@ impl PartialEq for Playlist {
 const SWIPE: f32 = 110.;
 /// How long the next chart takes to slide in.
 const SWAP_TIME: f32 = 0.34;
+/// How long its art takes to squeeze in over the one before.
+const ART_SWAP_TIME: f32 = 0.6;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
@@ -325,7 +327,7 @@ fn change_to(chart: Rc<Chart>, from_side: f32) {
     pull().set((0., -10.));
     state().set(Some(Open { chart: chart.clone(), entered: now(), from_side, ..open }));
     load_chart(&chart);
-    animate_for(SWAP_TIME + 0.45);
+    animate_for(ART_SWAP_TIME + 0.2);
 }
 
 fn load_board(chart: &Chart, purity: bool) {
@@ -518,6 +520,32 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
+    // After a swipe the art changes as the home Play card's does: the new
+    // chart's art squeezes in from the side it came from while the one
+    // before squeezes out the other way.
+    let share = computed(move |_| match open.get_clone() {
+        Some(open) if previous().get_clone().is_some() => cubic_out(progress(open.entered, ART_SWAP_TIME)),
+        _ => 1.,
+    });
+    let from_below = open.map(|o| o.is_none_or(|o| o.from_side >= 0.));
+    let strip = move |new: bool| {
+        let shown: ReadSignal<Option<Rc<Chart>>> = if new { chart } else { *previous() };
+        let height = share.map(move |p| percent(100. * if new { p } else { 1. - p }));
+        // The new art grows from the bottom when it came from below.
+        let at_top = from_below.map(move |below| below != new);
+        flexbox()
+            .style(style! {
+                position: absolute; left: 0px; width: 100%; overflow: hidden;
+                top: {at_top.map(|top| if top { px(0.) } else { mue_macroquad::style::Size::Auto })};
+                bottom: {at_top.map(|top| if top { mue_macroquad::style::Size::Auto } else { px(0.) })};
+                display: {share.map(move |p| if (if new { p } else { 1. - p }) <= 0. { Display::None } else { Display::Flex })};
+            })
+            .height(height)
+            .children(keyed(shown, |chart| match chart {
+                Some(chart) => cover(chart, true),
+                None => flexbox().into_node(),
+            }))
+    };
     // A slow drift and pan of the art (a 30 s loop), as on a cover.
     // Only while the screen shows: a transform changing under a hidden
     // screen would still have the whole window laid out every frame.
@@ -559,23 +587,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                 .children(flexbox()
                 .style(style! { position: absolute; inset: 0px; })
                 .transform_list(drift)
-                .children((
-                    // After a swipe, the chart before fades out under the new one.
-                    keyed(previous(), |chart| match chart {
-                        Some(chart) => cover(chart, true),
-                        None => flexbox().into_node(),
-                    }),
-                    flexbox()
-                        .style(style! { position: absolute; inset: 0px; })
-                        .opacity(computed(move |_| match open.get_clone() {
-                            Some(open) if previous().get_clone().is_some() => cubic_out(progress(open.entered, SWAP_TIME)),
-                            _ => 1.,
-                        }))
-                        .children(keyed(chart, |chart| match chart {
-                            Some(chart) => cover(chart, true),
-                            None => flexbox().into_node(),
-                        })),
-                )),
+                .children((strip(false), strip(true))),
             ),
             // The light sweeping across and the darkening at the bottom and
             // left, where the text sits, in one pass over the art. Outside
