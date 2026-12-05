@@ -338,16 +338,28 @@ const RECENT_W: f32 = 414.;
 const RECENT_MARGIN: f32 = 34.;
 /// The card's height: its cover and padding.
 const RECENT_H: f32 = 85.;
+/// The room Exit takes from the right edge, which the card stays clear of.
+const EXIT_ROOM: f32 = 140.;
+
+/// How much the Continue card is scaled beside cards scaled by `cards`:
+/// with them, within limits, so it neither crowds a small window's menu
+/// nor turns too small to read.
+fn recent_scale(cards: f32) -> f32 {
+    cards.clamp(0.7, 1.25)
+}
 
 /// The last play, bottom left: its cover, name, level, grade, score, and
 /// accuracy. Tapping it opens the chart's song screen.
 ///
-/// `width` is the room it has beside the cards; on a small window it
-/// narrows, leaving out the cover and then the accuracy.
-fn recent(width: ReadSignal<f32>) -> Node {
+/// `width` is the room it has beside the cards (before it is scaled by
+/// `scale`, from its bottom left); on a small window it narrows, leaving
+/// out the cover and then the accuracy.
+fn recent(width: ReadSignal<f32>, scale: ReadSignal<f32>) -> Node {
     let latest = data::store().latest;
     flexbox()
         .style(style! { position: absolute; left: {RECENT_MARGIN}; bottom: {RECENT_MARGIN}; pointer-events: box-none; })
+        .transform_list(scale.map(|k| Transform(vec![TransformOp::Scale(k, k)])))
+        .transform_origin(TransformOrigin(percent(0.), percent(100.)))
         .children(keyed(latest, move |latest| {
             let Some((chart, record)) = latest.clone() else { return flexbox().into_node() };
             // The cover grows into the song screen and gives way to it.
@@ -409,15 +421,19 @@ pub fn view() -> Node {
     // Home cards are placed from the window's vertical center.
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let fit = viewport.map(|v| scale(v.width, v.height));
-    // The Continue card stops short of the cards when it would reach
-    // under the tiles.
+    let recent_k = fit.map(recent_scale);
+    // The Continue card stays clear of Exit, and stops short of the cards
+    // when it would reach under the tiles.
     let recent_w = computed(move |_| {
-        let (v, f) = (viewport.get(), fit.get());
+        let (v, f, k) = (viewport.get(), fit.get(), recent_k.get());
+        let room = (v.width - RECENT_MARGIN - EXIT_ROOM) / k;
         let tiles_bottom = v.height / 2. + REACH * f;
-        if tiles_bottom + 8. < v.height - RECENT_MARGIN - RECENT_H {
-            return RECENT_W;
-        }
-        (v.width - CENTER * f - RECENT_MARGIN - 17.).clamp(240., RECENT_W)
+        let beside = if tiles_bottom + 8. < v.height - RECENT_MARGIN - RECENT_H * k {
+            room
+        } else {
+            (v.width - CENTER * f - RECENT_MARGIN - 17.) / k
+        };
+        beside.min(room).clamp(240., RECENT_W)
     });
     let centered = move |content: Node| {
         flexbox()
@@ -433,7 +449,7 @@ pub fn view() -> Node {
             block(Page::Home, 1, centered(super::on_art(play_card))),
             block(Page::Home, 2, centered(super::on_art(tiles))),
             block(Page::Home, 4, user()),
-            block(Page::Home, 0, super::on_art(move || recent(recent_w))),
+            block(Page::Home, 0, super::on_art(move || recent(recent_w, recent_k))),
             block(Page::Home, 5, exit()),
         ))
         .into_node()
