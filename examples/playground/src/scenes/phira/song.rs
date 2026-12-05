@@ -654,6 +654,15 @@ fn panel_tabs() -> Node {
     flexbox()
         .node_handle(row)
         .style(style! { position: relative; flex-direction: row; align-items: center; border-radius: 999px; background: {dim(0.45)}; })
+        // A button that changes width (the mod count growing into Mods)
+        // takes the highlight with it once the highlight has settled.
+        .on_update(move |_: &f32| {
+            let Some((px, pw)) = open_tab.get_untracked().and_then(place) else { return };
+            if x.settled() && w.settled() && ((x.target() - px).abs() > 0.5 || (w.target() - pw).abs() > 0.5) {
+                x.go(px, 0.);
+                w.go(pw, 0.);
+            }
+        })
         .children((
             flexbox()
                 .style(style! { position: absolute; top: 0px; bottom: 0px; border-radius: 999px; background: {paper(1.)}; pointer-events: none; })

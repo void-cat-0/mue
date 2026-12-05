@@ -375,6 +375,16 @@ impl Anim {
         });
         animate_for(duration);
     }
+
+    /// The value it eases to. Untracked.
+    pub fn target(self) -> f32 {
+        self.to.get_untracked()
+    }
+
+    /// Whether it has reached its target. Untracked.
+    pub fn settled(self) -> bool {
+        now() - self.start.get_untracked() >= self.duration.get_untracked()
+    }
 }
 
 // Pages.
