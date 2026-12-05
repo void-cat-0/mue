@@ -553,6 +553,22 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         let r = Rect::new(lerp(open.from.x, to.x), lerp(open.from.y, to.y), lerp(open.from.w, to.w), lerp(open.from.h, to.h));
         Some((r, p, art_share(&open)))
     });
+    // From a list's row, far wider than any cover, the art would show as a
+    // thin crop of itself: there the row's place turns into the art's
+    // black acrylic first, and the art itself fades in over it as the
+    // screen opens (and out of it first as it closes into the row).
+    let sharp = computed(move |_| {
+        let Some(open) = open.get_clone() else { return 1. };
+        if open.from.w < open.from.h * 3. {
+            return 1.;
+        }
+        let smooth = |x: f32| {
+            let x = x.clamp(0., 1.);
+            x * x * (3. - 2. * x)
+        };
+        let x = progress(open.start, TRANSIT);
+        if open.closing { 1. - smooth(x / 0.5) } else { smooth((x - 0.25) / 0.55) }
+    });
     // Clear the state once the shrink has finished.
     watch(geometry, move |geometry| {
         if geometry.get().is_none() && open.get_clone_untracked().is_some_and(|o| o.closing) {
@@ -627,11 +643,21 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
             flexbox()
                 .style(style! { position: absolute; inset: 0px; overflow: hidden; })
                 .style(style! { border-radius: {geometry.map(|g| px(4. * (1. - g.map_or(1., |(_, p, _)| p))))}; })
-                .children(flexbox()
-                .style(style! { position: absolute; inset: 0px; })
-                .transform_list(drift)
-                .children((strip(false), strip(true))),
-            ),
+                .children((
+                    // The acrylic, only while the art is not whole.
+                    flexbox()
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                        .opacity(sharp.map(|s| if s < 1. { 1. } else { 0. }))
+                        .children(keyed(chart, |chart| match chart {
+                            Some(chart) => super::widgets::blurred_cover(chart, 0.7),
+                            None => flexbox().into_node(),
+                        })),
+                    flexbox()
+                        .style(style! { position: absolute; inset: 0px; })
+                        .opacity(sharp)
+                        .transform_list(drift)
+                        .children((strip(false), strip(true))),
+                )),
             // The light sweeping across and the darkening at the bottom and
             // left, where the text sits, in one pass over the art. Outside
             // the rounded clip, which a custom material is not drawn under.
