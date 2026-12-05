@@ -82,6 +82,17 @@ fn theme_choice() -> Node {
     segmented(vec![(d("theme-dark"), Mode::Dark), (d("theme-light"), Mode::Light)], mode, 19.)
 }
 
+/// Low quality, once the knob has slid over (the page is built again).
+fn low_quality() -> Node {
+    use super::theme;
+    let on = signal(theme::low_quality());
+    watch(*on, |on| {
+        let on = on.get();
+        mue_macroquad::app::runtime::set_timeout(0.2, move || theme::set_low_quality(on));
+    });
+    switch(on)
+}
+
 /// Your account: name and email with a way into the account page, or a
 /// way to sign in.
 fn account_row() -> Node {
@@ -114,7 +125,7 @@ fn general() -> Node {
         row(s("item-lang"), None, language()),
         row(d("theme"), None, theme_choice()),
         row(s("item-prefer-reduced-motion"), Some(s("item-prefer-reduced-motion-sub")), toggle(false)),
-        row(s("item-lowq"), Some(s("item-lowq-sub")), toggle(false)),
+        row(s("item-lowq"), Some(s("item-lowq-sub")), low_quality()),
         heading(d("network")),
         row(s("item-offline"), Some(s("item-offline-sub")), toggle(false)),
         row(s("item-mp"), Some(s("item-mp-sub")), toggle(true)),

@@ -77,14 +77,41 @@ fn tokens(mode: Mode) -> TokenSet<Color> {
 struct Store {
     theme: Rc<Theme>,
     mode: Signal<Mode>,
+    low_quality: Signal<bool>,
 }
 
 mue::core::local! {
     static STORE: Store = Scope::null().run(|| {
         let theme = Theme::new();
         theme.register(&tokens(Mode::Dark));
-        Store { theme: Rc::new(theme), mode: signal(Mode::Dark) }
+        Store { theme: Rc::new(theme), mode: signal(Mode::Dark), low_quality: signal(false) }
     });
+}
+
+/// What the screens are built for: the theme, and whether in low quality.
+pub type Look = (Mode, bool);
+
+/// The look in use. Tracked: the screens are built again when it changes.
+pub fn look() -> Look {
+    STORE.with(|store| (store.mode.get(), store.low_quality.get()))
+}
+
+/// Low quality: glass is a solid panel with no blur, nothing casts a
+/// shadow, art holds still (no drifting blinds, no turning cards, no
+/// rotating Play art), and pages fade without sliding. Read once at build
+/// time, as the colors are; switching it builds the screens again.
+pub fn low_quality() -> bool {
+    STORE.with(|store| store.low_quality.get_untracked())
+}
+
+/// Turn low quality on or off.
+pub fn set_low_quality(on: bool) {
+    STORE.with(|store| store.low_quality.set(on));
+}
+
+/// `shadows`, or none in low quality.
+pub fn shadow(shadows: mue_macroquad::BoxShadows) -> mue_macroquad::BoxShadows {
+    if low_quality() { mue_macroquad::BoxShadows::none() } else { shadows }
 }
 
 /// A token as a live property.

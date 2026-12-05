@@ -785,8 +785,12 @@ pub fn range_slider(value: Signal<f32>, min: impl Into<Prop<f32>>, max: impl Int
 /// Acrylic: the glass every layer above the page shares (dropdowns,
 /// dialogs, toasts, the song screen's panel). What lies below shows
 /// through blurred under a dark tint, with a hairline edge and a soft
-/// shadow, so every raised layer reads as one material.
+/// shadow, so every raised layer reads as one material. In low quality
+/// it is a solid panel: no blur, no shadow.
 pub fn acrylic() -> FlexboxBuilder {
+    if super::theme::low_quality() {
+        return flexbox().background(super::surface(1.)).outline(px(1.), super::line(), px(-1.));
+    }
     flexbox()
         .style(style! { backdrop-filter: blur(26px); })
         .background(super::acrylic_tint(1.))
@@ -985,15 +989,12 @@ pub fn modal(
                 .style(style! { position: absolute; inset: 0px; })
                 .background(scrim.map(super::scrim))
                 .on_activate(move || dismiss()),
-            flexbox()
+            // Neutral frosted glass: the page shows through, blurred.
+            acrylic()
                 .style(style! { flex-direction: column; border-radius: 11px; max-height: 94%; overflow: hidden; })
                 .style(style! { padding: 19px 20px; })
                 .width(width)
-                // Neutral frosted glass: the page shows through, blurred.
-                .style(style! { backdrop-filter: blur(26px); })
-                .background(super::acrylic_tint(1.))
-                .outline(px(1.), super::line(), px(-1.))
-                .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
+                .box_shadow(super::theme::shadow(mue_macroquad::BoxShadows::elevation(18.)))
                 .opacity(panel.map(|(alpha, _, _)| alpha))
                 .transform_list(panel.map(|(_, s, dy)| {
                     mue_macroquad::style::Transform(vec![

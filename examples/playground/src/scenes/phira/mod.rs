@@ -539,27 +539,41 @@ fn page_motion(page: Page, index: usize) -> (f32, f32) {
 /// One block of a page that enters and leaves with the page, `index`
 /// blocks (40 ms each) after its first.
 pub fn block(page: Page, index: usize, child: impl IntoNode + 'static) -> Node {
-    let motion = computed(move |_| page_motion(page, index));
+    let motion = block_motion(page, index);
     flexbox()
         .style(style! {
             position: absolute; inset: 0px;
             pointer-events: box-none;
             opacity: {motion.map(|(_, alpha)| alpha)};
-            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
+            transform: {motion.map(|(dy, _)| block_shift(dy))};
         })
         .children(child.into_node())
         .into_node()
 }
 
+/// [`page_motion`] as a block shows it: in low quality it only fades.
+fn block_motion(page: Page, index: usize) -> ReadSignal<(f32, f32)> {
+    let still = theme::low_quality();
+    computed(move |_| {
+        let (dy, alpha) = page_motion(page, index);
+        (if still { 0. } else { dy }, alpha)
+    })
+}
+
+/// A block's offset; none at rest.
+fn block_shift(dy: f32) -> Transform {
+    if dy == 0. { Transform(vec![]) } else { Transform(vec![TransformOp::Translate(px(0.), px(dy))]) }
+}
+
 /// [`block`] in its parent's flow, for a page whose blocks scroll
 /// together; style it as a flex item of that parent.
 pub fn flow(page: Page, index: usize, child: impl IntoNode + 'static) -> FlexboxBuilder {
-    let motion = computed(move |_| page_motion(page, index));
+    let motion = block_motion(page, index);
     flexbox()
         .style(style! {
             flex-direction: column; flex-shrink: 0;
             opacity: {motion.map(|(_, alpha)| alpha)};
-            transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
+            transform: {motion.map(|(dy, _)| block_shift(dy))};
         })
         .children(child.into_node())
 }
@@ -655,12 +669,9 @@ fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
                 (x * k, y * k)
             });
             let fade = dragged.map(|(x, y)| (1. - (x.abs() / 160.).max(y / 90.)).clamp(0., 1.));
-            flexbox()
-                .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; backdrop-filter: blur(26px); })
+            widgets::acrylic()
+                .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; })
                 .style(style! { gap: 7px; padding-left: 9px; padding-right: 17px; max-width: 672px; height: 42px; })
-                .background(acrylic_tint(1.))
-                .outline(px(1.), line(), px(-1.))
-                .box_shadow(mue_macroquad::BoxShadows::elevation(16.))
                 .opacity(fade)
                 .transform(dragged.map(|(x, y)| Transform(vec![TransformOp::Translate(px(x), px(y))])))
                 .on_update(move |dt: &f32| {
@@ -1056,11 +1067,12 @@ fn background() -> Node {
     // the shader's numbers stay small however long the app runs.
     let mut offset = 0_f32;
     let shader = material.clone();
+    let drift = if theme::low_quality() { 0. } else { 0.0125 };
     let mut upload = move |dt: f32| {
         let v = viewport.get_untracked();
         let width = v.width;
         let period = (width * 0.01).max(1.);
-        offset = (offset + dt * width * 0.0125).rem_euclid(period);
+        offset = (offset + dt * width * drift).rem_euclid(period);
         shader.set_uniform("u_period", period);
         shader.set_uniform("u_offset", offset);
         // The same circle behind the home cards on any window.
@@ -1198,11 +1210,11 @@ fn view() -> Node {
         .into_node()
 }
 
-/// `build`'s layer, built again when the theme changes.
+/// `build`'s layer, built again when the theme or the quality changes.
 fn themed(build: impl Fn() -> Node + 'static) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children(keyed(computed(|_| theme::mode()), move |_| build()))
+        .children(keyed(computed(|_| theme::look()), move |_| build()))
         .into_node()
 }
 
@@ -1224,13 +1236,13 @@ fn screens() -> Node {
             request(|ctx| pop(ctx, None));
         }
     });
-    // A theme change builds again only the pages that show; the others
+    // A theme (or quality) change builds again only the pages that show; the others
     // follow a few frames apart (`warmed` counts the frames since the
     // change), and at once if one is shown first. Building all of them in
     // one frame was a visible hitch.
-    let warmed = signal((untracked(theme::mode), WARM_DONE));
+    let warmed = signal((untracked(theme::look), WARM_DONE));
     let warm = move |_: &f32| {
-        let mode = untracked(theme::mode);
+        let mode = untracked(theme::look);
         let (built, frames) = warmed.get_untracked();
         if built != mode {
             warmed.set((mode, 0));
@@ -1240,9 +1252,9 @@ fn screens() -> Node {
     };
     let page = |which: Page, order: usize, build: fn() -> Node| {
         let shown = page_shown(which);
-        // The theme the page is built for.
-        let built_for = computed(move |previous: Option<&theme::Mode>| {
-            let mode = theme::mode();
+        // The theme (and quality) the page is built for.
+        let built_for = computed(move |previous: Option<&theme::Look>| {
+            let mode = theme::look();
             match previous {
                 Some(&old) if old != mode && !shown.get() && {
                     let (built, frames) = warmed.get();

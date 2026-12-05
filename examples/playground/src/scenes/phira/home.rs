@@ -65,7 +65,7 @@ pub fn glow(width: f32, height: f32) -> (f32, f32, f32) {
 fn tilt(dx: f32, dy: f32, angle: f32) -> Transform {
     let (dx, dy) = (dx / DEPTH, dy / DEPTH);
     let length = (dx * dx + dy * dy).sqrt();
-    if length < 1e-4 {
+    if length < 1e-4 || angle == 0. {
         return Transform(vec![]);
     }
     let (x, y) = (dx / length, dy / length);
@@ -86,6 +86,8 @@ fn tilt(dx: f32, dy: f32, angle: f32) -> Transform {
 /// character art.
 fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32, content: impl IntoChildren) -> FlexboxBuilder {
     let (x, y, w, h) = rect;
+    // Flat in low quality.
+    let angle = if super::theme::low_quality() { 0. } else { angle };
     let transform = computed(move |_| {
         let (ax, ay) = anchor.get();
         tilt(ax - (x + w / 2.), ay - (y + h / 2.), angle)
@@ -108,7 +110,12 @@ type Board = Signal<(usize, Option<usize>, f32, bool)>;
 fn board(state: Board) -> Node {
     let charts = local_charts();
     let count = charts.len();
+    // In low quality the first chart stays.
+    let still = super::theme::low_quality();
     use_interval(BOARD_SWITCH + BOARD_TRANSIT, move || {
+        if still {
+            return;
+        }
         state.update(|(current, previous, at, dir)| {
             *previous = Some(*current);
             *current = (*current + 5) % count;
@@ -160,8 +167,8 @@ fn play_card() -> Node {
             position: absolute; inset: 0px; overflow: hidden;
             border-radius: 4px;
             background: {tile()};
-            box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.7);
         })
+        .box_shadow(card_shadow(1., 5.))
         .on_pointer_event(move |event| {
             let Some(r) = handle.rect() else { return };
             // Window pixels to px on the (fitted) plane.
@@ -196,6 +203,12 @@ fn play_card() -> Node {
     plane(rect, anchor, 0.08, surface).into_node()
 }
 
+/// The cards' and buttons' dark shadow, `y` px down and `blur` px soft;
+/// none in low quality.
+fn card_shadow(y: f32, blur: f32) -> mue_macroquad::BoxShadows {
+    super::theme::shadow(mue_macroquad::BoxShadows::from([mue_macroquad::BoxShadow::new(0., y, blur, Color::new(0., 0., 0., 0.7))]))
+}
+
 /// A tile with a label and a big icon cut off by its bottom edge: tall
 /// (Event, Collections) or half height (Respack, Studio).
 fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, action: impl Fn() + 'static) -> Node {
@@ -207,8 +220,8 @@ fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, actio
             position: absolute; overflow: hidden;
             border-radius: 4px;
             background: {tile()};
-            box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
+        .box_shadow(card_shadow(0., 2.))
         .inset_left(x)
         .inset_top(y)
         .width(w)
@@ -265,9 +278,9 @@ fn small_button(name: &str, dot: impl Into<Prop<bool>>, action: impl Fn() + 'sta
             align-items: center; justify-content: center; flex-shrink: 0;
             border-radius: 4px;
             background: {tile()};
-            box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
             width: 42px; height: 42px;
         })
+        .box_shadow(card_shadow(0., 2.))
         .on_activate(action)
         .children((
             icon(name, 20., paper(0.95)),
@@ -286,7 +299,8 @@ fn user() -> Node {
     // The same tile, height, and corners as the buttons beside it.
     let pill = card()
         .node_handle(super::tour::spot("home.player"))
-        .style(style! { flex-direction: row; align-items: center; border-radius: 4px; background: {tile()}; box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7); })
+        .style(style! { flex-direction: row; align-items: center; border-radius: 4px; background: {tile()}; })
+        .box_shadow(card_shadow(0., 2.))
         .style(style! { padding-left: {named.map(|on| px(if on { 11. } else { 5. }))}; padding-right: 5px; height: 42px; })
         .on_activate(move || match me.get_clone_untracked() {
             Some(me) => super::profile::open(me.id),
