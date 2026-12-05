@@ -344,7 +344,7 @@ fn stat_cell(value: ReadSignal<Option<Rc<str>>>, width: f32) -> Node {
 fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, mine: bool) -> Node {
     let id = user.id;
     let figures = stats(id);
-    let accuracy = figures.map(|s| s.ready().map(|s| Rc::<str>::from(format!("{:.2}%", s.avg_accuracy * 100.))));
+    let accuracy = figures.map(|s| s.ready().map(|s| Rc::<str>::from(s.accuracy().map_or("-".into(), |a| format!("{:.2}%", a * 100.)))));
     let plays = figures.map(|s| s.ready().map(|s| data::compact(s.num_records as u64)));
     let motion = computed(move |_| {
         let e = cubic_out(progress(shown.get() + order.min(12) as f32 * 0.04, 0.7));

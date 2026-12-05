@@ -80,6 +80,14 @@ pub struct UserStats {
     pub avg_accuracy: f32,
 }
 
+impl UserStats {
+    /// The mean accuracy, 0 to 1. Some accounts carry a value past 1 from
+    /// the server: then none.
+    pub fn accuracy(&self) -> Option<f32> {
+        (0. ..=1.).contains(&self.avg_accuracy).then_some(self.avg_accuracy)
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Record {

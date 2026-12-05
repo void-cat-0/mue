@@ -291,7 +291,7 @@ fn rks_figure(rks: f32) -> Node {
 /// RKS, plays, accuracy, and follows.
 fn figures(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
     let plays = stats.map(|s| Rc::<str>::from(s.ready().map_or("-".into(), |s| s.num_records.to_string())));
-    let accuracy = stats.map(|s| Rc::<str>::from(s.ready().map_or("-".into(), |s| format!("{:.2}%", s.avg_accuracy * 100.))));
+    let accuracy = stats.map(|s| Rc::<str>::from(s.ready().and_then(|s| s.accuracy()).map_or("-".into(), |a| format!("{:.2}%", a * 100.))));
     let base = user.follower_count as i64 - i64::from(user.following);
     let followers = computed({
         let user = user.clone();
