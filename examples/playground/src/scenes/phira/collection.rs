@@ -1,14 +1,15 @@
 //! A chart collection, laid out like an osu! beatmap pack or a playlist: a
 //! banner with the cover, name, owner, description, and the actions (Like,
-//! Play, Shuffle, Copy link); a panel of what the collection holds (levels,
-//! difficulties, your completion, and its charters); and its charts as the
+//! Play, Shuffle, Copy link); a panel of what the collection holds (how
+//! many you have played, its average difficulty, and how its difficulties
+//! spread); and its charts as the
 //! library's cards or as rows, searched, filtered, and sorted in place.
 //!
 //! Collections come from the Phira API (`/collection/{id}`), read once and
 //! kept for the scene; the browse page's cards load them too, so opening
 //! one is instant. Likes stay on this device, as do your own collections
 //! and their changes (see `collection_edit.rs`).
-use super::data::{self, ApiChart, Chart, Clear, class_color, cover_stops, difficulty_color};
+use super::data::{self, ApiChart, Chart, cover_stops, difficulty_color};
 use super::i18n::{d, t};
 use super::library::{Browse, Cards, Opener, ROW_H, Show, chart_tile, filter_button, filter_sections, order_pill, order_pills, quick_filters, search_field};
 use super::net::{self, Load};
@@ -342,7 +343,6 @@ impl Order {
 }
 
 const ORDERS: [Order; 4] = [Order::Collection, Order::Difficulty, Order::Rating, Order::Name];
-const CLASSES: [&str; 5] = ["EZ", "HD", "IN", "AT", "SP"];
 /// Cards built at a time; more as the list nears its end.
 const BATCH: usize = 24;
 /// The side panel's width, and the narrowest a chart card gets.
@@ -654,40 +654,6 @@ fn section(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
         .into_node()
 }
 
-/// A bar split in proportion to `parts`, with a legend under it.
-fn split_bar(parts: Vec<(Rc<str>, Color, usize)>) -> Node {
-    let bar = flexbox()
-        .style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; width: 100%; height: 9px; })
-        .background(ink(0.08))
-        .children(
-            parts
-                .iter()
-                .filter(|(_, _, n)| *n > 0)
-                .map(|(_, color, n)| flexbox().style(style! { flex-grow: {*n as f32}; flex-basis: 0px; }).background(Brush::Solid(*color)).into_node())
-                .collect::<Vec<_>>(),
-        );
-    let legend = flexbox()
-        .style(style! { flex-direction: row; flex-wrap: wrap; })
-        .style(style! { column-gap: 8px; row-gap: 3px; })
-        .children(
-            parts
-                .into_iter()
-                .map(|(name, color, n)| {
-                    flexbox()
-                        .style(style! { flex-direction: row; align-items: center; gap: 3px; })
-                        .opacity(if n == 0 { 0.4 } else { 1. })
-                        .children((
-                            flexbox().style(style! { border-radius: 999px; flex-shrink: 0; width: 8px; height: 8px; }).background(Brush::Solid(color)),
-                            label(name, 16.).color(ink(0.7)),
-                            digits(Rc::<str>::from(n.to_string()), 16.),
-                        ))
-                        .into_node()
-                })
-                .collect::<Vec<_>>(),
-        );
-    flexbox().style(style! { flex-direction: column; gap: 6px; }).children((bar.into_node(), legend.into_node())).into_node()
-}
-
 /// The difficulty histogram: one bar per whole difficulty, on its color.
 fn histogram(charts: &[Item]) -> Node {
     let levels: Vec<i32> = charts.iter().map(|item| item.chart.difficulty.floor() as i32).collect();
@@ -720,19 +686,20 @@ fn histogram(charts: &[Item]) -> Node {
         .into_node()
 }
 
-/// What the collection holds: its levels, difficulties, and your
-/// completion. The banner already gives the chart count.
+/// What the collection holds, in figures: how many of its charts you have
+/// played and how hard they are on average, then how its difficulties
+/// spread.
 fn summary_panel(collection: Signal<Load<Rc<Collection>>>, id: i32) -> Node {
     let fit = Fit::now();
     let body = keyed(collection, move |state| match state {
         Load::Loading => flexbox()
-            .style(style! { flex-direction: column; padding: 17px; gap: 17px; })
+            .style(style! { flex-direction: column; padding: 17px; gap: 19px; })
             .children((
-                flexbox().style(style! { flex-direction: row; gap: 11px; }).children((skeleton(None, 39.), skeleton(None, 39.), skeleton(None, 39.))),
-                skeleton(Some(78.), 11.),
-                skeleton(None, 9.),
-                skeleton(Some(78.), 11.),
-                skeleton(None, 73.),
+                flexbox().style(style! { flex-direction: row; gap: 13px; }).children((
+                    flexbox().style(style! { flex: 1; flex-direction: column; gap: 4px; }).children((skeleton(Some(56.), 13.), skeleton(Some(84.), 30.))),
+                    flexbox().style(style! { flex: 1; flex-direction: column; gap: 4px; }).children((skeleton(Some(56.), 13.), skeleton(Some(56.), 30.))),
+                )),
+                flexbox().style(style! { flex-direction: column; gap: 8px; }).children((skeleton(Some(67.), 13.), skeleton(None, 73.))),
             ))
             .into_node(),
         Load::Failed(error) => flexbox()
@@ -754,48 +721,38 @@ fn summary_panel(collection: Signal<Load<Rc<Collection>>>, id: i32) -> Node {
         .into_node()
 }
 
+/// A figure: a caption over its value.
+fn figure(name: Prop<Rc<str>>, value: impl IntoChildren) -> Node {
+    flexbox()
+        .style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 2px; })
+        .children((caption(name), flexbox().style(style! { flex-direction: row; align-items: flex-end; }).children(value)))
+        .into_node()
+}
+
 fn summary_body(collection: Rc<Collection>) -> Node {
     let charts = collection.charts.clone();
-    let levels: Vec<(Rc<str>, Color, usize)> = CLASSES
-        .iter()
-        .map(|class| (Rc::from(*class), class_color(class), charts.iter().filter(|item| &*item.chart.class == *class).count()))
-        .collect();
-    // Completion follows plays made meanwhile.
-    let completion = {
+    let total = charts.len();
+    // Played follows plays made meanwhile.
+    let played = {
         let charts = charts.clone();
-        keyed(
-            computed(move |_| {
-                let mut counts = [0usize; 4];
-                for item in charts.iter() {
-                    let k = match data::best(item.chart.id).map(|best| Clear::of(&best)) {
-                        Some(Clear::AllPerfect) => 0,
-                        Some(Clear::FullCombo) => 1,
-                        Some(Clear::Played) => 2,
-                        None => 3,
-                    };
-                    counts[k] += 1;
-                }
-                counts
-            }),
-            |counts| {
-                split_bar(vec![
-                    (Rc::from("AP"), Clear::AllPerfect.color(), counts[0]),
-                    (Rc::from("FC"), Clear::FullCombo.color(), counts[1]),
-                    (Rc::from("Clear"), Color::new(0.75, 0.77, 0.8, 1.), counts[2]),
-                    (super::i18n::now("demo", "not-played"), Color::new(0.5, 0.5, 0.55, 0.35), counts[3]),
-                ])
-            },
-        )
+        computed(move |_| Rc::<str>::from(charts.iter().filter(|item| data::best(item.chart.id).is_some()).count().to_string()))
     };
+    let average = charts.iter().map(|item| item.chart.difficulty).sum::<f32>() / total.max(1) as f32;
+    let average: Rc<str> = if total == 0 { "-".into() } else { format!("{average:.1}").into() };
     fade_scroll()
         .style(style! { position: absolute; inset: 0px; })
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; padding: 17px 17px 22px 17px; gap: 19px; })
                 .children((
-                    section(d("level-spread"), split_bar(levels)),
+                    flexbox().style(style! { flex-direction: row; flex-shrink: 0; gap: 13px; }).children((
+                        figure(d("coll-played"), (
+                            digits(played, 30.),
+                            digits(Rc::<str>::from(format!("/{total}")), 19.).color(ink(0.5)).style(style! { margin-bottom: 3px; }),
+                        )),
+                        figure(d("avg-difficulty"), digits(average, 30.)),
+                    )),
                     section(d("difficulty-spread"), histogram(&charts)),
-                    section(d("completion"), completion),
                 )),
         )
         .into_node()
