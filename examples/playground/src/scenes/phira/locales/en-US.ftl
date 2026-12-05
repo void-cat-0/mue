@@ -285,6 +285,7 @@ resend = Resend email
 resend-in = Resend in { $seconds } s
 confirm-password = Confirm password
 password-mismatch = Passwords don't match
+account = Account
 account-label = ACCOUNT
 edit-account = Edit account
 edit-profile = Edit profile

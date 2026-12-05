@@ -115,7 +115,7 @@ fn account_row() -> Node {
 
 fn general() -> Node {
     list((
-        heading(d("account-label")),
+        heading(d("account")),
         account_row(),
         heading(d("interface")),
         row(d("tips-again"), None, action("refresh", d("tips-again-button"), || {

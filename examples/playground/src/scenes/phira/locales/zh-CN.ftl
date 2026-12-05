@@ -270,6 +270,7 @@ resend = 重新发送
 resend-in = { $seconds } 秒后可重新发送
 confirm-password = 确认密码
 password-mismatch = 两次输入的密码不一致
+account = 账号
 account-label = 账号
 edit-account = 编辑账号
 edit-profile = 编辑资料
