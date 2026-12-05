@@ -894,7 +894,6 @@ fn pill_button(name: &'static str, text: Prop<Rc<str>>, action: impl Fn() + 'sta
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { gap: 4px; padding: 0px 11px; })
         .background(dim(0.4))
-        .outline(px(1.), paper(0.18), px(-1.))
         .height(34.)
         .on_activate(action)
         .children((icon(name, 15., paper(0.85)), label(text, 19.)))
