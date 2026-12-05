@@ -1203,7 +1203,8 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -
     let width = computed(move |_| {
         let v = viewport.get();
         let left = top_bar_left().get();
-        if left > 0. { (v.width - left + 17.).max(PANEL_WIDTH * 0.8) } else { PANEL_WIDTH }
+        let wanted = if left > 0. { (v.width - left + 17.).max(PANEL_WIDTH * 0.8) } else { PANEL_WIDTH };
+        wanted.min(v.width)
     });
     flexbox()
         .style(style! { position: absolute; inset: 0px; display: {visible.map(|on| if on { Display::Flex } else { Display::None })}; })
@@ -1632,7 +1633,7 @@ fn info_panel(chart: Rc<Chart>) -> Node {
         .collect::<Vec<_>>();
     let marker = ((chart.difficulty - 1.) / 16.).clamp(0., 1.) * 100.;
     let difficulty_bar = flexbox()
-        .style(style! { position: relative; flex-direction: row; overflow: visible; width: 100%; flex-shrink: 0; margin-top: 6px; height: 7px; })
+        .style(style! { position: relative; flex-direction: row; overflow: visible; flex-shrink: 0; margin: 6px 9px 0px 9px; height: 7px; })
         .children((
             flexbox().style(style! { flex-direction: row; width: 100%; height: 100%; overflow: hidden; border-radius: 999px; }).children(stops),
             flexbox()
@@ -1642,7 +1643,7 @@ fn info_panel(chart: Rc<Chart>) -> Node {
         .into_node();
     let notes = notes(&chart);
     let summary = flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; gap: 28px; })
+        .style(style! { flex-direction: row; flex-shrink: 0; gap: 28px; padding: 0px 9px; })
         .children((
             flexbox().style(style! { flex-direction: column; gap: 2px; }).children((
                 caption(t("song", "info-rating")),
@@ -1708,7 +1709,7 @@ fn info_panel(chart: Rc<Chart>) -> Node {
     if chart.state == State::Unreviewed {
         sections.push(
             flexbox()
-                .style(style! { flex-direction: row; align-items: center; gap: 6px; })
+                .style(style! { flex-direction: row; align-items: center; gap: 6px; padding: 0px 9px; })
                 .children((glyph(&icons().warn, 17., paper(0.6)), label(t("song", "unreviewed"), 19.).color(paper(0.6))))
                 .into_node(),
         );
@@ -2198,6 +2199,12 @@ fn objection_card(chart: Rc<Chart>) -> Node {
     )
 }
 
+/// A caption over an Edit field, in line with the heading and with the
+/// text inside the field.
+fn edit_caption(title: Prop<Rc<str>>) -> Node {
+    caption(title).style(style! { padding: 0px 9px; }).into_node()
+}
+
 /// Edit: the chart's info. Saving keeps it for the session (and does not
 /// upload an online chart).
 fn edit_panel(chart: Rc<Chart>) -> Node {
@@ -2230,7 +2237,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; })
             // Enter or the keyboard's Next moves on to the next field.
-            .children((caption(title), super::widgets::field_with(model, "", TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Next, None)))
+            .children((edit_caption(title), super::widgets::field_with(model, "", TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Next, None)))
             .into_node()
     };
     let save_chart = chart.clone();
@@ -2277,12 +2284,12 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                         flexbox().style(style! { flex-direction: column; width: 101px; }).children(row(t("chart_info", "diff"), difficulty)),
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; }).children((
-                        caption(t("chart_info", "tags")),
+                        edit_caption(t("chart_info", "tags")),
                         flexbox().style(style! { flex-direction: row; }).children(segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 18.)),
                         super::widgets::tag_editor(tags, suggestions.clone(), 64),
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; }).children((
-                        caption(t("chart_info", "intro")),
+                        edit_caption(t("chart_info", "intro")),
                         flexbox()
                             // The shared text area's shape, in the song
                             // screen's own dark tint over the art.
@@ -2301,7 +2308,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                     )),
                     when(!local, || {
                         flexbox()
-                            .style(style! { flex-direction: row; align-items: center; gap: 6px; })
+                            .style(style! { flex-direction: row; align-items: center; gap: 6px; padding: 0px 9px; })
                             .children((icon("upload", 15., paper(0.55)), label(d("kept-here"), 16.).color(paper(0.6))))
                     }),
                     primary(t("song", "edit-save"), computed(|_| true), computed(|_| false), save),
