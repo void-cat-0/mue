@@ -822,16 +822,51 @@ pub fn modal(
     watch(shown, move |shown| {
         let _ = shown.get();
         started.set(super::now());
-        super::animate_for(0.35);
+        super::animate_for(0.45);
     });
-    let p = computed(move |_| {
-        let e = super::cubic_out(super::progress(started.get(), 0.28));
-        if shown.get() { e } else { 1. - e }
+    // Opening, the scrim leads and the panel follows, rising and growing
+    // into place; its title and then its body settle in a block's stagger
+    // later, as a page's blocks do. Closing is quicker and accelerates:
+    // the panel goes first, the scrim trails it.
+    let scrim = computed(move |_| {
+        let start = started.get();
+        if shown.get() {
+            super::cubic_out(super::progress(start, 0.24))
+        } else {
+            let p = super::progress(start + 0.04, 0.26);
+            1. - p * p * (3. - 2. * p)
+        }
     });
-    let visible = p.map(|p| if p > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None });
+    // Opacity, scale, and offset in px.
+    let panel = computed(move |_| {
+        let start = started.get();
+        if shown.get() {
+            let p = super::progress(start + 0.03, 0.32);
+            (super::cubic_out(p), 0.95 + 0.05 * super::quart_out(p), 14. * (1. - p).powi(3))
+        } else {
+            let k = super::progress(start, 0.18).powi(2);
+            (1. - k, 1. - 0.03 * k, 8. * k)
+        }
+    });
+    // A part of the panel `delay` s into the opening: opacity and offset.
+    let settle = move |delay: f32| {
+        computed(move |_| {
+            if !shown.get() {
+                return (1., 0.);
+            }
+            let p = super::progress(started.get() + delay, 0.3);
+            (super::cubic_out(p), 6. * (1. - p).powi(3))
+        })
+    };
+    let (head, rest) = (settle(0.07), settle(0.11));
+    let part = move |motion: ReadSignal<(f32, f32)>| {
+        flexbox()
+            .opacity(motion.map(|(alpha, _)| alpha))
+            .transform_list(motion.map(|(_, dy)| mue_macroquad::style::Transform(vec![mue_macroquad::style::TransformOp::Translate(Size::Px(0.), Size::Px(dy))])))
+    };
     let close = dismiss.clone();
     // Built on opening, kept while the sheet animates out.
-    let alive = computed(move |_| shown.get() || p.get() > 0.);
+    let alive = computed(move |_| shown.get() || scrim.get() > 0.);
     let body = keyed(alive, move |&on| {
         if !on {
             return flexbox().into_node();
@@ -841,7 +876,7 @@ pub fn modal(
             .style(style! { flex-direction: column; flex-shrink: 1; min-height: 0px; })
             .gap(Size::Px(12.))
             .children((
-                flexbox()
+                part(head)
                     .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
                     .gap(Size::Px(8.))
                     .children((
@@ -858,19 +893,22 @@ pub fn modal(
                 // The body scrolls when the dialog would not fit (a short
                 // screen, the keyboard open): the buttons at its end stay
                 // reachable.
-                fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; width: 100%; }).children(content()),
+                part(rest)
+                    .style(style! { flex-direction: column; flex-shrink: 1; min-height: 0px; width: 100%; })
+                    .children(fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; width: 100%; }).children(content())),
             ))
             .into_node()
     });
     // Above the soft keyboard: the dialog is centered in what it leaves.
     let keyboard = use_keyboard().inset;
     flexbox()
-        .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; display: {visible}; })
+        .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
+        .display(alive.map(|on| if on { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None }))
         .style(style! { padding-bottom: {keyboard.map(Size::Px)}; })
         .children((
             flexbox()
                 .style(style! { position: absolute; inset: 0px; })
-                .background(p.map(super::scrim))
+                .background(scrim.map(super::scrim))
                 .on_activate(move || dismiss()),
             flexbox()
                 .style(style! { flex-direction: column; border-radius: {Size::Px(11.)}; max-height: 94%; overflow: hidden; })
@@ -881,11 +919,10 @@ pub fn modal(
                 .background(super::acrylic_tint(1.))
                 .outline(Size::Px(1.), super::line(), Size::Px(-1.))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
-                .opacity(p)
-                .transform_list(p.map(|p| {
-                    let s = 0.94 + 0.06 * p;
+                .opacity(panel.map(|(alpha, _, _)| alpha))
+                .transform_list(panel.map(|(_, s, dy)| {
                     mue_macroquad::style::Transform(vec![
-                        mue_macroquad::style::TransformOp::Translate(Size::Px(0.), Size::Px(11. * (1. - p))),
+                        mue_macroquad::style::TransformOp::Translate(Size::Px(0.), Size::Px(dy)),
                         mue_macroquad::style::TransformOp::Scale(s, s),
                     ])
                 }))
