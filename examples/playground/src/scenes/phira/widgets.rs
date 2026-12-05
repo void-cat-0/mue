@@ -555,6 +555,76 @@ pub fn fade_scroll() -> ScrollAreaBuilder {
     scroll_area().options(ScrollOptions { touch: true, scrollbars: false, fade_edges: 28., ..Default::default() })
 }
 
+/// A round Back to Top button for the scroll area `handle` drives, at the
+/// bottom right of its parent (put it beside the area, over it). It shows
+/// only when it would help: well down the list (past a screen) and
+/// scrolling back up; scrolling down or nearing the top puts it away.
+pub fn back_to_top(handle: ScrollAreaHandle) -> Node {
+    let shown = signal(false);
+    // Which way it scrolls, where it turned that way, and the offset last
+    // frame.
+    let rising = std::cell::Cell::new(false);
+    let turn = std::cell::Cell::new(0_f32);
+    let last = std::cell::Cell::new(0_f32);
+    // Set while its own scroll to the top runs.
+    let returning = Rc::new(std::cell::Cell::new(false));
+    let back = returning.clone();
+    let area = NodeHandle::new();
+    flexbox()
+        .node_handle(area)
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .on_update({
+            let handle = handle.clone();
+            move |_: &f32| {
+                let y = handle.offset().y;
+                if y == last.get() {
+                    return;
+                }
+                let screen = area.rect().map_or(0., |r| r.h);
+                let up = y < last.get();
+                if up != rising.get() {
+                    rising.set(up);
+                    turn.set(last.get());
+                }
+                last.set(y);
+                if y < screen {
+                    returning.set(false);
+                }
+                if returning.get() || y < screen || (!up && y - turn.get() > 24.) {
+                    shown.set(false);
+                } else if up && turn.get() - y > 48. {
+                    shown.set(true);
+                }
+            }
+        })
+        .children(
+            // Placed here: presence wraps what it shows.
+            flexbox()
+                .style(style! { position: absolute; right: {Size::Px(17.)}; bottom: {Size::Px(17.)}; })
+                .children(presence(shown, move || {
+                let handle = handle.clone();
+                let back = back.clone();
+                acrylic()
+                    .style(style! { border-radius: 999px; })
+                    .width(Size::Px(50.))
+                    .height(Size::Px(50.))
+                    .children(
+                        card()
+                            .style(style! { width: 100%; height: 100%; align-items: center; justify-content: center; border-radius: 999px; })
+                            .on_activate(move || {
+                                back.set(true);
+                                handle.scroll_to_top(true);
+                                shown.set(false);
+                            })
+                            .children(icon("arrow-up", 22., ink(0.95))),
+                    )
+            })
+            .animation(PresenceAnimation::fade().scale(0.8).slide(0., 12.))
+            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2))),
+        )
+        .into_node()
+}
+
 /// A small uppercase caption.
 pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
     label(text, 14.).letter_spacing(Size::Px(2.)).color(ink(0.5))

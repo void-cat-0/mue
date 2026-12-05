@@ -14,7 +14,7 @@
 use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
+use super::widgets::{back_to_top, card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -1097,6 +1097,7 @@ fn empty(library: Library) -> Node {
 }
 
 fn grid(library: Library, tab: usize) -> Node {
+    let scroll = ScrollAreaHandle::new();
     let wrap = || flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(Size::Px(GRID_PAD),)}; });
     if tab == 0 {
         let list = local_list(library);
@@ -1105,8 +1106,13 @@ fn grid(library: Library, tab: usize) -> Node {
             .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
             .children((
                 flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
-                    fade_scroll().node_handle(super::tour::spot("library.grid")).style(style! { position: absolute; inset: 0px; }).children(local_cards(library, list)),
+                    fade_scroll()
+                        .handle(scroll.clone())
+                        .node_handle(super::tour::spot("library.grid"))
+                        .style(style! { position: absolute; inset: 0px; })
+                        .children(local_cards(library, list)),
                     when(is_empty, move || empty(library)),
+                    back_to_top(scroll),
                 )),
             ))
             .into_node();
@@ -1129,6 +1135,7 @@ fn grid(library: Library, tab: usize) -> Node {
         .children((
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
                 fade_scroll()
+                    .handle(scroll.clone())
                     .style(style! { position: absolute; inset: 0px; display: {loading.map(|l| if l { Display::None } else { Display::Flex })}; })
                     // Near the end, the next page: the list scrolls on
                     // instead of being paged.
@@ -1157,6 +1164,7 @@ fn grid(library: Library, tab: usize) -> Node {
                     })
                     .children((0..12).map(|_| skeleton_card()).collect::<Vec<_>>()),
                 when(is_empty, move || empty(library)),
+                back_to_top(scroll),
                 keyed(failed, move |failed| match failed {
                     Some(error) => flexbox()
                         .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
