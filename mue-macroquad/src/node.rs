@@ -905,6 +905,12 @@ fn append_hooks(node: &mut NodeInner, style: &mut Style) {
             insert(gesture);
         }
 
+        if !style.on_drag.is_empty() {
+            let mut gesture = Box::new(gesture::DragGesture::default());
+            gesture.on_drag = Rc::new(RefCell::new(style.take_on_drag()));
+            insert(gesture);
+        }
+
         if !style.on_swipe.is_empty() {
             let mut gesture = Box::new(gesture::SwipeGesture::default());
             gesture.on_swipe = style.take_on_swipe();

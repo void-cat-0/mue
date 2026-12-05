@@ -1,9 +1,11 @@
+mod drag;
 mod long_press;
 mod pan;
 mod swipe;
 mod tap;
 mod transform;
 
+pub use drag::{DragEvent, DragGesture};
 pub use long_press::LongPressGesture;
 pub use pan::{PanEvent, PanGesture};
 pub use swipe::{SwipeDirection, SwipeEvent, SwipeGesture};

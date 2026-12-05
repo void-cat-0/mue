@@ -232,6 +232,7 @@ A motionless finger may produce no new native events. A complete event batch is 
 | `on_wheel_event` | Wheel movement on the path under the cursor. A scroll area can consume wheel input or chain it to an ancestor. |
 | `on_tap`, `on_long_press`, `on_swipe` | Discrete gesture callbacks. Use a control's activation hook when the control supplies one. |
 | `on_pan`, `on_pinch`, `on_rotate`, `on_transform` | Continuous gesture callbacks with `Start`, `Update`, `End`, and `Cancel` phases. End and Cancel follow Start. |
+| `on_drag` | A press held still for 0.4 s, then followed until it lifts: what lifts an item to move it. Start comes when the hold ends (before any movement); moving earlier leaves the press to others, so a scroll area around draggable items still scrolls. It claims the press, so the node's tap and long press do not also fire. |
 
 Custom recognizers implement `Gesture::on_event` and receive a `ClaimToken`. Claim only once you recognize the motion. Eligibility depends on the live capture path and other recognizers' claims. A recognizer can lose eligibility when a captured node detaches. For coordinated gestures that need several pointers, use the token's batch claim operation to claim the whole set or leave it unchanged.
 

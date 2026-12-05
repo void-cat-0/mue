@@ -36,7 +36,7 @@ use taffy::{BoxSizing, Display, Overflow, Position};
 
 use crate::{
     hook::{CallbackList, NodeHooks},
-    input::gesture::{PanEvent, PinchEvent, RotateEvent, SwipeEvent, TransformEvent},
+    input::gesture::{DragEvent, PanEvent, PinchEvent, RotateEvent, SwipeEvent, TransformEvent},
     input::{
         keyboard::{CharEvent, FocusEvent, KeyEvent},
         pointer::PointerEvent,
@@ -256,6 +256,8 @@ define_style! {
         on_tap: CallbackList<()>;
         on_long_press: CallbackList<()>;
         on_pan: CallbackList<PanEvent>;
+        /// A press held still, then dragged (see [`DragGesture`](crate::input::gesture::DragGesture)).
+        on_drag: CallbackList<DragEvent>;
         on_swipe: CallbackList<SwipeEvent>;
         on_pinch: CallbackList<PinchEvent>;
         on_rotate: CallbackList<RotateEvent>;
