@@ -160,11 +160,7 @@ impl Browse {
 
     /// Whether the search finds a chart. Tracked.
     pub(super) fn finds(self, chart: &Chart) -> bool {
-        let query = self.query.get_clone().to_lowercase();
-        query.is_empty()
-            || chart.name.to_lowercase().contains(&query)
-            || chart.composer.to_lowercase().contains(&query)
-            || chart.charter.to_lowercase().contains(&query)
+        finds(&self.query.get_clone(), chart)
     }
 
     /// Whether a chart passes the level and progress filters. Tracked.
@@ -1399,6 +1395,16 @@ fn toolbar(library: Library) -> Node {
 }
 
 // The browser's parts, shared with a collection's page.
+
+/// Whether `query` is in a chart's name, composer, or charter, case
+/// ignored; an empty one finds every chart.
+pub(super) fn finds(query: &str, chart: &Chart) -> bool {
+    let query = query.to_lowercase();
+    query.is_empty()
+        || chart.name.to_lowercase().contains(&query)
+        || chart.composer.to_lowercase().contains(&query)
+        || chart.charter.to_lowercase().contains(&query)
+}
 
 /// The search box at the top right. On a narrow window it folds into a
 /// search button that opens the field over the page's title, up to

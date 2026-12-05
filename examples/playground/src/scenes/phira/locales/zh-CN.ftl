@@ -400,6 +400,7 @@ coll-visibility = 谁能看到
 coll-public = 所有人
 coll-edit = 编辑合集
 coll-cover = 封面
+coll-more = 还有 { $count } 个
 coll-delete = 删除合集
 coll-delete-forever = { $name } 及其谱面列表将被永久删除
 coll-deleted = 合集已删除

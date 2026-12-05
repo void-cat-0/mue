@@ -7,7 +7,7 @@
 //! stand in for yours so the tools can be tried.
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
-use super::super::widgets::{caption, card, cover, fade_scroll, icon, icon_button, level_pill, primary, segmented, sheet};
+use super::super::widgets::{caption, card, cover, fade_scroll, icon, icon_button, level_pill, primary, segmented, sheet, text_link};
 use super::super::{bold, digits, ink, label, note, paper, shell};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
@@ -285,10 +285,9 @@ fn cover_tile(choice: Option<Rc<Chart>>, info: Rc<Summary>, picked: Signal<Optio
             super::art(&auto, detail(info.id))
         }
     };
-    card()
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; transition: 160ms ease-out; })
-        .width(Size::Px(99.))
-        .height(Size::Px(55.))
+    let tile = card()
+        .style(style! { position: relative; overflow: hidden; width: 100%; border-radius: {Size::Px(4.)}; transition: 160ms ease-out; })
+        .aspect_ratio(Some(99. / 55.))
         .outline(Size::Px(2.), on.map(|on| if on { ink(0.95) } else { ink(0.) }), Size::Px(-2.))
         .on_activate(move || picked.set(id))
         .children((
@@ -300,6 +299,74 @@ fn cover_tile(choice: Option<Rc<Chart>>, info: Rc<Summary>, picked: Signal<Optio
                 .background(paper(1.))
                 .opacity(on.map(|on| if on { 1. } else { 0. }))
                 .children(icon("check", 11., Brush::Solid(Color::new(0.16, 0.17, 0.2, 1.)))),
+        ));
+    flexbox().style(style! { flex: 1; min-width: 0px; }).children(tile).into_node()
+}
+
+/// The covers to pick from: the collection's own art, the picked cover,
+/// then the rest, found by name, composer, or charter. Two rows show at
+/// first and each tap on the count below adds two more, so a collection
+/// of hundreds of charts opens as quickly as one of ten.
+fn cover_picker(info: Rc<Summary>, charts: Rc<[Rc<Chart>]>, picked: Signal<Option<i32>>) -> Node {
+    const ROW: usize = 5;
+    let query = signal(String::new());
+    let rows = signal(2);
+    watch(*query, move |_| rows.set(2));
+    let first = picked.get_untracked();
+    let found = {
+        let charts = charts.clone();
+        computed(move |_| {
+            let query = query.get_clone();
+            let chosen = |c: &&Rc<Chart>| query.is_empty() && Some(c.id) == first;
+            let rest = charts.iter().filter(|c| !chosen(c) && super::super::library::finds(&query, c));
+            charts.iter().filter(chosen).chain(rest).map(|c| c.id).collect::<Rc<[i32]>>()
+        })
+    };
+    // The collection's own art takes the first place while not searching.
+    let shown = computed(move |_| {
+        let all = query.get_clone().is_empty();
+        let found = found.get_clone();
+        let room = (rows.get() * ROW).saturating_sub(all as usize).min(found.len());
+        (all, Rc::<[i32]>::from(&found[..room]))
+    });
+    let left = computed(move |_| found.get_clone().len() - shown.get_clone().1.len());
+    let grid = keyed(shown, move |(all, ids)| {
+        let mut tiles = Vec::with_capacity(ids.len() + 1);
+        if *all {
+            tiles.push(cover_tile(None, info.clone(), picked));
+        }
+        tiles.extend(ids.iter().filter_map(|id| charts.iter().find(|c| c.id == *id)).map(|chart| cover_tile(Some(chart.clone()), info.clone(), picked)));
+        // Rows of five equal tiles; the last row's gaps keep its tiles in
+        // their columns.
+        let mut tiles = tiles.into_iter();
+        let rows: Vec<Node> = std::iter::from_fn(|| {
+            let row: Vec<Node> = tiles.by_ref().take(ROW).collect();
+            (!row.is_empty()).then(|| {
+                let gaps = (row.len()..ROW).map(|_| flexbox().style(style! { flex: 1; }).into_node());
+                flexbox().style(style! { flex-direction: row; width: 100%; }).gap(Size::Px(7.)).children(row.into_iter().chain(gaps).collect::<Vec<_>>()).into_node()
+            })
+        })
+        .collect();
+        flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(7.)).children(rows)
+    });
+    let none = computed(move |_| found.get_clone().is_empty());
+    flexbox()
+        .style(style! { flex-direction: column; width: 100%; })
+        .gap(Size::Px(9.))
+        .children((
+            field(query, d("search"), 40),
+            flexbox().style(style! { flex-direction: column; width: 100%; }).children(grid),
+            mue_macroquad::node::when(none, || label(i18n::t("common", "list-empty"), 16.).color(ink(0.5))),
+            mue_macroquad::node::when(left.map(|n| n > 0), move || {
+                text_link(
+                    i18n::tf("demo", "coll-more", move || {
+                        let mut args = mue_i18n::FluentArgs::new();
+                        args.set("count", left.get() as i64);
+                        args
+                    }),
+                    move || rows.update(|r| *r += 2),
+                )
+            }),
         ))
         .into_node()
 }
@@ -325,8 +392,7 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
             open.set(false);
             not_sent(i18n::now("demo", "coll-saved"));
         };
-        let mut tiles = vec![cover_tile(None, info.clone(), picked)];
-        tiles.extend(current.charts.iter().take(11).map(|item| cover_tile(Some(item.chart.clone()), info.clone(), picked)));
+        let charts: Rc<[Rc<Chart>]> = current.charts.iter().map(|item| item.chart.clone()).collect();
         flexbox()
             .style(style! { flex-direction: column; width: 100%; })
             .gap(Size::Px(13.))
@@ -334,10 +400,7 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
                 labeled(d("coll-name"), field(name, d("coll-name"), 40)),
                 labeled(d("coll-description"), area(description, d("coll-description-hint"), 300)),
                 labeled(d("coll-visibility"), visibility(public)),
-                labeled(
-                    d("coll-cover"),
-                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; }).gap(Size::Px(7.)).children(tiles).into_node(),
-                ),
+                labeled(d("coll-cover"), cover_picker(info.clone(), charts, picked)),
                 primary(d("save"), ready, computed(|_| false), save),
                 flexbox().height(Size::Px(2.)).into_node(),
                 danger_link("trash", d("coll-delete"), move || {

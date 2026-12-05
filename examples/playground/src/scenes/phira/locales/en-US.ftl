@@ -421,6 +421,7 @@ coll-visibility = Who can see it
 coll-public = Everyone
 coll-edit = Edit collection
 coll-cover = Cover
+coll-more = { $count } more
 coll-delete = Delete collection
 coll-delete-forever = { $name } and its chart list are deleted for good
 coll-deleted = Collection deleted
