@@ -413,7 +413,7 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
         .into_node()
 }
 
-fn play_row(index: usize, play: Play, best: bool) -> Node {
+fn play_row(index: usize, play: Play) -> Node {
     // The cover grows into the song screen and gives way to it.
     let handle = NodeHandle::new();
     let chart = play.chart.clone();
@@ -428,7 +428,7 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
             }
         })
         .children((
-            digits(Rc::<str>::from(if best { format!("{}", index + 1) } else { String::new() }), 19.).color(ink(0.5)).width(25.),
+            digits(Rc::<str>::from(format!("{}", index + 1)), 19.).color(ink(0.5)).width(25.),
             flexbox()
                 .node_handle(handle)
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
@@ -473,7 +473,7 @@ fn skeleton_play() -> Node {
 }
 
 /// The best or recent plays, with skeletons while loading.
-fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>, is_best: bool) -> Node {
+fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>) -> Node {
     let list = keyed(plays, move |plays| match plays {
         Load::Loading => flexbox()
             .style(style! { flex-direction: column; width: 100%; })
@@ -486,7 +486,7 @@ fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>, is_best: bool) -> Node {
             .children(
                 flexbox()
                     .style(style! { flex-direction: column; width: 100%; })
-                    .children(plays.iter().enumerate().map(|(i, p)| play_row(i, p.clone(), is_best)).collect::<Vec<_>>()),
+                    .children(plays.iter().enumerate().map(|(i, p)| play_row(i, p.clone())).collect::<Vec<_>>()),
             )
             .into_node(),
     });
@@ -495,8 +495,8 @@ fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>, is_best: bool) -> Node {
 
 fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[Play]>>>) -> Node {
     let showing = signal(0usize);
-    let list = move |plays: ReadSignal<Load<Rc<[Play]>>>, is_best: bool| -> Box<dyn FnOnce() -> Node> {
-        Box::new(move || flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(plays_list(plays, is_best)).into_node())
+    let list = move |plays: ReadSignal<Load<Rc<[Play]>>>| -> Box<dyn FnOnce() -> Node> {
+        Box::new(move || flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(plays_list(plays)).into_node())
     };
     // How many of the best plays reached each grade.
     let grades = keyed(best, |best| match best {
@@ -531,7 +531,7 @@ fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[P
                     flexbox().style(style! { flex: 1; }).children(grades),
                     segmented(vec![(d("best"), 0), (d("recent"), 1)], showing, 18.),
                 )),
-            sliding(showing, vec![list(best, true), list(recent, false)]),
+            sliding(showing, vec![list(best), list(recent)]),
         ))
         .into_node()
 }
