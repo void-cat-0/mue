@@ -1,6 +1,6 @@
 //! Resource packs: the skins notes and hit effects are drawn with. The
 //! demo has Phira's built-in pack; importing one is not part of it.
-use super::i18n::{d, t, tf};
+use super::i18n::{d, t};
 use super::widgets::{action, card, fade_scroll, icon, panel};
 use super::{Page, block, bold, ink, label};
 use mue_components::*;
@@ -77,13 +77,6 @@ pub fn view() -> Node {
                 .on_activate(|| super::note(super::i18n::now("demo", "not-sent")))
                 .children((icon("plus", 15., ink(0.6)), label(d("respack-import"), 22.).color(ink(0.6)))),
         ));
-    let info = tf("respack", "info-content", || {
-        let mut args = mue_i18n::FluentArgs::new();
-        args.set("name", "Default");
-        args.set("author", "TeamFlos");
-        args.set("desc", "Phira's built-in notes and hit effects");
-        args
-    });
     let top = narrow.map(|n| if n { 84. + LIST_H + 17. } else { 84. });
     // It scrolls when the window is too short for it (a phone held
     // sideways).
@@ -98,13 +91,16 @@ pub fn view() -> Node {
                     .children((
                         bold(t("respack", "default"), 36.),
                         preview(),
-                        flexbox().style(style! { flex-direction: column; gap: 3px; }).children((
-                            label(t("respack", "info"), 16.).color(ink(0.5)),
-                            label(info, 19.).text_wrap(true).color(ink(0.85)),
+                        flexbox().style(style! { flex-direction: column; gap: 6px; }).children((
+                            flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
+                                icon("brush", 16., ink(0.55)),
+                                label("TeamFlos", 19.).color(ink(0.7)),
+                            )),
+                            label("Phira's built-in notes and hit effects", 19.).text_wrap(true).color(ink(0.85)),
                         )),
                         flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 8px; }).children((
                             action("upload", t("respack", "export"), || super::note(super::i18n::now("demo", "not-sent"))),
-                            action("close", t("common", "delete"), || super::note(super::i18n::now("respack", "cant-delete-builtin"))),
+                            action("trash", d("delete"), || super::note(super::i18n::now("respack", "cant-delete-builtin"))),
                         )),
                     )),
             ),

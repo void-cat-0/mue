@@ -20,6 +20,7 @@ filters = 筛选
 clear-filters = 清除筛选
 try-again = 重试
 chart-count = { $count } 张谱面
+delete = 删除
 info = 信息
 board = 评议
 board-vote = 稳定投票
