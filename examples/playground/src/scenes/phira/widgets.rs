@@ -1112,8 +1112,8 @@ pub fn limited_field(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>
     field_box(input_of(model, placeholder).max_length(Some(max)))
 }
 
-/// A few lines of text in [`field`]'s style; with `max`, the count of
-/// characters at its bottom right.
+/// A few lines of text in [`field`]'s style (a light fill, no outline);
+/// with `max`, the count of characters at its bottom right.
 pub fn text_area(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, rows: usize, max: Option<usize>) -> Node {
     let area = textarea()
         .model(model)
@@ -1130,8 +1130,7 @@ pub fn text_area(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, r
     flexbox()
         .style(style! { flex-direction: column; border-radius: 7px; width: 100%; flex-shrink: 0; })
         .style(style! { padding: 11px 11px; gap: 3px; })
-        .background(shade(0.35))
-        .outline(px(1.), ink(0.12), px(-1.))
+        .background(ink(0.07))
         .children(parts)
         .into_node()
 }
@@ -1149,8 +1148,7 @@ fn field_box(entry: InputBuilder) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 7px; flex-shrink: 0; })
         .style(style! { padding: 0px 11px; height: 48px; })
-        .background(shade(0.35))
-        .outline(px(1.), ink(0.12), px(-1.))
+        .background(ink(0.07))
         .children(entry)
         .into_node()
 }

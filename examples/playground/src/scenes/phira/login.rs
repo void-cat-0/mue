@@ -67,8 +67,7 @@ pub fn entry(
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
         .style(style! { padding: 0px 11px; height: 48px; })
-        .background(super::shade(0.35))
-        .outline(px(1.), ink(0.12), px(-1.))
+        .background(ink(0.07))
         .children(
             input()
                 .model(model)
@@ -169,7 +168,6 @@ pub fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32
             flexbox()
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; margin-top: 6px; width: 67px; height: 67px; })
                 .background(ink(0.07))
-                .outline(px(1.), ink(0.1), px(-1.))
                 .children(super::widgets::icon("mail", 31., ink(0.95))),
             bold(d("check-email"), 32.),
             label(to, 19.).color(ink(0.7)).text_wrap(true).style(style! { text-align: center; }),
