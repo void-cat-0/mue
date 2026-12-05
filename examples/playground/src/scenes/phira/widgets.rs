@@ -529,6 +529,16 @@ pub fn skeleton(width: Option<f32>, height: f32) -> Node {
     block.children(shimmer().color(Color::new(1., 1., 1., 0.12))).into_node()
 }
 
+/// A loading placeholder filling its parent, for one sized by the window.
+pub fn skeleton_fill() -> Node {
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; overflow: hidden; })
+        .radius(Size::Px(7.))
+        .background(Brush::Solid(Color::new(1., 1., 1., 0.08)))
+        .children(shimmer().color(Color::new(1., 1., 1., 0.12)))
+        .into_node()
+}
+
 /// A round loading placeholder.
 pub fn skeleton_circle(radius: f32) -> Node {
     flexbox()

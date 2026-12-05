@@ -524,9 +524,10 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
         .into_node()
 }
 
-/// A card's width: the grid's width split into as many columns as fit
-/// cards of at least a quarter of the usual panel, so a short or phone
-/// window fills its row instead of leaving a gap at the end.
+/// A card's width: the grid's width split into the column count nearest
+/// to cards of the usual width (a quarter of the reference panel), so the
+/// row is always filled, with no gap at its end, and a phone's cards are
+/// not squeezed four abreast.
 /// The padding around the grid of cards.
 const GRID_PAD: f32 = 6.;
 
@@ -537,7 +538,7 @@ fn card_width() -> ReadSignal<Size> {
         // The panel spans the window but its margins (168 px left, 17 px
         // right) and the grid's padding.
         let inner = v.width - 168. - 17. - 2. * GRID_PAD;
-        let columns = (inner / 231. + 0.01).floor().max(4.);
+        let columns = (inner / 231.).round().max(2.);
         Size::Px(inner / columns)
     })
 }

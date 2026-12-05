@@ -4,7 +4,7 @@
 use super::i18n::t;
 use super::net::{self, Load};
 use super::uml::{self, Doc, Frame, Item, Placed, Var};
-use super::widgets::{card, fade_scroll, notice, skeleton};
+use super::widgets::{card, fade_scroll, notice, skeleton_fill};
 use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -132,8 +132,8 @@ fn event_card(event: Rc<Event>) -> Node {
             .style(style! { flex-direction: column; justify-content: flex-end; border-radius: {Size::Px(7.)}; overflow: hidden; })
             .opacity(opacity)
             .style(style! { padding: {(Size::Px(12.), Size::Px(10.))}; gap: {Size::Px(3.)}; })
-            .width(Size::Px(448.))
-            .height(Size::Px(252.))
+            .width(card_size().map(|(w, _)| Size::Px(w)))
+            .height(card_size().map(|(_, h)| Size::Px(h)))
             .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
             .on_activate(move || {
                 if let Some(rect) = handle.rect() {
@@ -179,12 +179,30 @@ fn event_card(event: Rc<Event>) -> Node {
 }
 
 /// The events page: Phira's events, newest first.
+/// The gap between event cards, and their usual size.
+const GAP: f32 = 17.;
+const CARD: (f32, f32) = (448., 252.);
+
+/// An event card's size: the list's width split into the column count
+/// nearest to cards of the usual width, so the row is filled with no gap
+/// at its end; the height keeps the art's shape.
+fn card_size() -> ReadSignal<(f32, f32)> {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    viewport.map(|v| {
+        // The list's margins (67 px left, 34 px right) and its padding.
+        let inner = v.width - 67. - 34. - 12.;
+        let columns = ((inner + GAP) / (CARD.0 + GAP)).round().max(1.);
+        let w = (inner - GAP * (columns - 1.)) / columns;
+        (w, w * CARD.1 / CARD.0)
+    })
+}
+
 pub fn view() -> Node {
     let events: Signal<Load<super::data::Page<Event>>> = net::fetch("/event?page=1&pageNum=24");
     let body = keyed(events, |events| match events {
         Load::Loading => flexbox()
-            .style(style! { flex-direction: row; flex-wrap: wrap; gap: {Size::Px(17.)}; })
-            .children((0..6).map(|_| skeleton(Some(448.), 252.)).collect::<Vec<_>>())
+            .style(style! { flex-direction: row; flex-wrap: wrap; gap: {Size::Px(GAP)}; padding: {(Size::Px(6.),)}; })
+            .children((0..6).map(|_| flexbox().width(card_size().map(|(w, _)| Size::Px(w))).height(card_size().map(|(_, h)| Size::Px(h))).style(style! { position: relative; }).children(skeleton_fill()).into_node()).collect::<Vec<_>>())
             .into_node(),
         Load::Failed(error) => notice("refresh", error.clone()),
         Load::Ready(page) if page.results.is_empty() => notice("star", t("common", "list-empty")),
@@ -192,7 +210,7 @@ pub fn view() -> Node {
             .style(style! { position: absolute; inset: 0px; })
             .children(
                 flexbox()
-                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {Size::Px(17.)}; padding: {(Size::Px(6.), Size::Px(6.), Size::Px(28.), Size::Px(6.))}; })
+                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: {Size::Px(GAP)}; padding: {(Size::Px(6.), Size::Px(6.), Size::Px(28.), Size::Px(6.))}; })
                     .children(page.results.iter().map(|event| event_card(Rc::new(event.clone()))).collect::<Vec<_>>()),
             )
             .into_node(),
