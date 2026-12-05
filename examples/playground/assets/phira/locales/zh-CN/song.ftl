@@ -104,7 +104,7 @@ review-edit-tags = 编辑标签
 review-edit-tags-failed = 编辑标签失败
 review-edit-tags-done = 标签已更新
 
-mods = Mods
+mods = 模组
 mods-autoplay = 自动游玩
 mods-autoplay-sub = 启用后将无法上传成绩
 mods-flip-x = X 轴反转
