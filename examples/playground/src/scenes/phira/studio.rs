@@ -1183,7 +1183,13 @@ pub fn view() -> Node {
                 flexbox()
                     .style(style! { position: absolute; flex-direction: row; align-items: center; })
                     .style(style! { right: 34px; top: 27px; height: 45px; })
-                    .children(segmented(vec![(d("studio-mapper"), 0), (d("studio-reviewer"), 1), (d("board"), 2)], role, 19.)),
+                    // On the panels' dark glass, as the rest of the page.
+                    .children(
+                        flexbox()
+                            .style(style! { flex-direction: row; border-radius: 999px; })
+                            .background(shade(0.4))
+                            .children(segmented(vec![(d("studio-mapper"), 0), (d("studio-reviewer"), 1), (d("board"), 2)], role, 19.)),
+                    ),
             ),
         ))
         .into_node()
