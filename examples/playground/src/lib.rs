@@ -12,6 +12,7 @@ mod assets;
 mod components;
 mod controls;
 mod feedback;
+mod files;
 mod fonts;
 mod graphics;
 mod icons;
@@ -48,7 +49,7 @@ use mue_macroquad::{
 use std::rc::Rc;
 
 /// Every page: its title and the section of the navigation it belongs to.
-const PAGES: [(&str, &str); 18] = [
+const PAGES: [(&str, &str); 19] = [
     ("Overview", "Start"),
     ("Self tests", "Start"),
     ("Components", "Components"),
@@ -61,6 +62,7 @@ const PAGES: [(&str, &str); 18] = [
     ("Scrolling", "Input"),
     ("Overlays & focus", "Input"),
     ("Feedback & directives", "Input"),
+    ("Files", "Input"),
     ("Theme & media", "App"),
     ("Scenes", "App"),
     ("Style declarations", "App"),
@@ -96,7 +98,7 @@ pub fn fps() -> ReadSignal<u32> {
 }
 
 /// The Performance page's index.
-pub const PERFORMANCE: usize = 15;
+pub const PERFORMANCE: usize = 17;
 
 /// The open page's index.
 /// Pick a stress scene on the Performance page (see `stress::select`).
@@ -144,11 +146,12 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
         9 => scrolling::page(),
         10 => overlays::page(),
         11 => feedback::page(),
-        12 => theming::page(),
-        13 => scenes::page(),
-        14 => styles::page(),
-        15 => markup::page(),
-        16 => perf::page(),
+        12 => files::page(),
+        13 => theming::page(),
+        14 => scenes::page(),
+        15 => styles::page(),
+        16 => markup::page(),
+        17 => perf::page(),
         _ => fonts::licenses(),
     };
     let compact = responsive::compact();

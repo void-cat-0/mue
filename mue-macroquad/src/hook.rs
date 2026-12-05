@@ -83,6 +83,7 @@ pub(crate) struct NodeHooks {
     pub pointer_event: CallbackList<PointerEvent>,
     pub hover_event: CallbackList<PointerEvent>,
     pub wheel_event: CallbackList<WheelEvent>,
+    pub file_drop: CallbackList<crate::input::files::FileDropEvent>,
     pub key_down: CallbackList<KeyEvent>,
     pub key_up: CallbackList<KeyEvent>,
     pub char: CallbackList<CharEvent>,

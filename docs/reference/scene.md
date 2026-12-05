@@ -230,6 +230,7 @@ A motionless finger may produce no new native events. A complete event batch is 
 | `on_pointer_event` | A routed logical pointer event. Track `Down`, `Move`, `Up`, and `Cancel` by pointer ID. `position` is the latest sample, `start_position` is the original press, and `delta` is displacement since the previous sample. |
 | `on_hover_event` | Hover entry, movement, or exit. Hover follows the current pointer path, independent of a pressed pointer's capture. |
 | `on_wheel_event` | Wheel movement on the path under the cursor. A scroll area can consume wheel input or chain it to an ancestor. |
+| `on_file_drop` | Files dropped from the system on the path under the drop, deepest node first, until one stops propagation. See [files from the system][files-reference]. |
 | `on_tap`, `on_long_press`, `on_swipe` | Discrete gesture callbacks. Use a control's activation hook when the control supplies one. |
 | `on_pan`, `on_pinch`, `on_rotate`, `on_transform` | Continuous gesture callbacks with `Start`, `Update`, `End`, and `Cancel` phases. End and Cancel follow Start. |
 | `on_drag` | A press held still for 0.4 s, then followed until it lifts: what lifts an item to move it. Start comes when the hold ends (before any movement); moving earlier leaves the press to others, so a scroll area around draggable items still scrolls. It claims the press, so the node's tap and long press do not also fire. |
@@ -628,3 +629,4 @@ Both examples use Scene-local state and separate modules for effects and views.
 
 [guide-reference]: index.md
 [layers-reference]: layers-and-overlays.md
+[files-reference]: files.md

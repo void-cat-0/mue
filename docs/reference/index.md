@@ -12,6 +12,7 @@ Look up supported syntax, type contracts, and scheduling rules from any chapter.
 | [Layers, overlays, and anchoring][layers-reference] | z-index, layer hosts, teleports, anchored popovers, presence animations, and node handles. |
 | [Focus, keyboard, and cursors][focus-reference] | Focusable nodes, Tab order, focus scopes, key events, focus rings, and cursors. |
 | [Text input and IME][text-input-reference] | Input controls, model modifiers, the `text_edit` node, formatters, undo, input methods, and platform support. |
+| [Files from the system][files-reference] | The file picker, reading picked files, files dropped on nodes, and what each platform supports. |
 | [Touch and mobile][mobile-reference] | Touch targets, hover on touch screens, back navigation, pull to refresh, swipe actions, the soft keyboard, and haptics. |
 | [Style declarations][style-reference] | All `style!` declarations, accepted values, units, transforms, and transitions. |
 | [View markup][view-markup-reference] | The `view!` macro, markup from files (`view_file!`) and at runtime (`Markup`), reactive text with `text!` and `rstr!`, and hover, pressed, and focus styles. |
@@ -30,6 +31,7 @@ Look up supported syntax, type contracts, and scheduling rules from any chapter.
 [focus-reference]: focus-and-keyboard.md
 [text-input-reference]: text-input.md
 [mobile-reference]: mobile.md
+[files-reference]: files.md
 [layers-reference]: layers-and-overlays.md
 [conventions-reference]: component-conventions.md
 [scenes-reference]: scene.md

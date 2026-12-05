@@ -415,6 +415,7 @@ impl App {
             self.activate(frame)?;
             self.pointer_manager
                 .dispatch_roots(plan, &self.displayed, &input);
+            crate::input::files::dispatch_dropped_files(&self.displayed);
             let entry = self.scenes.last_mut().unwrap();
             let mut ctx = SceneContext {
                 frame,
@@ -936,6 +937,7 @@ impl App {
     }
 
     fn drive_tasks(&mut self) {
+        crate::input::files::deliver_picked_files();
         batch(|| {
             let time = get_time();
             Runtime::with(|rt| {

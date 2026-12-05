@@ -26,6 +26,7 @@
 pub mod back;
 pub mod cursor;
 pub mod feedback;
+pub mod files;
 #[cfg(all(feature = "sound", not(target_arch = "wasm32")))]
 mod sound;
 pub mod focus;

@@ -242,6 +242,9 @@ define_style! {
         on_pointer_event: CallbackList<PointerEvent>;
         on_hover_event: CallbackList<PointerEvent>;
         on_wheel_event: CallbackList<WheelEvent>;
+        /// Files dropped from the system on this node or a descendant
+        /// (bubbles; see [`crate::input::files`]).
+        on_file_drop: CallbackList<crate::input::files::FileDropEvent>;
         /// A key press on the focused node or one of its descendants (bubbles).
         on_key_down: CallbackList<KeyEvent>;
         /// A key release, delivered like `on_key_down`.
@@ -309,6 +312,7 @@ impl Style {
             pointer_event: self.take_on_pointer_event(),
             hover_event: self.take_on_hover_event(),
             wheel_event: self.take_on_wheel_event(),
+            file_drop: self.take_on_file_drop(),
             key_down: self.take_on_key_down(),
             key_up: self.take_on_key_up(),
             char: self.take_on_char(),
