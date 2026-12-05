@@ -341,6 +341,7 @@ impl BuildNode for ScrollAreaBuilder {
                 offset,
                 options,
                 max: Vector::ZERO,
+                extent: 0.,
                 viewport: Rect::default(),
                 velocity: Vector::ZERO,
                 drag: None,
@@ -351,7 +352,7 @@ impl BuildNode for ScrollAreaBuilder {
                     threshold,
                     action,
                     armed: true,
-                    last_max: 0.,
+                    last_extent: 0.,
                 }),
                 animation: None,
                 bars: Scrollbars::default(),
@@ -468,6 +469,7 @@ impl BuildNode for ScrollAreaBuilder {
                     });
                     let mut state = state.borrow_mut();
                     state.viewport = viewport;
+                    state.extent = extent.y;
                     clip_rect.set(viewport);
                     state.max = options
                         .axis

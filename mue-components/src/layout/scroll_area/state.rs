@@ -29,13 +29,17 @@ pub(super) struct ReachEnd {
     pub(super) threshold: f32,
     pub(super) action: Action,
     pub(super) armed: bool,
-    pub(super) last_max: f32,
+    /// The content's height when it last fired: content that grows (even
+    /// while still shorter than the viewport) arms it again.
+    pub(super) last_extent: f32,
 }
 
 pub(super) struct ScrollState {
     pub(super) offset: Signal<Vector>,
     pub(super) options: ScrollOptions,
     pub(super) max: Vector,
+    /// The content's height.
+    pub(super) extent: f32,
     pub(super) viewport: Rect,
     pub(super) velocity: Vector,
     pub(super) drag: Option<Drag>,
@@ -94,11 +98,11 @@ impl ScrollState {
     fn check_end(&mut self) -> Option<Action> {
         let offset = self.offset.get_untracked();
         let end = self.end.as_mut()?;
-        if self.max.y > end.last_max + 0.5 {
+        if self.extent > end.last_extent + 0.5 {
             // New content: arm again.
             end.armed = true;
         }
-        end.last_max = self.max.y;
+        end.last_extent = self.extent;
         let near = self.max.y - offset.y <= end.threshold;
         if !near {
             end.armed = true;
