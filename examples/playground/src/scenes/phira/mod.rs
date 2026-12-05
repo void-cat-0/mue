@@ -925,13 +925,19 @@ impl PhiraScene {
         // The clock runs on from the last visit rather than starting at 0
         // again: every stored start time (a page's transition, a panel's
         // slide) stays in the past.
-        // Phira is laid out for a wide screen: phones stay sideways.
-        macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Landscape);
+        turn_landscape();
         Self {
             root: themed_root(view),
             time: now(),
         }
     }
+}
+
+/// Phira is laid out for a wide screen: phones stay sideways. Ask as soon
+/// as the scene is chosen, so the phone turns while the scene is built
+/// rather than after.
+pub fn turn_landscape() {
+    macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Landscape);
 }
 
 impl Drop for PhiraScene {

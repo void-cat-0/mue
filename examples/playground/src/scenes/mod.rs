@@ -230,7 +230,10 @@ pub fn page() -> Node {
                 ),
                 row((button("Open Phira")
                     .primary(true)
-                    .on_activate(|| request(|ctx| push(ctx, phira::PhiraScene::new()))),)),
+                    .on_activate(|| {
+                        phira::turn_landscape();
+                        request(|ctx| push(ctx, phira::PhiraScene::new()));
+                    }),)),
                 mono(rstr!("offset {offset:+.0} ms")),
                 hint(
                     "Slide and Crossfade blend complete pictures of both Scenes (composite);                      Wipe draws over the live Scenes and switches while they are covered                      (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
@@ -257,6 +260,7 @@ pub fn page() -> Node {
                         .variant(ButtonVariant::Outline)
                         .on_activate(|| {
                             toast("Opening Phira").duration(Some(3.)).show();
+                            phira::turn_landscape();
                             request(|ctx| push(ctx, phira::PhiraScene::new()));
                         }),
                 )),
