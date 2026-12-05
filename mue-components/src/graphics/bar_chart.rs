@@ -358,11 +358,17 @@ impl BuildNode for BarChartBuilder {
             ));
         let x_labels = {
             let label_color = label_color.clone();
-            keyed(scaled.map(|(data, ..)| data.labels.clone()), move |names| {
-                // Every few labels when they would crowd (about 3.5rem each).
-                let width = plot.rect().map_or(400., |r| r.w);
-                let fits = ((width / 56.).floor() as usize).max(2);
-                let every = names.len().div_ceil(fits).max(1);
+            // Every few labels when they would touch, again whenever the
+            // plot's width changes.
+            let width = super::chart::tracked_width(plot);
+            let shown = computed(move |_| {
+                let names = scaled.get_clone().0.labels.clone();
+                let cell = width.get() / names.len().max(1) as f32;
+                let every = if cell > 0. { (super::chart::label_room(&names) / cell).ceil() as usize } else { names.len() };
+                (names, every.max(1))
+            });
+            keyed(shown, move |(names, every)| {
+                let every = *every;
                 flexbox()
                     .style(style! { flex-direction: row; width: 100%; })
                     .children(

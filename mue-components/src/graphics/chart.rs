@@ -236,7 +236,8 @@ impl LineChartBuilder {
     }
 
     /// At most this many category labels along the bottom (6 by default);
-    /// with more categories, every few are labeled.
+    /// with more categories, every few are labeled, and fewer when they
+    /// would touch at the chart's width. The last is always labeled.
     pub fn labels(mut self, labels: usize) -> Self {
         self.labels = labels.max(2);
         self
@@ -308,6 +309,20 @@ impl Styleable for LineChartBuilder {
     fn style_mut(&mut self) -> &mut Style {
         &mut self.style
     }
+}
+
+/// The room one category label takes along the axis, in logical pixels:
+/// the widest label's estimated width at the axis' font size (a wide
+/// character counts as one em, another as 0.6) and a gap of one em.
+pub(crate) fn label_room(names: &[Rc<str>]) -> f32 {
+    let em = 0.75 * mue_macroquad::style::units::root_font_size().get();
+    let ems = |name: &Rc<str>| name.chars().map(|c| if c.len_utf8() > 2 { 1. } else { 0.6 }).sum::<f32>();
+    (names.iter().map(ems).fold(0., f32::max) + 1.) * em
+}
+
+/// The plot's tracked width, 0 until it is laid out.
+pub(crate) fn tracked_width(plot: NodeHandle) -> ReadSignal<f32> {
+    computed(move |_| plot.signal().get().and_then(|node| node.rect()).map_or(0., |rect| rect.get().w))
 }
 
 pub(crate) fn caption(content: impl Into<Prop<Rc<str>>>, color: Prop<Brush>) -> mue_macroquad::node::TextBuilder {
@@ -605,18 +620,45 @@ impl BuildNode for LineChartBuilder {
                 flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(lines),
                 flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(hover_view),
             ));
-        // Category labels, every few when there are many.
+        // Category labels: as many as fit the plot's width without
+        // touching (at most `labels`), evenly spaced, the last always shown.
+        // They thin out again when the width changes.
         let x_labels = {
             let label_color = label_color.clone();
-            keyed(scaled.map(|(data, ..)| data.labels.clone()), move |names| {
+            let width = tracked_width(plot);
+            let shown = computed(move |_| {
+                let names = scaled.get_clone().0.labels.clone();
                 let count = names.len();
-                let every = count.div_ceil(labels).max(1);
-                let nodes = names
+                let room = label_room(&names);
+                // The width one step between categories takes.
+                let step = width.get() / count.saturating_sub(1).max(1) as f32;
+                let fits = if step > 0. { (room / step).ceil() as usize } else { 1 };
+                let every = count.div_ceil(labels).max(fits).max(1);
+                let mut picked: Vec<usize> = (0..count).step_by(every).collect();
+                // The end labels sit inside the plot, flush with its edges, so
+                // the labels next to them need half a label more room.
+                let apart = |a: usize, b: usize| (b - a) as f32 * step >= room * 1.5;
+                if count > 1 && picked.last() != Some(&(count - 1)) {
+                    picked.push(count - 1);
+                }
+                if picked.len() > 2 && !apart(0, picked[1]) {
+                    picked.remove(1);
+                }
+                // The last label is always shown: it replaces the one before
+                // it when the two would touch.
+                if let [.., before, last] = picked[..]
+                    && picked.len() > 2
+                    && !apart(before, last)
+                {
+                    picked.remove(picked.len() - 2);
+                }
+                (names, Rc::<[usize]>::from(picked))
+            });
+            keyed(shown, move |(names, picked)| {
+                let count = names.len();
+                let nodes = picked
                     .iter()
-                    .enumerate()
-                    .filter(|(i, _)| i % every == 0 || *i + 1 == count)
-                    .filter(|(i, _)| *i + 1 == count || count - 1 - i >= every / 2 || every == 1)
-                    .map(|(i, name)| {
+                    .map(|&i| {
                         let x = x_at(i, count);
                         // The end labels stay inside the plot.
                         let shift = if count > 1 && i == 0 {
@@ -626,7 +668,7 @@ impl BuildNode for LineChartBuilder {
                         } else {
                             -50.
                         };
-                        caption(name.clone(), label_color.clone())
+                        caption(names[i].clone(), label_color.clone())
                             .style(style! { position: absolute; top: 0px; })
                             .inset_left(Size::Percent(x * 100.))
                             .transform_list(Transform(vec![TransformOp::Translate(Size::Percent(shift), Size::Px(0.))]))
