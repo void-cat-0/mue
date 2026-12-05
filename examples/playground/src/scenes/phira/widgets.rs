@@ -1142,19 +1142,30 @@ pub fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn()
 
 /// [`action`], dim and inert while `enabled` is false.
 pub fn action_when(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl Into<Prop<bool>>, run: impl Fn() + 'static) -> Node {
-    pill(name, text, enabled.into(), PillKind::Plain, run)
+    pill(Icon::Fixed(name), text, enabled.into(), PillKind::Plain, run)
+}
+
+/// [`action`] whose icon follows a state, as its text does (Hide and Show).
+pub fn state_action(name: ReadSignal<&'static str>, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
+    pill(Icon::Following(name), text, Prop::Static(true), PillKind::Plain, run)
 }
 
 /// The white pill of a page's main action, dim and inert while `enabled`
 /// is false.
 pub fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl Into<Prop<bool>>, run: impl Fn() + 'static) -> Node {
-    pill(name, text, enabled.into(), PillKind::Main, run)
+    pill(Icon::Fixed(name), text, enabled.into(), PillKind::Main, run)
 }
 
 /// The quiet red pill of a row that leads to a destructive action (which a
 /// sheet then confirms with [`danger`]).
 pub fn danger_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
-    pill(name, text, Prop::Static(true), PillKind::Danger, run)
+    pill(Icon::Fixed(name), text, Prop::Static(true), PillKind::Danger, run)
+}
+
+/// A pill's icon: one name, or one that follows a state.
+enum Icon {
+    Fixed(&'static str),
+    Following(ReadSignal<&'static str>),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1164,7 +1175,7 @@ enum PillKind {
     Danger,
 }
 
-fn pill(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: Prop<bool>, kind: PillKind, run: impl Fn() + 'static) -> Node {
+fn pill(name: Icon, text: impl Into<Prop<Rc<str>>>, enabled: Prop<bool>, kind: PillKind, run: impl Fn() + 'static) -> Node {
     let red = Brush::Solid(Color::from_rgba(0xFF, 0x8A, 0x8A, 255));
     let (fill, ink_of) = match kind {
         PillKind::Plain => (ink(0.1), ink(0.9)),
@@ -1184,7 +1195,16 @@ fn pill(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: Prop<bool>,
                 run();
             }
         })
-        .children((icon(name, 15., ink_of.clone()), label(text, 19.).color(ink_of)))
+        .children((
+            match name {
+                Icon::Fixed(name) => icon(name, 15., ink_of.clone()),
+                Icon::Following(name) => {
+                    let tint = ink_of.clone();
+                    flexbox().style(style! { flex-shrink: 0; }).children(keyed(name, move |&name| icon(name, 15., tint.clone()))).into_node()
+                }
+            },
+            label(text, 19.).color(ink_of),
+        ))
         .into_node()
 }
 

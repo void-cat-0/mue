@@ -25,7 +25,7 @@ mod upload;
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{Picker, action, action_when, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat};
+use super::widgets::{Picker, action, action_when, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
 use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
@@ -961,20 +961,15 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 request_entry.stable_request.set(true);
                 super::note(format!("{} · {}", super::i18n::now("song", "stabilize-requested"), super::i18n::now("demo", "not-sent")));
             }),
-            card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-                .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-                .height(Size::Px(31.))
-                .background(ink(0.08))
-                .on_activate(move || {
+            state_action(
+                hidden.map(|hidden| if hidden { "studio-eye" } else { "studio-eye-off" }),
+                pick(vec![d("hide-from-library"), d("show-in-library")], move || usize::from(hidden.get())),
+                move || {
                     hide_entry.hidden.update(|h| *h = !*h);
                     let not_sent = super::i18n::now("demo", "not-sent");
                     super::note(if hide_entry.hidden.get_untracked() { format!("{} · {not_sent}", super::i18n::now("demo", "hidden-short")) } else { not_sent.to_string() });
-                })
-                .children((
-                    keyed(hidden, |hidden| icon(if *hidden { "studio-eye" } else { "studio-eye-off" }, 13., ink(0.9))),
-                    keyed(hidden, |hidden| label(if *hidden { d("show-in-library") } else { d("hide-from-library") }, 19.).color(ink(0.9)).into_node()),
-                )),
+                },
+            ),
         ))
     };
     // Why it was sent back, and who has not confirmed.
