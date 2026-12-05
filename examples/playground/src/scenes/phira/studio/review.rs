@@ -714,22 +714,21 @@ pub fn view(board: bool) -> Node {
         Some(item) => detail(item, cast_count),
         None => notice("inbox", t("common", "list-empty")),
     });
-    // The numbers: what is left, your votes, the wait, how often you approve.
+    // The numbers: your votes, the wait, how often you approve.
     let all = items.clone();
     let numbers = computed(move |_| {
         let pending: Vec<&Item> = all.iter().filter(|i| i.mine.get_clone().is_none()).collect();
         let wait = if pending.is_empty() { 0. } else { pending.iter().map(|i| i.waited as f32).sum::<f32>() / pending.len() as f32 };
         let (cast, approved) = cast_count.get();
         let (cast, approved) = (23 + cast, 17 + approved);
-        (pending.len(), cast, wait, approved as f32 / cast as f32)
+        (cast, wait, approved as f32 / cast as f32)
     });
     let stats = flexbox()
         .style(style! { flex-direction: row; flex-shrink: 0; gap: 25px; })
         .children((
-            stat(d("queue"), numbers.map(|n| Rc::<str>::from(n.0.to_string())), 22.),
-            stat(d("my-votes"), numbers.map(|n| Rc::<str>::from(n.1.to_string())), 22.),
-            stat(d("avg-wait"), tf_live("days-short", "n", move || numbers.get().2.round() as i64), 22.),
-            stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.3 * 100.))), 22.),
+            stat(d("my-votes"), numbers.map(|n| Rc::<str>::from(n.0.to_string())), 22.),
+            stat(d("avg-wait"), tf_live("days-short", "n", move || numbers.get().1.round() as i64), 22.),
+            stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.2 * 100.))), 22.),
         ))
         .into_node();
     let side = if board { 2 } else { 1 };
@@ -742,9 +741,8 @@ pub fn view(board: bool) -> Node {
         panel().style(style! { padding: 9px 11px; gap: 9px; }).children((
             // Aligned with the rows' content below.
             flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: 11px; padding: 7px 0px; }).children((
-                flexbox()
-                    .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; })
-                    .children((caption(d(if board { "sample-board" } else { "sample-queue" })).style(style! { flex: 1; }), sort_menu(sort))),
+                // The panel's actions lead it.
+                flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; }).children(sort_menu(sort)),
                 stats,
                 if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
             )),

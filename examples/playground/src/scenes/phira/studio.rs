@@ -1042,24 +1042,23 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         let plays: u64 = all.iter().map(|e| e.seed.plays).sum();
         let rated: Vec<f32> = all.iter().filter_map(|e| e.seed.chart.rating).collect();
         let rating = if rated.is_empty() { None } else { Some(rated.iter().sum::<f32>() / rated.len() as f32) };
-        (all.len(), plays, rating, slots(&all))
+        (plays, rating, slots(&all))
     });
     let slot_fraction = Anim::new(untracked(|| {
-        let (used, total) = totals.get().3;
+        let (used, total) = totals.get().2;
         used as f32 / total.max(1) as f32
     }));
     watch(totals, move |totals| {
-        let (_, _, _, (used, total)) = totals.get();
+        let (_, _, (used, total)) = totals.get();
         slot_fraction.go(used as f32 / total.max(1) as f32, 0.5);
     });
     let overview = flexbox()
         .style(style! { flex-direction: row; align-items: flex-end; flex-shrink: 0; gap: 22px; })
         .children((
-            stat(d("studio-charts"), totals.map(|t| Rc::<str>::from(t.0.to_string())), 22.),
-            stat(d("plays"), totals.map(|t| data::compact(t.1)), 22.),
-            stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.2.map_or("–".to_string(), |r| format!("{r:.2}")))), 22.),
+            stat(d("plays"), totals.map(|t| data::compact(t.0)), 22.),
+            stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.1.map_or("–".to_string(), |r| format!("{r:.2}")))), 22.),
             flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 3px; }).children((
-                stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.3.0, t.3.1))), 22.),
+                stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.2.0, t.2.1))), 22.),
                 flexbox()
                     .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; height: 4px; })
                     .background(ink(0.12))
@@ -1073,21 +1072,13 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         ))
         .into_node();
     let open_upload = move || upload_target.set(Some(upload::Target::New));
-    let header: Node = if signed_in {
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; })
-            .children((caption(d("studio-mine")).style(style! { flex: 1; }), main_action("upload", d("upload-chart"), true, open_upload)))
-            .into_node()
-    } else {
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; })
-            .children((
-                caption(d("sample-charts")).style(style! { flex: 1; }),
-                action("user-check", t("login", "login"), super::login::open),
-                main_action("upload", d("upload-chart"), true, open_upload),
-            ))
-            .into_node()
-    };
+    // The panel's actions lead it; signed out, the charts are samples
+    // and Login sits beside Upload.
+    let mut buttons = vec![main_action("upload", d("upload-chart"), true, open_upload)];
+    if !signed_in {
+        buttons.push(action("user-check", t("login", "login"), super::login::open));
+    }
+    let header = flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; }).children(buttons).into_node();
     // A new chart joins the list on top; a new version waits for review.
     let uploaded = move |done: upload::Done| match done {
         upload::Done::New(seed) => {
@@ -1107,7 +1098,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
             });
         }
     };
-    let slot_state = computed(move |_| totals.get().3);
+    let slot_state = computed(move |_| totals.get().2);
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
