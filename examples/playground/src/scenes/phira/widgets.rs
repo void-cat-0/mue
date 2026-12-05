@@ -904,14 +904,14 @@ pub fn acrylic() -> FlexboxBuilder {
 
 /// The toast's glass: dark in the light theme too, since a small black
 /// pill reads at once over a light page, where pale glass with pale text
-/// and a wide shadow turned into a gray smudge. Unblurred: toasts sit in
-/// the App overlay, whose backdrop blur cannot see the page beneath.
+/// and a wide shadow turned into a gray smudge. Frosted like `acrylic`.
 pub fn dark_acrylic() -> FlexboxBuilder {
     let tint = super::theme::dark("acrylic");
     if super::theme::low_quality() {
         return flexbox().background(Brush::Solid(super::theme::dark("surface"))).outline(px(1.), super::paper(0.1), px(-1.));
     }
     flexbox()
+        .style(style! { backdrop-filter: blur(26px); })
         .background(Brush::Solid(Color { a: 0.82, ..tint }))
         .outline(px(1.), super::paper(0.1), px(-1.))
         .box_shadow(mue_macroquad::BoxShadows::from([mue_macroquad::BoxShadow::new(0., 4., 14., Color::new(0., 0., 0., 0.28))]))
