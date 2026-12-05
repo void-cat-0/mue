@@ -34,20 +34,20 @@ fn preview() -> Node {
         .background(Brush::Solid(Color::new(0.02, 0.025, 0.04, 1.)))
         .children((
             // The judge line.
-            flexbox().style(style! { position: absolute; left: 0px; right: 0px; }).inset_top(Size::Px(200.)).height(Size::Px(3.)).background(Brush::Solid(Color::from_rgba(0xFE, 0xFF, 0xA9, 255))),
+            flexbox().style(style! { position: absolute; left: 0px; right: 0px; }).inset_top(Size::Px(202.)).height(Size::Px(3.)).background(Brush::Solid(Color::from_rgba(0xFE, 0xFF, 0xA9, 255))),
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: flex-end; })
                 .inset_top(Size::Px(56.))
-                .gap(Size::Px(44.))
+                .gap(Size::Px(45.))
                 .children((
-                    note(tap, 88.),
-                    note(drag, 88.),
-                    note(flick, 88.),
-                    flexbox().style(style! { border-radius: {Size::Px(4.)}; }).width(Size::Px(16.)).height(Size::Px(112.)).background(Brush::Solid(tap)),
+                    note(tap, 90.),
+                    note(drag, 90.),
+                    note(flick, 90.),
+                    flexbox().style(style! { border-radius: {Size::Px(4.)}; }).width(Size::Px(17.)).height(Size::Px(112.)).background(Brush::Solid(tap)),
                 )),
             // A perfect hit and a good one.
-            flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(Size::Px(236.)).inset_top(Size::Px(172.)).width(Size::Px(56.)).height(Size::Px(56.)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xFF, 0xEC, 0xA0, 230)), Size::Px(0.)),
-            flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(Size::Px(448.)).inset_top(Size::Px(172.)).width(Size::Px(56.)).height(Size::Px(56.)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xB4, 0xE1, 0xFF, 230)), Size::Px(0.)),
+            flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(Size::Px(235.)).inset_top(Size::Px(174.)).width(Size::Px(56.)).height(Size::Px(56.)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xFF, 0xEC, 0xA0, 230)), Size::Px(0.)),
+            flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(Size::Px(448.)).inset_top(Size::Px(174.)).width(Size::Px(56.)).height(Size::Px(56.)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xB4, 0xE1, 0xFF, 230)), Size::Px(0.)),
         ))
         .into_node()
 }
@@ -59,7 +59,7 @@ fn action(name: &'static str, text: Prop<Rc<str>>, act: impl Fn() + 'static) -> 
         .background(shade(0.3))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
         .on_activate(act)
-        .children((icon(name, 14., ink(0.85)), label(text, 14.)))
+        .children((icon(name, 15., ink(0.85)), label(text, 19.)))
         .into_node()
 }
 
@@ -67,18 +67,18 @@ fn action(name: &'static str, text: Prop<Rc<str>>, act: impl Fn() + 'static) -> 
 pub fn view() -> Node {
     let list = panel()
         .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {Size::Px(68.)}; top: {Size::Px(96.)}; width: {Size::Px(308.)}; padding: {(Size::Px(9.),)}; gap: {Size::Px(4.)}; })
+        .style(style! { left: {Size::Px(67.)}; top: {Size::Px(95.)}; width: {Size::Px(308.)}; padding: {(Size::Px(9.),)}; gap: {Size::Px(4.)}; })
         .children((
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(12.), Size::Px(9.))}; })
+                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(11.), Size::Px(9.))}; })
                 .background(ink(0.1))
-                .children((icon("check", 14., ink(0.9)), bold(t("respack", "default"), 16.))),
+                .children((icon("check", 15., ink(0.9)), bold(t("respack", "default"), 22.))),
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(12.), Size::Px(9.))}; })
+                .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(11.), Size::Px(9.))}; })
                 .on_activate(|| super::note(super::i18n::now("demo", "not-sent")))
-                .children((icon("plus", 14., ink(0.6)), label(d("respack-import"), 16.).color(ink(0.6)))),
+                .children((icon("plus", 15., ink(0.6)), label(d("respack-import"), 22.).color(ink(0.6)))),
         ));
     let info = tf("respack", "info-content", || {
         let mut args = mue_i18n::FluentArgs::new();
@@ -89,13 +89,13 @@ pub fn view() -> Node {
     });
     let detail = panel()
         .style(style! { position: absolute; flex-direction: column; })
-        .style(style! { left: {Size::Px(404.)}; right: {Size::Px(34.)}; top: {Size::Px(96.)}; padding: {(Size::Px(16.), Size::Px(14.))}; gap: {Size::Px(12.)}; })
+        .style(style! { left: {Size::Px(403.)}; right: {Size::Px(34.)}; top: {Size::Px(95.)}; padding: {(Size::Px(17.), Size::Px(15.))}; gap: {Size::Px(12.)}; })
         .children((
-            bold(t("respack", "default"), 28.),
+            bold(t("respack", "default"), 36.),
             preview(),
             flexbox().style(style! { flex-direction: column; }).gap(Size::Px(3.)).children((
-                label(t("respack", "info"), 12.).color(ink(0.5)),
-                label(info, 14.).text_wrap(true).color(ink(0.85)),
+                label(t("respack", "info"), 16.).color(ink(0.5)),
+                label(info, 19.).text_wrap(true).color(ink(0.85)),
             )),
             flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(8.)).children((
                 action("upload", t("respack", "export"), || super::note(super::i18n::now("demo", "not-sent"))),

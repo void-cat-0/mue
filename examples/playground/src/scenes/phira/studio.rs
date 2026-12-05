@@ -127,9 +127,9 @@ pub(super) fn pill(text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
     flexbox()
         .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { padding: {(Size::Px(7.), Size::Px(0.))}; })
-        .height(Size::Px(20.))
+        .height(Size::Px(19.))
         .background(Brush::Solid(Color { a: 0.18, ..color }))
-        .children(bold(text, 12.).color(Brush::Solid(color)).line_height(Size::Px(20.)))
+        .children(bold(text, 16.).color(Brush::Solid(color)).line_height(Size::Px(19.)))
         .into_node()
 }
 
@@ -138,7 +138,7 @@ pub(super) fn icon_line(name: &str, text: impl Into<Prop<Rc<str>>>, tint: Brush)
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .gap(Size::Px(6.))
-        .children((icon(name, 14., tint.clone()), label(text, 14.).color(tint).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
+        .children((icon(name, 15., tint.clone()), label(text, 19.).color(tint).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
         .into_node()
 }
 
@@ -149,7 +149,7 @@ pub(super) fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-        .height(Size::Px(30.))
+        .height(Size::Px(31.))
         .background(ink(0.08))
         .opacity(enabled.map(|on| if on { 1. } else { 0.4 }))
         .on_activate(move || {
@@ -157,7 +157,7 @@ pub(super) fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled
                 act();
             }
         })
-        .children((icon(name, 14., ink(0.9)), label(text, 14.).color(ink(0.9))))
+        .children((icon(name, 13., ink(0.9)), label(text, 19.).color(ink(0.9))))
         .into_node()
 }
 
@@ -166,11 +166,11 @@ pub(super) fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, ac
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
         .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-        .height(Size::Px(30.))
+        .height(Size::Px(31.))
         .background(ink(1.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
         .on_activate(act)
-        .children((icon(name, 14., on_accent()), label(text, 14.).color(on_accent())))
+        .children((icon(name, 13., on_accent()), label(text, 19.).color(on_accent())))
         .into_node()
 }
 
@@ -246,8 +246,8 @@ pub(super) fn switcher(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, size
             super::widgets::card()
                 .node_handle(handles[k])
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                .style(style! { padding: {(Size::Px(super::kit::S3), Size::Px(0.))}; })
-                .height(Size::Px(super::kit::CONTROL - 4.))
+                .style(style! { padding: {(Size::Px(size * 0.5625), Size::Px(0.))}; })
+                .height(Size::Px(size * 1.375))
                 .on_activate(move || selected.set(k))
                 .children(label(name, size).color(tint))
                 .into_node()
@@ -294,7 +294,7 @@ pub(super) fn tabs(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>) -> Node 
                 .style(style! { align-items: center; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
                 .style(style! { padding: {(Size::Px(0.), Size::Px(6.))}; })
                 .on_activate(move || selected.set(k))
-                .children(bold(name, 14.).opacity(covered.map(|c| 0.45 + 0.55 * c)))
+                .children(bold(name, 19.).opacity(covered.map(|c| 0.45 + 0.55 * c)))
                 .into_node()
         })
         .collect::<Vec<_>>();
@@ -400,7 +400,7 @@ pub(super) fn crossfade<K: Clone + PartialEq + 'static>(key: ReadSignal<K>, buil
         .map(|i| {
             let motion = computed(move |_| {
                 let p = cubic_out(progress(started.get(), 0.32));
-                if front.get() == i { (14. * (1. - p), p, true) } else { (0., 1. - p, false) }
+                if front.get() == i { (13. * (1. - p), p, true) } else { (0., 1. - p, false) }
             });
             let content = computed(move |_| if motion.get().1 > 0. { slots[i].get_clone() } else { None });
             let build = build.clone();
@@ -431,8 +431,7 @@ pub(super) fn initial(name: &str, radius: f32) -> Node {
         .width(Size::Px(radius * 2.))
         .height(Size::Px(radius * 2.))
         .background(Brush::Solid(super::hsl(hue as f32, 0.35, 0.42, 1.)))
-        .children(bold(letter, (radius * 1.1).round()).color(super::paper(0.95)).line_height(Size::Px(radius * 2.)))
-
+        .children(bold(letter, radius * 1.76).color(super::paper(0.95)).line_height(Size::Px(radius * 2.)))
         .into_node()
 }
 
@@ -742,7 +741,7 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
         flexbox()
             .style(style! { flex-direction: column; align-items: center; flex-shrink: 0; })
             .gap(Size::Px(4.))
-            .width(Size::Px(72.))
+            .width(Size::Px(73.))
             .children((
                 flexbox()
                     .style(style! { align-items: center; justify-content: center; border-radius: 999px; transition: 220ms ease-out; })
@@ -750,8 +749,8 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
                     .height(Size::Px(26.))
                     .background(done.map(|on| if on { ink(1.) } else { ink(0.1) }))
                     .outline(Size::Px(2.), ring, Size::Px(-2.))
-                    .children(icon(name, 14., done.map(|on| if on { on_accent() } else { ink(0.5) }))),
-                label(text, 12.).color(done.map(|on| if on { ink(0.95) } else { ink(0.55) })).style(style! { text-align: center; }),
+                    .children(icon(name, 13., done.map(|on| if on { on_accent() } else { ink(0.5) }))),
+                label(text, 16.).color(done.map(|on| if on { ink(0.95) } else { ink(0.55) })).style(style! { text-align: center; }),
             ))
             .into_node()
     };
@@ -771,7 +770,7 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
             .style(style! { padding: {(Size::Px(6.), Size::Px(0.))}; })
             .height(Size::Px(18.))
             .background(lit.map(|on| if on { ink(1.) } else { ink(0.08) }))
-            .children(bold(text, 11.).line_height(Size::Px(18.)).color(lit.map(|on| if on { on_accent() } else { ink(0.5) })))
+            .children(bold(text, 14.).line_height(Size::Px(18.)).color(lit.map(|on| if on { on_accent() } else { ink(0.5) })))
             .into_node()
     };
     let last = flexbox()
@@ -783,7 +782,7 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
                 .width(Size::Px(26.))
                 .height(Size::Px(26.))
                 .background(stage.map(|(done, _)| if done >= 4 { ink(1.) } else { ink(0.1) }))
-                .children(icon("star", 14., stage.map(|(done, _)| if done >= 4 { on_accent() } else { ink(0.5) }))),
+                .children(icon("star", 13., stage.map(|(done, _)| if done >= 4 { on_accent() } else { ink(0.5) }))),
             flexbox().style(style! { flex-direction: row; }).gap(Size::Px(3.)).children((end(t("common", "chart-ranked"), ranked), end(d("loved"), !ranked))),
         ))
         .into_node();
@@ -824,15 +823,15 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
         let approvals = counts.map(|c| c.map_or(0, |c| c.0));
         let denials = counts.map(|c| c.map_or(0, |c| c.1));
         let mut parts = vec![
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((icon("check", 14., solid(green(), 1.)), dots(approvals, green()))).into_node(),
-            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((icon("close", 14., solid(red(), 1.)), dots(denials, red()))).into_node(),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((icon("check", 13., solid(green(), 1.)), dots(approvals, green()))).into_node(),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((icon("close", 13., solid(red(), 1.)), dots(denials, red()))).into_node(),
         ];
         if let Some(days) = days_left {
             parts.push(icon_line("clock", tf1("days-left", "n", days), ink(0.65)));
         }
         flexbox()
             .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; border-radius: {Size::Px(7.)}; })
-            .style(style! { gap: {Size::Px(16.)}; padding: {(Size::Px(8.), Size::Px(10.))}; margin-top: {Size::Px(7.)}; })
+            .style(style! { gap: {Size::Px(17.)}; padding: {(Size::Px(8.), Size::Px(10.))}; margin-top: {Size::Px(7.)}; })
             .background(ink(0.05))
             .children(parts)
     })
@@ -856,23 +855,23 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
         .children((
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
-                .width(Size::Px(72.))
-                .height(Size::Px(40.))
+                .width(Size::Px(73.))
+                .height(Size::Px(41.))
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
-                bold(chart.name.clone(), 16.).style(style! { text-overflow: ellipsis; }),
+                bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
                     keyed(state, |state| {
                         let (text, palette) = review_state(state);
                         pill(text, palette)
                     }),
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
-                        icon("play", 12., ink(0.5)),
-                        label(data::compact(entry.seed.plays), 12.).color(ink(0.55)),
+                        icon("play", 11., ink(0.5)),
+                        label(data::compact(entry.seed.plays), 16.).color(ink(0.55)),
                     )),
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(2.)).children((
-                        icon("star", 12., ink(0.5)),
-                        label(rating, 12.).color(ink(0.55)),
+                        icon("star", 11., ink(0.5)),
+                        label(rating, 16.).color(ink(0.55)),
                     )),
                 )),
             )),
@@ -914,7 +913,7 @@ fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
                                     .description("2026-10-14")
                                     .indicator(ico("close"))
                                     .palette(Palette::Red)
-                                    .body(label(seed.deny_reason.clone().unwrap_or_default(), 14.).text_wrap(true).color(ink(0.8))),
+                                    .body(label(seed.deny_reason.clone().unwrap_or_default(), 19.).text_wrap(true).color(ink(0.8))),
                             );
                         } else {
                             items.push(timeline_item(d("state-edit-review")).description(votes(1)).indicator(ico("clock")).palette(Palette::Blue));
@@ -952,8 +951,8 @@ fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
             if matches!(versions, Load::Loading) || matches!(votes, Load::Loading) {
                 return flexbox()
                     .style(style! { flex-direction: column; })
-                    .gap(Size::Px(12.))
-                    .children((skeleton(Some(280.), 16.), skeleton(Some(224.), 16.), skeleton(Some(252.), 16.)))
+                    .gap(Size::Px(11.))
+                    .children((skeleton(Some(280.), 17.), skeleton(Some(224.), 17.), skeleton(Some(252.), 17.)))
                     .into_node();
             }
             // (time, item) pairs, sorted newest first.
@@ -977,7 +976,7 @@ fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
                     };
                     let mut item = timeline_item(tf1(key, "who", who)).description(data::day(&vote.time)).indicator(ico(name)).palette(palette);
                     if let Some(comment) = vote.comment.as_deref().filter(|c| !c.trim().is_empty()) {
-                        item = item.body(label(comment.trim(), 14.).text_wrap(true).color(ink(0.8)));
+                        item = item.body(label(comment.trim(), 19.).text_wrap(true).color(ink(0.8)));
                     }
                     events.push((data::day(&vote.time), item));
                 }
@@ -1019,10 +1018,10 @@ fn versions(entry: &Entry) -> Node {
                             .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(8.), Size::Px(9.))}; })
                             .background(ink(if n + 1 == count { 0.07 } else { 0.035 }))
                             .children((
-                                icon("studio-layers", 16., ink(0.6)),
+                                icon("studio-layers", 17., ink(0.6)),
                                 flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(2.)).children((
-                                    bold(tf1("tl-version", "n", n as i64 + 1), 14.),
-                                    label(Rc::<str>::from(format!("#{} · {}", v.id, v.created)), 12.).color(ink(0.5)),
+                                    bold(tf1("tl-version", "n", n as i64 + 1), 19.),
+                                    label(Rc::<str>::from(format!("#{} · {}", v.id, v.created)), 16.).color(ink(0.5)),
                                 )),
                                 flexbox().style(style! { flex-direction: row; }).gap(Size::Px(4.)).children(tags),
                             ))
@@ -1043,11 +1042,11 @@ fn callout(name: &'static str, color: Color, title: Prop<Rc<str>>, body: Node) -
         .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(9.), Size::Px(10.))}; })
         .background(solid(color, 0.12))
         .children((
-            icon(name, 16., solid(color, 1.)),
+            icon(name, 17., solid(color, 1.)),
             flexbox()
                 .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
                 .gap(Size::Px(3.))
-                .children((bold(title, 14.).color(solid(color, 1.)), body)),
+                .children((bold(title, 19.).color(solid(color, 1.)), body)),
         ))
         .into_node()
 }
@@ -1093,23 +1092,23 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 super::song::open(open_chart.clone(), rect);
             }
         })
-        .height(Size::Px(124.))
+        .height(Size::Px(123.))
         .children((
             cover(&chart, true),
             flexbox().style(style! { position: absolute; inset: 0px; background: {shade(0.45)}; }),
             flexbox()
                 .style(style! { position: absolute; flex-direction: column; })
-                .style(style! { left: {Size::Px(14.)}; bottom: {Size::Px(12.)}; right: {Size::Px(14.)}; gap: {Size::Px(4.)}; })
+                .style(style! { left: {Size::Px(13.)}; bottom: {Size::Px(11.)}; right: {Size::Px(13.)}; gap: {Size::Px(4.)}; })
                 .children((
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
                         keyed(review, |state| {
                             let (text, palette) = review_state(state);
                             pill(text, palette)
                         }),
-                        level_pill(&chart, 12., true),
+                        level_pill(&chart, 16., true),
                         presence(entry.hidden, || pill(d("hidden-short"), Palette::Gray)).animation(PresenceAnimation::fade()),
                     )),
-                    bold(chart.name.clone(), 28.).style(style! { text-overflow: ellipsis; }),
+                    bold(chart.name.clone(), 36.).style(style! { text-overflow: ellipsis; }),
                 )),
         ))
         .into_node();
@@ -1117,10 +1116,10 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         .style(style! { flex-direction: row; flex-shrink: 0; })
         .gap(Size::Px(28.))
         .children((
-            stat(d("plays"), data::compact(seed.plays), 18.),
-            stat(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 18.),
-            stat(d("votes"), Rc::<str>::from(chart.votes.to_string()), 18.),
-            stat(d("updated"), chart.updated.clone(), 18.),
+            stat(d("plays"), data::compact(seed.plays), 25.),
+            stat(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 25.),
+            stat(d("votes"), Rc::<str>::from(chart.votes.to_string()), 25.),
+            stat(d("updated"), chart.updated.clone(), 25.),
         ))
         .into_node();
     // Uploading needs the chart out of a first review; a stable vote, a
@@ -1141,7 +1140,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
                 .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-                .height(Size::Px(30.))
+                .height(Size::Px(31.))
                 .background(ink(0.08))
                 .on_activate(move || {
                     hide_entry.hidden.update(|h| *h = !*h);
@@ -1149,8 +1148,8 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                     super::note(if hide_entry.hidden.get_untracked() { format!("{} · {not_sent}", super::i18n::now("demo", "hidden-short")) } else { not_sent.to_string() });
                 })
                 .children((
-                    keyed(hidden, |hidden| icon(if *hidden { "studio-eye" } else { "studio-eye-off" }, 14., ink(0.9))),
-                    keyed(hidden, |hidden| label(if *hidden { d("show-in-library") } else { d("hide-from-library") }, 14.).color(ink(0.9)).into_node()),
+                    keyed(hidden, |hidden| icon(if *hidden { "studio-eye" } else { "studio-eye-off" }, 13., ink(0.9))),
+                    keyed(hidden, |hidden| label(if *hidden { d("show-in-library") } else { d("hide-from-library") }, 19.).color(ink(0.9)).into_node()),
                 )),
         ))
     };
@@ -1163,8 +1162,8 @@ fn detail(entry: Entry, actions: Actions) -> Node {
             red(),
             d("deny-reason"),
             match &reason {
-                Some(reason) => label(reason.clone(), 14.).text_wrap(true).color(ink(0.85)).into_node(),
-                None => label(d("deny-in-inbox"), 14.).text_wrap(true).color(ink(0.65)).into_node(),
+                Some(reason) => label(reason.clone(), 19.).text_wrap(true).color(ink(0.85)).into_node(),
+                None => label(d("deny-in-inbox"), 19.).text_wrap(true).color(ink(0.65)).into_node(),
             },
         )
     })
@@ -1181,8 +1180,8 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                     .gap(Size::Px(6.))
                     .children((
                         initial(name, 8.),
-                        label(name.clone(), 14.).style(style! { flex: 1; }),
-                        icon(if *confirmed { "check" } else { "clock" }, 14., if *confirmed { solid(green(), 1.) } else { ink(0.55) }),
+                        label(name.clone(), 19.).style(style! { flex: 1; }),
+                        icon(if *confirmed { "check" } else { "clock" }, 13., if *confirmed { solid(green(), 1.) } else { ink(0.55) }),
                     ))
                     .into_node()
             })
@@ -1215,7 +1214,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {Size::Px(SECTION_GAP)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(16.), Size::Px(0.))}; })
+                .style(style! { gap: {Size::Px(SECTION_GAP)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(17.), Size::Px(0.))}; })
                 .children(sections),
         )
         .into_node()
@@ -1290,11 +1289,11 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         .style(style! { flex-direction: row; align-items: flex-end; flex-shrink: 0; })
         .gap(Size::Px(22.))
         .children((
-            stat(d("studio-charts"), totals.map(|t| Rc::<str>::from(t.0.to_string())), 16.),
-            stat(d("plays"), totals.map(|t| data::compact(t.1)), 16.),
-            stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.2.map_or("–".to_string(), |r| format!("{r:.2}")))), 16.),
+            stat(d("studio-charts"), totals.map(|t| Rc::<str>::from(t.0.to_string())), 22.),
+            stat(d("plays"), totals.map(|t| data::compact(t.1)), 22.),
+            stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.2.map_or("–".to_string(), |r| format!("{r:.2}")))), 22.),
             flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(3.)).children((
-                stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.3.0, t.3.1))), 16.),
+                stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.3.0, t.3.1))), 22.),
                 flexbox()
                     .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })
                     .height(Size::Px(4.))
@@ -1354,12 +1353,12 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
                 1,
                 panel()
                     .style(style! { position: absolute; })
-                    .style(style! { left: {Size::Px(34.)}; top: {Size::Px(88.)}; bottom: {Size::Px(16.)}; width: {Size::Px(436.)}; padding: {(Size::Px(12.), Size::Px(9.))}; gap: {Size::Px(9.)}; })
+                    .style(style! { left: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; width: {Size::Px(437.)}; padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; })
                     .children((
                         // Aligned with the rows' content below.
                         flexbox()
                             .style(style! { flex-direction: column; flex-shrink: 0; })
-                            .style(style! { gap: {Size::Px(12.)}; padding: {(Size::Px(0.), Size::Px(7.))}; })
+                            .style(style! { gap: {Size::Px(11.)}; padding: {(Size::Px(0.), Size::Px(7.))}; })
                             .children((header, overview, tabs(filter, vec![d("filter-all"), d("state-in-review"), d("state-published")]))),
                         fade_scroll()
                             .style(style! { flex: 1; min-height: 0px; width: 100%; })
@@ -1371,7 +1370,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
                 2,
                 panel()
                     .style(style! { position: absolute; })
-                    .style(style! { left: {Size::Px(492.)}; right: {Size::Px(34.)}; top: {Size::Px(88.)}; bottom: {Size::Px(16.)}; padding: {(Size::Px(14.), Size::Px(14.))}; })
+                    .style(style! { left: {Size::Px(493.)}; right: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(13.), Size::Px(13.))}; })
                     .children(detail_view),
             ),
             upload::dialog(upload_target, slot_state, uploaded),
@@ -1428,9 +1427,9 @@ pub fn view() -> Node {
                 0,
                 flexbox()
                     .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                    .style(style! { right: {Size::Px(34.)}; top: {Size::Px(26.)}; })
-                    .height(Size::Px(44.))
-                    .children(switcher(role, vec![d("studio-mapper"), d("studio-reviewer")], 14.)),
+                    .style(style! { right: {Size::Px(34.)}; top: {Size::Px(27.)}; })
+                    .height(Size::Px(45.))
+                    .children(switcher(role, vec![d("studio-mapper"), d("studio-reviewer")], 19.)),
             ),
         ))
         .into_node()

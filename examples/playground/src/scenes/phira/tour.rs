@@ -153,9 +153,9 @@ pub fn view() -> Node {
     // The card under the spotlight, or above it when it would not fit.
     let card_at = computed(move |_| {
         let (r, v) = (spot.get(), viewport.get());
-        let width = 360_f32.min(v.width - 24.);
+        let width = 370.;
         let below = r.y + r.h + 14.;
-        let top = if below + 200. < v.height { below } else { (r.y - 14. - 200.).max(12.) };
+        let top = if below + 202. < v.height { below } else { (r.y - 14. - 202.).max(12.) };
         let left = (r.x + r.w / 2. - width / 2.).clamp(12., (v.width - width - 12.).max(12.));
         (left, top)
     });
@@ -171,7 +171,7 @@ pub fn view() -> Node {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; })
                     .gap(Size::Px(7.))
-                    .children((icon(name, 14., ink(0.7)), label(d(key), 14.).color(ink(0.85)).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
+                    .children((icon(name, 15., ink(0.7)), label(d(key), 19.).color(ink(0.85)).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
                     .into_node()
             })
             .collect::<Vec<_>>();
@@ -179,19 +179,18 @@ pub fn view() -> Node {
             .map(|i| {
                 flexbox()
                     .style(style! { border-radius: 999px; flex-shrink: 0; })
-                    .width(Size::Px(if i == k { 14. } else { 6. }))
-
+                    .width(Size::Px(if i == k { 13. } else { 6. }))
                     .height(Size::Px(6.))
                     .background(ink(if i == k { 0.9 } else { 0.25 }))
                     .into_node()
             })
             .collect::<Vec<_>>();
         acrylic()
-            .style(style! { flex-direction: column; border-radius: {Size::Px(12.)}; })
-            .style(style! { padding-left: {Size::Px(16.)}; padding-right: {Size::Px(16.)}; padding-top: {Size::Px(14.)}; padding-bottom: {Size::Px(14.)}; gap: {Size::Px(8.)}; })
-            .width(Size::Px(368.))
+            .style(style! { flex-direction: column; border-radius: {Size::Px(11.)}; })
+            .style(style! { padding-left: {Size::Px(17.)}; padding-right: {Size::Px(17.)}; padding-top: {Size::Px(15.)}; padding-bottom: {Size::Px(13.)}; gap: {Size::Px(8.)}; })
+            .width(Size::Px(370.))
             .children((
-                bold(d(tip.title), 20.),
+                bold(d(tip.title), 27.),
                 flexbox().style(style! { flex-direction: column; }).gap(Size::Px(4.)).children(lines),
                 flexbox().style(style! { flex-direction: row; align-items: center; margin-top: {Size::Px(3.)}; }).gap(Size::Px(7.)).children((
                     flexbox().style(style! { flex-direction: row; align-items: center; flex: 1; }).gap(Size::Px(3.)).children(dots),
@@ -253,10 +252,10 @@ pub fn pump() {
 fn card_button(text: Prop<Rc<str>>, main: bool, action: impl Fn() + 'static) -> Node {
     super::widgets::card()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { padding-left: {Size::Px(14.)}; padding-right: {Size::Px(14.)}; })
+        .style(style! { padding-left: {Size::Px(13.)}; padding-right: {Size::Px(13.)}; })
         .height(Size::Px(34.))
         .background(if main { ink(1.) } else { ink(0.08) })
         .on_activate(action)
-        .children(label(text, 14.).color(if main { super::on_accent() } else { ink(0.85) }))
+        .children(label(text, 19.).color(if main { super::on_accent() } else { ink(0.85) }))
         .into_node()
 }

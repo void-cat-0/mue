@@ -30,7 +30,7 @@ use std::rc::Rc;
 const PER_PAGE: u64 = 24;
 /// The narrowest a card gets, and its width over its height.
 const CARD_W: f32 = 308.;
-const CARD_ASPECT: f32 = CARD_W / 212.;
+const CARD_ASPECT: f32 = CARD_W / 213.;
 /// What lies beside the grid: the tab column, the panel's margin, and the
 /// grid's padding, in units.
 const BESIDE: f32 = 196.;
@@ -203,7 +203,7 @@ fn pill(content: impl IntoChildren) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; pointer-events: none; })
         .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(7.), Size::Px(0.))}; })
-        .height(Size::Px(20.))
+        .height(Size::Px(19.))
         .background(super::dim(0.5))
         .children(content)
         .into_node()
@@ -253,13 +253,13 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                     .style(style! { left: {Size::Px(9.)}; right: {Size::Px(9.)}; top: {Size::Px(9.)}; })
                     .children((
                         flexbox().opacity(count.map(|c| if c.is_some() { 1. } else { 0. })).style(style! { transition: 200ms ease-out; }).children(pill((
-                            icon("layers", 12., paper(0.9)),
-                            super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 12.),
+                            icon("layers", 11., paper(0.9)),
+                            super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 16.),
                         ))),
                         if summary.public {
                             flexbox().into_node()
                         } else {
-                            flexbox().style(style! { margin-left: {Size::Px(4.)}; }).children(pill(icon("lock", 12., paper(0.9)))).into_node()
+                            flexbox().style(style! { margin-left: {Size::Px(4.)}; }).children(pill(icon("lock", 11., paper(0.9)))).into_node()
                         },
                         flexbox().style(style! { flex: 1; }),
                         pill({
@@ -269,25 +269,25 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                                 keyed(on, |&on| {
                                     icon(
                                         if on { "heart" } else { "heart-line" },
-                                        12.,
+                                        11.,
                                         if on { Brush::Solid(Color::from_rgba(0xFF, 0x6B, 0x8B, 255)) } else { paper(0.9) },
                                     )
                                 }),
-                                super::digits(computed(move |_| data::compact(collection::likes(&summary).max(0) as u64)), 12.),
+                                super::digits(computed(move |_| data::compact(collection::likes(&summary).max(0) as u64)), 16.),
                             )
                         }),
                     )),
                 flexbox()
                     .style(style! { position: absolute; flex-direction: column; pointer-events: none; })
-                    .style(style! { left: {Size::Px(12.)}; right: {Size::Px(12.)}; bottom: {Size::Px(9.)}; gap: {Size::Px(3.)}; })
+                    .style(style! { left: {Size::Px(11.)}; right: {Size::Px(11.)}; bottom: {Size::Px(9.)}; gap: {Size::Px(3.)}; })
                     .children((
-                        bold(summary.name.as_str(), 20.).style(style! { text-overflow: ellipsis; }),
+                        bold(summary.name.as_str(), 27.).style(style! { text-overflow: ellipsis; }),
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
-                            collection::owner_avatar(owner, 0.014),
-                            collection::owner_name(owner, 0.36).color(paper(0.75)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
+                            collection::owner_avatar(owner, 8.),
+                            collection::owner_name(owner, 16.).color(paper(0.75)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
                             flexbox().style(style! { flex: 1; }),
-                            icon("clock", 12., paper(0.5)),
-                            label(data::ago(&summary.updated), 12.).color(paper(0.6)),
+                            icon("clock", 11., paper(0.5)),
+                            label(data::ago(&summary.updated), 16.).color(paper(0.6)),
                         )),
                     )),
             ))
@@ -326,11 +326,11 @@ fn skeleton_card(browse: Browse) -> Node {
                     flexbox()
                         .style(style! { position: absolute; flex-direction: row; justify-content: space-between; })
                         .style(style! { left: {Size::Px(9.)}; right: {Size::Px(9.)}; top: {Size::Px(9.)}; })
-                        .children((skeleton(Some(34.), 20.), skeleton(Some(40.), 20.))),
+                        .children((skeleton(Some(34.), 19.), skeleton(Some(39.), 19.))),
                     flexbox()
                         .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(4.)}; })
-                        .style(style! { left: {Size::Px(12.)}; right: {Size::Px(12.)}; bottom: {Size::Px(12.)}; })
-                        .children((skeleton(Some(144.), 20.), skeleton(Some(100.), 12.))),
+                        .style(style! { left: {Size::Px(11.)}; right: {Size::Px(11.)}; bottom: {Size::Px(11.)}; })
+                        .children((skeleton(Some(146.), 20.), skeleton(Some(101.), 12.))),
                 )),
         )
         .into_node()
@@ -351,7 +351,7 @@ fn wrap() -> FlexboxBuilder {
 
 fn centered(content: impl IntoChildren) -> Node {
     flexbox()
-        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: {Size::Px(12.)}; })
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: {Size::Px(11.)}; })
         .children(content)
         .into_node()
 }
@@ -424,7 +424,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
                     wrap().children((first, cards(browse, tab, list, if tab == 2 { 1 } else { 0 }))),
                     when(more, || {
                         flexbox()
-                            .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(Size::Px(16.),)}; })
+                            .style(style! { flex-direction: row; justify-content: center; width: 100%; padding: {(Size::Px(17.),)}; })
                             .children(spinner().size(mue_components::system::ControlSize::Sm))
                     }),
                 ))),
@@ -445,8 +445,8 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
             keyed(failed, move |failed| match failed {
                 Some(error) => centered((
                     notice("refresh", error.clone()),
-                    super::text_button(d("try-again"), 16., true)
-                        .style(style! { padding: {(Size::Px(16.), Size::Px(7.))}; })
+                    super::text_button(d("try-again"), 22., true)
+                        .style(style! { padding: {(Size::Px(17.), Size::Px(7.))}; })
                         .on_activate(move || browse.retry.update(|r| *r += 1)),
                 )),
                 None => flexbox().into_node(),
@@ -476,11 +476,11 @@ fn create_card(browse: Browse, open: Signal<bool>) -> Node {
                 .children((
                     flexbox()
                         .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                        .width(Size::Px(44.))
-                        .height(Size::Px(44.))
+                        .width(Size::Px(45.))
+                        .height(Size::Px(45.))
                         .background(ink(0.08))
                         .children(icon("plus", 20., ink(0.9))),
-                    label(d("coll-new"), 16.).color(ink(0.85)),
+                    label(d("coll-new"), 22.).color(ink(0.85)),
                 )),
         )
         .into_node()
@@ -513,12 +513,12 @@ fn header(browse: Browse) -> Node {
         2 => Some(browse.totals[2].get().unwrap_or(0) + browse.mine_extra.get()),
         tab => browse.totals[tab].get(),
     });
-    let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 14.));
+    let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 19.));
     // The liked tab keeps its own order.
     let online = browse.tab.map(|tab| tab != 1);
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(14.), Size::Px(10.), Size::Px(2.), Size::Px(14.))}; height: {Size::Px(56.)}; })
+        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(13.), Size::Px(10.), Size::Px(2.), Size::Px(13.))}; height: {Size::Px(56.)}; })
         .children((
             flexbox()
                 .style(style! { flex-direction: row; transition: 200ms ease-out; })
@@ -532,7 +532,7 @@ fn header(browse: Browse) -> Node {
                     args.set("count", count.get().unwrap_or(0) as i64);
                     args
                 }),
-                12.,
+                16.,
             )
             .color(ink(0.55))
             .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
@@ -545,9 +545,9 @@ fn toolbar(browse: Browse) -> Node {
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; background: {shade(0.4)}; })
         .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
         .width(Size::Px(336.))
-        .height(Size::Px(52.))
+        .height(Size::Px(50.))
         .children((
-            glyph(&icons().search, 30., ink(0.8)),
+            glyph(&icons().search, 31., ink(0.8)),
             input()
                 .model(browse.query)
                 .placeholder(d("search"))
@@ -562,7 +562,7 @@ fn toolbar(browse: Browse) -> Node {
     watch(*browse.query, move |_| browse.typed_at.set(now()));
     flexbox()
         .style(style! { position: absolute; flex-direction: row; })
-        .style(style! { right: {Size::Px(16.)}; top: {Size::Px(20.)}; gap: {Size::Px(12.)}; })
+        .style(style! { right: {Size::Px(17.)}; top: {Size::Px(20.)}; gap: {Size::Px(11.)}; })
         .on_update(move |_: &f32| {
             let typed = browse.query.get_clone_untracked();
             if typed != browse.searched.get_clone_untracked() && now() - browse.typed_at.get_untracked() > 0.5 {

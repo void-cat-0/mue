@@ -66,7 +66,7 @@ pub fn entry(
 ) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-        .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; })
         .height(Size::Px(48.))
         .background(super::shade(0.35))
         .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
@@ -170,16 +170,16 @@ pub fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32
         .children((
             flexbox()
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; margin-top: {Size::Px(6.)}; })
-                .width(Size::Px(68.))
-                .height(Size::Px(68.))
+                .width(Size::Px(67.))
+                .height(Size::Px(67.))
                 .background(ink(0.07))
                 .outline(Size::Px(1.), ink(0.1), Size::Px(-1.))
-                .children(super::widgets::icon("mail", 30., ink(0.95))),
-            bold(d("check-email"), 24.),
-            label(to, 14.).color(ink(0.7)).text_wrap(true).style(style! { text-align: center; }),
+                .children(super::widgets::icon("mail", 31., ink(0.95))),
+            bold(d("check-email"), 32.),
+            label(to, 19.).color(ink(0.7)).text_wrap(true).style(style! { text-align: center; }),
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
-                super::widgets::icon("upload", 14., ink(0.5)),
-                label(d("not-sent"), 12.).color(ink(0.55)),
+                super::widgets::icon("upload", 15., ink(0.5)),
+                label(d("not-sent"), 16.).color(ink(0.55)),
             )),
             flexbox().style(style! { flex-direction: column; width: 100%; margin-top: {Size::Px(6.)}; }).children(primary(resend_text, ready, computed(|_| false), move || {
                 left.set(RESEND_AFTER);
@@ -218,9 +218,9 @@ fn sheet() -> Node {
     };
     let sign_in = flexbox()
         .style(style! { flex-direction: column; })
-        .gap(Size::Px(12.))
+        .gap(Size::Px(11.))
         .children((
-            label(t("login", "login-sub"), 14.).text_wrap(true).color(ink(0.6)),
+            label(t("login", "login-sub"), 19.).text_wrap(true).color(ink(0.6)),
             next(email, t("login", "email"), TextInputKind::Email),
             last(password, t("login", "password"), TextInputKind::Password, ready, submit),
             problem(error),
@@ -253,9 +253,9 @@ fn sheet() -> Node {
     };
     let forgot = flexbox()
         .style(style! { flex-direction: column; })
-        .gap(Size::Px(12.))
+        .gap(Size::Px(11.))
         .children((
-            bold(d("reset-password"), 20.),
+            bold(d("reset-password"), 27.),
             last(email, t("login", "email"), TextInputKind::Email, email_ok, send_reset),
             problem(email_problem),
             primary(d("send-reset"), email_ok, computed(|_| false), send_reset),
@@ -297,9 +297,9 @@ fn sheet() -> Node {
     };
     let register = flexbox()
         .style(style! { flex-direction: column; })
-        .gap(Size::Px(12.))
+        .gap(Size::Px(11.))
         .children((
-            bold(t("login", "register"), 20.),
+            bold(t("login", "register"), 27.),
             next(email, t("login", "email"), TextInputKind::Email),
             next(name, t("login", "username"), TextInputKind::Text),
             next(new_password, t("login", "password"), TextInputKind::Password),

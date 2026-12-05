@@ -1,13 +1,12 @@
 //! Messages: the announcements Phira sends signed-in players, in a list
 //! and a reader beside it, and the way into Feedback at the top right.
-use mue_macroquad::style::Size;
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, fade_scroll, notice, panel, skeleton};
 use super::{Page, block, bold, ink, label};
 use mue_components::*;
 use mue_core::prelude::*;
-use mue_macroquad::style::{Styleable, StyleableExt};
+use mue_macroquad::style::{Size, Styleable, StyleableExt};
 use serde::Deserialize;
 use std::rc::Rc;
 
@@ -34,7 +33,7 @@ fn subtitle(message: &Message) -> Prop<Rc<str>> {
 
 fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
     let list = fade_scroll()
-        .style(style! { position: absolute; left: {Size::Px(68.)}; top: {Size::Px(96.)}; bottom: {Size::Px(16.)}; width: {Size::Px(336.)}; })
+        .style(style! { position: absolute; left: {Size::Px(67.)}; top: {Size::Px(95.)}; bottom: {Size::Px(17.)}; width: {Size::Px(336.)}; })
         .children(
             flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(4.)).children(
                 messages
@@ -44,12 +43,12 @@ fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
                         let on = chosen.map(move |c| c == k);
                         card()
                             .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; })
-                            .style(style! { gap: {Size::Px(2.)}; padding: {(Size::Px(12.), Size::Px(9.))}; })
+                            .style(style! { gap: {Size::Px(2.)}; padding: {(Size::Px(11.), Size::Px(9.))}; })
                             .background(on.map(|on| if on { ink(0.12) } else { ink(0.04) }))
                             .on_activate(move || chosen.set(k))
                             .children((
-                                bold(Rc::<str>::from(message.title.as_str()), 16.).style(style! { text-overflow: ellipsis; }),
-                                label(subtitle(message), 12.).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
+                                bold(Rc::<str>::from(message.title.as_str()), 22.).style(style! { text-overflow: ellipsis; }),
+                                label(subtitle(message), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
                             ))
                             .into_node()
                     })
@@ -62,10 +61,10 @@ fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
             .style(style! { flex-direction: column; width: 100%; })
             .gap(Size::Px(8.))
             .children((
-                bold(Rc::<str>::from(message.title.as_str()), 28.).text_wrap(true),
-                label(subtitle(message), 12.).color(ink(0.55)),
+                bold(Rc::<str>::from(message.title.as_str()), 36.).text_wrap(true),
+                label(subtitle(message), 16.).color(ink(0.55)),
                 flexbox().style(style! { width: 100%; }).height(mue_macroquad::style::Size::Px(1.)).background(ink(0.1)),
-                label(Rc::<str>::from(message.content.as_str()), 16.).text_wrap(true).color(ink(0.85)),
+                label(Rc::<str>::from(message.content.as_str()), 22.).text_wrap(true).color(ink(0.85)),
             ))
             .into_node()
     });
@@ -77,7 +76,7 @@ fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
                 Page::Mail,
                 1,
                 panel()
-                    .style(style! { position: absolute; left: {Size::Px(432.)}; right: {Size::Px(34.)}; top: {Size::Px(96.)}; bottom: {Size::Px(16.)}; padding: {(Size::Px(16.),)}; })
+                    .style(style! { position: absolute; left: {Size::Px(431.)}; right: {Size::Px(34.)}; top: {Size::Px(95.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(17.),)}; })
                     .children(fade_scroll().style(style! { flex: 1; min-height: 0px; width: 100%; }).children(shown)),
             ),
         ))
@@ -95,11 +94,11 @@ pub fn view() -> Node {
                 0,
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; })
-                    .gap(Size::Px(12.))
+                    .gap(Size::Px(11.))
                     .children((
                         notice("user-plus", d("mail-sign-in")),
-                        super::text_button(t("login", "login"), 16., true)
-                            .style(style! { padding: {(Size::Px(16.), Size::Px(7.))}; })
+                        super::text_button(t("login", "login"), 22., true)
+                            .style(style! { padding: {(Size::Px(17.), Size::Px(7.))}; })
                             .on_activate(super::login::open),
                     )),
             );
@@ -107,7 +106,7 @@ pub fn view() -> Node {
         let messages: Signal<Load<Vec<Message>>> = net::fetch("/message/list");
         let list = keyed(messages, move |messages| match messages {
             Load::Loading => flexbox()
-                .style(style! { position: absolute; left: {Size::Px(68.)}; top: {Size::Px(96.)}; flex-direction: column; })
+                .style(style! { position: absolute; left: {Size::Px(67.)}; top: {Size::Px(95.)}; flex-direction: column; })
                 .gap(Size::Px(6.))
                 .children((0..5).map(|_| skeleton(Some(336.), 56.)).collect::<Vec<_>>())
                 .into_node(),
@@ -119,7 +118,7 @@ pub fn view() -> Node {
     });
     // Feedback, beside the messages whether signed in or not.
     let feedback = flexbox()
-        .style(style! { position: absolute; flex-direction: row; right: {Size::Px(34.)}; top: {Size::Px(30.)}; })
+        .style(style! { position: absolute; flex-direction: row; right: {Size::Px(34.)}; top: {Size::Px(31.)}; })
         .children(super::settings::action("help", d("feedback"), super::feedback::open));
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })

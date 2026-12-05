@@ -3,12 +3,12 @@
 //! Messages, Settings, and the player.
 //!
 //! The cards sit in Phira's 3D tilt (its `ThreeD`): each group is one plane
-//! turned about its own center, with a perspective one unit deep, so the
+//! turned about its own center, with a perspective 560 px deep, so the
 //! side toward an anchor point recedes. The Play card's anchor follows the
 //! finger while it is pressed.
 use super::data::{self, local_charts};
 use super::widgets::{avatar, card, cover, icon};
-use super::{Anim, Page, animate_for, block, cubic_out, glyph, icons, ink, label, now, paper, progress, shell, tile};
+use super::{Anim, Page, animate_for, block, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, shell, tile};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -25,19 +25,18 @@ use std::rc::Rc;
 const BOARD_SWITCH: f32 = 4.;
 const BOARD_TRANSIT: f32 = 1.2;
 
-/// The depth of the 3D tilt's perspective, in px: Phira's one unit.
+/// How far away the cards are seen from, in px.
 const DEPTH: f32 = 560.;
-
-/// The stage holding the Play card and the tiles, in px before it is
-/// fitted to the window.
-const STAGE_W: f32 = 464.;
-const STAGE_H: f32 = 372.;
-const PLAY_H: f32 = 236.;
-const TILES_Y: f32 = PLAY_H + 12.;
-const TILES_H: f32 = STAGE_H - TILES_Y;
+/// Where the cards are placed from: this far left of the window's right
+/// edge, and the window's middle.
+const CENTER: f32 = 560.;
+/// The window the cards are drawn for; a smaller one scales them down to
+/// fit, about the right edge's middle.
+const FITS: (f32, f32) = (1120., 644.);
 
 /// Phira's `ThreeD::build`: a turn toward `(dx, dy)` (px from the plane's
-/// center to the anchor) by up to `angle` radians.
+/// center to the anchor) by up to `angle` radians, seen from [`DEPTH`]
+/// away.
 fn tilt(dx: f32, dy: f32, angle: f32) -> Transform {
     let (dx, dy) = (dx / DEPTH, dy / DEPTH);
     let length = (dx * dx + dy * dy).sqrt();
@@ -54,8 +53,12 @@ fn tilt(dx: f32, dy: f32, angle: f32) -> Transform {
     ])
 }
 
-/// A plane covering `rect` (px on the stage) turned toward `anchor` (px on
-/// the stage); children are placed from its top left.
+/// A plane covering `rect` (px; x from [`CENTER`], y from the window's
+/// middle) turned toward `anchor`; children are placed from its top left.
+///
+/// The plane keeps its distance from the window's right edge: on a wider
+/// window the extra width opens on the left, which Phira keeps for its
+/// character art.
 fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32, content: impl IntoChildren) -> FlexboxBuilder {
     let (x, y, w, h) = rect;
     let transform = computed(move |_| {
@@ -64,19 +67,13 @@ fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32,
     });
     flexbox()
         .style(style! { position: absolute; pointer-events: box-none; })
-        .inset_left(Size::Px(x))
+        .inset_right(Size::Px(CENTER - x - w))
         .inset_top(Size::Px(y))
         .width(Size::Px(w))
         .height(Size::Px(h))
         .transform_list(transform)
         .transform_origin(TransformOrigin(Size::Percent(50.), Size::Percent(50.)))
         .children(content)
-}
-
-/// A surface that ripples without shrinking: a large card scaling under the
-/// finger while it also tilts reads as a wobble.
-fn flat_card() -> RippleSurface {
-    ripple_surface().ripple_color(ink(1.))
 }
 
 /// The rotating art behind "Play": every four seconds the next chart
@@ -122,35 +119,34 @@ fn board(state: Board) -> Node {
 
 fn play_card() -> Node {
     let s = shell();
-    // The anchor, in px on the stage; at rest the window's middle on the
-    // stage's left edge, where Phira's center lies.
-    const REST: (f32, f32) = (0., 186.);
-    let anchor_x = Anim::new(REST.0);
-    let anchor_y = Anim::new(REST.1);
+    // The anchor, in px from the center; at rest Phira's (0, 0).
+    let anchor_x = Anim::new(0.);
+    let anchor_y = Anim::new(0.);
     let anchor = computed(move |_| (anchor_x.get(), anchor_y.get()));
     let handle = super::tour::spot("home.play");
     let state: Board = signal((0usize, None::<usize>, -10_f32, false));
-    let surface = flat_card()
+    let rect = (0., -185., 465., 252.);
+    let surface = card()
         .node_handle(handle)
         .style(style! {
             position: absolute; inset: 0px; overflow: hidden;
-            border-radius: {Size::Px(super::kit::R_SMALL)};
+            border-radius: {Size::Px(4.)};
             background: {tile()};
             box-shadow: 0px 1px 5px rgba(0, 0, 0, 0.7);
         })
         .on_pointer_event(move |event| {
             let Some(r) = handle.rect() else { return };
-            // Window pixels to px on the (fitted) stage.
-            let to_stage = |px: f32| px / r.w.max(1.) * STAGE_W;
+            // Window pixels to px on the (fitted) plane.
+            let to_plane = |px: f32| px / r.w.max(1.) * rect.2;
             match event.action() {
                 PointerAction::Down | PointerAction::Move => {
                     let at = event.position();
-                    anchor_x.go(to_stage(at.x - r.x), 0.2);
-                    anchor_y.go(to_stage(at.y - r.y), 0.2);
+                    anchor_x.go(rect.0 + to_plane(at.x - r.x), 0.2);
+                    anchor_y.go(rect.1 + to_plane(at.y - r.y), 0.2);
                 }
                 PointerAction::Up | PointerAction::Cancel => {
-                    anchor_x.go(REST.0, 0.2);
-                    anchor_y.go(REST.1, 0.2);
+                    anchor_x.go(0., 0.2);
+                    anchor_y.go(0., 0.2);
                 }
             }
         })
@@ -159,33 +155,32 @@ fn play_card() -> Node {
             board(state),
             flexbox()
                 .style(style! { position: absolute; top: 0px; bottom: 0px; left: 0px; pointer-events: none; })
-                .width(Size::Px(320.))
+                .width(Size::Px(336.))
                 .background(linear_gradient(
                     (0., 0.5),
                     (1., 0.5),
                     [ColorStop::new(0., Color::new(0., 0., 0., 0.7)), ColorStop::new(1., Color::new(0., 0., 0., 0.))],
                 )),
-            super::bold(super::i18n::t("home", "play"), 32.).style(style! { position: absolute; }).inset_left(Size::Px(20.)).inset_top(Size::Px(18.)),
+            label(super::i18n::t("home", "play"), 45.).style(style! { position: absolute; }).inset_left(Size::Px(22.)).inset_top(Size::Px(22.)),
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(10.))
-                .inset_top(Size::Px(PLAY_H - 84.))
-                .children(glyph(&icons().play, 96., paper(0.6))),
+                .inset_left(Size::Px(11.))
+                .inset_top(Size::Px(151.))
+                .children(glyph(&icons().play, 95., paper(0.6))),
         ));
-    plane((0., 0., STAGE_W, PLAY_H), anchor, 0.08, surface).into_node()
+    plane(rect, anchor, 0.08, surface).into_node()
 }
 
 /// A tile with a label and a big icon cut off by its bottom edge: tall
-/// (Event, Collections) or half height (Respack, Studio). `rect` is px in
-/// the tiles' plane.
+/// (Event, Collections) or half height (Respack, Studio).
 fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, action: impl Fn() + 'static) -> Node {
     let (x, y, w, h) = rect;
-    let tall = h > 80.;
-    let (size, side) = if tall { (20., 80.) } else { (16., 56.) };
-    flat_card()
+    let tall = h > 84.;
+    let (size, side) = if tall { (31., 78.) } else { (25., 56.) };
+    card()
         .style(style! {
             position: absolute; overflow: hidden;
-            border-radius: {Size::Px(super::kit::R_SMALL)};
+            border-radius: {Size::Px(4.)};
             background: {tile()};
             box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
@@ -195,10 +190,10 @@ fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, actio
         .height(Size::Px(h))
         .on_activate(action)
         .children((
-            super::bold(title, size).style(style! { position: absolute; }).inset_left(Size::Px(14.)).inset_top(Size::Px(if tall { 14. } else { 10. })),
+            label(title, size).style(style! { position: absolute; }).inset_left(Size::Px(15.)).inset_top(Size::Px(if tall { 15. } else { 11. })),
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(if tall { 10. } else { w - side - 6. }))
+                .inset_left(Size::Px(if tall { 11. } else { w - side - 7. }))
                 .inset_top(Size::Px(h - side * 0.58))
                 .children(icon),
         ))
@@ -212,32 +207,35 @@ fn tile_ink() -> Brush {
 }
 
 /// The Event, Collections, Respack, and Studio tiles: one plane turned
-/// toward a point above and left of it by up to 0.14 radians. Event and
-/// Collections are tall; Respack and Studio share the last column.
+/// toward (112, -112) by up to 0.14 radians, about the 465 × 129 box
+/// above them. Event and Collections are tall; Respack and Studio share
+/// the last column.
 fn tiles() -> Node {
     let s = shell();
-    let anchor = computed(|_| (112., TILES_Y - 48.));
-    let column = (STAGE_W - 24.) / 3.;
-    let half = (TILES_H - 12.) / 2.;
+    let anchor = computed(|_| (112., -112.));
     plane(
-        (0., TILES_Y, STAGE_W, TILES_H),
+        (0., -129., 465., 129.),
         anchor,
         0.14,
         (
-            tile_card((0., 0., column, TILES_H), super::i18n::t("home", "event"), icon("medal", 80., tile_ink()), move || s.push(Page::Event)),
-            tile_card((column + 12., 0., column, TILES_H), super::i18n::d("collections"), icon("layers", 80., tile_ink()), move || s.push(Page::Collections)),
-            tile_card((2. * (column + 12.), 0., column, half), super::i18n::t("home", "respack"), icon("folder", 56., tile_ink()), move || s.push(Page::Respack)),
-            tile_card((2. * (column + 12.), half + 12., column, half), super::i18n::d("studio"), icon("pencil", 56., tile_ink()), move || s.push(Page::Studio)),
+            tile_card((0., 224., 151., 129.), super::i18n::t("home", "event"), icon("medal", 78., tile_ink()), move || s.push(Page::Event)),
+            tile_card((162., 224., 151., 129.), super::i18n::d("collections"), icon("layers", 78., tile_ink()), move || s.push(Page::Collections)),
+            tile_card((325., 224., 140., 59.), super::i18n::t("home", "respack"), icon("folder", 56., tile_ink()), move || s.push(Page::Respack)),
+            tile_card((325., 294., 140., 59.), super::i18n::d("studio"), icon("pencil", 56., tile_ink()), move || s.push(Page::Studio)),
             // What the tip about the tiles points at: the row of them.
             flexbox()
                 .node_handle(super::tour::spot("home.tiles"))
-                .style(style! { position: absolute; inset: 0px; pointer-events: none; }),
+                .style(style! { position: absolute; pointer-events: none; })
+                .inset_left(Size::Px(0.))
+                .inset_top(Size::Px(224.))
+                .width(Size::Px(465.))
+                .height(Size::Px(129.)),
         ),
     )
     .into_node()
 }
 
-/// A small square in the top bar (Exit, Rankings, Messages, Settings), with an
+/// A small square in the top bar (Rankings, Messages, Settings), with an
 /// optional red dot.
 fn small_button(name: &str, dot: bool, action: impl Fn() + 'static) -> Node {
     card()
@@ -247,8 +245,8 @@ fn small_button(name: &str, dot: bool, action: impl Fn() + 'static) -> Node {
             background: {tile()};
             box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7);
         })
-        .width(Size::Px(40.))
-        .height(Size::Px(40.))
+        .width(Size::Px(42.))
+        .height(Size::Px(42.))
         .on_activate(action)
         .children((
             icon(name, 20., paper(0.95)),
@@ -271,8 +269,8 @@ fn user() -> Node {
     let pill = card()
         .node_handle(super::tour::spot("home.player"))
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; background: {tile()}; box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7); })
-        .style(style! { padding-left: {Size::Px(12.)}; padding-right: {Size::Px(5.)}; })
-        .height(Size::Px(40.))
+        .style(style! { padding-left: {Size::Px(11.)}; padding-right: {Size::Px(5.)}; })
+        .height(Size::Px(42.))
         .on_activate(move || match me.get_clone_untracked() {
             Some(me) => super::profile::open(me.id),
             None => super::login::open(),
@@ -290,9 +288,9 @@ fn user() -> Node {
                 ),
                 None => (super::i18n::t("home", "not-logged-in"), None, avatar(None, 16.)),
             };
-            let mut lines = vec![label(name, 16.).color(paper(0.95)).into_node()];
+            let mut lines = vec![label(name, 22.).color(paper(0.95)).into_node()];
             if let Some(rks) = rks {
-                lines.push(label(rks, 12.).color(paper(0.6)).into_node());
+                lines.push(label(rks, 16.).color(paper(0.6)).into_node());
             }
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; })
@@ -304,14 +302,10 @@ fn user() -> Node {
                 .into_node()
         }));
     let s = shell();
-    let m = super::kit::metrics();
     flexbox()
         .style(style! { position: absolute; flex-direction: row; align-items: center; })
-        .style(style! { gap: {Size::Px(8.)}; })
-        .inset_right(m.map(|m| Size::Px(m.right)))
-        .inset_top(m.map(|m| Size::Px(((m.header - 40.) / 2.).round())))
+        .style(style! { right: {Size::Px(17.)}; top: {Size::Px(17.)}; gap: {Size::Px(8.)}; })
         .children((
-            small_button("log-out", false, || super::super::request(|ctx| super::super::pop(ctx, None))),
             small_button("podium", false, move || s.push(Page::Ranking)),
             small_button("mail", true, move || s.push(Page::Mail)),
             small_button("settings", false, move || s.push(Page::Settings)),
@@ -322,14 +316,11 @@ fn user() -> Node {
 
 /// The last play, bottom left: its cover, name, level, grade, score, and
 /// accuracy. Tapping it opens the chart's song screen.
-fn recent(width: ReadSignal<f32>) -> Node {
+fn recent() -> Node {
     let latest = data::store().latest;
-    let m = super::kit::metrics();
     flexbox()
-        .style(style! { position: absolute; pointer-events: box-none; })
-        .inset_left(m.map(|m| Size::Px(m.left)))
-        .inset_bottom(m.map(|m| Size::Px(m.bottom)))
-        .children(keyed(latest, move |latest| {
+        .style(style! { position: absolute; left: {Size::Px(34.)}; bottom: {Size::Px(34.)}; pointer-events: box-none; })
+        .children(keyed(latest, |latest| {
             let Some((chart, record)) = latest.clone() else { return flexbox().into_node() };
             // The cover grows into the song screen and gives way to it.
             let handle = NodeHandle::new();
@@ -338,8 +329,8 @@ fn recent(width: ReadSignal<f32>) -> Node {
             card()
                 .node_handle(super::tour::spot("home.continue"))
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
-                .style(style! { gap: {Size::Px(14.)}; padding: {(Size::Px(9.), Size::Px(9.), Size::Px(9.), Size::Px(9.))}; border-radius: {Size::Px(7.)}; })
-                .width(width.map(Size::Px))
+                .style(style! { gap: {Size::Px(13.)}; padding: {(Size::Px(9.), Size::Px(9.), Size::Px(9.), Size::Px(9.))}; border-radius: {Size::Px(7.)}; })
+                .width(Size::Px(414.))
                 .background(tile())
                 .on_activate(move || {
                     if let Some(rect) = handle.rect() {
@@ -351,17 +342,17 @@ fn recent(width: ReadSignal<f32>) -> Node {
                         .node_handle(handle)
                         .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
                         .width(Size::Px(112.))
-                        .height(Size::Px(68.))
+                        .height(Size::Px(67.))
                         .opacity(shown)
                         .children(super::widgets::cover(&chart, false)),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(3.)).children((
                         super::widgets::caption(super::i18n::d("continue")),
-                        super::bold(chart.name.clone(), 24.).style(style! { text-overflow: ellipsis; }),
+                        super::bold(chart.name.clone(), 32.).style(style! { text-overflow: ellipsis; }),
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
-                            super::widgets::level_pill(&chart, 12., false),
+                            super::widgets::level_pill(&chart, 16., false),
                             super::widgets::rank_badge(record.grade(), 22.),
-                            super::digits(Rc::<str>::from(format!("{:07}", record.score)), 14.),
-                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 12.).color(paper(0.65)),
+                            super::digits(Rc::<str>::from(format!("{:07}", record.score)), 19.),
+                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 16.).color(paper(0.65)),
                         )),
                     )),
                 ))
@@ -370,48 +361,43 @@ fn recent(width: ReadSignal<f32>) -> Node {
         .into_node()
 }
 
-/// How much the stage is scaled to fit the window: the room below the
-/// header, up to a little over its own size, and no more than about half
-/// the width so the last play fits beside it.
-fn fit() -> ReadSignal<f32> {
-    let m = super::kit::metrics();
-    computed(move |_| {
-        let m = m.get();
-        let tall = (m.height - m.header - m.bottom - 8.) / STAGE_H;
-        let wide = (m.width * 0.55) / STAGE_W;
-        tall.min(wide).clamp(0.5, 1.3)
-    })
+/// Leave Phira for the playground.
+fn exit() -> Node {
+    flexbox()
+        .style(style! { position: absolute; right: {Size::Px(17.)}; bottom: {Size::Px(17.)}; pointer-events: box-none; })
+        .children(
+            card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
+                .height(Size::Px(36.))
+                .background(shade(0.4))
+                .on_activate(|| super::super::request(|ctx| super::super::pop(ctx, None)))
+                .children((super::widgets::icon("log-out", 16., ink(0.85)), label(super::i18n::d("exit"), 19.).color(ink(0.85)))),
+        )
+        .into_node()
 }
 
 pub fn view() -> Node {
-    let m = super::kit::metrics();
-    let fit = fit();
-    let stage = |content: Node| {
+    // Home cards are placed from the window's vertical center.
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let fit = viewport.map(|v| (v.width / FITS.0).min(v.height / FITS.1).min(1.));
+    let centered = move |content: Node| {
         flexbox()
-            .style(style! { position: absolute; pointer-events: box-none; })
-            .width(Size::Px(STAGE_W))
-            .height(Size::Px(STAGE_H))
-            .inset_right(m.map(|m| Size::Px(m.right)))
-            .inset_top(computed(move |_| {
-                let (m, fit) = (m.get(), fit.get());
-                Size::Px(m.header + ((m.height - m.header - m.bottom) - STAGE_H * fit).max(0.) / 2.)
-            }))
+            .style(style! { position: absolute; left: 0px; top: 50%; width: 100%; height: 0px; pointer-events: box-none; })
             .transform_list(fit.map(|f| Transform(vec![TransformOp::Scale(f, f)])))
-            .transform_origin(TransformOrigin(Size::Percent(100.), Size::Percent(0.)))
+            .transform_origin(TransformOrigin(Size::Percent(100.), Size::Percent(50.)))
             .children(content)
             .into_node()
     };
-    let beside = computed(move |_| {
-        let (m, fit) = (m.get(), fit.get());
-        (m.width - m.left - m.right - STAGE_W * fit - m.gap).min(416.)
-    });
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Home, 1, stage(super::on_art(play_card))),
-            block(Page::Home, 2, stage(super::on_art(tiles))),
+            block(Page::Home, 1, centered(super::on_art(play_card))),
+            block(Page::Home, 2, centered(super::on_art(tiles))),
             block(Page::Home, 4, user()),
-            block(Page::Home, 0, super::on_art(move || recent(beside))),
+            block(Page::Home, 0, super::on_art(recent)),
+            block(Page::Home, 5, exit()),
         ))
         .into_node()
 }
+

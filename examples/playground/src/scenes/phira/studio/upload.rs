@@ -171,7 +171,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
     let pick_name = base_name.clone();
     let file_card = super::super::widgets::card()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(10.), Size::Px(12.))}; })
+        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(10.), Size::Px(11.))}; })
         .background(file.map(|f| if f.is_some() { ink(0.12) } else { ink(0.06) }))
         .on_activate(move || {
             // A new chart's info comes from its file, as in the client.
@@ -193,14 +193,14 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             icon("studio-file", 22., ink(0.8)),
             flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(2.)).children((
                 keyed(file, |f| match f {
-                    Some(f) => bold(f.clone(), 14.).style(style! { text-overflow: ellipsis; }).into_node(),
-                    None => bold(d("file-choose"), 14.).into_node(),
+                    Some(f) => bold(f.clone(), 19.).style(style! { text-overflow: ellipsis; }).into_node(),
+                    None => bold(d("file-choose"), 19.).into_node(),
                 }),
-                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 12.).color(ink(0.5)))
+                presence(file.map(|f| f.is_some()), || label(Rc::<str>::from("4.2 MB"), 16.).color(ink(0.5)))
                     .collapse(true)
                     .animation(PresenceAnimation::fade()),
             )),
-            keyed(file, |f| icon(if f.is_some() { "refresh" } else { "plus" }, 14., ink(0.6))),
+            keyed(file, |f| icon(if f.is_some() { "refresh" } else { "plus" }, 15., ink(0.6))),
         ))
         .into_node();
     let mut parts: Vec<Node> = Vec::new();
@@ -221,7 +221,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                 .children((
                     flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
                         caption(d("studio-slots")).style(style! { flex: 1; }),
-                        keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 14.).into_node()),
+                        keyed(left, |left| bold(tf1("slots-left", "n", *left as i64), 19.).into_node()),
                     )),
                     flexbox()
                         .style(style! { position: relative; border-radius: 999px; overflow: hidden; width: 100%; })

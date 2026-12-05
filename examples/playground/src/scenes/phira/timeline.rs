@@ -108,9 +108,9 @@ impl IntoNode for TimelineBuilder {
                     .style(style! { flex: 1; margin-top: {Size::Px(2.)}; })
                     .width(Size::Px(1.))
                     .background(if k + 1 < count { ink(0.12) } else { ink(0.) });
-                let mut text: Vec<Node> = vec![label(item.title, 14.).color(ink(0.92)).text_wrap(true).into_node()];
+                let mut text: Vec<Node> = vec![label(item.title, 19.).color(ink(0.92)).text_wrap(true).into_node()];
                 if let Some(description) = item.description {
-                    text.push(label(description, 11.).color(ink(0.5)).into_node());
+                    text.push(label(description, 14.).color(ink(0.5)).into_node());
                 }
                 if let Some(body) = item.body {
                     text.push(flexbox().style(style! { margin-top: {Size::Px(3.)}; flex-direction: column; }).children(body).into_node());
@@ -122,7 +122,7 @@ impl IntoNode for TimelineBuilder {
                         flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; }).width(Size::Px(20.)).children((dot, rail)),
                         flexbox()
                             .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                            .style(style! { gap: {Size::Px(1.)}; padding-top: {Size::Px(2.)}; padding-bottom: {Size::Px(12.)}; })
+                            .style(style! { gap: {Size::Px(1.)}; padding-top: {Size::Px(2.)}; padding-bottom: {Size::Px(11.)}; })
                             .children(text),
                     ))
                     .into_node()

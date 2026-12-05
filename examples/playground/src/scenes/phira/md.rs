@@ -12,7 +12,7 @@
 use super::data;
 use super::net;
 use super::widgets::{cover, skeleton};
-use super::text_color;
+use super::{text_color};
 use cosmic_text::Weight;
 use mue_components::*;
 use mue_core::prelude::*;
@@ -307,8 +307,8 @@ fn paragraph(parts: &[Inline], size: f32, weight: Option<Weight>, color: Prop<Br
         })
         .collect::<Vec<_>>();
     document(Document::rich(spans))
-        .font_size(FontSize::Px(size))
-        .line_height(Size::Px((size * 1.5).round()))
+        .font_size(FontSize::Px(size / 1.362))
+        .line_height(Size::Px(size * 1.18))
         .color(color)
         .style(style! { width: 100%; flex-shrink: 0; })
         .into_node()
@@ -381,12 +381,12 @@ fn mixed(parts: &[Inline], size: f32, color: Prop<Brush>) -> Vec<Node> {
                 .iter()
                 .any(|p| matches!(p, Inline::Text { text, .. } if !text.trim().is_empty()))
                 .then(|| paragraph(&run, size, None, color.clone())),
-            Group::Images(urls) if urls.len() == 1 => Some(picture(urls[0], None, size * 18.)),
+            Group::Images(urls) if urls.len() == 1 => Some(picture(urls[0], None, size * 13.75)),
             Group::Images(urls) => Some(
                 flexbox()
                     .style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; width: 100%; })
                     .gap(Size::Px(6.))
-                    .children(urls.iter().map(|url| picture(url, Some(size * 7.), 0.)).collect::<Vec<_>>())
+                    .children(urls.iter().map(|url| picture(url, Some(size * 5.), 0.)).collect::<Vec<_>>())
                     .into_node(),
             ),
         })
@@ -418,7 +418,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
                     vec![
                         flexbox()
                             .style(style! { width: 100%; flex-shrink: 0; })
-                            .style(style! { margin-top: {Size::Px(if level <= 2 { 8. } else { 2. })}; })
+                            .style(style! { margin-top: {Size::Px(if level <= 2 { 7. } else { 2. })}; })
                             .children(paragraph(&parts, size * scale, Some(Weight::BOLD), color.clone()))
                             .into_node(),
                     ]
@@ -429,15 +429,15 @@ pub fn markdown(source: &str, size: f32) -> Node {
                     vec![
                         flexbox()
                             .style(style! { flex-direction: row; align-items: flex-start; width: 100%; flex-shrink: 0; })
-                            .style(style! { padding-left: {Size::Px(16. * depth as f32)}; gap: {Size::Px(4.)}; })
+                            .style(style! { padding-left: {Size::Px(17. * depth as f32)}; gap: {Size::Px(4.)}; })
                             .children((
                                 text(marker)
-                                    .font_size(FontSize::Px(size))
-                                    .line_height(Size::Px((size * 1.5).round()))
+                                    .font_size(FontSize::Px(size / 1.362))
+                                    .line_height(Size::Px(size * 1.18))
                                     .color(if ordered { muted.clone() } else { color.clone() })
                                     .text_wrap(false)
                                     .style(style! { flex-shrink: 0; text-align: right; })
-                                    .width(Size::Px((size * if ordered { 1.6 } else { 1. }).round())),
+                                    .width(Size::Px(size * if ordered { 0.875 } else { 0.5 })),
                                 flexbox()
                                     .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
                                     .gap(Size::Px(4.))
@@ -471,8 +471,8 @@ pub fn markdown(source: &str, size: f32) -> Node {
                         .children(
                             text(body)
                                 .font_family(FamilyOwned::Monospace)
-                                .font_size(FontSize::Px((size * 0.9).round()))
-                                .line_height(Size::Px((size * 1.4).round()))
+                                .font_size(FontSize::Px(size * 0.9 / 1.362))
+                                .line_height(Size::Px(size * 1.1))
                                 .color(muted.clone())
                                 .text_wrap(true)
                                 .style(style! { width: 100%; }),
@@ -491,8 +491,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
         .collect::<Vec<_>>();
     flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(Size::Px((size * 0.7).round()))
-
+        .gap(Size::Px(size * 0.5))
         .children(nodes)
         .into_node()
 }

@@ -68,7 +68,7 @@ fn target_chip(target: &Target) -> Node {
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
                 .width(Size::Px(56.))
-                .height(Size::Px(32.))
+                .height(Size::Px(31.))
                 .children(cover(chart, false))
                 .into_node(),
             chart.name.clone(),
@@ -79,7 +79,7 @@ fn target_chip(target: &Target) -> Node {
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
         .style(style! { gap: {Size::Px(8.)}; padding: {(Size::Px(8.), Size::Px(7.))}; })
         .background(Brush::Solid(Color::new(0., 0., 0., 0.3)))
-        .children((picture, bold(name, 16.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
+        .children((picture, bold(name, 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })))
         .into_node()
 }
 
@@ -119,16 +119,16 @@ fn sheet(target: Target) -> Node {
                     card()
                         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
                         .style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; })
-                        .height(Size::Px(32.))
+                        .height(Size::Px(31.))
                         .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
                         .on_activate(move || category.set(Some(k)))
-                        .children(label(d(key), 14.).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
+                        .children(label(d(key), 19.).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
                         .into_node()
                 })
                 .collect::<Vec<_>>();
             flexbox()
                 .style(style! { flex-direction: column; })
-                .gap(Size::Px(12.))
+                .gap(Size::Px(11.))
                 .children((
                     target_chip(&target),
                     caption(d("report-reason")),
@@ -147,7 +147,7 @@ fn sheet(target: Target) -> Node {
                                 .variant(InputVariant::Unstyled)
                                 .style(style! { width: 100%; color: #ffffff; })
                                 .style(style! { font-size: {FontSize::Px(15.)}; }),
-                            label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 11.)
+                            label(length.map(|n| Rc::<str>::from(format!("{n} / 2000"))), 14.)
                                 .color(ink(0.45))
                                 .style(style! { align-self: flex-end; }),
                         )),
@@ -168,15 +168,15 @@ fn sheet(target: Target) -> Node {
         None => form(),
         Some(body) => flexbox()
             .style(style! { flex-direction: column; })
-            .gap(Size::Px(12.))
+            .gap(Size::Px(11.))
             .children((
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
-                    icon("check", 20., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
-                    bold(d("report-ready"), 20.),
+                    icon("check", 19., Brush::Solid(Color::from_rgba(0x6B, 0xD6, 0x8A, 255))),
+                    bold(d("report-ready"), 27.),
                 )),
                 flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(6.)).children((
-                    icon("upload", 14., ink(0.55)),
-                    label(d("not-sent"), 14.).color(ink(0.65)),
+                    icon("upload", 15., ink(0.55)),
+                    label(d("not-sent"), 19.).color(ink(0.65)),
                 )),
                 flexbox()
                     .style(style! { border-radius: {Size::Px(7.)}; })

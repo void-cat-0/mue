@@ -20,13 +20,13 @@ fn s(key: &'static str) -> Prop<Rc<str>> {
 
 /// A row: title (and a muted note) on the left, `control` on the right.
 pub fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
-    let mut text: Vec<Node> = vec![label(title, 20.).into_node()];
+    let mut text: Vec<Node> = vec![label(title, 27.).into_node()];
     if let Some(note) = note {
-        text.push(label(note, 12.).color(ink(0.55)).into_node());
+        text.push(label(note, 16.).color(ink(0.55)).into_node());
     }
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .height(Size::Px(72.))
+        .height(Size::Px(73.))
         .style(style! { padding-left: {Size::Px(34.)}; padding-right: {Size::Px(28.)}; gap: {Size::Px(22.)}; })
         .style(style! { border-width: {(Size::Px(0.), Size::Px(0.), Size::Px(1.), Size::Px(0.))}; border-color: {ink(0.06)}; })
         .children((
@@ -48,7 +48,7 @@ pub fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn()
         .height(Size::Px(36.))
         .background(Brush::Solid(Color::new(1., 1., 1., 0.1)))
         .on_activate(run)
-        .children((icon(name, 14., ink(0.9)), label(text, 14.)))
+        .children((icon(name, 15., ink(0.9)), label(text, 19.)))
         .into_node()
 }
 
@@ -56,22 +56,22 @@ pub fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn()
 fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32) -> String) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-        .gap(Size::Px(16.))
-        .width(Size::Px(348.))
+        .gap(Size::Px(17.))
+        .width(Size::Px(347.))
         .children((
             range_slider(value, min, max, step),
-            digits(value.map(move |v| Rc::<str>::from(format(v))), 16.).style(style! { text-align: right; }).width(Size::Px(68.)),
+            digits(value.map(move |v| Rc::<str>::from(format(v))), 22.).style(style! { text-align: right; }).width(Size::Px(67.)),
         ))
         .into_node()
 }
 
 /// A group heading between rows.
 pub fn heading(title: Prop<Rc<str>>) -> Node {
-    label(title, 12.)
+    label(title, 16.)
         .letter_spacing(Size::Px(2.))
         .color(ink(0.45))
         .style(style! { flex-shrink: 0; })
-        .style(style! { padding: {(Size::Px(34.), Size::Px(16.), Size::Px(4.), Size::Px(34.))}; })
+        .style(style! { padding: {(Size::Px(34.), Size::Px(17.), Size::Px(4.), Size::Px(34.))}; })
         .into_node()
 }
 
@@ -94,7 +94,7 @@ fn language() -> Node {
             let on = chosen.map(move |c| c == i);
             card()
                 .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; flex-shrink: 0; })
-                .style(style! { padding: {(Size::Px(12.), Size::Px(0.))}; gap: {Size::Px(6.)}; })
+                .style(style! { padding: {(Size::Px(11.), Size::Px(0.))}; gap: {Size::Px(6.)}; })
                 .height(Size::Px(36.))
                 .background(on.map(|on| if on { ink(0.08) } else { Brush::Solid(Color::TRANSPARENT) }))
                 .on_activate(move || {
@@ -102,21 +102,21 @@ fn language() -> Node {
                     open.set(false);
                 })
                 .children((
-                    label(*name, 14.).style(style! { flex: 1; }),
-                    keyed(on, |&on| if on { icon("check", 14., ink(0.9)) } else { flexbox().into_node() }),
+                    label(*name, 19.).style(style! { flex: 1; }),
+                    keyed(on, |&on| if on { icon("check", 15., ink(0.9)) } else { flexbox().into_node() }),
                 ))
                 .into_node()
         })
         .collect::<Vec<_>>();
     let trigger = card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(14.), Size::Px(0.))}; })
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(13.), Size::Px(0.))}; })
         .height(Size::Px(36.))
         .background(super::shade(0.25))
         .children((
-            image(icons().language.clone()).object_cover().width(Size::Px(20.)).height(Size::Px(20.)).color(ink(1.)),
-            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 14.),
-            icon("chevron-down", 14., ink(0.7)),
+            image(icons().language.clone()).object_cover().width(Size::Px(19.)).height(Size::Px(19.)).color(ink(1.)),
+            label(chosen.map(|i| Rc::<str>::from(i18n::LANGUAGES[i].1)), 19.),
+            icon("chevron-down", 13., ink(0.7)),
         ));
     dropdown(trigger, open, 224., move || {
         fade_scroll()
@@ -131,7 +131,7 @@ fn theme_choice() -> Node {
     use super::theme::{self, Mode};
     let mode = signal(untracked(theme::mode));
     watch(*mode, |mode| theme::set_mode(mode.get()));
-    segmented(vec![(d("theme-dark"), Mode::Dark), (d("theme-light"), Mode::Light)], mode, 14.)
+    segmented(vec![(d("theme-dark"), Mode::Dark), (d("theme-light"), Mode::Light)], mode, 19.)
 }
 
 /// Your account: name and email with a way into the account page, or a
@@ -219,7 +219,7 @@ fn chart() -> Node {
             segmented(
                 vec![(Prop::Static("0.75×".into()), 0.75), (Prop::Static("1×".into()), 1.), (Prop::Static("1.25×".into()), 1.25), (Prop::Static("1.5×".into()), 1.5)],
                 speed,
-                14.,
+                18.,
             ),
         ),
         row(s("item-note-size"), None, slider(signal(1.), (0.8, 1.2, 0.01), |v| format!("{v:.2}"))),
@@ -239,20 +239,20 @@ fn about() -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .children(
             flexbox()
-                .style(style! { flex-direction: column; align-items: center; width: 100%; padding: {(Size::Px(34.), Size::Px(28.))}; gap: {Size::Px(14.)}; })
+                .style(style! { flex-direction: column; align-items: center; width: 100%; padding: {(Size::Px(34.), Size::Px(28.))}; gap: {Size::Px(13.)}; })
                 .children((
                     image(icons().icon.clone())
                         .object_cover()
-                        .style(style! { border-radius: {Size::Px(16.)}; })
-                        .width(Size::Px(100.))
-                        .height(Size::Px(100.)),
-                    bold("Phira", 28.),
-                    label("v0.6.7  ·  mue rebuild", 14.).color(ink(0.55)),
+                        .style(style! { border-radius: {Size::Px(17.)}; })
+                        .width(Size::Px(101.))
+                        .height(Size::Px(101.)),
+                    bold("Phira", 40.),
+                    label("v0.6.7  ·  mue rebuild", 19.).color(ink(0.55)),
                     flexbox().style(style! { flex-direction: row; }).gap(Size::Px(9.)).children((
                         action("arrow-right", "phira.moe", || super::note("phira.moe")),
                         action("arrow-right", "GitHub", || super::note("github.com/TeamFlos/phira")),
                     )),
-                    label("Development · Operations · Documentation · Art · Music · Localization", 14.)
+                    label("Development · Operations · Documentation · Art · Music · Localization", 19.)
                         .color(ink(0.45))
                         .text_wrap(true)
                         .style(style! { text-align: center; width: 100%; }),
