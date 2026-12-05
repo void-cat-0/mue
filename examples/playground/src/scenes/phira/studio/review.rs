@@ -588,10 +588,11 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
             ))
             .into_node(),
     );
-    // What to look at on the left, what others said and your say on the
-    // right.
+    // The card across the pane; what to look at on the left, what others
+    // said and your say on the right.
     columns(
-        vec![header, section(caption(d("checks")), checks(&item)), section(caption(d("checklist")), checklist(&item))],
+        header,
+        vec![section(caption(d("checks")), checks(&item)), section(caption(d("checklist")), checklist(&item))],
         vec![
             section(caption(d("review-votes")), votes(&item)),
             section(caption(d("decision")), flexbox().style(style! { position: relative; width: 100%; flex-shrink: 0; }).children(decision_flow(&item, cast_count))),

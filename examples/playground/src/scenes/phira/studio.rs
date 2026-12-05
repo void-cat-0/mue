@@ -846,12 +846,13 @@ pub(super) fn section(head: impl IntoNode, content: impl IntoNode) -> Node {
 /// The gap between the parts of a detail pane.
 pub(super) const SECTION_GAP: f32 = 18.;
 
-/// A detail pane's two columns, side by side when the pane has room for
-/// both (each 240 px or more), the second under the first otherwise.
-pub(super) fn columns(first: Vec<Node>, second: Vec<Node>) -> Node {
+/// A detail pane: `top` (the chart's card) across it, then two columns
+/// side by side when the pane has room for both (each 200 px or more),
+/// the second under the first otherwise.
+pub(super) fn columns(top: Node, first: Vec<Node>, second: Vec<Node>) -> Node {
     let column = |parts: Vec<Node>| {
         flexbox()
-            .style(style! { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 240px; min-width: 0px; })
+            .style(style! { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 200px; min-width: 0px; })
             .style(style! { gap: {SECTION_GAP}; })
             .children(parts)
             .into_node()
@@ -860,9 +861,15 @@ pub(super) fn columns(first: Vec<Node>, second: Vec<Node>) -> Node {
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
         .children(
             flexbox()
-                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: flex-start; width: 100%; })
-                .style(style! { column-gap: 22px; row-gap: {SECTION_GAP}; padding: 0px 0px 17px 0px; })
-                .children((column(first), column(second))),
+                .style(style! { flex-direction: column; width: 100%; padding: 0px 0px 17px 0px; })
+                .style(style! { gap: {SECTION_GAP}; })
+                .children((
+                    top,
+                    flexbox()
+                        .style(style! { flex-direction: row; flex-wrap: wrap; align-items: flex-start; width: 100%; })
+                        .style(style! { column-gap: 22px; row-gap: {SECTION_GAP}; })
+                        .children((column(first), column(second))),
+                )),
         )
         .into_node()
 }
@@ -1014,13 +1021,11 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         let entry = entry.clone();
         slides(tab, 2, true, move |i| if i == 0 { history(&entry, votes) } else { versions(&entry) })
     };
-    // The card with its actions under it, as one part.
-    let top = flexbox()
-        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 9px; })
-        .children((header, buttons.into_node()))
-        .into_node();
+    // The card across the pane; what you can do on the left, what happened
+    // on the right, both in view.
     columns(
-        vec![top, rejection.into_node(), coauthor_box.into_node(), ladder(&entry, tally)],
+        header,
+        vec![buttons.into_node(), rejection.into_node(), coauthor_box.into_node(), ladder(&entry, tally)],
         vec![section(tabs(tab, vec![d("history"), d("versions")]), pages)],
     )
 }
