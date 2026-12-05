@@ -445,73 +445,86 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
         .into_node()
 }
 
-/// A choice among `options`: a white highlight slides to the chosen one,
-/// and each label darkens as the highlight covers it.
+/// A bar or highlight that follows the chosen one of `handles` (laid out
+/// in `row`): it slides there in 0.3 s when the choice changes, and jumps
+/// when the layout moves them (the first layout, a new window size). With
+/// nothing chosen it shrinks away. The position and width, in pixels from
+/// the row's left, an update to run every frame, and where each handle lies.
+pub fn follower(row: NodeHandle, handles: Rc<[NodeHandle]>, selected: ReadSignal<Option<usize>>) -> (super::Anim, super::Anim, impl Fn(&f32) + 'static, impl Fn(usize) -> Option<(f32, f32)> + Clone + 'static) {
+    let x = super::Anim::new(0.);
+    let w = super::Anim::new(0.);
+    let place = move |k: usize| -> Option<(f32, f32)> {
+        let (r, b) = (row.rect()?, handles.get(k)?.rect()?);
+        // Not laid out yet.
+        (b.w > 0.5).then_some((b.x - r.x, b.w))
+    };
+    let target = Rc::new(std::cell::Cell::new(None::<(f32, f32)>));
+    {
+        let (place, target) = (place.clone(), target.clone());
+        watch(selected, move |selected| {
+            let Some(k) = selected.get() else {
+                w.go(0., 0.2);
+                target.set(None);
+                return;
+            };
+            let Some(to) = place(k) else { return };
+            let time = if target.get().is_some() { 0.3 } else { 0. };
+            x.go(to.0, time);
+            w.go(to.1, time);
+            target.set(Some(to));
+        });
+    }
+    let update = {
+        let place = place.clone();
+        move |_: &f32| {
+            let Some(to) = selected.get_untracked().and_then(&place) else { return };
+            if target.get().is_none_or(|(tx, tw)| (tx - to.0).abs() > 0.5 || (tw - to.1).abs() > 0.5) {
+                x.go(to.0, 0.);
+                w.go(to.1, 0.);
+                target.set(Some(to));
+            }
+        }
+    };
+    (x, w, update, place)
+}
+
+/// How much of the span `(px, pw)` the span `(hx, hw)` covers, 0 to 1.
+pub fn coverage((px, pw): (f32, f32), hx: f32, hw: f32) -> f32 {
+    ((px + pw).min(hx + hw) - px.max(hx)).max(0.) / pw.max(1.)
+}
+
+/// A choice among `options`: a pill sized to its labels (in a column, put
+/// it in a row so it is not stretched), the white highlight sliding to the
+/// chosen one and each label darkening as the highlight covers it.
 pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>, value: Signal<T>, size: f32) -> Node {
     let row = NodeHandle::new();
     let handles: Rc<[NodeHandle]> = options.iter().map(|_| NodeHandle::new()).collect();
     let values: Rc<[T]> = options.iter().map(|(_, v)| *v).collect();
-    let x = super::Anim::new(0.);
-    let w = super::Anim::new(0.);
-    let placed = Rc::new(std::cell::Cell::new(false));
-    let place = {
-        let handles = handles.clone();
-        move |k: usize| -> Option<(f32, f32)> {
-            let (r, b) = (row.rect()?, handles.get(k)?.rect()?);
-            Some((b.x - r.x, b.w))
-        }
-    };
-    // Follow the value; the first placement, once laid out, jumps.
-    let chosen = {
-        let values = values.clone();
-        computed(move |_| {
-            let v = value.get();
-            values.iter().position(|o| *o == v)
-        })
-    };
-    let follow = {
-        let place = place.clone();
-        let placed = placed.clone();
-        move |animated: bool| {
-            let Some(k) = chosen.get_untracked() else { return };
-            let Some((px, pw)) = place(k) else { return };
-            // A control built on a hidden page has no size yet: wait.
-            if pw <= 0. {
-                return;
-            }
-            let time = if animated && placed.get() { 0.3 } else { 0. };
-            x.go(px, time);
-            w.go(pw, time);
-            placed.set(true);
-        }
-    };
-    {
-        let follow = follow.clone();
-        watch(chosen, move |_| follow(true));
-    }
-    let buttons = options
+    let chosen = computed(move |_| {
+        let v = value.get();
+        values.iter().position(|o| *o == v)
+    });
+    let (x, w, update, place) = follower(row, handles.clone(), chosen);
+    let cells = options
         .into_iter()
         .enumerate()
         .map(|(k, (name, option))| {
             let place = place.clone();
             let covered = computed(move |_| {
                 let (hx, hw) = (x.get(), w.get());
-                let Some((px, pw)) = place(k) else { return if value.get() == option { 1. } else { 0. } };
-                ((px + pw).min(hx + hw) - px.max(hx)).max(0.) / pw.max(1.)
+                place(k).map_or(if chosen.get() == Some(k) { 1. } else { 0. }, |p| coverage(p, hx, hw))
             });
-            let ink_on = super::on_accent();
-            let ink_off = ink(0.8);
-            let tint = covered.map(move |c| match (&ink_on, &ink_off) {
+            let tint = covered.map(|c| match (on_accent(), ink(0.8)) {
                 (Brush::Solid(a), Brush::Solid(b)) => {
                     let mix = |p: f32, q: f32| q + (p - q) * c;
                     Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)))
                 }
-                _ => if c > 0.5 { ink_on.clone() } else { ink_off.clone() },
+                (a, b) => if c > 0.5 { a } else { b },
             });
             card()
                 .node_handle(handles[k])
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; })
-                .style(style! { padding: {(Size::Px(size * 0.5), Size::Px(0.))}; })
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                .style(style! { padding: {(Size::Px(size * 0.5625), Size::Px(0.))}; })
                 .height(Size::Px(size * 1.375))
                 .on_activate(move || value.set(option))
                 .children(label(name, size).color(tint))
@@ -522,21 +535,17 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
         .node_handle(row)
         .style(style! { position: relative; flex-direction: row; flex-shrink: 0; border-radius: 999px; })
         .style(style! { padding: {(Size::Px(2.),)}; gap: {Size::Px(2.)}; })
-        .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
-        // Placed once the buttons have their size (and again if it moves).
-        .on_update(move |_: &f32| {
-            if !placed.get() {
-                follow(false);
-            }
-        })
+        .background(ink(0.07))
+        .on_update(update)
         .children((
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
-                .style(style! { top: {Size::Px(2.)}; bottom: {Size::Px(2.)}; })
+                .style(style! { top: {Size::Px(2.)}; bottom: {Size::Px(2.)}; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.3); })
                 .background(ink(1.))
+                .opacity(computed(move |_| if w.get() > 0. { 1. } else { 0. }))
                 .inset_left(computed(move |_| Size::Px(x.get())))
                 .width(computed(move |_| Size::Px(w.get()))),
-            buttons,
+            cells,
         ))
         .into_node()
 }

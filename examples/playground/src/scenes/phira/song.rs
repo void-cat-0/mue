@@ -2417,7 +2417,7 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(Size::Px(4.)).children((
                         caption(t("chart_info", "tags")),
-                        segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 18.),
+                        flexbox().style(style! { flex-direction: row; }).children(segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 18.)),
                         super::widgets::tag_editor(tags, suggestions.clone(), 64),
                     )),
                     flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).gap(Size::Px(4.)).children((

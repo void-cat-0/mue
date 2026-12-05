@@ -21,7 +21,7 @@ mod upload;
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{card, caption, cover, fade_scroll, icon, level_pill, notice, panel, skeleton, stat};
+use super::widgets::{card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, notice, panel, segmented, skeleton, stat};
 use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
@@ -174,104 +174,6 @@ pub(super) fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, ac
         .into_node()
 }
 
-/// A bar or highlight that follows the chosen one of `handles` (laid out
-/// in `row`): it slides there in 0.3 s when the choice changes, and jumps
-/// when the layout moves them (the first layout, a new window size). The
-/// position and width, in pixels from the row's left, and an update to run
-/// every frame.
-fn follower(row: NodeHandle, handles: Rc<[NodeHandle]>, selected: Signal<usize>) -> (Anim, Anim, impl Fn(&f32) + 'static, impl Fn(usize) -> Option<(f32, f32)> + Clone + 'static) {
-    let x = Anim::new(0.);
-    let w = Anim::new(0.);
-    let place = move |k: usize| -> Option<(f32, f32)> {
-        let (r, b) = (row.rect()?, handles.get(k)?.rect()?);
-        // Not laid out yet.
-        (b.w > 0.5).then_some((b.x - r.x, b.w))
-    };
-    let target = Rc::new(Cell::new(None::<(f32, f32)>));
-    {
-        let (place, target) = (place.clone(), target.clone());
-        watch(*selected, move |selected| {
-            let Some(to) = place(selected.get()) else { return };
-            let time = if target.get().is_some() { 0.3 } else { 0. };
-            x.go(to.0, time);
-            w.go(to.1, time);
-            target.set(Some(to));
-        });
-    }
-    let update = {
-        let place = place.clone();
-        move |_: &f32| {
-            let Some(to) = place(selected.get_untracked()) else { return };
-            if target.get().is_none_or(|(tx, tw)| (tx - to.0).abs() > 0.5 || (tw - to.1).abs() > 0.5) {
-                x.go(to.0, 0.);
-                w.go(to.1, 0.);
-                target.set(Some(to));
-            }
-        }
-    };
-    (x, w, update, place)
-}
-
-/// How much of the span `(px, pw)` the span `(hx, hw)` covers, 0 to 1.
-fn coverage((px, pw): (f32, f32), hx: f32, hw: f32) -> f32 {
-    ((px + pw).min(hx + hw) - px.max(hx)).max(0.) / pw.max(1.)
-}
-
-/// A choice among `labels`: a compact pill sized to its labels, the white
-/// highlight sliding to the chosen one and each label darkening as the
-/// highlight covers it.
-pub(super) fn switcher(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, size: f32) -> Node {
-    let row = NodeHandle::new();
-    let handles: Rc<[NodeHandle]> = labels.iter().map(|_| NodeHandle::new()).collect();
-    let (x, w, update, place) = follower(row, handles.clone(), selected);
-    let cells = labels
-        .into_iter()
-        .enumerate()
-        .map(|(k, name)| {
-            let place = place.clone();
-            let covered = computed(move |_| {
-                let (hx, hw) = (x.get(), w.get());
-                place(k).map_or(if selected.get() == k { 1. } else { 0. }, |p| coverage(p, hx, hw))
-            });
-            let tint = covered.map(|c| {
-                let (a, b) = (on_accent(), ink(0.8));
-                match (a, b) {
-                    (Brush::Solid(a), Brush::Solid(b)) => {
-                        let mix = |p: f32, q: f32| q + (p - q) * c;
-                        Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)))
-                    }
-                    (a, b) => if c > 0.5 { a } else { b },
-                }
-            });
-            super::widgets::card()
-                .node_handle(handles[k])
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                .style(style! { padding: {(Size::Px(size * 0.5625), Size::Px(0.))}; })
-                .height(Size::Px(size * 1.375))
-                .on_activate(move || selected.set(k))
-                .children(label(name, size).color(tint))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    flexbox()
-        .node_handle(row)
-        .style(style! { position: relative; flex-direction: row; flex-shrink: 0; align-self: flex-start; border-radius: 999px; })
-        .style(style! { padding: {(Size::Px(2.),)}; gap: {Size::Px(2.)}; })
-        .background(ink(0.07))
-        .on_update(update)
-        .children((
-            flexbox()
-                .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
-                .style(style! { top: {Size::Px(2.)}; bottom: {Size::Px(2.)}; box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.3); })
-                .background(ink(1.))
-                .opacity(computed(move |_| if w.get() > 0. { 1. } else { 0. }))
-                .inset_left(computed(move |_| Size::Px(x.get())))
-                .width(computed(move |_| Size::Px(w.get()))),
-            cells,
-        ))
-        .into_node()
-}
-
 /// Text tabs over what they switch: the chosen label in full ink, the others
 /// muted, and a short bar under the chosen one that slides (and stretches)
 /// to the next as the choice changes. The first label starts at the left
@@ -279,7 +181,7 @@ pub(super) fn switcher(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>, size
 pub(super) fn tabs(selected: Signal<usize>, labels: Vec<Prop<Rc<str>>>) -> Node {
     let row = NodeHandle::new();
     let handles: Rc<[NodeHandle]> = labels.iter().map(|_| NodeHandle::new()).collect();
-    let (x, w, update, place) = follower(row, handles.clone(), selected);
+    let (x, w, update, place) = follower(row, handles.clone(), selected.map(|k| Some(k)));
     let cells = labels
         .into_iter()
         .enumerate()
@@ -1430,7 +1332,7 @@ pub fn view() -> Node {
                     .style(style! { position: absolute; flex-direction: row; align-items: center; })
                     .style(style! { right: {Size::Px(34.)}; top: {Size::Px(27.)}; })
                     .height(Size::Px(45.))
-                    .children(switcher(role, vec![d("studio-mapper"), d("studio-reviewer")], 19.)),
+                    .children(segmented(vec![(d("studio-mapper"), 0), (d("studio-reviewer"), 1)], role, 19.)),
             ),
         ))
         .into_node()

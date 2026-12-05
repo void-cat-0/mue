@@ -16,7 +16,7 @@ use super::super::i18n::{d, now as text_now, t};
 use super::super::widgets::{card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, stat};
 use super::super::{Page, block, bold, ink, label, on_accent, shade};
 use super::super::super::super::icons::ico;
-use super::{ArgValue, amber, crossfade, green, icon_line, initial, pick, pill, red, section, slides, solid, switcher, tabs, SECTION_GAP, tf1, tf2, tf_live};
+use super::{ArgValue, amber, crossfade, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, SECTION_GAP, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -533,7 +533,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
         .style(style! { flex-direction: column; width: 100%; })
         .gap(Size::Px(9.))
         .children((
-            switcher(choice, vec![t("song", "review-approve"), t("song", "review-deny")], 19.),
+            flexbox().style(style! { flex-direction: row; }).children(super::super::widgets::segmented(vec![(t("song", "review-approve"), 0), (t("song", "review-deny"), 1)], choice, 19.)),
             templates,
             flexbox()
                 .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; })
