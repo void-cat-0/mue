@@ -260,12 +260,31 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
 }
 
 /// One figure: a caption over its value, on a tile of its own.
-fn figure(name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>, accent: bool) -> Node {
+fn figure(name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>) -> FlexboxBuilder {
     panel()
         .style(style! { flex: 1; min-width: 0px; justify-content: center; })
         .style(style! { padding: {(Size::Px(13.), Size::Px(8.))}; gap: {Size::Px(3.)}; })
-        .background(if accent { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.22)) } else { super::shade(0.4) })
+        .background(super::shade(0.4))
         .children((caption(name), digits(value, 30.)))
+}
+
+/// RKS's blue, as on the plays and the RKS line.
+const RKS_BLUE: Color = Color { r: 0x7C as f32 / 255., g: 0xB8 as f32 / 255., b: 1., a: 1. };
+
+/// The RKS figure, first and lit: RKS's blue glows in from its left edge
+/// under a hairline of it, and the number is in it. The RKS tip points here.
+fn rks_figure(rks: f32) -> Node {
+    panel()
+        .node_handle(super::tour::spot("profile.rks"))
+        .style(style! { flex: 1; min-width: 0px; justify-content: center; })
+        .style(style! { padding: {(Size::Px(13.), Size::Px(8.))}; gap: {Size::Px(3.)}; })
+        .background(linear_gradient(
+            (0., 0.5),
+            (1., 0.5),
+            [ColorStop::new(0., Color { a: 0.26, ..RKS_BLUE }), ColorStop::new(1., Color { a: 0.06, ..RKS_BLUE })],
+        ))
+        .outline(Size::Px(1.), Brush::Solid(Color { a: 0.22, ..RKS_BLUE }), Size::Px(-1.))
+        .children((caption(Prop::Static("RKS".into())), digits(Rc::<str>::from(format!("{rks:.2}")), 30.).color(Brush::Solid(RKS_BLUE))))
         .into_node()
 }
 
@@ -279,15 +298,14 @@ fn figures(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
         move |_| Rc::<str>::from((base + i64::from(data::follows(&user))).to_string())
     });
     flexbox()
-        .node_handle(super::tour::spot("profile.rks"))
         .style(style! { position: absolute; flex-direction: row; })
         .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(230.)}; height: {Size::Px(64.)}; gap: {Size::Px(9.)}; })
         .children((
-            figure(Prop::Static("RKS".into()), Rc::<str>::from(format!("{:.2}", user.rks)), true),
-            figure(d("plays"), plays, false),
-            figure(d("avg-accuracy"), accuracy, false),
-            figure(d("followers"), followers, false),
-            figure(d("following-count"), Rc::<str>::from(user.following_count.to_string()), false),
+            rks_figure(user.rks),
+            figure(d("plays"), plays),
+            figure(d("avg-accuracy"), accuracy),
+            figure(d("followers"), followers),
+            figure(d("following-count"), Rc::<str>::from(user.following_count.to_string())),
         ))
         .into_node()
 }
@@ -342,7 +360,7 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
                 return notice("leaderboard", t("common", "list-empty"));
             }
             let data = chart_data(points.iter().map(|(day, _)| day.clone()))
-                .series(chart_series("RKS", points.iter().map(|(_, rks)| *rks)).area(true).color(Color::from_rgba(0x7C, 0xB8, 0xFF, 255)));
+                .series(chart_series("RKS", points.iter().map(|(_, rks)| *rks)).area(true).color(RKS_BLUE));
             styled(
                 line_chart(data)
                     .format(|v| format!("{v:.2}"))
@@ -438,7 +456,7 @@ fn play_row(index: usize, play: Play, best: bool) -> Node {
                 )),
             )),
             flexbox().style(style! { flex-direction: column; align-items: flex-end; }).width(Size::Px(50.)).children((
-                digits(Rc::<str>::from(format!("{:.2}", play.rks)), 21.).color(Brush::Solid(Color::from_rgba(0x7C, 0xB8, 0xFF, 255))),
+                digits(Rc::<str>::from(format!("{:.2}", play.rks)), 21.).color(Brush::Solid(RKS_BLUE)),
                 caption("RKS"),
             )),
         ))
