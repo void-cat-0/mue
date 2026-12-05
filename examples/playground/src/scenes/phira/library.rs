@@ -34,6 +34,8 @@ const CLASSES: [&str; 5] = ["EZ", "HD", "IN", "AT", "SP"];
 /// Charts per online page: six rows of four.
 const PER_PAGE: u64 = 24;
 const CARD_H: f32 = 168.;
+/// A row's height, its padding in.
+const ROW_H: f32 = 64.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Order {
@@ -78,6 +80,8 @@ const ONLINE_ORDERS: [Order; 4] = [Order::Updated, Order::Name, Order::Difficult
 /// What a card shows, and which quick filters the row shows.
 #[derive(Clone, Copy)]
 pub(super) struct Show {
+    /// 0 cards in a grid, 1 rows.
+    layout: Signal<usize>,
     state: Signal<bool>,
     composer: Signal<bool>,
     rating: Signal<bool>,
@@ -92,6 +96,7 @@ impl Show {
     /// is there to turn on.
     pub(super) fn new() -> Self {
         Self {
+            layout: signal(0),
             state: signal(false),
             composer: signal(true),
             rating: signal(false),
@@ -257,7 +262,8 @@ impl Library {
             (cx - at.0).powi(2) + ((cy - at.1) * 2.).powi(2)
         };
         let Some((target, rect)) = cells.iter().min_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1))) else { return };
-        let after = at.0 > rect.x + rect.w / 2.;
+        // Past the card's middle: across in the grid, down in rows.
+        let after = if self.show.layout.get_untracked() == 1 { at.1 > rect.y + rect.h / 2. } else { at.0 > rect.x + rect.w / 2. };
         let target = *target;
         self.arranged.update(|arranged| {
             let moved: Vec<i32> = arranged.iter().copied().filter(|id| ids.contains(id)).collect();
@@ -464,6 +470,7 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
     });
     frame(
         cell,
+        library.show,
         flexbox()
             .style(style! { width: 100%; height: 100%; })
             .transform_list(f.map(|f| {
@@ -495,19 +502,19 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, list: Op
     let meta = computed(move |_| show.rating.get() || show.charter.get());
     let open_chart = chart.clone();
     let drag_chart = chart.clone();
-    let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
-    let state = state_badge(chart.state, 15.);
     // Picked, the corners round off with the white edge (see pick_mark).
     let round = super::Anim::new(0.);
     watch(picked, move |p| round.go(if p.get() { 1. } else { 0. }, 0.22));
-    let radius = computed(move |_| Size::Px(4. + 6. * round.get()));
+    let rows = show.layout.map(|layout| layout == 1);
+    let radius = computed(move |_| Size::Px(if rows.get() { 7. } else { 4. } + 6. * round.get()));
+    let face_chart = chart.clone();
     card()
             .node_handle(handle)
             .style(style! {
                 width: 100%; height: 100%;
                 overflow: hidden;
                 border-radius: {radius};
-                background: #000000;
+                background: {rows.map(|rows| if rows { Brush::Solid(Color::new(1., 1., 1., 0.05)) } else { Brush::Solid(Color::BLACK) })};
                 opacity: {opened};
             })
             .on_activate(move || {
@@ -572,58 +579,105 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, list: Op
                 }
             })
             .children((
-                cover(&chart, false),
-                // Darker toward the bottom, where the text sits.
-                flexbox()
-                    .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                    .background(linear_gradient(
-                        (0.5, 0.),
-                        (0.5, 1.),
-                        [
-                            ColorStop::new(0., Color::new(0., 0., 0., 0.15)),
-                            ColorStop::new(0.45, Color::new(0., 0., 0., 0.3)),
-                            ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
-                        ],
-                    )),
-                clear_strip(chart.id, 4.),
+                keyed(rows, move |&rows| if rows { row_face(&face_chart, show, mine) } else { card_face(&face_chart, show, picking, mine, meta) }),
+                clear_strip(id, 4.),
                 pick_mark(picking, picked),
-                // Top row: state and level.
-                flexbox()
-                    .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
-                    .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; top: {Size::Px(7.)}; })
-                    .children((
-                        flexbox().style(style! { display: {visible(show.state)}; }).opacity(picking.map(|p| if p { 0. } else { 1. })).style(style! { transition: 200ms ease-out; }).children(state),
-                        flexbox().style(style! { flex: 1; }),
-                        level_pill(&chart, 16., false),
-                    )),
-                // Bottom: composer, name, and the meta row (rating, charter,
-                // your best). With rating and charter off, the meta row goes
-                // and the name sits at the bottom, your best beside it.
-                flexbox()
-                    .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(1.)}; pointer-events: none; })
-                    .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; bottom: {Size::Px(6.)}; })
-                    .children((
-                        label(chart.composer.clone(), 16.)
-                            .color(paper(0.72))
-                            .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
-                            bold(chart.name.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
-                            flexbox().style(style! { flex-shrink: 0; display: {meta.map(|m| if m { Display::None } else { Display::Flex })}; }).children(best_mark(mine)),
-                        )),
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; height: {Size::Px(17.)}; })
-                            .style(style! { display: {meta.map(|m| if m { Display::Flex } else { Display::None })}; })
-                            .gap(Size::Px(4.))
-                            .children((
-                                flexbox().style(style! { flex-shrink: 0; display: {visible(show.rating)}; }).children(rating(&chart, 15., false)),
-                                label(Rc::<str>::from(format!("by {}", chart.charter)), 16.)
-                                    .color(paper(0.6))
-                                    .style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })
-                                    .opacity(show.charter.map(|on| if on { 1. } else { 0. })),
-                                flexbox().style(style! { flex-shrink: 0; }).children(best_mark(mine)).into_node(),
-                            )),
-                    )),
             ))
+        .into_node()
+}
+
+/// A card's face: the cover, state and level at the top, and the name
+/// with its credits at the bottom, showing what `show` asks for.
+fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: ReadSignal<Option<data::Record>>, meta: ReadSignal<bool>) -> Node {
+    let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .children((
+            cover(chart, false),
+            // Darker toward the bottom, where the text sits.
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .background(linear_gradient(
+                    (0.5, 0.),
+                    (0.5, 1.),
+                    [
+                        ColorStop::new(0., Color::new(0., 0., 0., 0.15)),
+                        ColorStop::new(0.45, Color::new(0., 0., 0., 0.3)),
+                        ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
+                    ],
+                )),
+            // Top row: state and level.
+            flexbox()
+                .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
+                .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; top: {Size::Px(7.)}; })
+                .children((
+                    flexbox()
+                        .style(style! { display: {visible(show.state)}; transition: 200ms ease-out; })
+                        .opacity(picking.map(|p| if p { 0. } else { 1. }))
+                        .children(state_badge(chart.state, 15.)),
+                    flexbox().style(style! { flex: 1; }),
+                    level_pill(chart, 16., false),
+                )),
+            // Bottom: composer, name, and the meta row (rating, charter,
+            // your best). With rating and charter off, the meta row goes
+            // and the name sits at the bottom, your best beside it.
+            flexbox()
+                .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(1.)}; pointer-events: none; })
+                .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; bottom: {Size::Px(6.)}; })
+                .children((
+                    label(chart.composer.clone(), 16.)
+                        .color(paper(0.72))
+                        .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
+                    flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
+                        bold(chart.name.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                        flexbox().style(style! { flex-shrink: 0; display: {meta.map(|m| if m { Display::None } else { Display::Flex })}; }).children(best_mark(mine)),
+                    )),
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; height: {Size::Px(17.)}; })
+                        .style(style! { display: {meta.map(|m| if m { Display::Flex } else { Display::None })}; })
+                        .gap(Size::Px(4.))
+                        .children((
+                            flexbox().style(style! { flex-shrink: 0; display: {visible(show.rating)}; }).children(rating(chart, 15., false)),
+                            label(Rc::<str>::from(format!("by {}", chart.charter)), 16.)
+                                .color(paper(0.6))
+                                .style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })
+                                .opacity(show.charter.map(|on| if on { 1. } else { 0. })),
+                            flexbox().style(style! { flex-shrink: 0; }).children(best_mark(mine)).into_node(),
+                        )),
+                )),
+        ))
+        .into_node()
+}
+
+/// A row's face: the cover small at the start, the name over the level
+/// and credits, then state, rating, and your best as `show` asks. The name
+/// and credits give way first, so nothing overlaps on a narrow screen.
+fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>>) -> Node {
+    let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
+    let credit = |text: Rc<str>, on: Signal<bool>| {
+        label(text, 16.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; display: {visible(on)}; })
+    };
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; pointer-events: none; })
+        .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(5.), Size::Px(11.), Size::Px(5.), Size::Px(9.))}; })
+        .children((
+            flexbox()
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
+                .width(Size::Px(71.))
+                .height(Size::Px(40.))
+                .children(cover(chart, false)),
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; }).gap(Size::Px(3.)).children((
+                bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
+                flexbox().style(style! { flex-direction: row; align-items: center; min-width: 0px; }).gap(Size::Px(7.)).children((
+                    level_pill(chart, 14., false),
+                    credit(chart.composer.clone(), show.composer),
+                    credit(Rc::from(format!("by {}", chart.charter)), show.charter),
+                )),
+            )),
+            flexbox().style(style! { flex-shrink: 0; display: {visible(show.state)}; }).children(state_badge(chart.state, 15.)),
+            flexbox().style(style! { flex-shrink: 0; display: {visible(show.rating)}; }).children(rating(chart, 16., false)),
+            flexbox().style(style! { flex-shrink: 0; }).children(best_mark(mine)),
+        ))
         .into_node()
 }
 
@@ -699,7 +753,8 @@ fn drag_layer(library: Library) -> Node {
 }
 
 /// The grid cell around a card, rising with `motion`.
-fn frame(cell: NodeHandle, content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> Node {
+fn frame(cell: NodeHandle, show: Show, content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> Node {
+    let (width, height) = cell_size(show);
     flexbox()
         .node_handle(cell)
         .style(style! {
@@ -708,10 +763,18 @@ fn frame(cell: NodeHandle, content: impl IntoNode + 'static, motion: ReadSignal<
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
         })
-        .width(card_width())
-        .height(Size::Px(CARD_H))
+        .width(width)
+        .height(height)
         .children(content.into_node())
         .into_node()
+}
+
+/// A cell's size: a card's, or a row across the grid.
+fn cell_size(show: Show) -> (ReadSignal<Size>, ReadSignal<Size>) {
+    let (card, row) = (card_width(), grid_width());
+    let width = computed(move |_| if show.layout.get() == 1 { Size::Px(row.get()) } else { card.get() });
+    let height = show.layout.map(|layout| Size::Px(if layout == 1 { ROW_H } else { CARD_H }));
+    (width, height)
 }
 
 /// While picking: every card dims a little and shows a thin ring; a
@@ -743,33 +806,44 @@ fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>) -> Node {
         .into_node()
 }
 
+/// The padding around the grid of cards.
+const GRID_PAD: f32 = 6.;
+
 /// A card's width: the grid's width split into the column count nearest
 /// to cards of the usual width (a quarter of the reference panel), so the
 /// row is always filled, with no gap at its end, and a phone's cards are
 /// not squeezed four abreast.
-/// The padding around the grid of cards.
-const GRID_PAD: f32 = 6.;
-
 fn card_width() -> ReadSignal<Size> {
+    let inner = grid_width();
+    inner.map(|inner| Size::Px(inner / (inner / 231.).round().max(2.)))
+}
+
+/// The grid's inner width: the panel spans the window but its margins
+/// (168 px left, 17 px right) and the grid's padding. In px, as a percent
+/// would not resolve inside the cards' transition wrappers.
+fn grid_width() -> ReadSignal<f32> {
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    computed(move |_| {
-        let v = viewport.get();
-        // The panel spans the window but its margins (168 px left, 17 px
-        // right) and the grid's padding.
-        let inner = v.width - 168. - 17. - 2. * GRID_PAD;
-        let columns = (inner / 231.).round().max(2.);
-        Size::Px(inner / columns)
-    })
+    viewport.map(|v| v.width - 168. - 17. - 2. * GRID_PAD)
 }
 
 /// A skeleton card: the card's frame with its badges and lines where the
 /// card puts them.
-fn skeleton_card() -> Node {
+fn skeleton_card(show: Show) -> Node {
+    let (width, height) = cell_size(show);
     flexbox()
         .style(style! { padding: {(Size::Px(7.),)}; })
-        .width(card_width())
-        .height(Size::Px(CARD_H))
-        .children(
+        .width(width)
+        .height(height)
+        .children(keyed(show.layout, |&layout| {
+            if layout == 1 {
+                return flexbox()
+                    .style(style! { width: 100%; height: 100%; flex-direction: row; align-items: center; })
+                    .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(5.), Size::Px(9.), Size::Px(5.), Size::Px(5.))}; })
+                    .radius(Size::Px(7.))
+                    .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
+                    .children((skeleton(Some(71.), 40.), flexbox().style(style! { flex-direction: column; gap: {Size::Px(5.)}; }).children((skeleton(Some(150.), 16.), skeleton(Some(96.), 11.)))))
+                    .into_node();
+            }
             flexbox()
                 .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
                 .radius(Size::Px(4.))
@@ -783,12 +857,12 @@ fn skeleton_card() -> Node {
                         .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(3.)}; })
                         .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; bottom: {Size::Px(8.)}; })
                         .children((skeleton(Some(67.), 11.), skeleton(Some(123.), 18.), skeleton(Some(95.), 11.))),
-                )),
-        )
+                ))
+                .into_node()
+        }))
         .into_node()
 }
 
-/// how many charts match, and (online) the page.
 /// `content` in a box whose width grows from nothing to the content's
 /// own width while `on` (and shrinks back), clipping it, so what follows
 /// in the row glides along instead of jumping.
@@ -1162,7 +1236,7 @@ fn grid(library: Library, tab: usize) -> Node {
                         padding: {(Size::Px(GRID_PAD),)};
                         display: {loading.map(|l| if l { Display::Flex } else { Display::None })};
                     })
-                    .children((0..12).map(|_| skeleton_card()).collect::<Vec<_>>()),
+                    .children((0..12).map(|_| skeleton_card(library.show)).collect::<Vec<_>>()),
                 when(is_empty, move || empty(library)),
                 back_to_top(scroll),
                 keyed(failed, move |failed| match failed {
@@ -1292,7 +1366,9 @@ fn filter_panel(library: Library) -> Node {
                 ),
                 section(
                     d("display"),
-                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; }).gap(Size::Px(4.)).children((
+                    flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; }).gap(Size::Px(4.)).children((
+                        // Cards or rows.
+                        flexbox().style(style! { margin-right: {Size::Px(4.)}; }).children(super::widgets::mode_switch(show.layout)),
                         chip(d("show-state"), show.state, None),
                         chip(t("chart_info", "composer"), show.composer, None),
                         chip(t("song", "info-rating"), show.rating, None),
