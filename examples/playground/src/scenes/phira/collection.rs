@@ -845,7 +845,7 @@ fn tools(view: View) -> Node {
     flexbox()
         .style(style! { position: absolute; flex-direction: row; })
         .style(style! { right: {Size::Px(17.)}; top: {Size::Px(20.)}; gap: {Size::Px(11.)}; })
-        .children((search_field(view.browse.query), filter_button(view.browse.panel_open, active, move || filter_panel(view))))
+        .children((search_field(view.browse.query, 61.), filter_button(view.browse.panel_open, active, move || filter_panel(view))))
         .into_node()
 }
 

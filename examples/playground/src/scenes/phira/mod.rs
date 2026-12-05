@@ -437,6 +437,9 @@ pub struct Shell {
     transition: Signal<(f32, bool)>,
     /// The chart whose song screen is open, if any.
     pub song: Signal<Option<i32>>,
+    /// Whether a field covers the page title (a narrow window's search),
+    /// which fades out under it.
+    pub title_covered: Signal<bool>,
 }
 
 const PAGE_TIME: f32 = 0.7;
@@ -482,6 +485,7 @@ mue::core::local! {
         leaving: signal(None),
         transition: signal((-10., false)),
         song: signal(None),
+        title_covered: signal(false),
     });
 }
 
@@ -1105,6 +1109,7 @@ fn title_band() -> Node {
     });
     flexbox()
         .style(style! { position: absolute; left: 0px; width: 100%; overflow: hidden; pointer-events: none; })
+        .style(style! { transition: 200ms ease-out; opacity: {s.title_covered.map(|c| if c { 0. } else { 1. })}; })
         .inset_top(Size::Px(18.))
         .height(Size::Px(54.))
         .children(Vec::from(titles))

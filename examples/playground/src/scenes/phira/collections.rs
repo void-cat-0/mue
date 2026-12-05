@@ -13,7 +13,7 @@ use super::data::{self, Page as ApiPage};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, fade_scroll, icon, notice, segmented, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, tabs_view_with_header};
+use super::{Page, animate_for, block, bold, cubic_out, ink, label, now, paper, progress, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -22,7 +22,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp},
+    style::{Size, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::rc::Rc;
 
@@ -541,25 +541,7 @@ fn header(browse: Browse) -> Node {
 }
 
 fn toolbar(browse: Browse) -> Node {
-    // Narrower on a narrow window, to stay clear of the page's title.
-    let viewport = mue_macroquad::app::viewport::use_viewport();
-    let search = flexbox()
-        .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; background: {shade(0.4)}; })
-        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-        .width(viewport.map(|v| Size::Px((v.width - 476.).clamp(240., 336.))))
-        .height(Size::Px(50.))
-        .children((
-            glyph(&icons().search, 31., ink(0.8)),
-            input()
-                .model(browse.query)
-                .placeholder(d("search"))
-                .variant(InputVariant::Unstyled)
-                .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
-                .style(style! { font-size: {FontSize::Px(16.)}; }),
-            when(browse.query.map(|q| !q.is_empty()), move || {
-                card().on_activate(move || browse.query.set(String::new())).children(glyph(&icons().close, 28., ink(0.8)))
-            }),
-        ));
+    let search = super::library::search_field(browse.query, 0.);
     // Searches once typing pauses for half a second.
     watch(*browse.query, move |_| browse.typed_at.set(now()));
     flexbox()

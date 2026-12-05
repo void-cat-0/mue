@@ -15,13 +15,13 @@ use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{back_to_top, card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
-use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, tabs_view_with_header};
+use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     math::Rect,
     input::gesture::{DragEvent, GesturePhase},
-    node::{NodeHandle, when},
+    node::{NodeHandle, TextEditHandle, when},
     paint::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
@@ -1391,7 +1391,7 @@ fn toolbar(library: Library) -> Node {
             }
         })
         .children((
-            search_field(library.browse.query),
+            search_field(library.browse.query, 61.),
             // Sorting and filters (favorites among them) in one menu.
             filter_button(library.browse.panel_open, active, move || filter_panel(library)),
         ))
@@ -1400,26 +1400,69 @@ fn toolbar(library: Library) -> Node {
 
 // The browser's parts, shared with a collection's page.
 
-/// The search box at the top right.
-pub(super) fn search_field(query: Signal<String>) -> Node {
+/// The search box at the top right. On a narrow window it folds into a
+/// search button that opens the field over the page's title, up to
+/// `beside` px (the tools right of it); it folds back when emptied and
+/// left, on Back, or when the page changes.
+pub(super) fn search_field(query: Signal<String>, beside: f32) -> Node {
+    use mue_macroquad::input::{back::use_back_handler, pointer::use_pointer_down_observer};
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let narrow = viewport.map(|v| v.width < super::widgets::NARROW);
+    let open = Signal::new(false);
+    let covering = computed(move |_| narrow.get() && open.get());
+    let unfolded = computed(move |_| !narrow.get() || open.get());
+    let field = NodeHandle::new();
+    let text = TextEditHandle::new();
+    let s = super::shell();
+    watch(covering, move |on| s.title_covered.set(on.get()));
+    watch(computed(move |_| (s.stack.get_clone(), s.song.get())), move |_| open.set(false));
+    use_back_handler(covering, move || {
+        query.set(String::new());
+        open.set(false);
+    });
+    // Pressing anywhere else folds an empty field.
+    use_pointer_down_observer(move |_, path| {
+        let inside = field.get_untracked().is_some_and(|node| path.iter().any(|hit| node.contains(*hit)));
+        if !inside && query.get_clone_untracked().is_empty() {
+            open.set(false);
+        }
+    });
+    // The page title starts 73 px in; the tools sit 17 px from the edge.
+    let width = computed(move |_| match (narrow.get(), open.get()) {
+        (false, _) => 336.,
+        (true, false) => 50.,
+        (true, true) => (viewport.get().width - 73. - 17. - beside).max(50.),
+    });
     flexbox()
+        .node_handle(field)
         .style(style! {
-            flex-direction: row; align-items: center;
+            flex-direction: row; align-items: center; flex-shrink: 0; overflow: hidden;
             border-radius: {Size::Px(4.)};
-            background: {shade(0.4)};
+            transition: 250ms ease-out;
         })
         .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-        .width(Size::Px(336.))
+        // Solid while open over the title, so the title does not show through.
+        .background(covering.map(|on| if on { surface(1.) } else { shade(0.4) }))
+        .width(width.map(|w| Size::Px(w)))
         .height(Size::Px(50.))
+        .on_tap({
+            let text = text.clone();
+            move |_| {
+                open.set(true);
+                text.focus();
+            }
+        })
         .children((
             glyph(&icons().search, 31., ink(0.8)),
             input()
                 .model(query)
+                .handle(text)
                 .placeholder(d("search"))
                 .variant(InputVariant::Unstyled)
                 .style(style! { flex: 1; min-width: 0px; color: {ink(1.)}; })
+                .style(style! { display: {unfolded.map(|on| if on { Display::Flex } else { Display::None })}; })
                 .style(style! { font-size: {FontSize::Px(16.)}; }),
-            when(query.map(|q| !q.is_empty()), move || {
+            when(computed(move |_| unfolded.get() && !query.get_clone().is_empty()), move || {
                 card()
                     .on_activate(move || query.set(String::new()))
                     .children(glyph(&icons().close, 28., ink(0.8)))
