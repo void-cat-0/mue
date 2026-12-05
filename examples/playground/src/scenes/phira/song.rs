@@ -927,26 +927,63 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         Some(best) => {
             let best = best.clone();
             let handle = NodeHandle::new();
-            // A new best counts up from the old score while a band of light
-            // crosses the card and the badge pops; "+N" shows for a while.
+            // A new best counts up from the old score in COUNT seconds, and
+            // the badge follows the counting score, popping at each grade it
+            // passes. When the count lands the badge lands too, harder the
+            // higher the grade (from V a flash behind it, from S a band of
+            // light across the card), and then the clear and the date come
+            // in. "+N" shows for a while.
+            const COUNT: f32 = 1.;
             let party = computed(move |_| CELEBRATE.with(|c| c.get()).filter(|(chart, _, _)| *chart == id));
-            let t = computed(move |_| party.get().map_or(1., |(_, _, at)| progress(at + 0.1, 1.)));
-            let score = best.score;
-            let shown_score = computed(move |_| {
+            let start = computed(move |_| party.get().map(|(_, _, at)| at + 0.1));
+            let t = computed(move |_| start.get().map_or(1., |at| progress(at, COUNT)));
+            let (score, full_combo) = (best.score, best.full_combo);
+            let counted = computed(move |_| {
                 let from = party.get().map_or(score, |(_, before, _)| before);
-                let e = cubic_out(t.get());
-                Rc::<str>::from(format!("{:07}", (from as f32 + (score as f32 - from as f32) * e).round() as u32))
+                (from as f32 + (score as f32 - from as f32) * cubic_out(t.get())).round() as u32
             });
+            let shown_score = counted.map(|n| Rc::<str>::from(format!("{n:07}")));
+            // FC only once the count lands: the clear comes in then.
+            let grade = computed(move |_| data::Grade::of(counted.get(), full_combo && t.get() >= 1.));
+            // When the badge last moved up a grade, and to which (0 F to 7 φ).
+            let passed = signal((-10_f32, 0_usize));
+            let last = std::cell::Cell::new(grade.get_untracked().badge());
+            watch(grade, move |grade| {
+                let level = grade.get().badge();
+                if level != last.replace(level) && untracked(|| party.get().is_some()) {
+                    passed.set((now(), level));
+                    animate_for(0.4);
+                }
+            });
+            let level = best.grade().badge() as f32;
+            // The landing: 0 to 1 over 0.45 s after the count, -1 before.
+            let land = computed(move |_| match start.get() {
+                Some(at) if t.get() >= 1. => progress(at + COUNT, 0.45),
+                _ => -1.,
+            });
+            let pop = computed(move |_| {
+                let (at, passed_level) = passed.get();
+                let x = progress(at, 0.3);
+                let step = if x < 1. { (0.06 + 0.02 * passed_level as f32) * (x * std::f32::consts::PI).sin() } else { 0. };
+                let x = land.get();
+                let landing = if (0. ..1.).contains(&x) { (0.05 + 0.04 * level) * (x * std::f32::consts::PI).sin() * (1. - x) } else { 0. };
+                1. + step + landing
+            });
+            let flash = computed(move |_| {
+                let x = land.get();
+                if level >= 5. && (0. ..1.).contains(&x) { (1. - x) * (0.35 + 0.15 * (level - 5.)) } else { 0. }
+            });
+            let sweep = computed(move |_| match start.get() {
+                Some(at) if level >= 4. && t.get() >= 1. => progress(at + COUNT, 0.9),
+                _ => -1.,
+            });
+            // The clear and the date, after the landing.
+            let after = computed(move |_| start.get().map_or(1., |at| cubic_out(progress(at + COUNT + 0.15, 0.35))));
             let gain = computed(move |_| party.get().map(|(_, before, at)| (score.saturating_sub(before), at)));
             let gain_alpha = computed(move |_| gain.get().map_or(0., |(_, at)| {
                 let x = progress(at, 3.) * 3.;
                 (x / 0.3).clamp(0., 1.) * (1. - ((x - 2.2) / 0.4).clamp(0., 1.))
             }));
-            let sweep = computed(move |_| party.get().map_or(-1., |(_, _, at)| progress(at + 0.05, 0.9)));
-            let pop = computed(move |_| {
-                let x = party.get().map_or(1., |(_, _, at)| progress(at + 0.85, 0.35));
-                1. + 0.18 * (x * std::f32::consts::PI).sin() * (1. - x)
-            });
             panel()
                 .node_handle(handle)
                 .on_update(track_landing(handle, || true))
@@ -963,29 +1000,52 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
                             (1., 0.5),
                             [
                                 ColorStop::new(0., Color::new(1., 1., 1., 0.)),
-                                ColorStop::new(0.5, Color::new(1., 1., 1., 0.22)),
+                                ColorStop::new(0.5, Color::new(1., 1., 1., 0.12 + 0.04 * (level - 4.).max(0.))),
                                 ColorStop::new(1., Color::new(1., 1., 1., 0.)),
                             ],
                         )),
                     flexbox()
-                        .transform_list(pop.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
-                        .children(rank_badge(best.grade(), 67.)),
+                        .style(style! { position: relative; align-items: center; justify-content: center; })
+                        .children((
+                            // The flash behind the badge, growing as it fades.
+                            flexbox()
+                                .style(style! { position: absolute; border-radius: 999px; pointer-events: none; })
+                                .width(Size::Px(67.))
+                                .height(Size::Px(67.))
+                                .background(Brush::Solid(Color::new(1., 1., 1., 1.)))
+                                .opacity(flash)
+                                .transform_list(land.map(|x| {
+                                    let s = 0.6 + 0.9 * x.clamp(0., 1.);
+                                    Transform(vec![TransformOp::Scale(s, s)])
+                                })),
+                            flexbox()
+                                .transform_list(pop.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
+                                .children(keyed(grade, |grade| rank_badge(*grade, 67.))),
+                        )),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(2.)).children((
                         flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((
                             caption(d("my-best")),
-                            clear_chip(&best, 15.),
+                            flexbox()
+                                .opacity(after)
+                                .transform_list(after.map(|a| Transform(vec![TransformOp::Translate(Size::Px(-6. * (1. - a)), Size::Px(0.))])))
+                                .children(clear_chip(&best, 15.)),
                             label(gain.map(|g| Rc::<str>::from(g.map_or(String::new(), |(n, _)| format!("+{n}")))), 16.)
                                 .color(Brush::Solid(Color::from_rgba(0x8F, 0xE3, 0x9E, 255)))
                                 .opacity(gain_alpha),
                         )),
                         digits(shown_score, 38.),
-                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(11.)).children((
-                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 19.),
-                            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(3.)).children((
-                                icon("clock", 12., paper(0.55)),
-                                label(data::ago(&best.time), 19.).color(paper(0.55)),
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; })
+                            .gap(Size::Px(11.))
+                            .opacity(after)
+                            .transform_list(after.map(|a| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(6. * (1. - a)))])))
+                            .children((
+                                label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 19.),
+                                flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(3.)).children((
+                                    icon("clock", 12., paper(0.55)),
+                                    label(data::ago(&best.time), 19.).color(paper(0.55)),
+                                )),
                             )),
-                        )),
                     )),
                 ))
                 .into_node()
