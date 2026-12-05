@@ -512,7 +512,13 @@ fn once_on_top(page: Page, build: impl FnOnce() -> Node + 'static) -> Node {
 /// The orders and the count.
 fn header(browse: Browse) -> Node {
     let count = computed(move |_| match browse.tab.get() {
-        2 => Some(browse.totals[2].get().unwrap_or(0) + browse.mine_extra.get()),
+        // Yours once the API has counted them (signed out, only those
+        // kept here count).
+        2 => match browse.totals[2].get() {
+            Some(total) => Some(total + browse.mine_extra.get()),
+            None if data::store().me.get_clone().is_none() => Some(browse.mine_extra.get()),
+            None => None,
+        },
         tab => browse.totals[tab].get(),
     });
     let orders = once_on_top(Page::Collections, move || segmented(ORDERS.iter().map(|&order| (order.text(), order)).collect(), browse.order, 19.));
@@ -537,7 +543,8 @@ fn header(browse: Browse) -> Node {
                 16.,
             )
             .color(ink(0.55))
-            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. })),
+            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. }))
+            .style(style! { transition: 200ms ease-out; }),
         ))
         .into_node()
 }
