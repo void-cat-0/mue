@@ -4,9 +4,10 @@
 //! additions where a component makes the screen better.
 //!
 //! Layout is in logical pixels, sized as Phira lays out a 1120 px wide
-//! window (one of its units is 560 px there), so a phone shows text at
-//! least as large as Phira does; pages reflow for narrow and short windows
-//! instead of scaling. Text is sized by its line, as Phira's `size` is: a
+//! window (one of its units is 560 px there). Windows smaller than 1000 x
+//! 560 logical pixels zoom the whole scene out to fit (a phone held
+//! sideways shows it at about 0.7), as Phira scales with the window; pages
+//! reflow for the shapes in between. Text is sized by its line, as Phira's `size` is: a
 //! size of 1 is a 44.8 px line.
 //!
 //! Motion follows Phira's timing: pages fade and rise 0.2 units over 0.7 s
@@ -976,6 +977,7 @@ impl PhiraScene {
         // again: every stored start time (a page's transition, a panel's
         // slide) stays in the past.
         turn_landscape();
+        fit_zoom();
         Self {
             root: themed_root(view),
             time: now(),
@@ -990,8 +992,26 @@ pub fn turn_landscape() {
     macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Landscape);
 }
 
+/// The window Phira's layout is drawn for, in logical pixels: smaller
+/// windows (a phone held sideways is about 830 x 390) zoom the whole scene
+/// out until it fits, as Phira scales its interface to the window.
+const DESIGN: (f32, f32) = (1000., 560.);
+
+/// Zoom the interface out on windows smaller than [`DESIGN`], never in.
+fn fit_zoom() {
+    use macroquad::miniquad::window;
+    let (width, height) = window::screen_size();
+    let zoom = window::content_scale();
+    let display = window::dpi_scale() / zoom;
+    let fit = (width / display / DESIGN.0).min(height / display / DESIGN.1).clamp(0.5, 1.);
+    if (fit - zoom).abs() > 0.005 {
+        window::set_content_scale(fit);
+    }
+}
+
 impl Drop for PhiraScene {
     fn drop(&mut self) {
+        macroquad::miniquad::window::set_content_scale(1.);
         macroquad::miniquad::window::set_orientation(macroquad::miniquad::ScreenOrientation::Any);
     }
 }
@@ -1007,6 +1027,7 @@ impl Scene for PhiraScene {
 
     fn update(&mut self, ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
         self.time += ctx.frame.dt;
+        fit_zoom();
         tick(self.time);
         net::pump();
         tour::pump();
