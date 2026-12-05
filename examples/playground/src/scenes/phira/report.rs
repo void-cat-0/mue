@@ -3,8 +3,8 @@
 //! builds the request but does not send it.
 use super::data::{Chart, User};
 use super::i18n::{d, t};
-use super::widgets::{avatar, card, caption, cover, icon, modal, primary};
-use super::{bold, ink, label, on_accent};
+use super::widgets::{avatar, caption, choice_chip, cover, icon, modal, primary};
+use super::{bold, ink, label};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -116,14 +116,7 @@ fn sheet(target: Target) -> Node {
                 .enumerate()
                 .map(|(k, (key, _))| {
                     let on = category.map(move |c| c == Some(k));
-                    card()
-                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
-                        .style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; })
-                        .height(Size::Px(31.))
-                        .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
-                        .on_activate(move || category.set(Some(k)))
-                        .children(label(d(key), 19.).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
-                        .into_node()
+                    choice_chip(d(key), on, move || category.set(Some(k)))
                 })
                 .collect::<Vec<_>>();
             flexbox()

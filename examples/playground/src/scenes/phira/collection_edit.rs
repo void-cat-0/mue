@@ -7,7 +7,7 @@
 //! stand in for yours so the tools can be tried.
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
-use super::super::widgets::{caption, card, cover, danger, danger_action, fade_scroll, icon, icon_button, level_pill, limited_field, primary, segmented, sheet, text_area, text_link};
+use super::super::widgets::{caption, card, chip_with, cover, danger, danger_action, fade_scroll, icon, icon_button, level_pill, limited_field, primary, segmented, sheet, text_area, text_link};
 use super::super::{bold, digits, ink, label, note, paper, shell};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
@@ -406,17 +406,12 @@ pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
 
 /// Arrange: a pill in the chart panel's toolbar, white while on.
 pub fn arrange_toggle(on: Signal<bool>) -> Node {
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-        .height(Size::Px(28.))
-        .background(on.map(|on| if on { ink(1.) } else { ink(0.07) }))
-        .on_activate(move || on.toggle())
-        .children((
-            flexbox().children(keyed(*on, |&on| icon(if on { "check" } else { "list" }, 12., if on { super::super::on_accent() } else { ink(0.85) }))),
-            label(d("coll-arrange"), 19.).color(on.map(|on| if on { super::super::on_accent() } else { ink(0.85) })),
-        ))
-        .into_node()
+    chip_with(*on, move || on.toggle(), move |main, _| {
+        vec![
+            flexbox().children(keyed(*on, move |&lit| icon(if lit { "check" } else { "list" }, 13., if lit { super::super::on_accent() } else { ink(0.8) }))).into_node(),
+            label(d("coll-arrange"), 19.).color(main).into_node(),
+        ]
+    })
 }
 
 /// A small round button in a row; dim and inert while `enabled` is false.

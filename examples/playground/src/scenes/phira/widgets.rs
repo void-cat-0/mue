@@ -422,28 +422,48 @@ pub fn switch(on: Signal<bool>) -> Node {
 
 /// A toggle chip: dark when off, the white chosen style when on.
 pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>) -> Node {
-    let mut row: Vec<Node> = Vec::new();
-    if let Some(color) = dot {
-        row.push(
-            flexbox()
-                .style(style! { border-radius: 999px; flex-shrink: 0; })
-                .width(Size::Px(8.))
-                .height(Size::Px(8.))
-                .background(Brush::Solid(color))
-                .into_node(),
-        );
-    }
-    row.push(label(text, 19.).color(on.map(|on| if on { on_accent() } else { ink(0.78) })).into_node());
+    let text: Prop<Rc<str>> = text.into();
+    chip_with(*on, move || on.toggle(), move |ink_of, _| {
+        let mut row: Vec<Node> = Vec::new();
+        if let Some(color) = dot {
+            row.push(
+                flexbox()
+                    .style(style! { border-radius: 999px; flex-shrink: 0; })
+                    .width(Size::Px(8.))
+                    .height(Size::Px(8.))
+                    .background(Brush::Solid(color))
+                    .into_node(),
+            );
+        }
+        row.push(label(text, 19.).color(ink_of).into_node());
+        row
+    })
+}
+
+/// A chip that is one of a choice: white while `on`; pressing it runs
+/// `choose`.
+pub fn choice_chip(text: impl Into<Prop<Rc<str>>>, on: ReadSignal<bool>, choose: impl Fn() + 'static) -> Node {
+    let text: Prop<Rc<str>> = text.into();
+    chip_with(on, choose, move |ink_of, _| vec![label(text, 19.).color(ink_of).into_node()])
+}
+
+/// The chip every choice, filter, and toggle is drawn as: 31 px tall,
+/// dark when off and white while `on`. `parts` builds what it holds from
+/// the text's ink and a quieter ink for secondary text (a count), both
+/// following `on`.
+pub fn chip_with(on: ReadSignal<bool>, run: impl Fn() + 'static, parts: impl FnOnce(Prop<Brush>, Prop<Brush>) -> Vec<Node>) -> Node {
+    let main = on.map(|on| if on { on_accent() } else { ink(0.8) });
+    let quiet = on.map(|on| if on { on_accent() } else { ink(0.5) });
     card()
         .style(style! {
             flex-direction: row; align-items: center; flex-shrink: 0;
-            border-radius: 999px;
-            background: {on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) })};
+            border-radius: 999px; transition: 140ms ease-out;
+            background: {on.map(|on| if on { ink(1.) } else { ink(0.07) })};
         })
         .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
         .height(Size::Px(31.))
-        .on_activate(move || on.toggle())
-        .children(row)
+        .on_activate(run)
+        .children(parts(main.into(), quiet.into()))
         .into_node()
 }
 

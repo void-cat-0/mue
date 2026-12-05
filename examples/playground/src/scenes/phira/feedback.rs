@@ -8,7 +8,7 @@
 //! tickets and replies stay on this device.
 use super::data;
 use super::i18n::{self, d, t};
-use super::widgets::{Picker, caption, card, fade_scroll, icon, panel, primary, problem, segmented, split, steps, text_area};
+use super::widgets::{Picker, caption, card, choice_chip, fade_scroll, icon, panel, primary, problem, segmented, split, steps, text_area};
 use super::{Page, bold, digits, ink, label, note, on_accent};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -672,14 +672,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
         .enumerate()
         .map(|(k, (key, _))| {
             let on = category.map(move |c| c == Some(k));
-            card()
-                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 140ms ease-out; })
-                .style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; })
-                .height(Size::Px(29.))
-                .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.08)) }))
-                .on_activate(move || category.set(Some(k)))
-                .children(label(d(key), 19.).color(on.map(|on| if on { on_accent() } else { ink(0.85) })))
-                .into_node()
+            choice_chip(d(key), on, move || category.set(Some(k)))
         })
         .collect::<Vec<_>>();
     let mut chips = Some(chips);

@@ -14,7 +14,7 @@
 use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{back_to_top, card, chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
+use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -1488,20 +1488,17 @@ pub(super) fn filter_button(open: Signal<bool>, active: ReadSignal<usize>, panel
 /// An order in the filter panel: white while `current`, with its
 /// direction (`down`) then.
 pub(super) fn order_pill(text: Prop<Rc<str>>, current: ReadSignal<bool>, down: ReadSignal<Option<bool>>, choose: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(3.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-        .height(Size::Px(31.))
-        .background(current.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
-        .on_activate(choose)
-        .children((
-            label(text, 19.).color(current.map(|on| if on { super::on_accent() } else { ink(0.85) })),
-            keyed(down, |state| match state {
-                Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 13., super::on_accent()),
-                None => flexbox().into_node(),
-            }),
-        ))
-        .into_node()
+    chip_with(current, choose, move |main, _| {
+        vec![
+            label(text, 19.).color(main).into_node(),
+            flexbox()
+                .children(keyed(down, |state| match state {
+                    Some(down) => icon(if *down { "arrow-down" } else { "arrow-up" }, 13., super::on_accent()),
+                    None => flexbox().into_node(),
+                }))
+                .into_node(),
+        ]
+    })
 }
 
 /// Order pills, wrapping.
@@ -1541,13 +1538,9 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: V
                 )),
             ),
             flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(
-                card()
-                    .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
-                    .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(11.), Size::Px(0.))}; })
-                    .height(Size::Px(31.))
-                    .background(ink(0.08))
-                    .on_activate(clear)
-                    .children((icon("close", 12., ink(0.85)), label(d("clear-filters"), 19.))),
+                chip_with(computed(|_| false), clear, |main, _| {
+                    vec![icon("close", 13., main.clone()), label(d("clear-filters"), 19.).color(main).into_node()]
+                }),
             ),
         ))
         .into_node()

@@ -12,7 +12,7 @@
 use super::data::{self, Page as ApiPage, User, UserStats};
 use super::i18n::{LANGUAGES, d, t};
 use super::net::{self, Load};
-use super::widgets::{avatar, caption, card, fade_scroll, icon, notice, segmented, skeleton, skeleton_circle};
+use super::widgets::{avatar, caption, card, chip_with, fade_scroll, icon, notice, segmented, skeleton, skeleton_circle};
 use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shade, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -632,17 +632,11 @@ fn by_language(board: Board) -> Node {
                             let code = code.clone();
                             move |chosen| chosen.as_deref() == Some(&*code)
                         });
-                        card()
-                            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-                            .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-                            .height(Size::Px(31.))
-                            .background(on.map(|on| if on { ink(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.07)) }))
-                            .on_activate(move || board.language.set(Some(pick.clone())))
-                            .children((
-                                label(language_name(code), 19.).color(on.map(|on| if on { super::on_accent() } else { ink(0.78) })),
-                                label(Rc::<str>::from(n.to_string()), 16.).color(on.map(|on| if on { super::on_accent() } else { ink(0.5) })),
-                            ))
-                            .into_node()
+                        let count: Rc<str> = Rc::from(n.to_string());
+                        let name = language_name(code);
+                        chip_with(on, move || board.language.set(Some(pick.clone())), move |main, quiet| {
+                            vec![label(name, 19.).color(main).into_node(), label(count, 16.).color(quiet).into_node()]
+                        })
                     })
                     .collect::<Vec<_>>(),
             )
