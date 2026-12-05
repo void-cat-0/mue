@@ -423,6 +423,19 @@ pub enum Page {
 }
 
 impl Page {
+    /// About how wide the page's tools at the top right are on a narrow
+    /// window, with their margin: the title keeps clear of them.
+    fn tools_width(self) -> f32 {
+        match self {
+            Page::Home => 235.,
+            Page::Studio => 250.,
+            Page::Library | Page::Collection => 145.,
+            Page::Mail => 135.,
+            Page::Collections => 85.,
+            _ => 20.,
+        }
+    }
+
     fn title(self) -> Prop<Rc<str>> {
         match self {
             Self::Home => Prop::Static("PHIRA".into()),
@@ -1101,6 +1114,7 @@ fn background() -> Node {
 /// while the old one rolls out (0.44 s, cubic out).
 fn title_band() -> Node {
     let s = shell();
+    let viewport = mue_macroquad::app::viewport::use_viewport();
     let titles = [
         Page::Home,
         Page::Library,
@@ -1152,11 +1166,24 @@ fn title_band() -> Node {
         if page == Page::Home {
             row.push(bold("v0.6.7", 22.).color(ink(0.4)).style(style! { margin-left: 6px; margin-bottom: 7px; }).into_node());
         }
+        // On a narrow window (a phone held upright) the title shrinks,
+        // from its bottom left, to keep clear of the tools beside it.
+        let handle = NodeHandle::new();
+        let scale = computed(move |_| {
+            let room = viewport.get().width - x - page.tools_width();
+            let natural = handle.get().and_then(|node| node.rect()).map_or(0., |rect| rect.get().w);
+            if natural > room { (room / natural).max(0.4) } else { 1. }
+        });
         flexbox()
+            .node_handle(handle)
             .style(style! {
                 position: absolute; top: 0px; flex-direction: row; align-items: flex-end;
                 display: {offset.map(|o| if o.is_some() { Display::Flex } else { Display::None })};
-                transform: {offset.map(|o| Transform(vec![TransformOp::Translate(px(0.), px(o.unwrap_or(0.) * 54.))]))};
+                transform: {computed(move |_| {
+                    let k = scale.get();
+                    Transform(vec![TransformOp::Translate(px(0.), px(offset.get().unwrap_or(0.) * 54.)), TransformOp::Scale(k, k)])
+                })};
+                transform-origin: left bottom;
             })
             .inset_left(x)
             .height(54.)
