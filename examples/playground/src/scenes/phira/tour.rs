@@ -33,7 +33,7 @@ fn tips(tour: &str) -> &'static [Tip] {
         "home" => &[
             Tip { spot: "home.play", title: "tip-play", lines: &[("play", "tip-play-1"), ("star", "tip-play-2")] },
             Tip { spot: "home.continue", title: "tip-continue", lines: &[("refresh", "tip-continue-1")] },
-            Tip { spot: "home.tiles", title: "tip-tiles", lines: &[("award", "tip-tiles-1"), ("library-big", "tip-tiles-2")] },
+            Tip { spot: "home.tiles", title: "tip-tiles", lines: &[("award", "tip-tiles-1"), ("library-big", "tip-tiles-2"), ("users", "tip-tiles-3")] },
             Tip { spot: "home.player", title: "tip-player", lines: &[("user-plus", "tip-player-1")] },
         ],
         "library" => &[

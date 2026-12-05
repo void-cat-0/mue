@@ -1596,10 +1596,16 @@ pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
         .into_node()
 }
 
+/// Whether the library was opened to pick a room's chart: it opens on
+/// online charts then (a room plays only those).
+fn for_room() -> bool {
+    super::shell().stack.get_clone_untracked().ends_with(&[Page::Multiplayer, Page::Library]) && super::mp::picking()
+}
+
 pub fn view() -> Node {
     CELLS.with_borrow_mut(Vec::clear);
     let library = Library {
-        tab: signal(0usize),
+        tab: signal(if for_room() { 1 } else { 0 }),
         browse: Browse::new(),
         searched: signal(String::new()),
         typed_at: signal(0.),
@@ -1628,7 +1634,11 @@ pub fn view() -> Node {
     let s = super::shell();
     watch(*s.stack, move |stack| {
         if stack.get_clone().last() == Some(&Page::Library) {
-            library.restart(selected.get_untracked());
+            if for_room() && selected.get_untracked() == 0 {
+                selected.set(1);
+            } else {
+                library.restart(selected.get_untracked());
+            }
         }
     });
     // Picking ends when the tab or the page changes.

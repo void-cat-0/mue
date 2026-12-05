@@ -3,7 +3,7 @@
 //! its value, a choice, or an action. General starts with your account,
 //! which opens the account page (or signs in).
 use super::i18n::{self, d, t};
-use super::widgets::{action, fade_scroll, language_picker, range_slider, segmented, switch};
+use super::widgets::{action, fade_scroll, language_picker, limited_field, problem, range_slider, segmented, switch};
 use super::{Page, block, bold, digits, icons, ink, label, tabs_view};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -93,6 +93,20 @@ fn low_quality() -> Node {
     switch(on)
 }
 
+/// The multiplayer server, as host:port; a problem under it while it is
+/// not one.
+fn mp_address() -> Node {
+    let address = super::mp::address();
+    let invalid = address.map(|a| {
+        let ok = a.rsplit_once(':').is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok());
+        (!ok).then(|| i18n::now("settings", "item-mp-addr-invalid"))
+    });
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; width: 336px; gap: 4px; })
+        .children((limited_field(address, super::mp::SERVER, 64), problem(invalid)))
+        .into_node()
+}
+
 /// Your account: name and email with a way into the account page, or a
 /// way to sign in.
 fn account_row() -> Node {
@@ -129,6 +143,7 @@ fn general() -> Node {
         heading(d("network")),
         row(s("item-offline"), Some(s("item-offline-sub")), toggle(false)),
         row(s("item-mp"), Some(s("item-mp-sub")), toggle(true)),
+        row(s("item-mp-addr"), Some(s("item-mp-addr-sub")), mp_address()),
         row(s("item-server-status"), Some(s("item-server-status-sub")), action("arrow-right", s("check-status"), || super::note("status.phira.cn"))),
         row(
             s("item-clear-cache"),

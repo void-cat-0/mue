@@ -35,9 +35,10 @@ tip-play-1 = Browse every chart
 tip-play-2 = Ranked charts raise your RKS
 tip-continue = Continue
 tip-continue-1 = Your last chart, one tap away
-tip-tiles = Events and collections
+tip-tiles = Events, collections, and rooms
 tip-tiles-1 = Limited-time events with their own charts
 tip-tiles-2 = Charts players grouped together
+tip-tiles-3 = Rooms to play a chart together
 tip-player = You
 tip-player-1 = Sign in to keep your scores
 tip-find = Search and filter
@@ -416,3 +417,15 @@ coll-created = Collection created
 coll-saved = Collection saved
 coll-remove = Remove
 coll-removed = Chart removed
+
+# Multiplayer.
+mp-room-id = Room ID
+mp-copied = Room ID copied
+mp-host = Host
+mp-locked = Locked
+mp-choose = Choose chart
+mp-no-chart = No chart yet
+mp-host-picks = The host picks the chart
+mp-ready-count = { $ready }/{ $total } ready
+mp-pick = Play in room
+mp-picked = Chart set for the room

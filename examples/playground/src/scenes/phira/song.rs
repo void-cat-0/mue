@@ -926,6 +926,11 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     if editable(&chart) {
         actions.push(pill_button("pencil", t("chart_info", "edit-chart"), || toggle_side(Side::Edit)));
     }
+    // Hosting a room that is picking its chart: this one.
+    if super::mp::picking() {
+        let room_chart = chart.clone();
+        actions.push(pill_button("send", d("mp-pick"), move || super::mp::choose(room_chart.clone())));
+    }
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
         .style(style! { left: 34px; bottom: 34px; gap: 8px; width: 672px; })

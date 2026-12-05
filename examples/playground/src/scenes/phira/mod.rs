@@ -1,6 +1,6 @@
 //! Phira's interface rebuilt with mue: the home page, the chart library, a
-//! chart's song screen, chart collections, player rankings, and settings, kept close to the original at a
-//! glance (layout, proportions, colors, fonts, icons, and motion) with a few
+//! chart's song screen, chart collections, player rankings, multiplayer
+//! rooms, and settings, kept close to the original at a glance (layout, proportions, colors, fonts, icons, and motion) with a few
 //! additions where a component makes the screen better.
 //!
 //! Layout is in logical pixels, sized as Phira lays out a 1120 px wide
@@ -35,6 +35,7 @@ mod library;
 mod login;
 mod mail;
 mod md;
+mod mp;
 mod net;
 mod play;
 mod profile;
@@ -437,6 +438,7 @@ pub enum Page {
     Ranking,
     Account,
     Feedback,
+    Multiplayer,
 }
 
 impl Page {
@@ -468,6 +470,7 @@ impl Page {
             Self::Ranking => i18n::d("ranking-label"),
             Self::Account => i18n::d("account-label"),
             Self::Feedback => i18n::d("feedback-label"),
+            Self::Multiplayer => i18n::t("multiplayer", "multiplayer"),
         }
     }
 }
@@ -970,6 +973,7 @@ impl PhiraScene {
         s.song.set(None);
         song::reset();
         play::reset();
+        mp::reset();
         event::close();
         login::close();
         report::close();
@@ -1036,6 +1040,7 @@ impl Scene for PhiraScene {
         tick(self.time);
         net::pump();
         widgets::pump_covers();
+        mp::pump();
         tour::pump();
         apply_requests(ctx);
         Ok(())
@@ -1172,6 +1177,7 @@ fn title_band() -> Node {
         Page::Ranking,
         Page::Account,
         Page::Feedback,
+        Page::Multiplayer,
     ]
     .map(|page| {
         let offset = computed(move |_| {
@@ -1290,10 +1296,10 @@ fn themed(build: impl Fn() -> Node + 'static) -> Node {
 }
 
 /// After a theme change, the frames before the hidden pages are built
-/// again, and between two of them (all 13, in the order of [`Page`]).
+/// again, and between two of them (all 14, in the order of [`Page`]).
 const WARM_AFTER: usize = 20;
 const WARM_EVERY: usize = 4;
-const WARM_DONE: usize = WARM_AFTER + WARM_EVERY * 13;
+const WARM_DONE: usize = WARM_AFTER + WARM_EVERY * 14;
 
 fn screens() -> Node {
     let s = shell();
@@ -1374,7 +1380,7 @@ fn screens() -> Node {
                 shell_covered,
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-                    .children((
+                    .children(vec![
                         themed(background),
                         page(Page::Home, 0, home::view),
                         page(Page::Library, 1, library::view),
@@ -1389,9 +1395,10 @@ fn screens() -> Node {
                         page(Page::Ranking, 10, ranking::view),
                         page(Page::Account, 11, account::view),
                         page(Page::Feedback, 12, feedback::view),
+                        page(Page::Multiplayer, 13, mp::view),
                         themed(title_band),
                         themed(back_button),
-                    ))
+                    ])
                     .into_node(),
             ),
             hidden_under(playing, themed(|| on_art_chrome(song::view))),

@@ -34,7 +34,7 @@ macro_rules! phira_locales {
     ($($lang:literal),*) => {
         &[$(($lang, ftl!($lang, [
             "home", "library", "song", "settings", "profile", "chart_order", "common", "login", "tags", "rate",
-            "cali", "local", "ending", "chart_info", "respack", "message", "event"
+            "cali", "local", "ending", "chart_info", "respack", "message", "event", "multiplayer"
         ]))),*]
     };
 }

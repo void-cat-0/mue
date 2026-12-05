@@ -46,6 +46,9 @@ struct Play {
     /// Whether the play counts (no Autoplay or No Shader, not practice).
     rated: bool,
     practice: bool,
+    /// A multiplayer room's game: no Retry, and the results close into the
+    /// room's chart card ([`ROOM_CARD`]).
+    room: bool,
 }
 
 mue::core::local! {
@@ -93,12 +96,18 @@ fn enter(phase: Phase) {
     animate_for(3.2);
 }
 
-fn begin(chart: Rc<Chart>, practice: bool) {
+thread_local! {
+    /// The room's chart card, where a room game's results close into.
+    static ROOM_CARD: std::cell::Cell<Option<mue_macroquad::node::NodeHandle>> = const { std::cell::Cell::new(None) };
+}
+
+fn begin(chart: Rc<Chart>, practice: bool, room: bool) {
     let notes = super::song::notes(&chart);
     let mods = super::song::mods().get_untracked();
     let rated = !practice && !super::song::UNRANKED.iter().any(|&k| mods[k]);
     leaving().set(None);
-    play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated, practice }));
+    result().set(None);
+    play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated, practice, room }));
     animate_for(LOADING + 0.5);
 }
 
@@ -111,12 +120,30 @@ pub fn reset() {
 
 /// Play `chart`: the loading screen first.
 pub fn start(chart: Rc<Chart>) {
-    begin(chart, false);
+    begin(chart, false, false);
+}
+
+/// Play `chart` as a multiplayer room's game; the results close into
+/// `card`.
+pub fn start_in_room(chart: Rc<Chart>, card: mue_macroquad::node::NodeHandle) {
+    ROOM_CARD.set(Some(card));
+    begin(chart, false, true);
 }
 
 /// Practice `chart`: the same, unrated.
 pub fn start_practice(chart: Rc<Chart>) {
-    begin(chart, true);
+    begin(chart, true, false);
+}
+
+/// Whether a play (its loading, play, or results screen) is open.
+pub fn active() -> bool {
+    play().get_clone_untracked().is_some()
+}
+
+/// The result of the last play finished since it started (none if it was
+/// left before Finish).
+pub fn last_record() -> Option<Record> {
+    result().get_clone_untracked().map(|(record, _)| record)
 }
 
 /// Whether the loading, play, or results screen covers the whole window
@@ -462,8 +489,13 @@ fn results(p: &Play) -> Node {
         let leaving = leaving();
         computed(move |_| leaving.get().map_or(0., |at| progress(at, LEAVE_TIME)))
     };
-    let landing = super::song::landing();
-    let celebrated = (p.rated).then(|| (chart.id, before.as_ref().map_or(0, |b| b.score), record.score));
+    let landing = if p.room {
+        let card = ROOM_CARD.get().and_then(|card| card.rect()).unwrap_or(mue_macroquad::math::Rect::new(0., 0., 0., 0.));
+        *signal(card)
+    } else {
+        super::song::landing()
+    };
+    let celebrated = (p.rated && !p.room).then(|| (chart.id, before.as_ref().map_or(0, |b| b.score), record.score));
     let started = std::cell::Cell::new(false);
     watch(leave, move |leave| {
         let x = leave.get();
@@ -515,6 +547,7 @@ fn results(p: &Play) -> Node {
     let rows_chart = chart.clone();
     let rated = p.rated;
     let practice = p.practice;
+    let room = p.room;
     let rows = keyed(frame, move |&(wide, half, s): &(f32, f32, f32)| {
         let chart = &rows_chart;
         let band_y = -half + 67.;
@@ -773,10 +806,15 @@ fn results(p: &Play) -> Node {
                         .style(style! { position: absolute; flex-direction: row; })
                         .style(style! { right: {22. - wide}; bottom: {px(22. - half)}; gap: 11px; })
                         .opacity(fade)
-                        .children((
-                            result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)),
-                            result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results),
-                        ))
+                        .children({
+                            // A room plays each chart once.
+                            let mut buttons = Vec::new();
+                            if !room {
+                                buttons.push(result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)));
+                            }
+                            buttons.push(result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results));
+                            buttons
+                        })
                         .into_node(),
                 ])
             }),

@@ -35,9 +35,10 @@ tip-play-1 = 浏览所有谱面
 tip-play-2 = Ranked 谱面会提升你的 RKS
 tip-continue = 继续
 tip-continue-1 = 上次玩的谱面，点一下就回来
-tip-tiles = 活动与合集
+tip-tiles = 活动、合集与多人游戏
 tip-tiles-1 = 限时活动和专属谱面
 tip-tiles-2 = 玩家整理的谱面合集
+tip-tiles-3 = 和其他玩家在房间里一起打谱
 tip-player = 你
 tip-player-1 = 登录以保存成绩
 tip-find = 搜索与筛选
@@ -401,3 +402,15 @@ coll-created = 合集已创建
 coll-saved = 合集已保存
 coll-remove = 移出
 coll-removed = 已移除谱面
+
+# Multiplayer.
+mp-room-id = 房间 ID
+mp-copied = 房间 ID 已复制
+mp-host = 房主
+mp-locked = 已锁定
+mp-choose = 选择谱面
+mp-no-chart = 还没有谱面
+mp-host-picks = 由房主选择谱面
+mp-ready-count = { $ready }/{ $total } 已准备
+mp-pick = 在房间里玩
+mp-picked = 已选为房间谱面

@@ -1,5 +1,5 @@
 //! The home page: the Play card with its rotating chart art, the Event,
-//! Collections, Respack, and Studio tiles, and in the top right Rankings,
+//! Multiplayer, Collections, Respack, and Studio tiles, and in the top right Rankings,
 //! Messages, Settings, and the player.
 //!
 //! The cards sit in Phira's 3D tilt (its `ThreeD`): each group is one plane
@@ -211,8 +211,8 @@ fn card_shadow(y: f32, blur: f32) -> mue_macroquad::BoxShadows {
 }
 
 /// A tile with a label and its icon, whole: at the bottom left of a tall
-/// tile (Event, Collections), at the right of a half-height one
-/// (Respack, Studio). Phira cuts its filled icons off at the bottom edge;
+/// tile (Collections), at the right of a half-height one (Event,
+/// Multiplayer, Respack, Studio). Phira cuts its filled icons off at the bottom edge;
 /// Lucide's thin lines would not read cut.
 fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, action: impl Fn() + 'static) -> Node {
     let (x, y, w, h) = rect;
@@ -251,10 +251,10 @@ fn tile_ink() -> Brush {
     Brush::Solid(Color::new(0.5, 0.53, 0.59, 1.))
 }
 
-/// The Event, Collections, Respack, and Studio tiles: one plane turned
-/// toward (112, -112) by up to 0.14 radians, about the 465 × 129 box
-/// above them. Event and Collections are tall; Respack and Studio share
-/// the last column.
+/// The Event, Multiplayer, Collections, Respack, and Studio tiles: one
+/// plane turned toward (112, -112) by up to 0.14 radians, about the 465 ×
+/// 129 box above them. Collections is tall, in the middle; Event and
+/// Multiplayer share the first column, Respack and Studio the last.
 fn tiles() -> Node {
     let s = shell();
     let anchor = computed(|_| (112., -112.));
@@ -263,7 +263,8 @@ fn tiles() -> Node {
         anchor,
         0.14,
         (
-            tile_card((0., 224., 151., 129.), super::i18n::t("home", "event"), icon("award", TALL_ICON, tile_ink()), move || s.push(Page::Event)),
+            tile_card((0., 224., 151., 59.), super::i18n::t("home", "event"), icon("award", SHORT_ICON, tile_ink()), move || s.push(Page::Event)),
+            tile_card((0., 294., 151., 59.), super::i18n::t("multiplayer", "multiplayer"), icon("users", SHORT_ICON, tile_ink()), move || s.push(Page::Multiplayer)),
             tile_card((162., 224., 151., 129.), super::i18n::d("collections"), icon("library-big", TALL_ICON, tile_ink()), move || s.push(Page::Collections)),
             tile_card((325., 224., 140., 59.), super::i18n::t("home", "respack"), icon("palette", SHORT_ICON, tile_ink()), move || s.push(Page::Respack)),
             tile_card((325., 294., 140., 59.), super::i18n::d("studio"), icon("pen-tool", SHORT_ICON, tile_ink()), move || s.push(Page::Studio)),
