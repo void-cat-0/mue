@@ -105,20 +105,26 @@ fn reader(messages: Rc<[Message]>) -> Node {
 /// The messages page. Phira only sends messages to signed-in players.
 pub fn view() -> Node {
     let me = super::data::store().me;
-    let body = keyed(me.map(|me| me.is_some()), move |&signed_in| {
-        if !signed_in {
-            return block(
-                Page::Mail,
-                0,
-                flexbox()
-                    .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; })
-                    .children((
-                        notice("user-plus", d("mail-sign-in")),
-                        super::text_button(t("login", "login"), 22., true)
-                            .style(style! { padding: 7px 17px; })
-                            .on_activate(super::login::open),
-                    )),
-            );
+    // Signed out, or a session the server no longer takes: the same
+    // prompt to sign in.
+    let sign_in = || {
+        block(
+            Page::Mail,
+            0,
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; })
+                .children((
+                    notice("user-plus", d("mail-sign-in")),
+                    super::text_button(t("login", "login"), 22., true)
+                        .style(style! { padding: 7px 17px; })
+                        .on_activate(super::login::open),
+                )),
+        )
+    };
+    let retry = signal(0_u32);
+    let body = keyed(computed(move |_| me.get_clone().is_some().then(|| retry.get())), move |&attempt| {
+        if attempt.is_none() {
+            return sign_in();
         }
         let messages: Signal<Load<Vec<Message>>> = net::fetch("/message/list");
         let list = keyed(messages, move |messages| match messages {
@@ -126,7 +132,16 @@ pub fn view() -> Node {
                 .style(style! { position: absolute; left: 34px; top: 84px; flex-direction: column; gap: 6px; })
                 .children((0..5).map(|_| skeleton(Some(336.), 66.)).collect::<Vec<_>>())
                 .into_node(),
-            Load::Failed(error) => notice("refresh", error.clone()),
+            Load::Failed(error) if error.starts_with("HTTP 401") => sign_in(),
+            Load::Failed(error) => flexbox()
+                .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; })
+                .children((
+                    notice("alert", error.clone()),
+                    super::text_button(d("try-again"), 22., true)
+                        .style(style! { padding: 7px 17px; })
+                        .on_activate(move || retry.update(|r| *r += 1)),
+                ))
+                .into_node(),
             Load::Ready(list) if list.is_empty() => notice("clock", t("message", "no-msg")),
             Load::Ready(list) => reader(list.iter().cloned().collect()),
         });
