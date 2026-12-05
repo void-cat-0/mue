@@ -70,12 +70,12 @@ impl Check {
 
     fn icon(self) -> &'static str {
         match self {
-            Self::Stolen => "studio-shield",
-            Self::Duplicate => "studio-copy",
+            Self::Stolen => "shield",
+            Self::Duplicate => "copy",
             Self::Copyright => "music",
-            Self::Words => "studio-ban",
-            Self::Offset => "studio-wave",
-            Self::Info => "studio-file",
+            Self::Words => "ban",
+            Self::Offset => "waveform",
+            Self::Info => "file",
         }
     }
 
@@ -265,8 +265,8 @@ fn vote_dots(item: &Item) -> Node {
 fn level_icon(level: Level, side: f32) -> Node {
     match level {
         Level::Ok => icon("check", side, solid(green(), 1.)),
-        Level::Warning => icon("studio-alert", side, solid(amber(), 1.)),
-        Level::Problem => icon("studio-alert", side, solid(red(), 1.)),
+        Level::Warning => icon("alert", side, solid(amber(), 1.)),
+        Level::Problem => icon("alert", side, solid(red(), 1.)),
     }
 }
 
@@ -496,8 +496,8 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
     let open_checklist = computed(move |_| choice.get() == 0 && !checklist_done.get());
     let open_findings = computed(move |_| choice.get() == 0 && blocked_by_checks.get() > 0);
     let blockers = flexbox().style(style! { flex-direction: column; width: 100%; }).children((
-        presence(open_checklist, || icon_line("studio-alert", d("finish-checklist"), solid(amber(), 1.))).collapse(true).animation(PresenceAnimation::fade()),
-        presence(open_findings, move || icon_line("studio-alert", tf_live("findings-open", "n", move || blocked_by_checks.get() as i64), solid(amber(), 1.)))
+        presence(open_checklist, || icon_line("alert", d("finish-checklist"), solid(amber(), 1.))).collapse(true).animation(PresenceAnimation::fade()),
+        presence(open_findings, move || icon_line("alert", tf_live("findings-open", "n", move || blocked_by_checks.get() as i64), solid(amber(), 1.)))
             .collapse(true)
             .animation(PresenceAnimation::fade()),
     ));
@@ -522,7 +522,7 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
             super::super::widgets::text_area(comment, d("review-message"), 3, Some(1000)),
             blockers,
             primary(label_text, ready, computed(|_| false), submit),
-            icon_line("studio-alert", d("vote-final"), ink(0.5)),
+            icon_line("alert", d("vote-final"), ink(0.5)),
         ))
         .into_node()
 }
@@ -644,7 +644,7 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
         .style(style! { gap: 4px; padding: 0px 9px; height: 28px; })
         .background(ink(0.08))
         .children((
-            icon("studio-sort", 12., ink(0.8)),
+            icon("sort", 12., ink(0.8)),
             label(pick(Sort::ALL.iter().map(|s| s.name()).collect(), move || Sort::ALL.iter().position(|s| *s == sort.get()).unwrap_or(0)), 17.).color(ink(0.9)),
             icon("chevron-down", 12., ink(0.6)),
         ));
@@ -712,7 +712,7 @@ pub fn view(board: bool) -> Node {
     let all = items.clone();
     let shown_detail = pick.page(move |id| match id.and_then(|id| all.iter().find(|i| i.chart.id == id).cloned()) {
         Some(item) => detail(item, cast_count),
-        None => notice("studio-inbox", t("common", "list-empty")),
+        None => notice("inbox", t("common", "list-empty")),
     });
     // The numbers: what is left, your votes, the wait, how often you approve.
     let all = items.clone();

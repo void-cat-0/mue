@@ -25,7 +25,6 @@ mue::core::local! {
     static DELETED: Signal<Rc<[i32]>> = Scope::null().run(|| signal(Rc::from([])));
     static MOCKED: Cell<bool> = const { Cell::new(false) };
     static NEXT: Cell<i32> = const { Cell::new(-200) };
-    static ICONS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The stand-ins for your collections while signed out.
@@ -36,22 +35,6 @@ pub fn reset() {
     CREATED.with(|c| c.set(Rc::from([])));
     DELETED.with(|d| d.set(Rc::from([])));
     MOCKED.with(|m| m.set(false));
-}
-
-/// The icons these tools draw that the playground lacks.
-pub fn register_icons() {
-    if ICONS.with(|i| i.replace(true)) {
-        return;
-    }
-    let stroke = r#"fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round""#;
-    for (name, body) in [
-        ("lock", r#"<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>"#),
-        ("trash", r#"<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/>"#),
-        ("image", r#"<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17.5l5-4.5 4 3.5 3-2.5 4 3.5"/>"#),
-    ] {
-        let svg = format!(r#"<svg viewBox="0 0 24 24" {stroke}>{body}</svg>"#);
-        register_icon(name, SvgDocument::parse(&svg).expect("a valid icon"));
-    }
 }
 
 fn iso_now() -> String {
@@ -173,7 +156,6 @@ fn visibility(public: Signal<bool>) -> Node {
 
 /// The sheet that makes a collection, then opens it.
 pub fn create_sheet(open: Signal<bool>) -> Node {
-    register_icons();
     sheet(open, 504., "plus", d("coll-new"), move || {
         let name = signal(String::new());
         let description = signal(String::new());
@@ -383,7 +365,6 @@ pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
     if !untracked(|| owns(&info)) {
         return Vec::new();
     }
-    register_icons();
     let id = info.id;
     let edit_open = signal(false);
     let delete_open = signal(false);

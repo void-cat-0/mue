@@ -222,7 +222,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             .detach();
         })
         .children((
-            icon("studio-file", 22., ink(0.8)),
+            icon("file", 22., ink(0.8)),
             flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 2px; }).children((
                 keyed(file, |f| match f {
                     Some(f) => bold(f.clone(), 19.).style(style! { text-overflow: ellipsis; }).into_node(),
@@ -289,7 +289,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
         parts.push(
             super::super::widgets::text_area(changes, d("upload-changes"), 3, Some(500)),
         );
-        parts.push(icon_line("studio-alert", d("upload-ldb-reset"), solid(amber(), 1.)));
+        parts.push(icon_line("alert", d("upload-ldb-reset"), solid(amber(), 1.)));
     }
     // Phira's rules, the ones an upload fails on.
     parts.push(
@@ -299,8 +299,8 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                 caption(t("song", "upload-rules")),
                 icon_line("user-check", d("rule-own"), ink(0.75)),
                 icon_line("music", d("rule-copyright"), ink(0.75)),
-                icon_line("studio-wave", d("rule-offset"), ink(0.75)),
-                icon_line("studio-copy", d("rule-duplicate"), ink(0.75)),
+                icon_line("waveform", d("rule-offset"), ink(0.75)),
+                icon_line("copy", d("rule-duplicate"), ink(0.75)),
             ))
             .into_node(),
     );

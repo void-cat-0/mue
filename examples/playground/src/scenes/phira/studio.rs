@@ -258,31 +258,6 @@ pub(super) fn initial(name: &str, radius: f32) -> Node {
         .into_node()
 }
 
-/// Icons of the Studio, drawn like the playground's.
-fn register_icons() {
-    const ICONS: [(&str, &str); 11] = [
-        ("studio-shield", r#"<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>"#),
-        ("studio-copy", r#"<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>"#),
-        ("studio-ban", r#"<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>"#),
-        ("studio-wave", r#"<path d="M3 12h1.5M7 8v8M11 5v14M15 9v6M19 11v2"/>"#),
-        ("studio-file", r#"<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/>"#),
-        ("studio-eye", r#"<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>"#),
-        ("studio-eye-off", r#"<path d="M4 4l16 16M10 5.8a9 9 0 0 1 2-.3c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.6 7.6A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9.6 9.6 0 0 0 4.3-1"/>"#),
-        ("studio-alert", r#"<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>"#),
-        ("studio-layers", r#"<path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/>"#),
-        ("studio-inbox", r#"<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>"#),
-        ("studio-sort", r#"<path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/>"#),
-    ];
-    for (name, body) in ICONS {
-        let svg = format!(
-            r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"#
-        );
-        if let Ok(document) = SvgDocument::parse(&svg) {
-            register_icon(name, document);
-        }
-    }
-}
-
 // The Mapper side.
 
 /// A version of a chart, as the Versions list shows it.
@@ -818,7 +793,7 @@ fn versions(entry: &Entry) -> Node {
                             .style(style! { gap: 8px; padding: 9px 8px; })
                             .background(ink(if n + 1 == count { 0.07 } else { 0.035 }))
                             .children((
-                                icon("studio-layers", 17., ink(0.6)),
+                                icon("layers", 17., ink(0.6)),
                                 flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 2px; }).children((
                                     bold(tf1("tl-version", "n", n as i64 + 1), 19.),
                                     label(Rc::<str>::from(format!("#{} · {}", v.id, v.created)), 16.).color(ink(0.5)),
@@ -937,7 +912,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 super::note(format!("{} · {}", super::i18n::now("song", "stabilize-requested"), super::i18n::now("demo", "not-sent")));
             }),
             state_action(
-                hidden.map(|hidden| if hidden { "studio-eye" } else { "studio-eye-off" }),
+                hidden.map(|hidden| if hidden { "eye" } else { "eye-off" }),
                 pick(vec![d("hide-from-library"), d("show-in-library")], move || usize::from(hidden.get())),
                 move || {
                     hide_entry.hidden.update(|h| *h = !*h);
@@ -952,7 +927,7 @@ fn detail(entry: Entry, actions: Actions) -> Node {
     let reason = seed.deny_reason.clone();
     let rejection = presence(rejected, move || {
         callout(
-            "studio-alert",
+            "alert",
             red(),
             d("deny-reason"),
             match &reason {
@@ -1197,7 +1172,6 @@ fn role() -> Signal<usize> {
 }
 
 pub fn view() -> Node {
-    register_icons();
     let role = role();
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })

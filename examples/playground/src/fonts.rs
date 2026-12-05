@@ -82,6 +82,7 @@ const NOTICES: &[&str] = &[
     include_str!("../assets/fonts/OFL-NotoSymbols.txt"),
     include_str!("../assets/fonts/OFL-NotoEmoji.txt"),
     include_str!("../assets/fonts/OFL-ChakraPetch.txt"),
+    super::icons::NOTICE,
 ];
 
 pub fn database() -> fontdb::Database {
@@ -114,6 +115,7 @@ pub fn licenses() -> Node {
         "Noto Sans Symbols 2",
         "Noto Color Emoji",
         "Chakra Petch",
+        "Lucide icons",
     ];
     page_body(
         NOTICES

@@ -555,7 +555,6 @@ fn toolbar(browse: Browse) -> Node {
 }
 
 pub fn view() -> Node {
-    collection::register_icons();
     let browse = Browse {
         tab: signal(0usize),
         query: signal(String::new()),

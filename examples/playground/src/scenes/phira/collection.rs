@@ -109,7 +109,7 @@ pub fn liked_map() -> Signal<Rc<HashMap<i32, bool>>> {
 
 #[path = "collection_edit.rs"]
 mod edit;
-pub use edit::{create_sheet, is_deleted, mine, register_icons};
+pub use edit::{create_sheet, is_deleted, mine};
 
 /// Forget what a previous visit opened, liked, and made.
 pub fn reset() {
@@ -1128,7 +1128,6 @@ fn body(id: i32) -> Node {
 }
 
 pub fn view() -> Node {
-    edit::register_icons();
     let target = target();
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
