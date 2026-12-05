@@ -1112,9 +1112,10 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                 )),
         ))
         .into_node();
+    // On a narrow panel the stats wrap instead of running out of it.
     let stats = flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; })
-        .gap(Size::Px(28.))
+        .style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; })
+        .style(style! { column-gap: {Size::Px(28.)}; row-gap: {Size::Px(9.)}; })
         .children((
             stat(d("plays"), data::compact(seed.plays), 25.),
             stat(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 25.),

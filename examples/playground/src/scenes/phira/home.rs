@@ -30,9 +30,12 @@ const DEPTH: f32 = 560.;
 /// Where the cards are placed from: this far left of the window's right
 /// edge, and the window's middle.
 const CENTER: f32 = 560.;
-/// The window the cards are drawn for; a smaller one scales them down to
-/// fit, about the right edge's middle.
-const FITS: (f32, f32) = (1120., 644.);
+/// The width the cards are drawn for, and how far they reach above and
+/// below the window's middle; a smaller window scales them down to fit,
+/// about the right edge's middle, clear of the top bar and Exit.
+const FITS: (f32, f32, f32) = (1120., 190., 232.);
+/// The room kept for the top bar and for Exit, from each edge.
+const BARS: f32 = 64.;
 
 /// Phira's `ThreeD::build`: a turn toward `(dx, dy)` (px from the plane's
 /// center to the anchor) by up to `angle` radians, seen from [`DEPTH`]
@@ -380,7 +383,10 @@ fn exit() -> Node {
 pub fn view() -> Node {
     // Home cards are placed from the window's vertical center.
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    let fit = viewport.map(|v| (v.width / FITS.0).min(v.height / FITS.1).min(1.));
+    let fit = viewport.map(|v| {
+        let half = v.height / 2. - BARS;
+        (v.width / FITS.0).min(half / FITS.1).min(half / FITS.2).min(1.)
+    });
     let centered = move |content: Node| {
         flexbox()
             .style(style! { position: absolute; left: 0px; top: 50%; width: 100%; height: 0px; pointer-events: box-none; })

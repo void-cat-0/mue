@@ -28,11 +28,11 @@ use std::rc::Rc;
 
 /// Collections per page.
 const PER_PAGE: u64 = 24;
-/// The narrowest a card gets, and its width over its height.
+/// The width a card is drawn near, and its width over its height.
 const CARD_W: f32 = 308.;
 const CARD_ASPECT: f32 = CARD_W / 213.;
 /// What lies beside the grid: the tab column, the panel's margin, and the
-/// grid's padding, in units.
+/// grid's padding.
 const BESIDE: f32 = 196.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -541,10 +541,12 @@ fn header(browse: Browse) -> Node {
 }
 
 fn toolbar(browse: Browse) -> Node {
+    // Narrower on a narrow window, to stay clear of the page's title.
+    let viewport = mue_macroquad::app::viewport::use_viewport();
     let search = flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; background: {shade(0.4)}; })
         .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(9.), Size::Px(0.))}; })
-        .width(Size::Px(336.))
+        .width(viewport.map(|v| Size::Px((v.width - 476.).clamp(240., 336.))))
         .height(Size::Px(50.))
         .children((
             glyph(&icons().search, 31., ink(0.8)),
@@ -590,7 +592,9 @@ pub fn view() -> Node {
             let viewport = mue_macroquad::app::viewport::use_viewport();
             computed(move |_| {
                 let v = viewport.get();
-                ((v.width - BESIDE) / CARD_W).floor().max(1.) as usize
+                // The nearest count, so a narrow window keeps two columns
+                // of slightly smaller cards rather than one stretched one.
+                ((v.width - BESIDE) / CARD_W).round().max(1.) as usize
             })
         },
     };
