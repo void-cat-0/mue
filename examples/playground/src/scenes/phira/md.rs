@@ -6,7 +6,7 @@
 //! An image alone in its paragraph fills the width (up to a height);
 //! images side by side in one paragraph share a row at one height, each as
 //! wide as its picture. `http(s)` images load through [`net::image`];
-//! `cover:<id>` shows a demo chart's drawn cover, so the samples work
+//! `cover:<id>` shows a demo chart's cover, so the samples work
 //! offline. Text takes the color it is built under ([`super::text_color`]),
 //! so the same source reads on the page and on artwork.
 use super::data;
