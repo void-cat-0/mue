@@ -1185,6 +1185,7 @@ fn title_band() -> Node {
                 })};
                 transform-origin: left bottom;
             })
+            .opacity(computed(move |_| if song::beneath(page) { 0. } else { 1. }))
             .inset_left(x)
             .height(54.)
             .children(row)
@@ -1304,6 +1305,9 @@ fn screens() -> Node {
                 pointer-events: {on_top.map(|top| if top { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })};
                 display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
             })
+            // The page under the song screen stays out of sight while a
+            // page pushed over the screen comes and goes.
+            .opacity(computed(move |_| if song::beneath(which) { 0. } else { 1. }))
             .children(keyed(built_for, move |_| build()))
             .into_node()
     };

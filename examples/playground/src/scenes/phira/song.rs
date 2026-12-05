@@ -124,6 +124,10 @@ mue::core::local! {
     /// Set while a page pushed over the song screen hides it: the depth of
     /// the page stack the screen comes back at.
     static SUSPENDED: Signal<Option<usize>> = Scope::null().run(|| signal(None));
+    /// When a page last went over the song screen or came off it, and
+    /// whether it went over: the screen sinks away and rises back as the
+    /// page below a pushed page does.
+    static LAYER: Signal<(f32, bool)> = Scope::null().run(|| signal((-10., false)));
     static PLAYLIST: Signal<Option<Playlist>> = Scope::null().run(|| signal(None));
     /// How far a vertical swipe has pulled the screen, in px, and when it
     /// was let go (it then eases back), or a negative time while held.
@@ -168,6 +172,39 @@ fn suspended() -> Signal<Option<usize>> {
     SUSPENDED.with(|s| *s)
 }
 
+fn layer() -> Signal<(f32, bool)> {
+    LAYER.with(|l| *l)
+}
+
+/// Whether the song screen is sinking away under a page or rising back
+/// from under it. Tracked.
+fn layering() -> bool {
+    progress(layer().get().0, super::PAGE_TIME) < 1.
+}
+
+/// Where the song screen is in a push over it or a pop back to it: its
+/// offset in px and its opacity, as the shell moves the page below.
+/// Tracked.
+fn layer_motion() -> (f32, f32) {
+    let (at, over) = layer().get();
+    let p = progress(at, super::PAGE_TIME);
+    if over {
+        let e = cubic_out(p);
+        (super::SINK * e, 1. - e)
+    } else {
+        let q = (1. - p).powi(3);
+        (super::SINK * q, 1. - q)
+    }
+}
+
+/// Whether `page` lies under the song screen while a page pushed over
+/// the screen comes or goes: it stays out of sight then, so only the song
+/// screen shows going and coming back. Tracked.
+pub fn beneath(page: super::Page) -> bool {
+    let Some(at) = suspended().get() else { return false };
+    state().get_clone().is_some_and(|open| !open.closing) && at > 0 && shell().stack.get_clone().get(at - 1) == Some(&page)
+}
+
 /// Whether the song screen is open and showing (not hidden under a page
 /// pushed over it). Tracked.
 pub fn showing() -> bool {
@@ -184,8 +221,9 @@ fn hidden() -> bool {
     suspended().get().is_some_and(|at| shell().stack.get_clone().len() > at)
 }
 
-/// Hide the song screen under a page about to be pushed (a player's
-/// profile): it shows again, as it was, once that page is popped.
+/// Put the song screen under a page about to be pushed (a player's
+/// profile): it sinks away as that page rises, as a page under a pushed
+/// page does, and rises back, as it was, once that page is popped.
 pub fn suspend() {
     if state().get_clone_untracked().is_some_and(|open| !open.closing) {
         suspended().set(Some(shell().stack.get_clone_untracked().len()));
@@ -218,6 +256,7 @@ pub fn reset() {
     state().set(None);
     side().set(None);
     suspended().set(None);
+    layer().set((-10., false));
     mods().set([false; 9]);
 }
 
@@ -229,6 +268,7 @@ pub fn open(chart: Rc<Chart>, from: Rect) {
         side().set(None);
     }
     suspended().set(None);
+    layer().set((-10., false));
     if state().get_clone_untracked().is_some() {
         return;
     }
@@ -391,7 +431,7 @@ pub fn close() {
 /// closing. What lies below need not be drawn then.
 pub fn covering() -> ReadSignal<bool> {
     let open = state();
-    computed(move |_| !hidden() && open.get_clone().is_some_and(|open| !open.closing && progress(open.start, TRANSIT) >= 1.))
+    computed(move |_| !hidden() && !layering() && open.get_clone().is_some_and(|open| !open.closing && progress(open.start, TRANSIT) >= 1.))
 }
 
 /// How much of the growing art shows over its card, 0 to 1: it fades in
@@ -2420,13 +2460,24 @@ pub fn view() -> Node {
         Some(o) => cubic_out(progress(o.start, TRANSIT * 0.6)),
         None => 0.,
     });
+    // Each time a page goes over the screen or comes off it.
+    let over = computed(|_| hidden());
+    watch(over, move |over| {
+        let over = over.get();
+        if untracked(|| suspended().get().is_some()) {
+            layer().set((now(), over));
+            animate_for(super::PAGE_TIME + 0.1);
+        }
+    });
     flexbox()
         .style(style! {
             position: absolute; inset: 0px;
             display: {open.map(|o| if o.is_some() { Display::Flex } else { Display::None })};
         })
-        // Hidden, but kept as it was, under a page pushed over it.
-        .opacity(computed(|_| if hidden() { 0. } else { 1. }))
+        // Under a page pushed over it the screen sinks away, kept as it
+        // was, and rises back when that page is popped.
+        .opacity(computed(|_| layer_motion().1))
+        .transform_list(computed(|_| Transform(vec![TransformOp::Translate(px(0.), px(layer_motion().0))])))
         .style(style! { pointer-events: {computed(move |_| if hidden() || closing.get() { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::Auto })}; })
         .children((
             flexbox().style(style! { position: absolute; inset: 0px; }).background(dim.map(super::scrim)),
