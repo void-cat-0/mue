@@ -184,6 +184,9 @@ fn event_card(event: Rc<Event>) -> Node {
 /// The gap between event cards, and their usual size.
 const GAP: f32 = 17.;
 const CARD: (f32, f32) = (448., 252.);
+/// The list's margin from the window's left and right edges, the same on
+/// both sides.
+const MARGIN: f32 = 28.;
 
 /// An event card's size: the list's width split into the column count
 /// nearest to cards of the usual width, so the row is filled with no gap
@@ -191,10 +194,11 @@ const CARD: (f32, f32) = (448., 252.);
 fn card_size() -> ReadSignal<(f32, f32)> {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     viewport.map(|v| {
-        // The list's margins (67 px left, 34 px right) and its padding.
-        let inner = v.width - 67. - 34. - 12.;
+        // The list's margins and its padding.
+        let inner = v.width - 2. * MARGIN - 12.;
         let columns = ((inner + GAP) / (CARD.0 + GAP)).round().max(1.);
-        let w = (inner - GAP * (columns - 1.)) / columns;
+        // A hair under, so rounding never wraps the last card.
+        let w = (inner - GAP * (columns - 1.)) / columns - 0.01;
         (w, w * CARD.1 / CARD.0)
     })
 }
@@ -223,7 +227,9 @@ pub fn view() -> Node {
             Page::Event,
             0,
             flexbox()
-                .style(style! { position: absolute; left: 28px; right: 28px; top: 78px; bottom: 0px; })
+                .style(style! { position: absolute; top: 78px; bottom: 0px; })
+                .inset_left(MARGIN)
+                .inset_right(MARGIN)
                 .children(body),
         ))
         .into_node()
