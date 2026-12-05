@@ -147,20 +147,36 @@ pub fn cover(chart: &Chart, full: bool) -> Node {
     match &chart.cover {
         Cover::Art(k) => art(*k, full),
         Cover::Url(url) => {
-            let texture = if full { net::image(url, 1600) } else { net::thumbnail(url) };
+            // The full picture comes in over the thumbnail the card already
+            // showed, not over grey.
+            let thumbnail = net::thumbnail(url);
+            let full = full.then(|| net::image(url, 1600));
             flexbox()
                 .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                 .background(Brush::Solid(Color::from_rgba(40, 46, 58, 255)))
-                .children(keyed(texture, |texture| match texture {
-                    Some(texture) => image(texture.clone())
-                        .object_cover()
-                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                        .into_node(),
-                    None => flexbox().into_node(),
-                }))
+                .children(std::iter::once(fade_in_image(thumbnail)).chain(full.map(fade_in_image)).collect::<Vec<_>>())
                 .into_node()
         }
     }
+}
+
+/// `texture` filling its parent once it has loaded, fading in over 0.2 s
+/// (at once when it was loaded already), so a picture never pops in.
+fn fade_in_image(texture: ReadSignal<Option<mue_macroquad::paint::shader::SharedTexture>>) -> Node {
+    let ready = texture.map(|t| t.is_some());
+    let shown = super::Anim::new(if ready.get_untracked() { 1. } else { 0. });
+    watch(ready, move |ready| shown.go(if ready.get() { 1. } else { 0. }, 0.2));
+    let opacity = computed(move |_| shown.get());
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; opacity: {opacity}; })
+        .children(keyed(texture, |texture| match texture {
+            Some(texture) => image(texture.clone())
+                .object_cover()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .into_node(),
+            None => flexbox().into_node(),
+        }))
+        .into_node()
 }
 
 /// A chart's cover filling its parent, blurred as Phira's ending screen
