@@ -313,12 +313,14 @@ fn cell(browse: Browse) -> FlexboxBuilder {
 /// How far the stack's sheets show above a card.
 const STACK_PEEK: f32 = 16.;
 
+/// A card's skeleton, where the card's face will be (under the stack's
+/// room).
 fn skeleton_card(browse: Browse) -> Node {
     cell(browse)
         .children(
             flexbox()
-                .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
-                .style(style! { margin-top: {STACK_PEEK}; })
+                .style(style! { position: absolute; left: 8px; right: 8px; bottom: 8px; overflow: hidden; })
+                .style(style! { top: {8. + STACK_PEEK}; })
                 .radius(7.)
                 .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                 .children((
