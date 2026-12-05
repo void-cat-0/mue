@@ -19,6 +19,7 @@ use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label,
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
+    input::gesture::{DragEvent, GesturePhase},
     node::{NodeHandle, when},
     paint::{
         color::Color,
@@ -134,6 +135,31 @@ struct Library {
     picked: Signal<Vec<i32>>,
     /// Local charts removed from this device in this session.
     removed: Signal<Vec<i32>>,
+    /// The local charts being dragged to a new place in your order.
+    drag: Signal<Option<Drag>>,
+}
+
+/// A drag in your order: the charts lifted (the picked ones), the card
+/// held (drawn under the finger), where on it the finger holds it, its
+/// size, and the pointer, in screen px.
+#[derive(Clone, PartialEq)]
+struct Drag {
+    ids: Rc<[i32]>,
+    held: Rc<Chart>,
+    grab: (f32, f32),
+    size: (f32, f32),
+    at: (f32, f32),
+    /// When it was dropped: the card then settles into its new place.
+    dropped: Option<f32>,
+}
+
+/// How long a dropped card takes to settle into its place: as long as the
+/// others take to move (the grid's move transition).
+const SETTLE: f32 = 0.32;
+
+thread_local! {
+    /// Each local card's cell, to find where a drag drops.
+    static CELLS: std::cell::RefCell<Vec<(i32, NodeHandle)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 impl Library {
@@ -201,6 +227,33 @@ impl Library {
                 picked.remove(at);
             }
             None => picked.push(id),
+        });
+    }
+
+    /// Drop the dragged charts at `at` (screen px): before the card under
+    /// it, or after it past its middle; on no card, after the nearest.
+    fn drop_at(self, ids: &[i32], at: (f32, f32)) {
+        let shown = local_list(self).get_clone_untracked();
+        let cells: Vec<(i32, mue_macroquad::math::Rect)> = CELLS.with_borrow(|cells| {
+            shown
+                .iter()
+                .filter(|chart| !ids.contains(&chart.id))
+                .filter_map(|chart| cells.iter().find(|(id, _)| *id == chart.id).and_then(|(_, cell)| cell.rect()).map(|rect| (chart.id, rect)))
+                .collect()
+        });
+        let distance = |r: &mue_macroquad::math::Rect| {
+            let (cx, cy) = (r.x + r.w / 2., r.y + r.h / 2.);
+            (cx - at.0).powi(2) + ((cy - at.1) * 2.).powi(2)
+        };
+        let Some((target, rect)) = cells.iter().min_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1))) else { return };
+        let after = at.0 > rect.x + rect.w / 2.;
+        let target = *target;
+        self.arranged.update(|arranged| {
+            let moved: Vec<i32> = arranged.iter().copied().filter(|id| ids.contains(id)).collect();
+            arranged.retain(|id| !ids.contains(id));
+            let Some(k) = arranged.iter().position(|id| *id == target) else { return };
+            let k = if after { k + 1 } else { k };
+            arranged.splice(k..k, moved);
         });
     }
 
@@ -384,7 +437,23 @@ fn chart_card(library: Library, tab: usize, chart: Rc<Chart>, order: usize) -> N
     let shrink = super::Anim::new(0.);
     watch(picked, move |p| shrink.go(if p.get() { 1. } else { 0. }, 0.22));
     let f = computed(move |_| shrink.get());
+    // A lifted card follows the pointer, over the others.
+    let cell = NodeHandle::new();
+    if tab == 0 {
+        CELLS.with_borrow_mut(|cells| {
+            cells.retain(|(other, _)| *other != id);
+            cells.push((id, cell));
+        });
+    }
+    // A lifted card leaves a faint place behind; the drag layer draws it
+    // under the finger.
+    let lifted = computed(move |_| library.drag.get_clone().is_some_and(|drag| drag.ids.contains(&id)));
+    let motion = computed(move |_| {
+        let (dy, alpha) = motion.get();
+        (dy, if lifted.get() { alpha * 0.3 } else { alpha })
+    });
     frame(
+        cell,
         flexbox()
             .style(style! { width: 100%; height: 100%; })
             .transform_list(f.map(|f| {
@@ -415,6 +484,7 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
     let mine = computed(move |_| if show.best.get() { data::best(id) } else { None });
     let meta = computed(move |_| show.rating.get() || show.charter.get());
     let open_chart = chart.clone();
+    let drag_chart = chart.clone();
     let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
     let state = state_badge(chart.state, 15.);
     // Picked, the corners round off with the white edge (see pick_mark).
@@ -437,9 +507,55 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
                     song::open(open_chart.clone(), rect);
                 }
             })
-            .on_long_press(move |_: &()| {
-                if let Some(library) = pick.filter(|_| local && !picking.get_untracked()) {
-                    library.toggle_pick(id);
+            // Holding a card picks it; in your order, the picked cards then
+            // follow the finger and drop where it lifts.
+            .on_drag(move |event: &DragEvent| {
+                let Some(library) = pick.filter(|_| local) else { return };
+                let at = (event.position.x, event.position.y);
+                match event.phase {
+                    GesturePhase::Start => {
+                        if !picked.get_untracked() {
+                            library.toggle_pick(id);
+                        }
+                        if library.order[0].get_untracked().is_none()
+                            && let Some(rect) = handle.rect()
+                        {
+                            let ids: Rc<[i32]> = library.picked.get_clone_untracked().into();
+                            let grab = (at.0 - rect.x, at.1 - rect.y);
+                            library.drag.set(Some(Drag { ids, held: drag_chart.clone(), grab, size: (rect.w, rect.h), at, dropped: None }));
+                        }
+                    }
+                    GesturePhase::Update => {
+                        library.drag.update(|drag| {
+                            if let Some(drag) = drag {
+                                drag.at = at;
+                            }
+                        });
+                    }
+                    GesturePhase::End => {
+                        if let Some(drag) = library.drag.get_clone_untracked() {
+                            if event.translation.length() > 12. {
+                                library.drop_at(&drag.ids, at);
+                                library.picked.set(Vec::new());
+                            }
+                            // The card settles into its (new) place, then the
+                            // grid shows it again.
+                            let dropped = now();
+                            library.drag.update(|drag| {
+                                if let Some(drag) = drag {
+                                    drag.dropped = Some(dropped);
+                                }
+                            });
+                            animate_for(SETTLE);
+                            // Unless another drag has started since.
+                            mue_macroquad::app::runtime::set_timeout(SETTLE, move || {
+                                if library.drag.try_get_clone_untracked().flatten().is_some_and(|drag| drag.dropped == Some(dropped)) {
+                                    library.drag.set(None);
+                                }
+                            });
+                        }
+                    }
+                    GesturePhase::Cancel => library.drag.set(None),
                 }
             })
             .children((
@@ -513,9 +629,66 @@ fn best_mark(mine: ReadSignal<Option<data::Record>>) -> ChildrenPlan {
     })
 }
 
-/// The grid cell around a card, rising with `motion`.
-fn frame(content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> Node {
+/// The card being dragged in your order, under the finger, a little
+/// larger and lifted with a shadow; with more picked, a count on it.
+fn drag_layer(library: Library) -> Node {
+    let layer = NodeHandle::new();
+    let ghost = keyed(computed(move |_| library.drag.get_clone().map(|drag| (drag.held.clone(), drag.ids.len(), drag.size))), move |held| {
+        let Some((chart, count, (w, h))) = held.clone() else { return flexbox().into_node() };
+        let id = chart.id;
+        // Under the finger; once dropped, easing into the card's place.
+        let settled = computed(move |_| library.drag.get_clone().and_then(|drag| drag.dropped).map_or(0., |at| cubic_out(progress(at, SETTLE))));
+        let place = computed(move |_| {
+            let origin = layer.rect().map_or((0., 0.), |r| (r.x, r.y));
+            let Some(drag) = library.drag.get_clone() else { return (0., 0.) };
+            let held = (drag.at.0 - drag.grab.0, drag.at.1 - drag.grab.1);
+            let home = CELLS.with_borrow(|cells| cells.iter().find(|(other, _)| *other == id).and_then(|(_, cell)| cell.rect()));
+            let (x, y) = match home {
+                // The cell's padding (7 px) around the card.
+                Some(home) => {
+                    let e = settled.get();
+                    (held.0 + (home.x + 7. - held.0) * e, held.1 + (home.y + 7. - held.1) * e)
+                }
+                None => held,
+            };
+            (x - origin.0, y - origin.1)
+        });
+        let lift = super::Anim::new(0.);
+        lift.go(1., 0.18);
+        let s = computed(move |_| 1. + 0.04 * lift.get() * (1. - settled.get()));
+        flexbox()
+            .style(style! { position: absolute; box-shadow: 0px 8px 24px rgba(0, 0, 0, 0.55); })
+            .opacity(settled.map(|e| 1. - 0.15 * e))
+            .radius(Size::Px(10.))
+            .width(Size::Px(w))
+            .height(Size::Px(h))
+            .inset_left(place.map(|(x, _)| Size::Px(x)))
+            .inset_top(place.map(|(_, y)| Size::Px(y)))
+            .transform_list(s.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
+            .children((
+                chart_tile(chart, library.show),
+                when(computed(move |_| count > 1), move || {
+                    flexbox()
+                        .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
+                        .style(style! { right: {Size::Px(-8.)}; top: {Size::Px(-8.)}; padding: {(Size::Px(8.), Size::Px(0.))}; })
+                        .height(Size::Px(26.))
+                        .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
+                        .children(bold(Rc::<str>::from(count.to_string()), 19.))
+                }),
+            ))
+            .into_node()
+    });
     flexbox()
+        .node_handle(layer)
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .children(ghost)
+        .into_node()
+}
+
+/// The grid cell around a card, rising with `motion`.
+fn frame(cell: NodeHandle, content: impl IntoNode + 'static, motion: ReadSignal<(f32, f32)>) -> Node {
+    flexbox()
+        .node_handle(cell)
         .style(style! {
             padding: {(Size::Px(7.),)};
             flex-shrink: 0;
@@ -1192,6 +1365,7 @@ pub fn view() -> Node {
         shown: signal([now(); 5]),
         picked: signal(Vec::new()),
         removed: signal(Vec::new()),
+        drag: signal(None),
         show: Show::new(),
     };
     let selected = library.tab;
@@ -1224,6 +1398,7 @@ pub fn view() -> Node {
             block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, chart_count, batch)), move |tab| grid(library, tab))),
             block(Page::Library, 1, toolbar(library)),
             batch_dialogs(library, batch),
+            drag_layer(library),
         ))
         .into_node()
 }
