@@ -35,19 +35,15 @@ Copyright 2022 Google Inc.
 https://github.com/googlefonts/noto-emoji
 License: OFL-NotoEmoji.txt
 
-Saira 1.101 (Regular), for the Phira scene's numbers
-Copyright 2020 The Saira Project Authors
-https://github.com/Omnibus-Type/Saira
-License: OFL-Saira.txt
-Modified: Saira-Regular.ttf is a static instance (weight 400, width 100) of
-the variable Saira[wdth,wght].ttf from Google Fonts, cut with fontTools'
-instancer; see sources.json.
+Chakra Petch 1.000 (Regular), for the Phira scene's numbers
+Copyright 2018 The Chakra Petch Project Authors
+https://github.com/m4rc1e/Chakra-Petch
+License: OFL-ChakraPetch.txt
 
 Upstream static font binaries: https://notofonts.github.io/
 Exact immutable download URLs, versions, copyright metadata and SHA-256 hashes
-are recorded in sources.json alongside the source assets. Apart from the Saira
-instance above, no font subsetting, conversion or other modification has been
-performed.
+are recorded in sources.json alongside the source assets. No font subsetting,
+conversion or other modification has been performed.
 
 This bundle covers the playground's Latin, Greek, Cyrillic, CJK and Arabic
 samples, common symbols, and color emoji. It does not claim complete Unicode or

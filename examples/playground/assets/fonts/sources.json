@@ -1,5 +1,5 @@
 {
-  "description": "Upstream Noto font binaries (unmodified), a static Saira instance, and OFL licenses; pinned URLs and SHA-256 identify exact vendored bytes. Font name IDs: 0 copyright, 1 family, 2 style, 5 version, 13 license, 14 license URL.",
+  "description": "Unmodified upstream Noto and Chakra Petch font binaries and OFL licenses; pinned URLs and SHA-256 identify exact vendored bytes. Font name IDs: 0 copyright, 1 family, 2 style, 5 version, 13 license, 14 license URL.",
   "assets": [
     {
       "file": "NotoSans-Bold.ttf",
@@ -276,17 +276,16 @@
       "license": "OFL-NotoEmoji.txt"
     },
     {
-      "file": "Saira-Regular.ttf",
-      "source": "https://raw.githubusercontent.com/google/fonts/3cfea32a77637ada0e209f10d9f91e7ff9d2a32f/ofl/saira/Saira%5Bwdth,wght%5D.ttf",
-      "source_sha256": "9d050fc5a01c85f74c4257c207d50b55d1e40c37308c642f974a2c5003231dde",
-      "modification": "fonttools varLib.instancer wght=400 wdth=100 --update-name-table",
-      "bytes": 83224,
-      "sha256": "27fcc491fbf1980399c9d04b7765d36c67d15471cc1a7f93d88b99f81f5722bd",
-      "license": "OFL-Saira.txt",
+      "file": "ChakraPetch-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/4febb7aee8aa924ee197e5d6e47365ea4bbb1426/ofl/chakrapetch/ChakraPetch-Regular.ttf",
+      "bytes": 78488,
+      "sha256": "98fcd638baa5c81ff0316b7538ce330ee3b23b1302726de3526d5933a8ecf986",
+      "license": "OFL-ChakraPetch.txt",
       "font_metadata": {
-        "1": "Saira",
+        "0": "Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)",
+        "1": "Chakra Petch",
         "2": "Regular",
-        "5": "Version 1.101"
+        "5": "Version 1.000; ttfautohint (v1.6)"
       }
     }
   ]

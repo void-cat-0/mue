@@ -71,7 +71,7 @@ const FONTS: &[(&str, &[u8])] = &[
     ),
     // Phira's title face and the Phira scene's numbers.
     ("Onest-Bold.ttf", include_bytes!("../assets/phira/Onest-Bold.ttf")),
-    ("Saira-Regular.ttf", include_bytes!("../assets/fonts/Saira-Regular.ttf")),
+    ("ChakraPetch-Regular.ttf", include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf")),
 ];
 
 const NOTICES: &[&str] = &[
@@ -81,7 +81,7 @@ const NOTICES: &[&str] = &[
     include_str!("../assets/fonts/OFL-NotoArabic.txt"),
     include_str!("../assets/fonts/OFL-NotoSymbols.txt"),
     include_str!("../assets/fonts/OFL-NotoEmoji.txt"),
-    include_str!("../assets/fonts/OFL-Saira.txt"),
+    include_str!("../assets/fonts/OFL-ChakraPetch.txt"),
 ];
 
 pub fn database() -> fontdb::Database {
@@ -113,7 +113,7 @@ pub fn licenses() -> Node {
         "Noto Sans Arabic",
         "Noto Sans Symbols 2",
         "Noto Color Emoji",
-        "Saira",
+        "Chakra Petch",
     ];
     page_body(
         NOTICES

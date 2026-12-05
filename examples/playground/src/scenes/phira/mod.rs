@@ -102,11 +102,11 @@ pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node
         .text_wrap(false)
 }
 
-/// Numbers (scores, counts, times) in Saira, the open face closest to
-/// Phira's score digits; on a line `size` px tall with the font as large
+/// Numbers (scores, counts, times) in Chakra Petch, an open face in the
+/// spirit of Phira's squared score digits; on a line `size` px tall with the font as large
 /// as the line, as Phira draws them.
 pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
-    label(content, size).font_family(FamilyOwned::Name("Saira".into())).font_size(size)
+    label(content, size).font_family(FamilyOwned::Name("Chakra Petch".into())).font_size(size)
 }
 
 /// A one-line [`label`] scaled down, never up, to fit in `width` px, from
