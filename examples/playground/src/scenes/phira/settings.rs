@@ -69,11 +69,16 @@ fn language() -> Node {
     language_picker(computed(|_| i18n::language()), i18n::set_language)
 }
 
-/// Dark or light: the theme's tokens apply to every screen at once.
+/// Dark or light: the theme's tokens apply to every screen at once, once
+/// the highlight has slid over (the page is built again in the new
+/// colors, which would cut the slide short).
 fn theme_choice() -> Node {
     use super::theme::{self, Mode};
     let mode = signal(untracked(theme::mode));
-    watch(*mode, |mode| theme::set_mode(mode.get()));
+    watch(*mode, |mode| {
+        let mode = mode.get();
+        mue_macroquad::app::runtime::set_timeout(0.3, move || theme::set_mode(mode));
+    });
     segmented(vec![(d("theme-dark"), Mode::Dark), (d("theme-light"), Mode::Light)], mode, 19.)
 }
 
@@ -202,8 +207,14 @@ fn about() -> Node {
         .into_node()
 }
 
+mue::core::local! {
+    /// The tab last shown, kept while the page is built again for a theme.
+    static TAB: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub fn view() -> Node {
-    let selected = signal(0usize);
+    let selected = signal(TAB.with(|tab| tab.get()));
+    watch(*selected, |selected| TAB.with(|tab| tab.set(selected.get())));
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children(block(

@@ -1189,14 +1189,28 @@ fn back_button() -> Node {
         .into_node()
 }
 
-/// The screens, built again when the theme changes (colors read once at
-/// build time follow it too).
+/// The screens. Colors are read once at build time, so a theme change
+/// builds again what shows; see [`screens`].
 fn view() -> Node {
     flexbox()
         .style(style! { width: 100%; height: 100%; })
-        .children(keyed(computed(|_| theme::mode()), |_| mue_macroquad::inherit::provide_foreground(ink(1.), screens).into_node()))
+        .children(mue_macroquad::inherit::provide_foreground(computed(|_| ink(1.)), screens).into_node())
         .into_node()
 }
+
+/// `build`'s layer, built again when the theme changes.
+fn themed(build: impl Fn() -> Node + 'static) -> Node {
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children(keyed(computed(|_| theme::mode()), move |_| build()))
+        .into_node()
+}
+
+/// After a theme change, the frames before the hidden pages are built
+/// again, and between two of them (all 13, in the order of [`Page`]).
+const WARM_AFTER: usize = 20;
+const WARM_EVERY: usize = 4;
+const WARM_DONE: usize = WARM_AFTER + WARM_EVERY * 13;
 
 fn screens() -> Node {
     let s = shell();
@@ -1210,8 +1224,36 @@ fn screens() -> Node {
             request(|ctx| pop(ctx, None));
         }
     });
-    let page = |which: Page, build: fn() -> Node| {
+    // A theme change builds again only the pages that show; the others
+    // follow a few frames apart (`warmed` counts the frames since the
+    // change), and at once if one is shown first. Building all of them in
+    // one frame was a visible hitch.
+    let warmed = signal((untracked(theme::mode), WARM_DONE));
+    let warm = move |_: &f32| {
+        let mode = untracked(theme::mode);
+        let (built, frames) = warmed.get_untracked();
+        if built != mode {
+            warmed.set((mode, 0));
+        } else if frames < WARM_DONE {
+            warmed.set((mode, frames + 1));
+        }
+    };
+    let page = |which: Page, order: usize, build: fn() -> Node| {
         let shown = page_shown(which);
+        // The theme the page is built for.
+        let built_for = computed(move |previous: Option<&theme::Mode>| {
+            let mode = theme::mode();
+            match previous {
+                Some(&old) if old != mode && !shown.get() && {
+                    let (built, frames) = warmed.get();
+                    built != mode || frames <= WARM_AFTER + WARM_EVERY * order
+                } =>
+                {
+                    old
+                }
+                _ => mode,
+            }
+        });
         // Every page is built once and keeps its state; hidden pages take
         // no space, input, or drawing.
         // Only the page on top takes input: a page sliding away under the
@@ -1223,7 +1265,7 @@ fn screens() -> Node {
                 pointer-events: {on_top.map(|top| if top { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })};
                 display: {shown.map(|on| if on { Display::Flex } else { Display::None })};
             })
-            .children(build())
+            .children(keyed(built_for, move |_| build()))
             .into_node()
     };
     // Under an opaque full-window screen nothing below shows: an opacity of
@@ -1240,37 +1282,38 @@ fn screens() -> Node {
     let shell_covered = computed(move |_| playing.get() || song_covers.get());
     flexbox()
         .style(style! { width: 100%; height: 100%; position: relative; overflow: hidden; })
+        .on_update(warm)
         .children((
             hidden_under(
                 shell_covered,
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                     .children((
-                        background(),
-                        page(Page::Home, home::view),
-                        page(Page::Library, library::view),
-                        page(Page::Settings, settings::view),
-                        page(Page::Profile, profile::view),
-                        page(Page::Studio, studio::view),
-                        page(Page::Event, event::view),
-                        page(Page::Respack, respack::view),
-                        page(Page::Mail, mail::view),
-                        page(Page::Collections, collections::view),
-                        page(Page::Collection, collection::view),
-                        page(Page::Ranking, ranking::view),
-                        page(Page::Account, account::view),
-                        page(Page::Feedback, feedback::view),
-                        title_band(),
-                        back_button(),
+                        themed(background),
+                        page(Page::Home, 0, home::view),
+                        page(Page::Library, 1, library::view),
+                        page(Page::Settings, 2, settings::view),
+                        page(Page::Profile, 3, profile::view),
+                        page(Page::Studio, 4, studio::view),
+                        page(Page::Event, 5, event::view),
+                        page(Page::Respack, 6, respack::view),
+                        page(Page::Mail, 7, mail::view),
+                        page(Page::Collections, 8, collections::view),
+                        page(Page::Collection, 9, collection::view),
+                        page(Page::Ranking, 10, ranking::view),
+                        page(Page::Account, 11, account::view),
+                        page(Page::Feedback, 12, feedback::view),
+                        themed(title_band),
+                        themed(back_button),
                     ))
                     .into_node(),
             ),
-            hidden_under(playing, on_art(song::view)),
-            on_art(play::view),
-            event::page_view(),
-            report::view(),
-            login::view(),
-            tour::view(),
+            hidden_under(playing, themed(|| on_art(song::view))),
+            themed(|| on_art(play::view)),
+            themed(event::page_view),
+            themed(report::view),
+            themed(login::view),
+            themed(tour::view),
         ))
         .into_node()
 }
