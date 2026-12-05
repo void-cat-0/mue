@@ -455,31 +455,34 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
         .into_node()
 }
 
-/// The first cell of your collections: makes a new one.
+/// The first cell of your collections: makes a new one. A collection card
+/// without art: the same face, the same stack behind it.
 fn create_card(browse: Browse, open: Signal<bool>) -> Node {
     let motion = computed(move |_| {
         let e = cubic_out(progress(browse.shown.get()[2], 0.7));
         (34. * (1. - e), e)
+    });
+    let face = super::on_art(move || {
+        card()
+            .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; })
+            .style(style! { top: {STACK_PEEK}; gap: 9px; })
+            .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
+            .on_activate(move || open.set(true))
+            .children((
+                flexbox()
+                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 45px; height: 45px; })
+                    .background(Brush::Solid(Color::new(1., 1., 1., 0.1)))
+                    .children(icon("plus", 20., paper(0.9))),
+                label(d("coll-new"), 22.).color(paper(0.85)),
+            ))
+            .into_node()
     });
     cell(browse)
         .style(style! {
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
         })
-        .children(
-            card()
-                .style(style! { width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; })
-                .style(style! { margin-top: {STACK_PEEK}; gap: 9px; })
-                .background(ink(0.06))
-                .on_activate(move || open.set(true))
-                .children((
-                    flexbox()
-                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 45px; height: 45px; })
-                        .background(ink(0.08))
-                        .children(icon("plus", 20., ink(0.9))),
-                    label(d("coll-new"), 22.).color(ink(0.85)),
-                )),
-        )
+        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK, computed(|_| Some(3))), face)))
         .into_node()
 }
 
