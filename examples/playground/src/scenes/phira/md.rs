@@ -283,6 +283,10 @@ fn link_color(text: &Prop<Brush>) -> cosmic_text::Color {
     if light_text { cosmic_text::Color::rgb(0x7C, 0xB8, 0xFF) } else { cosmic_text::Color::rgb(0x2F, 0x6F, 0xDB) }
 }
 
+/// Line height over Phira's text `size` (the font is `size / 1.362`): 1.5
+/// times the font, as body text reads.
+const LINE: f32 = 1.5 / 1.362;
+
 /// Runs of text as one wrapping paragraph at Phira `size`.
 fn paragraph(parts: &[Inline], size: f32, weight: Option<Weight>, color: Prop<Brush>) -> Node {
     let link = link_color(&color);
@@ -308,7 +312,7 @@ fn paragraph(parts: &[Inline], size: f32, weight: Option<Weight>, color: Prop<Br
         .collect::<Vec<_>>();
     document(Document::rich(spans))
         .font_size(size / 1.362)
-        .line_height(size * 1.18)
+        .line_height(size * LINE)
         .color(color)
         .style(style! { width: 100%; flex-shrink: 0; })
         .into_node()
@@ -403,10 +407,13 @@ pub fn markdown(source: &str, size: f32) -> Node {
         Brush::Solid(c) => Brush::Solid(Color { a: c.a * 0.16, ..c }),
         other => other,
     });
-    let nodes = blocks(source)
-        .into_iter()
-        .flat_map(|block| -> Vec<Node> {
-            match block {
+    let blocks = blocks(source);
+    let nodes = blocks
+        .iter()
+        .enumerate()
+        .map(|(index, block)| {
+            let before = index.checked_sub(1).map_or(0., |i| space_between(&blocks[i], block, size));
+            let parts: Vec<Node> = match block.clone() {
                 Block::Heading(level, parts) => {
                     let scale = match level {
                         1 => 1.45,
@@ -414,13 +421,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
                         3 => 1.1,
                         _ => 1.,
                     };
-                    vec![
-                        flexbox()
-                            .style(style! { width: 100%; flex-shrink: 0; })
-                            .style(style! { margin-top: {px(if level <= 2 { 7. } else { 2. })}; })
-                            .children(paragraph(&parts, size * scale, Some(Weight::BOLD), color.clone()))
-                            .into_node(),
-                    ]
+                    vec![paragraph(&parts, size * scale, Some(Weight::BOLD), color.clone())]
                 }
                 Block::Paragraph(parts) => mixed(&parts, size, color.clone()),
                 Block::Item { depth, marker, content } => {
@@ -432,7 +433,7 @@ pub fn markdown(source: &str, size: f32) -> Node {
                             .children((
                                 text(marker)
                                     .font_size(size / 1.362)
-                                    .line_height(size * 1.18)
+                                    .line_height(size * LINE)
                                     .color(if ordered { muted.clone() } else { color.clone() })
                                     .text_wrap(false)
                                     .style(style! { flex-shrink: 0; text-align: right; })
@@ -464,7 +465,6 @@ pub fn markdown(source: &str, size: f32) -> Node {
                         .style(style! { width: 100%; flex-shrink: 0; border-radius: 4px; })
                         .style(style! { padding: 8px 9px; })
                         .background(Brush::Solid(Color::new(0., 0., 0., 0.28)))
-                        .outline(px(1.), faint.clone(), px(-1.))
                         .children(
                             text(body)
                                 .font_family(FamilyOwned::Monospace)
@@ -482,13 +482,30 @@ pub fn markdown(source: &str, size: f32) -> Node {
                         .background(faint.clone())
                         .into_node(),
                 ],
-            }
+            };
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
+                .gap(size * 0.4)
+                .style(style! { margin-top: {before}; })
+                .children(parts)
+                .into_node()
         })
         .collect::<Vec<_>>();
     flexbox()
         .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; })
-        .gap(size * 0.5)
         .children(nodes)
         .into_node()
+}
+
+/// The space above `block` after `previous`: items of one list sit close,
+/// a heading keeps more room above than below, paragraphs part by most of
+/// a line.
+fn space_between(previous: &Block, block: &Block, size: f32) -> f32 {
+    match (previous, block) {
+        (_, Block::Heading(level, _)) => size * if *level <= 2 { 1.1 } else { 0.9 },
+        (Block::Heading(..), _) => size * 0.3,
+        (Block::Item { .. }, Block::Item { .. }) => size * 0.2,
+        _ => size * 0.7,
+    }
 }
 
