@@ -1497,17 +1497,21 @@ pub struct Picker {
     open: Signal<bool>,
     /// Whether the page is on screen.
     seen: Signal<bool>,
+    /// Whether the list and the page show one at a time.
+    narrow: Signal<bool>,
 }
 
 impl Picker {
     pub fn new(first: Option<i32>) -> Self {
-        Self { chosen: signal(first), open: signal(false), seen: signal(true) }
+        Self { chosen: signal(first), open: signal(false), seen: signal(true), narrow: signal(false) }
     }
 
     /// A row of the list that picks `id`: tinted while chosen, with a slim
-    /// bar at its left edge as the tab column marks its tab.
+    /// bar at its left edge as the tab column marks its tab. In a narrow
+    /// window the list is a plain list that opens its rows: none is marked.
     pub fn row(self, id: i32, children: impl IntoChildren) -> RippleSurface {
-        let on = self.chosen.map(move |c| c == Some(id));
+        let narrow = self.narrow;
+        let on = computed(move |_| !narrow.get() && self.chosen.get() == Some(id));
         card()
             .style(style! { position: relative; flex-shrink: 0; border-radius: 7px; transition: 160ms ease-out; })
             .background(on.map(|on| if on { ink(0.1) } else { ink(0.) }))
@@ -1544,6 +1548,8 @@ impl Picker {
 pub fn split(at: Page, first: usize, list_width: f32, active: impl Fn() -> bool + 'static, pick: Picker, list: FlexboxBuilder, page: FlexboxBuilder) -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let narrow = viewport.map(|v| v.width < NARROW);
+    pick.narrow.set(narrow.get_untracked());
+    watch(narrow, move |narrow| pick.narrow.set(narrow.get()));
     let open = computed(move |_| narrow.get() && pick.open.get());
     let shown = Anim::new(0.);
     watch(open, move |open| shown.go(if open.get() { 1. } else { 0. }, 0.32));
