@@ -25,6 +25,7 @@ use mue_macroquad::{
     style::{FontSize, Size, Styleable, StyleableExt, Transform, TransformOp, values::Display},
 };
 use serde::Deserialize;
+use taffy::{AlignItems, FlexDirection};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 // Data.
@@ -397,9 +398,10 @@ impl View {
             arranging: signal(false),
             columns: {
                 let viewport = mue_macroquad::app::viewport::use_viewport();
+                let fit = Fit::now();
                 computed(move |_| {
                     let v = viewport.get();
-                    let beside = 34. + SIDE_W + 17. + 34. + 9.;
+                    let beside = fit.get().charts_left() + 34. + 9.;
                     ((v.width - beside) / CELL_W).floor().max(1.) as usize
                 })
             },
@@ -492,13 +494,24 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     if !info.public {
         meta.push(fact("lock", d("private")).into_node());
     }
-    let mut lines: Vec<Node> = vec![bold(info.name.as_str(), 43.).style(style! { text-overflow: ellipsis; }).into_node()];
+    let fit = Fit::now();
+    let slim = fit.map(|f| f.slim);
+    let mut lines: Vec<Node> = vec![
+        bold(info.name.as_str(), 43.)
+            .font_size(slim.map(|s| FontSize::Px(if s { 31. } else { 43. } / 1.275)))
+            .line_height(slim.map(|s| Size::Px(if s { 31. } else { 43. })))
+            .style(style! { text-overflow: ellipsis; })
+            .into_node(),
+    ];
+    // The description's first line; tapping it opens the whole of it.
     if let Some(text) = info.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-        lines.push(label(text, 19.).color(paper(0.7)).style(style! { text-overflow: ellipsis; }).into_node());
+        lines.push(super::widgets::text_line(info.name.as_str().into(), "layers", text.into()));
     }
+    // A slim banner leaves out the owner, count, and date.
     lines.push(
         flexbox()
             .style(style! { flex-direction: row; align-items: center; margin-top: {Size::Px(4.)}; })
+            .style(style! { display: {slim.map(|s| if s { Display::None } else { Display::Flex })}; })
             .gap(Size::Px(13.))
             .children(meta)
             .into_node(),
@@ -515,45 +528,54 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
         }
     };
     let can_play = list.map(|l| l.is_some_and(|l| l.iter().any(|item| !item.hidden)));
+    // Play starts at the first chart, Shuffle at a random one; both are
+    // named, side by side, the main action filled.
+    let action = |handle: NodeHandle, name: &'static str, text: Prop<Rc<str>>, filled: bool| {
+        let fg = if filled { super::chosen_text() } else { paper(1.) };
+        card()
+            .node_handle(handle)
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; transition: 160ms ease-out; })
+            .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(17.), Size::Px(0.))}; })
+            .height(Size::Px(42.))
+            .background(if filled { paper(1.) } else { Brush::Solid(Color::new(1., 1., 1., 0.14)) })
+            .opacity(can_play.map(|on| if on { 1. } else { 0.4 }))
+            .ripple_color(Brush::Solid(if filled { Color::new(0.2, 0.2, 0.2, 1.) } else { Color::new(1., 1., 1., 0.3) }))
+            .children((icon(name, 17., fg.clone()), bold(text, 22.).color(fg)))
+    };
+    let shuffle = action(shuffle_handle, "shuffle", d("shuffle"), false).on_activate(move || {
+        play(
+            |list| {
+                if list.is_empty() {
+                    return None;
+                }
+                let seed = (now() * 1000.) as u32;
+                Some((data::noise(seed) * list.len() as f32) as usize % list.len())
+            },
+            shuffle_handle,
+        )
+    });
+    let start = action(play_handle, "play", t("home", "play"), true).on_activate(move || play(|list| (!list.is_empty()).then_some(0), play_handle));
     let mut buttons: Vec<Node> = vec![
         like_button(info.clone(), 36.),
-        flexbox().node_handle(shuffle_handle).children(icon_button("shuffle", 36., move || {
-            play(
-                |list| {
-                    if list.is_empty() {
-                        return None;
-                    }
-                    let seed = (now() * 1000.) as u32;
-                    Some((data::noise(seed) * list.len() as f32) as usize % list.len())
-                },
-                shuffle_handle,
-            )
-        })).into_node(),
         icon_button("link", 36., move || {
             macroquad::miniquad::window::clipboard_set(&format!("https://phira.moe/collection/{id}"));
             super::note(super::i18n::now("demo", "link-copied"));
         }),
     ];
     buttons.extend(edit::banner_actions(info.clone()));
+    // Shuffle and Play over the smaller buttons; on a slim banner, all in
+    // one row, Play last.
     let actions = flexbox()
-        .style(style! { flex-direction: column; align-items: flex-end; flex-shrink: 0; })
+        .style(style! { align-items: flex-end; flex-shrink: 0; })
+        .style(style! { flex-direction: {slim.map(|s| if s { FlexDirection::RowReverse } else { FlexDirection::Column })}; })
         .gap(Size::Px(9.))
         .children((
-            card()
-                .node_handle(play_handle)
-                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; transition: 160ms ease-out; })
-                .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(19.), Size::Px(0.))}; })
-                .height(Size::Px(42.))
-                .background(paper(1.))
-                .opacity(can_play.map(|on| if on { 1. } else { 0.4 }))
-                .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
-                .on_activate(move || play(|list| (!list.is_empty()).then_some(0), play_handle))
-                .children((icon("play", 17., super::chosen_text()), bold(t("home", "play"), 22.).color(super::chosen_text()))),
+            flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children((shuffle, start)),
             flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(7.)).children(buttons),
         ));
     flexbox()
         .style(style! { position: absolute; overflow: hidden; border-radius: {Size::Px(7.)}; })
-        .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; height: {Size::Px(BANNER_H)}; })
+        .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; height: {fit.map(|f| Size::Px(f.banner_h()))}; })
         .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
         .children((
             art(&info, collection),
@@ -568,17 +590,19 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
             )),
             flexbox()
                 .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; })
-                .style(style! { gap: {Size::Px(20.)}; padding: {(Size::Px(20.), Size::Px(0.))}; })
+                .style(style! { gap: {slim.map(|s| Size::Px(if s { 14. } else { 20. }))}; padding: {(slim.map(|s| Size::Px(if s { 12. } else { 20. })), Size::Px(0.))}; })
                 .children((
-                    // The cover, as a stack.
+                    // The cover, as a stack; a slim banner shows the cover
+                    // alone.
                     flexbox()
                         .style(style! { position: relative; flex-shrink: 0; })
-                        .width(Size::Px(112.))
-                        .height(Size::Px(112. + COVER_PEEK))
+                        .width(slim.map(|s| Size::Px(if s { 64. } else { 112. })))
+                        .height(slim.map(|s| Size::Px(if s { 64. } else { 112. + COVER_PEEK })))
                         .children((
-                            sheets(COVER_PEEK),
+                            flexbox().style(style! { position: absolute; inset: 0px; }).opacity(slim.map(|s| if s { 0. } else { 1. })).children(sheets(COVER_PEEK)),
                             flexbox()
-                                .style(style! { position: absolute; inset: 0px; top: {Size::Px(COVER_PEEK)}; overflow: hidden; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.5); })
+                                .style(style! { position: absolute; inset: 0px; overflow: hidden; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.5); })
+                                .style(style! { top: {slim.map(|s| Size::Px(if s { 0. } else { COVER_PEEK }))}; })
                                 .radius(Size::Px(7.))
                                 .children(art(&info, collection)),
                         )),
@@ -592,17 +616,36 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
 /// The banner's height, and how far the cover's stack shows above it.
 const BANNER_H: f32 = 168.;
 const COVER_PEEK: f32 = 13.;
-/// Where the panels under the banner start.
-const PANELS_TOP: f32 = 84. + BANNER_H + 17.;
 
-/// A figure on the side panel: a caption over a value, aligned with the
-/// sections' captions.
-fn figure(name: Prop<Rc<str>>, value: Rc<str>) -> Node {
-    flexbox()
-        .style(style! { flex-shrink: 0; flex-direction: column; })
-        .gap(Size::Px(3.))
-        .children((caption(name), digits(value, 27.)))
-        .into_node()
+/// How the page fits its window. On a short one (a phone held sideways)
+/// the banner is slim, its actions in one row, so the charts keep most of
+/// the height; on a narrow one the summary panel gives its room to them.
+/// These are values: a resize lays the page out again, it is not rebuilt.
+#[derive(Clone, Copy, PartialEq)]
+struct Fit {
+    slim: bool,
+    side: bool,
+}
+
+impl Fit {
+    fn now() -> ReadSignal<Fit> {
+        let viewport = mue_macroquad::app::viewport::use_viewport();
+        viewport.map(|v| Fit { slim: v.height < 560., side: v.width >= 1000. })
+    }
+
+    fn banner_h(self) -> f32 {
+        if self.slim { 88. } else { BANNER_H }
+    }
+
+    /// Where the panels under the banner start.
+    fn panels_top(self) -> f32 {
+        84. + self.banner_h() + if self.slim { 11. } else { 17. }
+    }
+
+    /// Where the charts panel starts: beside the summary, or in its place.
+    fn charts_left(self) -> f32 {
+        if self.side { 34. + SIDE_W + 17. } else { 34. }
+    }
 }
 
 /// A section of the side panel: a caption over its content.
@@ -685,9 +728,10 @@ fn histogram(charts: &[Item]) -> Node {
         .into_node()
 }
 
-/// What the collection holds: counts, levels, difficulties, your
-/// completion, and its charters.
+/// What the collection holds: its levels, difficulties, and your
+/// completion. The banner already gives the chart count.
 fn summary_panel(collection: Signal<Load<Rc<Collection>>>, id: i32) -> Node {
+    let fit = Fit::now();
     let body = keyed(collection, move |state| match state {
         Load::Loading => flexbox()
             .style(style! { flex-direction: column; padding: {(Size::Px(17.),)}; gap: {Size::Px(17.)}; })
@@ -712,15 +756,14 @@ fn summary_panel(collection: Signal<Load<Rc<Collection>>>, id: i32) -> Node {
     });
     panel()
         .style(style! { position: absolute; overflow: hidden; })
-        .style(style! { left: {Size::Px(34.)}; width: {Size::Px(SIDE_W)}; top: {Size::Px(PANELS_TOP)}; bottom: {Size::Px(17.)}; })
+        .style(style! { left: {Size::Px(34.)}; width: {Size::Px(SIDE_W)}; top: {fit.map(|f| Size::Px(f.panels_top()))}; bottom: {Size::Px(17.)}; })
+        .style(style! { display: {fit.map(|f| if f.side { Display::Flex } else { Display::None })}; })
         .children(body)
         .into_node()
 }
 
 fn summary_body(collection: Rc<Collection>) -> Node {
     let charts = collection.charts.clone();
-    let n = charts.len();
-    let mean = if n == 0 { 0. } else { charts.iter().map(|item| item.chart.difficulty).sum::<f32>() / n as f32 };
     let levels: Vec<(Rc<str>, Color, usize)> = CLASSES
         .iter()
         .map(|class| (Rc::from(*class), class_color(class), charts.iter().filter(|item| &*item.chart.class == *class).count()))
@@ -752,62 +795,15 @@ fn summary_body(collection: Rc<Collection>) -> Node {
             },
         )
     };
-    let played = {
-        let charts = charts.clone();
-        computed(move |_| charts.iter().filter(|item| data::best(item.chart.id).is_some()).count())
-    };
-    let mut charters: Vec<(Rc<str>, usize)> = Vec::new();
-    for item in charts.iter() {
-        match charters.iter_mut().find(|(name, _)| *name == item.chart.charter) {
-            Some((_, count)) => *count += 1,
-            None => charters.push((item.chart.charter.clone(), 1)),
-        }
-    }
-    charters.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let top = charters.first().map_or(1, |c| c.1).max(1);
-    let charter_rows = charters
-        .iter()
-        .take(4)
-        .map(|(name, count)| {
-            flexbox()
-                .style(style! { flex-direction: row; align-items: center; })
-                .gap(Size::Px(7.))
-                .children((
-                    label(name.clone(), 16.).style(style! { text-overflow: ellipsis; min-width: 0px; }).width(Size::Px(90.)),
-                    flexbox()
-                        .style(style! { flex: 1; min-width: 0px; })
-                        .height(Size::Px(7.))
-                        .radius(Size::Px(4.))
-                        .background(ink(0.06))
-                        .children(
-                            flexbox()
-                                .style(style! { height: 100%; })
-                                .width(Size::Percent(100. * *count as f32 / top as f32))
-                                .radius(Size::Px(4.))
-                                .background(Brush::Solid(Color::from_rgba(0x7C, 0xB8, 0xFF, 255))),
-                        ),
-                    digits(Rc::<str>::from(count.to_string()), 16.).width(Size::Px(22.)),
-                ))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
     fade_scroll()
         .style(style! { position: absolute; inset: 0px; })
         .children(
             flexbox()
                 .style(style! { flex-direction: column; width: 100%; padding: {(Size::Px(17.), Size::Px(17.), Size::Px(22.), Size::Px(17.))}; gap: {Size::Px(19.)}; })
                 .children((
-                    flexbox().style(style! { flex-direction: row; flex-shrink: 0; justify-content: space-between; }).gap(Size::Px(11.)).children((
-                        figure(d("charts"), Rc::from(n.to_string())),
-                        figure(d("avg-difficulty"), Rc::from(format!("{mean:.1}"))),
-                        flexbox()
-                            .style(style! { flex-shrink: 0; flex-direction: row; })
-                            .children(keyed(played, move |&k| figure(d("played"), Rc::from(format!("{k}/{n}"))))),
-                    )),
                     section(d("level-spread"), split_bar(levels)),
                     section(d("difficulty-spread"), histogram(&charts)),
                     section(d("completion"), completion),
-                    section(d("charters"), charter_rows),
                 )),
         )
         .into_node()
@@ -1042,7 +1038,14 @@ fn mode_layer(view: View, which: usize, switched: Signal<(f32, usize, usize)>, b
 }
 
 /// The charts: search, sort, filters, and the grid or rows.
+/// The heights of the charts panel's toolbar (padding 11 and 7 around the
+/// 34 px search) and of its filters (padding 3 and 4 around 31 px chips).
+const TOOLBAR_H: f32 = 52.;
+const FILTERS_H: f32 = 38.;
+
 fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -> Node {
+    let fit = Fit::now();
+    let viewport = mue_macroquad::app::viewport::use_viewport();
     let charts = collection.map(|c| c.ready().map(|c| c.charts.clone()));
     let owned = computed(move |_| match collection.get_clone() {
         Load::Ready(c) => edit::owns(&c.info),
@@ -1110,6 +1113,12 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
     let loading = collection.map(|c| matches!(c, Load::Loading));
     let is_empty = computed(move |_| list.get_clone().is_some_and(|l| l.is_empty()));
     let count = computed(move |_| list.get_clone().map(|l| l.len()));
+    // The banner gives the chart count; this one shows only while a search
+    // or filter narrows the list.
+    let narrowed = computed(move |_| {
+        let total = collection.get_clone().ready().map(|c| c.charts.len());
+        count.get().is_some_and(|n| Some(n) != total)
+    });
     let search = flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; })
         .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(8.), Size::Px(0.))}; })
@@ -1164,15 +1173,34 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
                 16.,
             )
             .color(ink(0.55))
-            .opacity(count.map(|c| if c.is_some() { 1. } else { 0. }))
+            .opacity(narrowed.map(|on| if on { 1. } else { 0. }))
+            .style(style! { transition: 200ms ease-out; })
             .into_node(),
         ));
     panel()
         .style(style! { position: absolute; overflow: hidden; })
-        .style(style! { left: {Size::Px(34. + SIDE_W + 17.)}; right: {Size::Px(34.)}; top: {Size::Px(PANELS_TOP)}; bottom: {Size::Px(17.)}; })
+        .style(style! { left: {fit.map(|f| Size::Px(f.charts_left()))}; right: {Size::Px(34.)}; top: {fit.map(|f| Size::Px(f.panels_top()))}; bottom: {Size::Px(17.)}; })
         .children((
-            toolbar,
-            filters,
+            // The toolbar over the filters; on a slim banner's window, the
+            // two side by side in one row that scrolls sideways, so the
+            // charts keep the height.
+            scroll_area()
+                .axis(ScrollAxis::Horizontal)
+                .options(ScrollOptions { axis: ScrollAxis::Horizontal, touch: true, scrollbars: false, fade_edges: 28., ..Default::default() })
+                .style(style! { flex-shrink: 0; width: 100%; })
+                // A sideways scroller takes no height from its content.
+                .height(fit.map(|f| Size::Px(if f.slim { TOOLBAR_H } else { TOOLBAR_H + FILTERS_H })))
+                .content_style(style! {
+                    flex-direction: {fit.map(|f| if f.slim { FlexDirection::Row } else { FlexDirection::Column })};
+                    align-items: {fit.map(|f| Some(if f.slim { AlignItems::Center } else { AlignItems::Stretch }))};
+                    // A percentage has nothing to resolve against here: the
+                    // panel's own width.
+                    width: {computed(move |_| {
+                        let f = fit.get();
+                        if f.slim { Size::Auto } else { Size::Px(viewport.get().width - f.charts_left() - 34.) }
+                    })};
+                })
+                .children((toolbar, filters)),
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
                 quiet(browsing, flexbox().style(style! { position: absolute; inset: 0px; })).opacity(browsing.map(|on| if on { 1. } else { 0. })).children((
                     mode_layer(view, 0, switched, grid),
@@ -1217,7 +1245,7 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
 fn banner_skeleton() -> Node {
     flexbox()
         .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: {Size::Px(7.)}; })
-        .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; height: {Size::Px(BANNER_H)}; gap: {Size::Px(20.)}; padding: {(Size::Px(20.), Size::Px(0.))}; })
+        .style(style! { left: {Size::Px(34.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; height: {Fit::now().map(|f| Size::Px(f.banner_h()))}; gap: {Size::Px(20.)}; padding: {(Size::Px(20.), Size::Px(0.))}; })
         .background(Brush::Solid(Color::new(1., 1., 1., 0.04)))
         .children((
             flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).children((

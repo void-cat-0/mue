@@ -777,6 +777,25 @@ pub fn modal(
         .into_node()
 }
 
+/// A Markdown text's first line, on one line; tapping it opens the whole
+/// text, pictures and all, in a sheet titled `title` (a bio, a
+/// description).
+pub fn text_line(title: Rc<str>, icon_name: &'static str, source: Rc<str>) -> Node {
+    let open = signal(false);
+    let preview: Rc<str> = super::md::first_line(&source).into();
+    let sheet = sheet(open, 616., icon_name, title, move || super::md::markdown(&source, 21.));
+    card()
+        .style(style! { flex-direction: row; align-items: center; align-self: flex-start; max-width: 100%; border-radius: {Size::Px(4.)}; })
+        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(4.), Size::Px(2.))}; margin-left: {Size::Px(-4.)}; })
+        .on_activate(move || open.set(true))
+        .children((
+            label(preview, 19.).color(ink(0.8)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
+            icon("chevron-right", 15., ink(0.6)),
+            sheet,
+        ))
+        .into_node()
+}
+
 /// A [`modal`] raised into the dialog layer from anywhere on a page: it
 /// sits above the title and back arrow, closes with Back, and closes when
 /// the page changes or a song screen opens.

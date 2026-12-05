@@ -132,27 +132,6 @@ fn bio_source(user: &User, mine: bool) -> Option<Rc<str>> {
     }
 }
 
-/// The bio's first line on the banner; tapping it opens the whole bio,
-/// pictures and all, in a sheet.
-fn bio_line(name: Rc<str>, bio: Rc<str>) -> Node {
-    let open = signal(false);
-    let preview: Rc<str> = super::md::first_line(&bio).into();
-    let sheet = {
-        let bio = bio.clone();
-        super::widgets::sheet(open, 616., "user-check", name, move || super::md::markdown(&bio, 21.))
-    };
-    card()
-        .style(style! { flex-direction: row; align-items: center; align-self: flex-start; max-width: 100%; border-radius: {Size::Px(4.)}; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(4.), Size::Px(2.))}; margin-left: {Size::Px(-4.)}; })
-        .on_activate(move || open.set(true))
-        .children((
-            label(preview, 19.).color(ink(0.8)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
-            icon("chevron-right", 15., ink(0.6)),
-            sheet,
-        ))
-        .into_node()
-}
-
 /// The banner: art from the best play, the avatar, name, badges, dates,
 /// bio, and the actions.
 fn banner(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
@@ -247,12 +226,12 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
                         None => bio_source(&user, true),
                     };
                     let name = untracked(|| super::account::name_of(&user));
-                    bio.map_or_else(|| flexbox().into_node(), |bio| bio_line(name, bio))
+                    bio.map_or_else(|| flexbox().into_node(), |bio| super::widgets::text_line(name, "user-check", bio))
                 }))
                 .into_node(),
         );
     } else if let Some(bio) = bio_source(&user, mine) {
-        lines.push(bio_line(user.name.as_str().into(), bio));
+        lines.push(super::widgets::text_line(user.name.as_str().into(), "user-check", bio));
     }
     flexbox()
         .style(style! { position: absolute; overflow: hidden; border-radius: {Size::Px(7.)}; })
