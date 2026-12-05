@@ -14,9 +14,9 @@
 use super::super::data::{Chart, local_charts};
 use super::super::i18n::{d, now as text_now, t};
 use super::super::widgets::{card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, stat};
-use super::super::{Page, block, bold, ink, label, on_accent, shade};
+use super::super::{bold, ink, label, on_accent, shade};
 use super::super::super::super::icons::ico;
-use super::{ArgValue, amber, crossfade, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, SECTION_GAP, tf1, tf2, tf_live};
+use super::{ArgValue, Picker, amber, crossfade, green, icon_line, initial, pick, pill, red, section, slides, solid, split, tabs, SECTION_GAP, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -271,9 +271,9 @@ fn level_icon(level: Level, side: f32) -> Node {
     }
 }
 
-fn row(item: Item, chosen: Signal<Option<i32>>) -> Node {
+fn row(item: Item, pick: Picker) -> Node {
     let id = item.chart.id;
-    let on = chosen.map(move |c| c == Some(id));
+    let on = pick.chosen.map(move |c| c == Some(id));
     let chart = item.chart.clone();
     let problems = item.problems();
     let warnings = item.findings.iter().filter(|f| f.level == Level::Warning).count();
@@ -293,7 +293,7 @@ fn row(item: Item, chosen: Signal<Option<i32>>) -> Node {
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
         .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
-        .on_activate(move || chosen.set(Some(id)))
+        .on_activate(move || pick.pick(id))
         .children((
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
@@ -711,7 +711,8 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
 pub fn view() -> Node {
     let items = queue();
     // The one waiting longest first.
-    let chosen = signal(items.iter().max_by_key(|i| i.waited).map(|i| i.chart.id));
+    let pick = Picker::new(items.iter().max_by_key(|i| i.waited).map(|i| i.chart.id));
+    let chosen = pick.chosen;
     let filter = signal(0_usize);
     let sort = signal(Sort::Oldest);
     // This month's votes before the session, and the session's.
@@ -736,7 +737,7 @@ pub fn view() -> Node {
         }
         list.into_iter().collect::<Rc<[Item]>>()
     });
-    let list = transition_group(shown, |i: &Item| i.chart.id, move |i| row(i.clone(), chosen))
+    let list = transition_group(shown, |i: &Item| i.chart.id, move |i| row(i.clone(), pick))
         .animation(PresenceAnimation::fade().slide(0., 8.))
         .animate_height(true)
         .style(style! { flex-direction: column; width: 100%; })
@@ -765,38 +766,23 @@ pub fn view() -> Node {
             stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.3 * 100.))), 22.),
         ))
         .into_node();
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children((
-            block(
-                Page::Studio,
-                1,
-                panel()
-                    .style(style! { position: absolute; })
-                    .style(style! { left: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; width: {Size::Px(437.)}; padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; })
-                    .children((
-                        // Aligned with the rows' content below.
-                        flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: {Size::Px(11.)}; padding: {(Size::Px(0.), Size::Px(7.))}; }).children((
-                            flexbox()
-                                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                                .gap(Size::Px(7.))
-                                .children((caption(d("sample-queue")).style(style! { flex: 1; }), sort_menu(sort))),
-                            stats,
-                            tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit"), d("kind-stable")]),
-                        )),
-                        fade_scroll()
-                            .style(style! { flex: 1; min-height: 0px; width: 100%; })
-                            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
-                    )),
-            ),
-            block(
-                Page::Studio,
-                2,
-                panel()
-                    .style(style! { position: absolute; })
-                    .style(style! { left: {Size::Px(493.)}; right: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(13.), Size::Px(13.))}; })
-                    .children(shown_detail),
-            ),
-        ))
-        .into_node()
+    split(
+        1,
+        pick,
+        panel().style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; }).children((
+            // Aligned with the rows' content below.
+            flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: {Size::Px(11.)}; padding: {(Size::Px(0.), Size::Px(7.))}; }).children((
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+                    .gap(Size::Px(7.))
+                    .children((caption(d("sample-queue")).style(style! { flex: 1; }), sort_menu(sort))),
+                stats,
+                tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit"), d("kind-stable")]),
+            )),
+            fade_scroll()
+                .style(style! { flex: 1; min-height: 0px; width: 100%; })
+                .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
+        )),
+        panel().style(style! { padding: {(Size::Px(13.), Size::Px(13.))}; }).children(shown_detail),
+    )
 }

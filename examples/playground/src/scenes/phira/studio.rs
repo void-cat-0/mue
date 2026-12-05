@@ -11,6 +11,9 @@
 //! - **Reviewer** (phira-web's review queue and review card): see
 //!   [`review`]. The demo shows a sample queue to everyone.
 //!
+//! In a narrow window each side shows its list, and a chart's page slides
+//! in over it when picked ([`split`]).
+//!
 //! Signed in, the Mapper side shows your charts (`/me/charts`,
 //! `/chart/{id}/versions`, and `/chart/{id}/stabilize-status`); signed out,
 //! sample charts show the same screen. Slots, the stable vote's deadline,
@@ -22,7 +25,7 @@ use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Ve
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, notice, panel, segmented, skeleton, stat};
-use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
+use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade, shell};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
@@ -275,6 +278,65 @@ pub(super) fn slides(selected: Signal<usize>, count: usize, flow: bool, content:
     }
     .children(panes)
     .into_node()
+}
+
+/// Below this window width a side shows its list and the chosen chart's
+/// page one at a time.
+const NARROW: f32 = 900.;
+
+/// The chart chosen in a side's list, and whether its page is open over
+/// the list in a narrow window.
+#[derive(Clone, Copy)]
+pub(super) struct Picker {
+    pub chosen: Signal<Option<i32>>,
+    open: Signal<bool>,
+}
+
+impl Picker {
+    pub fn new(first: Option<i32>) -> Self {
+        Self { chosen: signal(first), open: signal(false) }
+    }
+
+    /// Choose `id` in the list: in a narrow window its page comes in.
+    pub fn pick(self, id: i32) {
+        self.chosen.set(Some(id));
+        self.open.set(true);
+    }
+}
+
+/// A side's two panels: `list` and the chosen chart's `page`. Side by
+/// side in a wide window; in a narrow one the list takes the width and the
+/// page slides in over it when a chart is picked, leaving again with Back.
+pub(super) fn split(side: usize, pick: Picker, list: FlexboxBuilder, page: FlexboxBuilder) -> Node {
+    let viewport = mue_macroquad::app::viewport::use_viewport();
+    let narrow = viewport.map(|v| v.width < NARROW);
+    let open = computed(move |_| narrow.get() && pick.open.get());
+    let shown = Anim::new(0.);
+    watch(open, move |open| shown.go(if open.get() { 1. } else { 0. }, 0.32));
+    let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&Page::Studio) && role().get() == side);
+    mue_macroquad::input::back::use_back_handler(computed(move |_| open.get() && on_top.get()), move || pick.open.set(false));
+    let p = computed(move |_| shown.get());
+    let full = viewport.map(|v| v.width - 68.);
+    let list = list
+        .style(style! { position: absolute; left: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; })
+        .width(computed(move |_| Size::Px(if narrow.get() { full.get() } else { 437. })))
+        // Under an open page it steps back and fades: the panels are glass.
+        .opacity(p.map(|p| 1. - p))
+        .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(Size::Px(-28. * p), Size::Px(0.))])))
+        .style(style! { pointer-events: {open.map(|open| if open { PointerEvents::None } else { PointerEvents::Auto })}; });
+    let page = page
+        .style(style! { position: absolute; right: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; })
+        .inset_left(narrow.map(|narrow| Size::Px(if narrow { 34. } else { 493. })))
+        .opacity(computed(move |_| if narrow.get() { p.get() } else { 1. }))
+        .transform_list(computed(move |_| {
+            let dx = if narrow.get() { (1. - p.get()) * 60. } else { 0. };
+            Transform(vec![TransformOp::Translate(Size::Px(dx), Size::Px(0.))])
+        }))
+        .style(style! { display: {computed(move |_| if !narrow.get() || p.get() > 0. { Display::Flex } else { Display::None })}; });
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((block(Page::Studio, 1, list), block(Page::Studio, 2, page)))
+        .into_node()
 }
 
 /// `build(key)` in a layer that fills the parent; when `key` changes, the
@@ -743,9 +805,9 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
     flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).children((row, tally)).into_node()
 }
 
-fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
+fn row(entry: Entry, pick: Picker) -> Node {
     let id = entry.id();
-    let on = chosen.map(move |c| c == Some(id));
+    let on = pick.chosen.map(move |c| c == Some(id));
     let chart = entry.seed.chart.clone();
     let state = entry.review;
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
@@ -753,7 +815,7 @@ fn row(entry: Entry, chosen: Signal<Option<i32>>) -> Node {
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
         .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
-        .on_activate(move || chosen.set(Some(id)))
+        .on_activate(move || pick.pick(id))
         .children((
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
@@ -1146,7 +1208,8 @@ fn slots(entries: &[Entry]) -> (usize, usize) {
 
 fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
     let entries = signal(seeds.iter().cloned().map(Entry::new).collect::<Rc<[Entry]>>());
-    let chosen = signal(seeds.first().map(|s| s.chart.id));
+    let pick = Picker::new(seeds.first().map(|s| s.chart.id));
+    let chosen = pick.chosen;
     let upload_target = signal(None::<upload::Target>);
     let actions = Actions { upload: upload_target };
     let filter = signal(0_usize);
@@ -1163,7 +1226,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
             .cloned()
             .collect::<Rc<[Entry]>>()
     });
-    let list = transition_group(shown, |e: &Entry| e.id(), move |e| row(e.clone(), chosen))
+    let list = transition_group(shown, |e: &Entry| e.id(), move |e| row(e.clone(), pick))
         .animation(PresenceAnimation::fade().slide(0., 8.))
         .animate_height(true)
         .style(style! { flex-direction: column; width: 100%; })
@@ -1251,30 +1314,20 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(
-                Page::Studio,
-                1,
-                panel()
-                    .style(style! { position: absolute; })
-                    .style(style! { left: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; width: {Size::Px(437.)}; padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; })
-                    .children((
-                        // Aligned with the rows' content below.
-                        flexbox()
-                            .style(style! { flex-direction: column; flex-shrink: 0; })
-                            .style(style! { gap: {Size::Px(11.)}; padding: {(Size::Px(0.), Size::Px(7.))}; })
-                            .children((header, overview, tabs(filter, vec![d("filter-all"), d("state-in-review"), d("state-published")]))),
-                        fade_scroll()
-                            .style(style! { flex: 1; min-height: 0px; width: 100%; })
-                            .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
-                    )),
-            ),
-            block(
-                Page::Studio,
-                2,
-                panel()
-                    .style(style! { position: absolute; })
-                    .style(style! { left: {Size::Px(493.)}; right: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(13.), Size::Px(13.))}; })
-                    .children(detail_view),
+            split(
+                0,
+                pick,
+                panel().style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; }).children((
+                    // Aligned with the rows' content below.
+                    flexbox()
+                        .style(style! { flex-direction: column; flex-shrink: 0; })
+                        .style(style! { gap: {Size::Px(11.)}; padding: {(Size::Px(0.), Size::Px(7.))}; })
+                        .children((header, overview, tabs(filter, vec![d("filter-all"), d("state-in-review"), d("state-published")]))),
+                    fade_scroll()
+                        .style(style! { flex: 1; min-height: 0px; width: 100%; })
+                        .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
+                )),
+                panel().style(style! { padding: {(Size::Px(13.), Size::Px(13.))}; }).children(detail_view),
             ),
             upload::dialog(upload_target, slot_state, uploaded),
         ))
