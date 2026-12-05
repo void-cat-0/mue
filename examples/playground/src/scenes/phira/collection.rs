@@ -1083,7 +1083,7 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
             view.limit.update(|l| *l += BATCH);
         }
     };
-    let show = Show::all();
+    let show = Show::new();
     let grid = move || {
         fade_scroll()
             .style(style! { position: absolute; inset: 0px; })

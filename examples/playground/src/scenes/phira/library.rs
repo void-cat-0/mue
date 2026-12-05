@@ -86,16 +86,17 @@ pub(super) struct Show {
 }
 
 impl Show {
-    /// Everything shown.
-    pub(super) fn all() -> Self {
+    /// The composer on the cards and the level chips over them; the rest
+    /// is there to turn on.
+    pub(super) fn new() -> Self {
         Self {
-            state: signal(true),
+            state: signal(false),
             composer: signal(true),
-            rating: signal(true),
-            charter: signal(true),
-            best: signal(true),
+            rating: signal(false),
+            charter: signal(false),
+            best: signal(false),
             quick_levels: signal(true),
-            quick_progress: signal(true),
+            quick_progress: signal(false),
         }
     }
 }
@@ -379,6 +380,7 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
     let picking = computed(move |_| pick.is_some_and(|library| library.picking()));
     let picked = computed(move |_| pick.is_some_and(|library| library.picked.get_clone().contains(&id)));
     let mine = computed(move |_| if show.best.get() { data::best(id) } else { None });
+    let meta = computed(move |_| show.rating.get() || show.charter.get());
     let open_chart = chart.clone();
     let visible = |on: Signal<bool>| on.map(|on| if on { Display::Flex } else { Display::None });
     let state = state_badge(chart.state, 15.);
@@ -432,7 +434,9 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
                         flexbox().style(style! { flex: 1; }),
                         level_pill(&chart, 16., false),
                     )),
-                // Bottom: composer, name, and the meta row.
+                // Bottom: composer, name, and the meta row (rating, charter,
+                // your best). With rating and charter off, the meta row goes
+                // and the name sits at the bottom, your best beside it.
                 flexbox()
                     .style(style! { position: absolute; flex-direction: column; gap: {Size::Px(1.)}; pointer-events: none; })
                     .style(style! { left: {Size::Px(10.)}; right: {Size::Px(7.)}; bottom: {Size::Px(6.)}; })
@@ -440,31 +444,40 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>) -> Node 
                         label(chart.composer.clone(), 16.)
                             .color(paper(0.72))
                             .style(style! { text-overflow: ellipsis; display: {visible(show.composer)}; }),
-                        bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
+                        flexbox().style(style! { flex-direction: row; align-items: center; }).gap(Size::Px(4.)).children((
+                            bold(chart.name.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                            flexbox().style(style! { flex-shrink: 0; display: {meta.map(|m| if m { Display::None } else { Display::Flex })}; }).children(best_mark(mine)),
+                        )),
                         flexbox()
                             .style(style! { flex-direction: row; align-items: center; height: {Size::Px(17.)}; })
+                            .style(style! { display: {meta.map(|m| if m { Display::Flex } else { Display::None })}; })
                             .gap(Size::Px(4.))
                             .children((
-                                flexbox().style(style! { display: {visible(show.rating)}; }).children(rating(&chart, 15., false)),
+                                flexbox().style(style! { flex-shrink: 0; display: {visible(show.rating)}; }).children(rating(&chart, 15., false)),
                                 label(Rc::<str>::from(format!("by {}", chart.charter)), 16.)
                                     .color(paper(0.6))
                                     .style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; })
                                     .opacity(show.charter.map(|on| if on { 1. } else { 0. })),
-                                keyed(mine, |mine| match mine {
-                                    Some(best) => flexbox()
-                                        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
-                                        .gap(Size::Px(2.))
-                                        .children((
-                                            rank_badge(best.grade(), 19.),
-                                            label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 16.).color(paper(0.85)),
-                                        ))
-                                        .into_node(),
-                                    None => flexbox().into_node(),
-                                }),
+                                flexbox().style(style! { flex-shrink: 0; }).children(best_mark(mine)).into_node(),
                             )),
                     )),
             ))
         .into_node()
+}
+
+/// Your best on a card: its grade and accuracy, or nothing.
+fn best_mark(mine: ReadSignal<Option<data::Record>>) -> ChildrenPlan {
+    keyed(mine, |mine| match mine {
+        Some(best) => flexbox()
+            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+            .gap(Size::Px(2.))
+            .children((
+                rank_badge(best.grade(), 19.),
+                label(Rc::<str>::from(format!("{:.2}%", best.accuracy * 100.)), 16.).color(paper(0.85)),
+            ))
+            .into_node(),
+        None => flexbox().into_node(),
+    })
 }
 
 /// The grid cell around a card, rising with `motion`.
@@ -1148,7 +1161,7 @@ pub fn view() -> Node {
         shown: signal([now(); 5]),
         picked: signal(Vec::new()),
         removed: signal(Vec::new()),
-        show: Show::all(),
+        show: Show::new(),
     };
     let selected = library.tab;
     // The count beside the filter chips, for the tab shown.
