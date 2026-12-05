@@ -1,5 +1,5 @@
-//! A chart's song screen. The tapped card grows to fill the window (0.4 s,
-//! quartic out), then the screen rises in over the slowly drifting art:
+//! A chart's song screen. The page dims and the tapped card grows to fill
+//! the window (0.4 s, quartic out), then the screen rises in over the slowly drifting art:
 //! level, state, and rating, the title and credits, and the uploader with
 //! Practice and Adjust Offset at the bottom left; your best and the Play
 //! pill at the bottom right; panel toggles at the top.
@@ -7,7 +7,8 @@
 //! Leaderboard, Info, Mods, Review, and Edit open as panels that slide in
 //! from the right. Review shows the chart's review state and its history
 //! (from the API); its votes, like Edit's Save on an online chart, are
-//! built but not sent. Closing shrinks the art back into its card.
+//! built but not sent. Closing fades the screen, shrinks the art back into
+//! its card, and clears the page last.
 use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, difficulty_color, judgment_color};
 use super::i18n::{d, now as text_now, t};
 use super::net::{self, Load};
@@ -2102,15 +2103,22 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
 pub fn view() -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let open = state();
-    // The screen rises in once the art has grown; when closing it fades
-    // out quickly while the art shrinks back into its card.
+    // The screen rises in once the art has grown; when closing it is gone
+    // (0.12 s) before the shrinking art leaves the page around it.
     let content = computed(move |_| open.get_clone().map(|o| (o.chart, o.opened.to_bits())));
     let appeared = computed(move |_| open.get_clone().map_or(0., |o| o.opened + TRANSIT * 0.7));
     let fade = computed(move |_| match open.get_clone() {
-        Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.5)),
+        Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.3)),
         _ => 1.,
     });
     let closing = open.map(|o| o.is_some_and(|o| o.closing));
+    // The page dims first, under the growing card, and clears last, after
+    // the card has shrunk back: the scrim leads in and trails out.
+    let dim = computed(move |_| match open.get_clone() {
+        Some(o) if o.closing => 1. - cubic_out(((progress(o.start, TRANSIT) - 0.45) / 0.55).clamp(0., 1.)),
+        Some(o) => cubic_out(progress(o.start, TRANSIT * 0.6)),
+        None => 0.,
+    });
     flexbox()
         .style(style! {
             position: absolute; inset: 0px;
@@ -2120,6 +2128,7 @@ pub fn view() -> Node {
         .opacity(computed(|_| if hidden() { 0. } else { 1. }))
         .style(style! { pointer-events: {computed(move |_| if hidden() || closing.get() { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::Auto })}; })
         .children((
+            flexbox().style(style! { position: absolute; inset: 0px; }).background(dim.map(super::scrim)),
             transit(viewport),
             keyed(content, move |content| {
                 let Some((chart, _)) = content.clone() else { return flexbox().into_node() };
