@@ -412,5 +412,5 @@ coll-delete-forever = { $name } and its chart list are deleted for good
 coll-deleted = Collection deleted
 coll-created = Collection created
 coll-saved = Collection saved
-coll-arrange = Arrange
+coll-remove = Remove
 coll-removed = Chart removed

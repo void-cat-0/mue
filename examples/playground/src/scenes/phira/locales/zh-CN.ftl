@@ -397,5 +397,5 @@ coll-delete-forever = { $name } 及其谱面列表将被永久删除
 coll-deleted = 合集已删除
 coll-created = 合集已创建
 coll-saved = 合集已保存
-coll-arrange = 排列
+coll-remove = 移出
 coll-removed = 已移除谱面

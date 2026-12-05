@@ -2,8 +2,11 @@
 //! banner with the cover, name, owner, description, and the actions (Like,
 //! Play, Shuffle, Copy link); a panel of what the collection holds (how
 //! many you have played, its average difficulty, and how its difficulties
-//! spread); and its charts as the
-//! library's cards or as rows, searched, filtered, and sorted in place.
+//! spread); and its charts as the library's cards or as rows, searched,
+//! filtered, and sorted in place. In your own collection the cards behave
+//! as in the library's own order: holding one picks it (taps then pick
+//! more) for the batch actions, and in the collection's order the picked
+//! cards follow the finger while the others make room.
 //!
 //! Collections come from the Phira API (`/collection/{id}`), read once and
 //! kept for the scene; the browse page's cards load them too, so opening
@@ -18,7 +21,9 @@ use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, 
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    node::NodeHandle,
+    input::gesture::{DragEvent, GesturePhase},
+    math::Rect,
+    node::{NodeHandle, when},
     paint::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
@@ -360,30 +365,72 @@ struct View {
     shown: Signal<f32>,
     /// How many of the list are built.
     limit: Signal<usize>,
-    /// Cards in a row: as many as fit, widening to fill it.
-    columns: ReadSignal<usize>,
-    /// Whether your collection's charts are being arranged.
-    arranging: Signal<bool>,
+    /// The list's inner width, and the cards in a row: as many as fit,
+    /// widening to fill it. In px, as a percent would not resolve inside
+    /// the cards' transition wrappers.
+    grid: ReadSignal<(f32, usize)>,
+    /// Whether the collection is yours: its charts can then be picked
+    /// (long press a card) and, in the collection's order, dragged into a
+    /// new place.
+    owned: ReadSignal<bool>,
+    /// The charts picked for a batch action.
+    picked: Signal<Vec<i32>>,
+    /// The charts being dragged to a new place.
+    drag: Signal<Option<Drag>>,
+}
+
+/// A drag in your collection's order, as the library's: the charts lifted
+/// (the picked ones), the card held (drawn under the finger) and the view
+/// it was lifted from (0 grid, 1 rows), where on it the finger holds it,
+/// its size, and the pointer, in screen px.
+#[derive(Clone, PartialEq)]
+struct Drag {
+    ids: Rc<[i32]>,
+    held: Rc<Chart>,
+    layer: usize,
+    grab: (f32, f32),
+    size: (f32, f32),
+    at: (f32, f32),
+    /// When it was dropped: the card then settles into its new place.
+    dropped: Option<f32>,
+}
+
+/// How long a dropped card takes to settle into its place: as long as the
+/// others take to move.
+const SETTLE: f32 = 0.32;
+
+mue::core::local! {
+    /// Each chart card by view (0 grid, 1 rows) and chart: where a drag
+    /// drops, and where the held card settles.
+    static TILES: RefCell<Vec<(usize, i32, NodeHandle)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Where chart `id`'s card in view `layer` is now, in window px.
+fn tile_rect(layer: usize, id: i32) -> Option<Rect> {
+    TILES.with_borrow(|tiles| tiles.iter().find(|(l, other, _)| *l == layer && *other == id).and_then(|(_, _, tile)| tile.rect()))
 }
 
 impl View {
-    fn new() -> Self {
+    fn new(owned: ReadSignal<bool>) -> Self {
         Self {
             browse: Browse::new(),
             order: signal(Order::Collection),
             reversed: signal(false),
             shown: signal(now()),
             limit: signal(BATCH),
-            arranging: signal(false),
-            columns: {
+            owned,
+            picked: signal(Vec::new()),
+            drag: signal(None),
+            grid: {
                 let viewport = mue_macroquad::app::viewport::use_viewport();
                 let fit = Fit::now();
                 computed(move |_| {
                     let v = viewport.get();
-                    let beside = fit.get().charts_left() + 34. + 9.;
+                    // The panel's margins and the list's padding.
+                    let inner = v.width - fit.get().charts_left() - 34. - 8.;
                     // Two abreast at least, as the library's grid, so a
                     // phone's cards are not one huge column.
-                    ((v.width - beside) / CELL_W).floor().max(2.) as usize
+                    (inner, (inner / CELL_W).floor().max(2.) as usize)
                 })
             },
         }
@@ -410,6 +457,43 @@ impl View {
     fn mode(self) -> Signal<usize> {
         self.browse.show.layout()
     }
+
+    /// Whether charts are being picked for a batch action. Tracked.
+    fn picking(self) -> bool {
+        !self.picked.get_clone().is_empty()
+    }
+
+    fn toggle_pick(self, id: i32) {
+        self.picked.update(|picked| match picked.iter().position(|p| *p == id) {
+            Some(at) => {
+                picked.remove(at);
+            }
+            None => picked.push(id),
+        });
+    }
+
+    /// Whether held cards can be dragged into a new place: your
+    /// collection, in its own order. Tracked.
+    fn arrangeable(self) -> bool {
+        self.owned.get() && self.order.get() == Order::Collection && !self.reversed.get()
+    }
+}
+
+/// Place the dragged charts of collection `id` at `at` (screen px), as the
+/// library does: before the card under it, or after it past its middle;
+/// on no card, beside the nearest. Runs as the drag moves, so the others
+/// make room live.
+fn place_at(id: i32, list: &[Item], layer: usize, ids: &[i32], at: (f32, f32)) {
+    let cells: Vec<(i32, Rect)> =
+        list.iter().filter(|item| !ids.contains(&item.chart.id)).filter_map(|item| tile_rect(layer, item.chart.id).map(|rect| (item.chart.id, rect))).collect();
+    let distance = |r: &Rect| {
+        let (cx, cy) = (r.x + r.w / 2., r.y + r.h / 2.);
+        (cx - at.0).powi(2) + ((cy - at.1) * 2.).powi(2)
+    };
+    let Some((target, rect)) = cells.iter().min_by(|a, b| distance(&a.1).total_cmp(&distance(&b.1))) else { return };
+    // Past the card's middle: across in the grid, down in rows.
+    let after = if layer == 1 { at.1 > rect.y + rect.h / 2. } else { at.0 > rect.x + rect.w / 2. };
+    edit::place(id, ids, *target, after);
 }
 
 /// The charts that pass the filters, in the chosen order. Tracked.
@@ -808,19 +892,14 @@ fn tools(view: View) -> Node {
         .into_node()
 }
 
-/// `builder` faded and inert while `on` is false.
-fn quiet(on: ReadSignal<bool>, builder: FlexboxBuilder) -> FlexboxBuilder {
-    builder
-        .style(style! { transition: 200ms ease-out; })
-        .opacity(on.map(|on| if on { 1. } else { 0.3 }))
-        .pointer_events(on.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
-}
-
-/// The rise of the card at `index`: 0.06 units and a fade, 40 ms after the
-/// one before it.
-fn rise(view: View, index: usize) -> ReadSignal<(f32, f32)> {
+/// The rise of chart `id`'s card: 0.06 units and a fade, 40 ms after the
+/// one before it, in the list's order when it is shown (cards are kept as
+/// the list changes, so the order may have changed since one was made).
+fn rise(view: View, list: ReadSignal<Option<Rc<[Item]>>>, id: i32, index: usize) -> ReadSignal<(f32, f32)> {
     computed(move |_| {
-        let e = cubic_out(progress(view.shown.get() + index.min(12) as f32 * 0.04, 0.7));
+        let shown = view.shown.get();
+        let index = untracked(|| list.get_clone().and_then(|l| l.iter().position(|item| item.chart.id == id))).unwrap_or(index);
+        let e = cubic_out(progress(shown + index.min(12) as f32 * 0.04, 0.7));
         (34. * (1. - e), e)
     })
 }
@@ -843,31 +922,221 @@ fn hidden_mark(rows: bool) -> Node {
         .into_node()
 }
 
-/// A chart as the library's card or row (as `show` lays it out) in
-/// `cell`, risen in as the `index`th; hidden ones dimmed and marked. A
-/// tap opens the song screen, paging through the list (`open`).
-fn chart_cell(view: View, cell: FlexboxBuilder, show: Show, item: Item, index: usize, cards: &Cards, open: Opener) -> Node {
+/// While picking, as on the library's cards: every card dims a little and
+/// shows a thin ring; a picked card lights up again, its white edge
+/// thickens as its corners round off (with the card's own, `radius`), and
+/// the ring fills with a check. All of it eases.
+fn pick_mark(picking: ReadSignal<bool>, picked: ReadSignal<bool>, radius: ReadSignal<mue_macroquad::style::Size>) -> Node {
+    let on = super::Anim::new(0.);
+    let full = super::Anim::new(0.);
+    watch(picking, move |p| on.go(if p.get() { 1. } else { 0. }, 0.22));
+    watch(picked, move |p| full.go(if p.get() { 1. } else { 0. }, 0.22));
+    let shown = computed(move |_| on.get());
+    let fill = computed(move |_| full.get());
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .style(style! { border-radius: {radius}; })
+        .outline(fill.map(|f| px(3.5 * f)), paper(0.95), px(-1.))
+        .background(fill.map(move |f| Brush::Solid(Color::new(0., 0., 0., 0.35 * (1. - f)))))
+        .opacity(shown)
+        .children(
+            flexbox()
+                .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
+                .style(style! { left: 8px; top: 6px; width: 21px; height: 21px; })
+                .background(fill.map(|f| paper(0.95 * f)))
+                .outline(px(1.), paper(0.8), px(-1.))
+                .children(icon("check", 11., fill.map(|f| Brush::Solid(Color::new(0.16, 0.17, 0.2, f))))),
+        )
+        .into_node()
+}
+
+/// A chart of collection `id` as the library's card or row (view `layer`:
+/// 0 grid, 1 rows) in `cell`, risen in; hidden ones dimmed and marked. A
+/// tap opens the song screen, paging through the list (`open`). In your
+/// collection it behaves as a card in the library's own order: holding it
+/// picks it, taps then pick or unpick, and in the collection's order the
+/// picked cards follow the finger, the others making room, and settle
+/// where it lifts.
+#[allow(clippy::too_many_arguments)]
+fn chart_cell(view: View, id: i32, layer: usize, list: ReadSignal<Option<Rc<[Item]>>>, cell: FlexboxBuilder, show: Show, item: Item, index: usize, cards: &Cards, open: Opener) -> Node {
     let hidden = item.hidden;
-    let rows = untracked(|| show.layout().get()) == 1;
-    let tile = flexbox()
-        .node_handle(cards.handle(item.chart.id))
-        .style(style! { position: relative; width: 100%; height: 100%; })
+    let rows = layer == 1;
+    let chart_id = item.chart.id;
+    let tile = cards.handle(chart_id);
+    TILES.with_borrow_mut(|tiles| {
+        tiles.retain(|(l, other, _)| (*l, *other) != (layer, chart_id));
+        tiles.push((layer, chart_id, tile));
+    });
+    let picking = computed(move |_| view.picking());
+    let picked = computed(move |_| view.picked.get_clone().contains(&chart_id));
+    // Picked, the card shrinks the slightest bit and its corners round off
+    // with the white edge (see pick_mark).
+    let round = super::Anim::new(0.);
+    watch(picked, move |p| round.go(if p.get() { 1. } else { 0. }, 0.22));
+    let radius = computed(move |_| px(if rows { 7. } else { 4. } + 6. * round.get()));
+    // A lifted card leaves a faint place behind; the drag layer draws it
+    // under the finger.
+    let lifted = computed(move |_| view.drag.get_clone().is_some_and(|drag| drag.ids.contains(&chart_id)));
+    let lift = super::Anim::new(0.);
+    watch(lifted, move |on| lift.go(if on.get() { 1. } else { 0. }, 0.2));
+    let rising = rise(view, list, chart_id, index);
+    let motion = computed(move |_| {
+        let (dy, alpha) = rising.get();
+        (dy, alpha * (1. - 0.7 * lift.get()))
+    });
+    let held = item.chart.clone();
+    let opened = item.chart.clone();
+    // The card takes the taps and holds itself (a hold on a card would not
+    // reach a node around it), the tile in it only draws.
+    let face = card()
+        .node_handle(tile)
+        .style(style! { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: {radius}; })
         .opacity(if hidden { 0.55 } else { 1. })
-        .children(chart_tile(item.chart.clone(), show, Some(open)));
-    risen(cell, rise(view, index)).children((tile.into_node(), if hidden { hidden_mark(rows) } else { flexbox().into_node() })).into_node()
+        // While picking, a tap picks or unpicks instead of opening.
+        .on_activate(move || {
+            if untracked(|| view.picking()) {
+                view.toggle_pick(chart_id);
+            } else if let Some(rect) = tile.rect() {
+                open(opened.clone(), rect);
+            }
+        })
+        .on_drag(move |event: &DragEvent| {
+            if !view.owned.get_untracked() {
+                return;
+            }
+            let at = (event.position.x, event.position.y);
+            match event.phase {
+                GesturePhase::Start => {
+                    if !picked.get_untracked() {
+                        view.toggle_pick(chart_id);
+                    }
+                    if untracked(|| view.arrangeable())
+                        && let Some(rect) = tile.rect()
+                    {
+                        let ids: Rc<[i32]> = view.picked.get_clone_untracked().into();
+                        let grab = (at.0 - rect.x, at.1 - rect.y);
+                        view.drag.set(Some(Drag { ids, held: held.clone(), layer, grab, size: (rect.w, rect.h), at, dropped: None }));
+                    }
+                }
+                GesturePhase::Update => {
+                    view.drag.update(|drag| {
+                        if let Some(drag) = drag {
+                            drag.at = at;
+                        }
+                    });
+                    // The others make room as the finger moves.
+                    if let Some(drag) = view.drag.get_clone_untracked().filter(|drag| drag.dropped.is_none())
+                        && let Some(list) = list.get_clone_untracked()
+                    {
+                        place_at(id, &list, layer, &drag.ids, at);
+                    }
+                }
+                GesturePhase::End => {
+                    if view.drag.get_clone_untracked().is_some() {
+                        if event.translation.length() > 12. {
+                            view.picked.set(Vec::new());
+                        }
+                        // The card settles into its (new) place, then the
+                        // list shows it again.
+                        let dropped = now();
+                        view.drag.update(|drag| {
+                            if let Some(drag) = drag {
+                                drag.dropped = Some(dropped);
+                            }
+                        });
+                        animate_for(SETTLE);
+                        // Unless another drag has started since.
+                        mue_macroquad::app::runtime::set_timeout(SETTLE, move || {
+                            if view.drag.try_get_clone_untracked().flatten().is_some_and(|drag| drag.dropped == Some(dropped)) {
+                                view.drag.set(None);
+                            }
+                        });
+                    }
+                }
+                GesturePhase::Cancel => view.drag.set(None),
+            }
+        })
+        .children((
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .children(chart_tile(item.chart.clone(), show, None)),
+            pick_mark(picking, picked, radius),
+        ));
+    // Picked, the card shrinks the slightest bit.
+    let shrunk = flexbox()
+        .style(style! { position: relative; width: 100%; height: 100%; })
+        .transform_list(computed(move |_| {
+            let s = 1. - 0.02 * round.get();
+            Transform(vec![TransformOp::Scale(s, s)])
+        }))
+        .children(face);
+    risen(cell, motion).children((shrunk.into_node(), if hidden { hidden_mark(rows) } else { flexbox().into_node() })).into_node()
+}
+
+/// The card being dragged, under the finger, a little larger and lifted
+/// with a shadow; with more picked, a count on it. Once dropped, it eases
+/// into its new place.
+fn drag_layer(view: View) -> Node {
+    let layer = NodeHandle::new();
+    let ghost = keyed(computed(move |_| view.drag.get_clone().map(|drag| (drag.held.clone(), drag.ids.len(), drag.size, drag.layer))), move |held| {
+        let Some((chart, count, (w, h), from)) = held.clone() else { return flexbox().into_node() };
+        let id = chart.id;
+        let settled = computed(move |_| view.drag.get_clone().and_then(|drag| drag.dropped).map_or(0., |at| cubic_out(progress(at, SETTLE))));
+        let place = computed(move |_| {
+            let origin = layer.rect().map_or((0., 0.), |r| (r.x, r.y));
+            let Some(drag) = view.drag.get_clone() else { return (0., 0.) };
+            let held = (drag.at.0 - drag.grab.0, drag.at.1 - drag.grab.1);
+            let (x, y) = match tile_rect(from, id) {
+                Some(home) => {
+                    let e = settled.get();
+                    (held.0 + (home.x - held.0) * e, held.1 + (home.y - held.1) * e)
+                }
+                None => held,
+            };
+            (x - origin.0, y - origin.1)
+        });
+        let lift = super::Anim::new(0.);
+        lift.go(1., 0.18);
+        let s = computed(move |_| 1. + 0.04 * lift.get() * (1. - settled.get()));
+        flexbox()
+            .style(style! { position: absolute; box-shadow: 0px 8px 24px rgba(0, 0, 0, 0.55); })
+            .opacity(settled.map(|e| 1. - 0.15 * e))
+            .radius(10.)
+            .width(w)
+            .height(h)
+            .inset_left(place.map(|(x, _)| px(x)))
+            .inset_top(place.map(|(_, y)| px(y)))
+            .transform_list(s.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
+            .children((
+                chart_tile(chart, view.browse.show.with_layout(from), None),
+                when(computed(move |_| count > 1), move || {
+                    flexbox()
+                        .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
+                        .style(style! { right: -8px; top: -8px; padding: 0px 8px; height: 26px; })
+                        .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
+                        .children(bold(Rc::<str>::from(count.to_string()), 19.))
+                }),
+            ))
+            .into_node()
+    });
+    flexbox()
+        .node_handle(layer)
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .children(ghost)
+        .into_node()
 }
 
 /// A row's cell: the width, a library row's height.
-fn row_box() -> FlexboxBuilder {
-    flexbox().style(style! { padding: 7px; flex-shrink: 0; width: 100%; }).height(ROW_H)
+fn row_box(view: View) -> FlexboxBuilder {
+    flexbox().style(style! { padding: 7px; flex-shrink: 0; }).width(view.grid.map(|(inner, _)| px(inner))).height(ROW_H)
 }
 
 /// A grid cell: a column's width, a chart card's shape.
 fn cell_box(view: View) -> FlexboxBuilder {
     flexbox()
         .style(style! { padding: 7px; flex-shrink: 0; })
-        .width(view.columns.map(|n| percent(100. / n as f32)))
-        .aspect_ratio(Some(CELL_W / 162.))
+        .width(view.grid.map(|(inner, n)| px(inner / n as f32)))
+        .height(view.grid.map(|(inner, n)| px(inner / n as f32 * 162. / CELL_W)))
 }
 
 /// The skeleton of a card cell.
@@ -922,24 +1191,109 @@ fn mode_layer(view: View, which: usize, switched: Signal<(f32, usize, usize)>, b
         .into_node()
 }
 
-/// The charts: the quick filters, and the grid or rows.
+/// The row over the charts, as the library's: the quick filters and the
+/// grid or rows switch, or, while picking charts, the batch actions; the
+/// two cross-fade as picking starts and ends.
+fn chart_header(view: View, id: i32, list: ReadSignal<Option<Rc<[Item]>>>) -> Node {
+    let picking = computed(move |_| view.picking());
+    let mode = super::Anim::new(0.);
+    watch(picking, move |p| mode.go(if p.get() { 1. } else { 0. }, 0.26));
+    let to_bar = computed(move |_| mode.get());
+    let filters = flexbox()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: column; justify-content: center; })
+        .style(style! { padding-left: 13px; padding-right: 13px; padding-top: 9px; height: 56px; })
+        .opacity(to_bar.map(|m| 1. - m))
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
+        .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
+        .children(quick_filters(view.browse, Vec::new()));
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 56px; })
+        .children((filters, batch_bar(view, id, list, picking, to_bar)))
+        .into_node()
+}
 
+/// While picking: how many are picked, Select all, and taking them out of
+/// the collection.
+fn batch_bar(view: View, id: i32, list: ReadSignal<Option<Rc<[Item]>>>, picking: ReadSignal<bool>, to_bar: ReadSignal<f32>) -> Node {
+    let count = computed(move |_| view.picked.get_clone().len());
+    let button = |name: &'static str, text: Prop<Rc<str>>, tint: Option<Color>, run: Box<dyn Fn()>| {
+        let ink_color = tint.map_or(ink(0.92), Brush::Solid);
+        card()
+            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+            .style(style! { gap: 4px; padding-left: 9px; padding-right: 10px; height: 31px; })
+            .background(tint.map_or(Brush::Solid(Color::new(1., 1., 1., 0.07)), |c| Brush::Solid(Color { a: 0.16, ..c })))
+            .on_activate(move || run())
+            .children((icon(name, 13., ink_color.clone()), label(text, 19.).color(ink_color)))
+            .into_node()
+    };
+    // The actions come in one after another from the right as picking
+    // starts, and leave the same way.
+    let changed = signal(-10_f32);
+    watch(picking, move |_| {
+        changed.set(now());
+        animate_for(0.6);
+    });
+    let stagger = move |index: usize, node: Node| -> Node {
+        let p = computed(move |_| {
+            let e = cubic_out(progress(changed.get() + index as f32 * 0.03, 0.24));
+            if picking.get() { e } else { 1. - e }
+        });
+        flexbox()
+            .style(style! { flex-direction: row; flex-shrink: 0; })
+            .opacity(p)
+            .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(px(17. * (1. - p)), px(0.))])))
+            .children(node)
+            .into_node()
+    };
+    flexbox()
+        .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; flex-direction: row; align-items: center; })
+        .style(style! { padding-left: 9px; padding-right: 13px; padding-top: 9px; gap: 6px; height: 56px; })
+        .opacity(to_bar)
+        .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(17. * (1. - m)))])))
+        .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::BoxNone } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+        .children((
+            card()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 31px; height: 31px; })
+                .on_activate(move || view.picked.set(Vec::new()))
+                .children(icon("close", 15., ink(0.9))),
+            digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 22.),
+            label(d("picked"), 19.).color(ink(0.65)),
+            flexbox().style(style! { flex: 1; }),
+            stagger(0, button("check", d("pick-all"), None, Box::new(move || {
+                let all: Vec<i32> = list.get_clone_untracked().map_or_else(Vec::new, |l| l.iter().map(|item| item.chart.id).collect());
+                view.picked.set(all);
+            }))),
+            stagger(1, button("close", d("coll-remove"), Some(Color::from_rgba(0xFF, 0x7A, 0x7A, 255)), Box::new(move || {
+                let picked = view.picked.get_clone_untracked();
+                edit::remove(id, &picked);
+                view.picked.set(Vec::new());
+            }))),
+        ))
+        .into_node()
+}
+
+/// The charts: the quick filters (or the batch actions), and the grid or
+/// rows.
 fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -> Node {
     let fit = Fit::now();
     let charts = collection.map(|c| c.ready().map(|c| c.charts.clone()));
-    let owned = computed(move |_| match collection.get_clone() {
-        Load::Ready(c) => edit::owns(&c.info),
-        _ => summary(id).is_some_and(|s| edit::owns(&s)),
-    });
-    let arranging = view.arranging;
-    let browsing = arranging.map(|on| !on);
     let none_at_all = charts.map(|c| c.as_ref().is_some_and(|c| c.is_empty()));
     let list = computed(move |_| charts.get_clone().map(|charts| listed(view, &charts)));
-    // A changed list rises in again, from its first cards.
+    // A changed list rises in again, from its first cards; not while cards
+    // are dragged or picked, when the list changes under the finger.
     watch(list, move |_| {
+        if view.drag.get_clone_untracked().is_some() || !view.picked.get_clone_untracked().is_empty() {
+            return;
+        }
         view.shown.set(now());
         view.limit.set(BATCH);
         animate_for(0.7 + 0.04 * 12.);
+    });
+    // Picks are for your own collection's charts that are still in it.
+    watch(view.owned, move |owned| {
+        if !owned.get() {
+            view.picked.set(Vec::new());
+        }
     });
     let mode = view.mode();
     let switched = signal((-10_f32, mode.get_untracked(), mode.get_untracked()));
@@ -978,47 +1332,35 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
         };
         move || {
             let (cards, open) = (cards.clone(), open.clone());
+            // Cards a removal takes away fade out while the rest slide into
+            // their new places, as they do while one is dragged.
             fade_scroll()
                 .style(style! { position: absolute; inset: 0px; })
                 .on_reach_end(500., more)
                 .children(
-                    flexbox()
-                        .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: 4px; })
-                        .children(map_keyed(shown.map(|s| Rc::<[(usize, Item)]>::from(s)), |(index, item)| (*index, item.chart.id), move |(index, item)| {
-                            let cell = if layout == 1 { row_box() } else { cell_box(view) };
-                            chart_cell(view, cell, show, item.clone(), *index, &cards, open.clone())
-                        })),
+                    transition_group(shown.map(|s| Rc::<[(usize, Item)]>::from(s)), |(_, item)| item.chart.id, move |(index, item)| {
+                        let cell = if layout == 1 { row_box(view) } else { cell_box(view) };
+                        chart_cell(view, id, layout, list, cell, show, item.clone(), *index, &cards, open.clone())
+                    })
+                    .animation(PresenceAnimation::fade().scale(0.92))
+                    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+                    .move_transition(mue_macroquad::motion::transition::Transition::ease_out(SETTLE))
+                    .animate_height(false)
+                    .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: 4px; }),
                 )
                 .into_node()
         }
     };
     let loading = collection.map(|c| matches!(c, Load::Loading));
     let is_empty = computed(move |_| list.get_clone().is_some_and(|l| l.is_empty()));
-    // The quick filters and the grid or rows switch, as over the library's
-    // cards; your own collection's arrange button beside them.
-    let header = flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; })
-        .style(style! { gap: 7px; padding: 9px 13px 0px 13px; height: 56px; })
-        .children((
-            quiet(browsing, flexbox().style(style! { flex: 1; min-width: 0px; })).children(quick_filters(view.browse, Vec::new())),
-            presence(owned, move || edit::arrange_toggle(arranging))
-                .animation(PresenceAnimation::fade().scale(0.9))
-                .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2)),
-        ));
     panel()
         .style(style! { position: absolute; overflow: hidden; })
         .style(style! { left: {fit.map(|f| px(f.charts_left()))}; right: 34px; top: {fit.map(|f| px(f.panels_top()))}; bottom: 17px; })
         .children((
-            header,
+            chart_header(view, id, list),
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
-                quiet(browsing, flexbox().style(style! { position: absolute; inset: 0px; })).opacity(browsing.map(|on| if on { 1. } else { 0. })).children((
-                    mode_layer(view, 0, switched, layer(0)),
-                    mode_layer(view, 1, switched, layer(1)),
-                )),
-                presence(arranging, move || edit::arrange_list(id))
-                    .animation(PresenceAnimation::fade().slide(0., 12.))
-                    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
-                    .style(style! { position: absolute; inset: 0px; }),
+                mode_layer(view, 0, switched, layer(0)),
+                mode_layer(view, 1, switched, layer(1)),
                 flexbox()
                     .style(style! {
                         position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
@@ -1026,7 +1368,7 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
                         display: {loading.map(|l| if l { Display::Flex } else { Display::None })};
                     })
                     .children((0..6).map(|_| skeleton_cell(view)).collect::<Vec<_>>()),
-                presence(computed(move |_| is_empty.get() && !none_at_all.get() && browsing.get()), move || {
+                presence(computed(move |_| is_empty.get() && !none_at_all.get()), move || {
                     flexbox()
                         .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; })
                         .children((
@@ -1077,7 +1419,11 @@ fn body(id: i32) -> Node {
         Load::Ready(c) => Some(c.info.clone()),
         _ => known.clone(),
     });
-    let view = View::new();
+    let owned = computed(move |_| match collection.get_clone() {
+        Load::Ready(c) => edit::owns(&c.info),
+        _ => summary(id).is_some_and(|s| edit::owns(&s)),
+    });
+    let view = View::new(owned);
     let list = computed(move |_| collection.get_clone().ready().map(|c| listed(view, &c.charts)));
     // Built again when the collection is edited here.
     let header = keyed(info, move |info| match info {
@@ -1091,6 +1437,7 @@ fn body(id: i32) -> Node {
             block(Page::Collection, 1, summary_panel(collection, id)),
             block(Page::Collection, 2, charts_panel(id, collection, view)),
             block(Page::Collection, 3, tools(view)),
+            drag_layer(view),
         ))
         .into_node()
 }

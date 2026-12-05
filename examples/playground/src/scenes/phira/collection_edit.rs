@@ -1,14 +1,14 @@
 //! Your own collections: making one (name, description, who sees it),
 //! editing it (the same, and the cover, picked from its charts), arranging
-//! its charts (moved up or down, or taken out), and deleting it.
+//! its charts (dragged into a new place, or taken out), and deleting it.
 //!
 //! Nothing is sent: changes stay on this device, as the rest of the demo
 //! does, and each says it was not sent. Signed out, a few collections
 //! stand in for yours so the tools can be tried.
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
-use super::super::widgets::{caption, card, chip_with, cover, danger, danger_action, fade_scroll, icon, icon_button, level_pill, limited_field, primary, segmented, sheet, text_area, text_link};
-use super::super::{bold, digits, ink, label, note, paper, shell};
+use super::super::widgets::{caption, card, cover, danger, danger_action, icon, icon_button, limited_field, primary, segmented, sheet, text_area, text_link};
+use super::super::{ink, label, note, paper, shell};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -377,76 +377,33 @@ pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
 
 // Arranging.
 
-/// Arrange: a pill in the chart panel's toolbar, white while on.
-pub fn arrange_toggle(on: Signal<bool>) -> Node {
-    chip_with(*on, move || on.toggle(), move |main, _| {
-        vec![
-            flexbox().children(keyed(*on, move |&lit| icon(if lit { "check" } else { "list" }, 13., if lit { super::super::on_accent() } else { ink(0.8) }))).into_node(),
-            label(d("coll-arrange"), 19.).color(main).into_node(),
-        ]
-    })
+/// Move the charts `ids` of collection `id` (in their order there) before
+/// chart `target`, or after it. Only the order changes, so the page keeps
+/// its cards and they slide into their new places.
+pub fn place(id: i32, ids: &[i32], target: i32, after: bool) {
+    let slot = detail(id);
+    let super::super::net::Load::Ready(current) = slot.get_clone_untracked() else { return };
+    let mut items = current.charts.to_vec();
+    let moved: Vec<Item> = items.iter().filter(|item| ids.contains(&item.chart.id)).cloned().collect();
+    items.retain(|item| !ids.contains(&item.chart.id));
+    let Some(k) = items.iter().position(|item| item.chart.id == target) else { return };
+    let k = if after { k + 1 } else { k };
+    items.splice(k..k, moved);
+    // Called on every move of a drag: only a new order moves the cards.
+    if items.iter().map(|item| item.chart.id).eq(current.charts.iter().map(|item| item.chart.id)) {
+        return;
+    }
+    for (place, item) in items.iter_mut().enumerate() {
+        item.place = place;
+    }
+    slot.set(super::super::net::Load::Ready(Rc::new(Collection { info: current.info.clone(), charts: items.into() })));
 }
 
-/// A small round button in a row; dim and inert while `enabled` is false.
-fn row_button(name: &'static str, enabled: ReadSignal<bool>, run: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; width: 31px; height: 31px; })
-        .background(ink(0.07))
-        .opacity(enabled.map(|on| if on { 1. } else { 0.3 }))
-        .pointer_events(enabled.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
-        .on_activate(run)
-        .children(icon(name, 13., ink(0.9)))
-        .into_node()
-}
-
-/// Collection `id`'s charts in its order: each moves up or down, or comes
-/// out; the rest slide into their new places.
-pub fn arrange_list(id: i32) -> Node {
-    let collection = detail(id);
-    let items = collection.map(|c| c.ready().map_or_else(|| Rc::from([]), |c| c.charts.clone()));
-    let count = items.map(|i| i.len());
-    let rows = transition_group(items, |item: &Item| item.chart.id, move |item| {
-        let chart = item.chart.clone();
-        let chart_id = chart.id;
-        let place = computed(move |_| items.get_clone().iter().position(|i| i.chart.id == chart_id).unwrap_or(0));
-        let shift = move |by: isize| {
-            move || {
-                change(id, |_, items| {
-                    let Some(k) = items.iter().position(|i| i.chart.id == chart_id) else { return };
-                    let to = k as isize + by;
-                    if to >= 0 && (to as usize) < items.len() {
-                        items.swap(k, to as usize);
-                    }
-                });
-            }
-        };
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; border-radius: 7px; })
-            .style(style! { gap: 9px; padding: 6px 7px; })
-            .children((
-                digits(place.map(|k| Rc::<str>::from((k + 1).to_string())), 19.).color(ink(0.45)).width(22.),
-                flexbox()
-                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 62px; height: 35px; })
-                    .children(cover(&chart, false)),
-                flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
-                    bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
-                        level_pill(&chart, 14., true),
-                        label(chart.charter.clone(), 16.).color(ink(0.55)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
-                    )),
-                )),
-                row_button("arrow-up", place.map(|k| k > 0), shift(-1)),
-                row_button("arrow-down", computed(move |_| place.get() + 1 < count.get()), shift(1)),
-                row_button("close", computed(|_| true), move || {
-                    change(id, |_, items| items.retain(|i| i.chart.id != chart_id));
-                    not_sent(i18n::now("demo", "coll-removed"));
-                }),
-            ))
-            .into_node()
-    })
-    .animation(PresenceAnimation::fade().slide(-12., 0.))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
-    .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.28))
-    .style(style! { flex-direction: column; width: 100%; padding: 2px 6px 17px 6px; gap: 2px; });
-    fade_scroll().style(style! { position: absolute; inset: 0px; }).children(rows).into_node()
+/// Take the charts `ids` out of collection `id`.
+pub fn remove(id: i32, ids: &[i32]) {
+    if ids.is_empty() {
+        return;
+    }
+    change(id, |_, items| items.retain(|item| !ids.contains(&item.chart.id)));
+    not_sent(i18n::now("demo", "coll-removed"));
 }
