@@ -1118,7 +1118,7 @@ dependencies = [
 [[package]]
 name = "miniquad"
 version = "0.4.10"
-source = "git+https://github.com/void-cat-0/miniquad?branch=text-input#16e03c848f4b4ef778072c178a007e6738d27fe4"
+source = "git+https://github.com/void-cat-0/miniquad?branch=text-input#18f23bb0051100cadeab85d3c48490a1ee91ce40"
 dependencies = [
  "hms-opengtx-binding",
  "jni",
