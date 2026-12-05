@@ -8,7 +8,7 @@
 //! tickets and replies stay on this device.
 use super::data;
 use super::i18n::{self, d, t};
-use super::widgets::{caption, card, fade_scroll, icon, panel, primary, problem, segmented, steps};
+use super::widgets::{Picker, caption, card, fade_scroll, icon, panel, primary, problem, segmented, split, steps};
 use super::{Page, bold, digits, ink, label, note, on_accent};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -277,9 +277,9 @@ fn messages_count(n: usize) -> Prop<Rc<str>> {
     })
 }
 
-fn ticket_card(ticket: &Ticket, chosen: Signal<Option<i32>>) -> Node {
+fn ticket_card(ticket: &Ticket, pick: Picker) -> Node {
     let id = ticket.id;
-    let on = chosen.map(move |c| c == Some(id));
+    let on = pick.chosen.map(move |c| c == Some(id));
     let when: Rc<str> = data::ago(ticket.records.last().map_or(&ticket.created, |r| &r.time));
     let count = messages_count(ticket.records.len());
     let tail = computed(move |_| Rc::<str>::from(format!("{when} · {}", count.get_clone())));
@@ -287,7 +287,7 @@ fn ticket_card(ticket: &Ticket, chosen: Signal<Option<i32>>) -> Node {
         .style(style! { position: relative; flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; width: 100%; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(10.))}; })
         .background(on.map(|on| if on { ink(0.09) } else { ink(0.) }))
-        .on_activate(move || chosen.set(Some(id)))
+        .on_activate(move || pick.pick(Some(id)))
         .children((
             // The chosen ticket's slim bar, as the tab column marks its tab.
             flexbox()
@@ -819,74 +819,29 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
     fade_scroll().style(style! { position: absolute; inset: 0px; }).children(body).into_node()
 }
 
-/// Two places for one panel's content: when `key` changes, the old
-/// content fades and drifts up while the new one rises into place.
-fn swap<K: Clone + PartialEq + 'static>(key: ReadSignal<K>, build: impl Fn(&K) -> Node + 'static) -> Node {
-    let build = Rc::new(build);
-    let slots = [signal(Some(key.get_clone_untracked())), signal(None::<K>)];
-    let active = signal(0usize);
-    let switched = signal(-10_f32);
-    watch(key, move |key| {
-        let next = 1 - active.get_untracked();
-        slots[next].set(Some(key.get_clone()));
-        active.set(next);
-        switched.set(super::now());
-        super::animate_for(0.45);
-    });
-    let layers = (0..2)
-        .map(|i| {
-            let motion = computed(move |_| {
-                let p = super::cubic_out(super::progress(switched.get(), 0.4));
-                if active.get() == i { (28. * (1. - p), p) } else if p < 1. { (-17. * p, 1. - p) } else { (0., 0.) }
-            });
-            let build = build.clone();
-            flexbox()
-                .style(style! { position: absolute; inset: 0px; flex-direction: column; })
-                .opacity(motion.map(|(_, a)| a))
-                .transform_list(motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))])))
-                .display(motion.map(|(_, a)| if a > 0. { mue_macroquad::style::values::Display::Flex } else { mue_macroquad::style::values::Display::None }))
-                .pointer_events(computed(move |_| if active.get() == i { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None }))
-                .children(keyed(slots[i], move |k| match k {
-                    Some(k) => build(k),
-                    None => flexbox().into_node(),
-                }))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    flexbox().style(style! { position: absolute; inset: 0px; }).children(layers).into_node()
-}
 
 pub fn view() -> Node {
     let all = tickets();
-    // The ticket shown on the right; none for a new one.
-    let chosen = signal(all.get_clone_untracked().first().map(|t| t.id));
-    let list = transition_group(all, |t: &Ticket| t.id, move |t| ticket_card(t, chosen))
+    // The ticket on the page; none for a new one.
+    let pick = Picker::new(all.get_clone_untracked().first().map(|t| t.id));
+    let chosen = pick.chosen;
+    let list = transition_group(all, |t: &Ticket| t.id, move |t| ticket_card(t, pick))
         .animation(PresenceAnimation::fade().slide(0., -12.))
         .style(style! { flex-direction: column; width: 100%; gap: {Size::Px(2.)}; padding-bottom: {Size::Px(7.)}; });
     // The list on a panel of its own, as the ticket is: its rows are
     // quiet, the chosen one tinted and marked.
     let left = panel()
-        .style(style! { position: absolute; left: {Size::Px(34.)}; top: {Size::Px(84.)}; bottom: {Size::Px(17.)}; width: {Size::Px(336.)}; })
         .style(style! { padding: {(Size::Px(7.), Size::Px(12.), Size::Px(0.), Size::Px(7.))}; gap: {Size::Px(7.)}; })
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; }).children((
                 caption(d("my-tickets")).style(style! { flex: 1; }),
-                super::settings::action("plus", d("new-ticket"), move || chosen.set(None)),
+                super::settings::action("plus", d("new-ticket"), move || pick.pick(None)),
             )),
             fade_scroll().style(style! { flex: 1; min-height: 0px; width: 100%; }).children(list),
         ));
-    let right = panel()
-        .style(style! { position: absolute; left: {Size::Px(392.)}; right: {Size::Px(34.)}; top: {Size::Px(84.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(17.),)}; })
-        .children(
-            flexbox()
-                .style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; overflow: hidden; })
-                .children(swap(*chosen, move |c| match c {
-                    Some(id) => detail(*id),
-                    None => new_ticket(chosen),
-                })),
-        );
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children((super::block(Page::Feedback, 0, left), super::block(Page::Feedback, 1, right)))
-        .into_node()
+    let right = panel().style(style! { padding: {(Size::Px(17.),)}; }).children(pick.page(move |c| match c {
+        Some(id) => detail(*id),
+        None => new_ticket(chosen),
+    }));
+    split(Page::Feedback, 0, 336., || true, pick, left, right)
 }

@@ -14,10 +14,11 @@
 //! on the demo charts, and votes are not sent.
 use super::super::data::{Chart, local_charts};
 use super::super::i18n::{d, now as text_now, t};
-use super::super::widgets::{card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, stat};
+use super::super::widgets::{Picker, card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, split, stat};
 use super::super::{bold, ink, label, on_accent, shade};
 use super::super::super::super::icons::ico;
-use super::{ArgValue, Picker, amber, crossfade, green, icon_line, initial, pick, pill, red, section, slides, solid, split, tabs, SECTION_GAP, tf1, tf2, tf_live};
+use super::super::Page;
+use super::{ArgValue, amber, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, SECTION_GAP, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -294,7 +295,7 @@ fn row(item: Item, pick: Picker) -> Node {
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
         .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
-        .on_activate(move || pick.pick(id))
+        .on_activate(move || pick.pick(Some(id)))
         .children((
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
@@ -715,7 +716,6 @@ pub fn view(board: bool) -> Node {
     let items: Rc<[Item]> = queue().iter().filter(|i| (i.kind == Kind::Stable) == board).cloned().collect();
     // The one waiting longest first.
     let pick = Picker::new(items.iter().max_by_key(|i| i.waited).map(|i| i.chart.id));
-    let chosen = pick.chosen;
     let filter = signal(0_usize);
     let sort = signal(Sort::Oldest);
     // This month's votes before the session, and the session's.
@@ -745,7 +745,7 @@ pub fn view(board: bool) -> Node {
         .style(style! { flex-direction: column; width: 100%; })
         .gap(Size::Px(3.));
     let all = items.clone();
-    let shown_detail = crossfade(*chosen, move |id| match id.and_then(|id| all.iter().find(|i| i.chart.id == id).cloned()) {
+    let shown_detail = pick.page(move |id| match id.and_then(|id| all.iter().find(|i| i.chart.id == id).cloned()) {
         Some(item) => detail(item, cast_count),
         None => notice("studio-inbox", t("common", "list-empty")),
     });
@@ -768,8 +768,12 @@ pub fn view(board: bool) -> Node {
             stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.3 * 100.))), 22.),
         ))
         .into_node();
+    let side = if board { 2 } else { 1 };
     split(
-        if board { 2 } else { 1 },
+        Page::Studio,
+        1,
+        437.,
+        move || super::role().get() == side,
         pick,
         panel().style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; }).children((
             // Aligned with the rows' content below.

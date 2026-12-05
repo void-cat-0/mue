@@ -25,8 +25,8 @@ mod upload;
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, notice, panel, segmented, skeleton, stat};
-use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade, shell};
+use super::widgets::{Picker, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, notice, panel, segmented, skeleton, split, stat};
+use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
@@ -279,112 +279,6 @@ pub(super) fn slides(selected: Signal<usize>, count: usize, flow: bool, content:
     }
     .children(panes)
     .into_node()
-}
-
-/// Below this window width a side shows its list and the chosen chart's
-/// page one at a time.
-const NARROW: f32 = 900.;
-
-/// The chart chosen in a side's list, and whether its page is open over
-/// the list in a narrow window.
-#[derive(Clone, Copy)]
-pub(super) struct Picker {
-    pub chosen: Signal<Option<i32>>,
-    open: Signal<bool>,
-}
-
-impl Picker {
-    pub fn new(first: Option<i32>) -> Self {
-        Self { chosen: signal(first), open: signal(false) }
-    }
-
-    /// Choose `id` in the list: in a narrow window its page comes in.
-    pub fn pick(self, id: i32) {
-        self.chosen.set(Some(id));
-        self.open.set(true);
-    }
-}
-
-/// A side's two panels: `list` and the chosen chart's `page`. Side by
-/// side in a wide window; in a narrow one the list takes the width and the
-/// page slides in over it when a chart is picked, leaving again with Back.
-pub(super) fn split(side: usize, pick: Picker, list: FlexboxBuilder, page: FlexboxBuilder) -> Node {
-    let viewport = mue_macroquad::app::viewport::use_viewport();
-    let narrow = viewport.map(|v| v.width < NARROW);
-    let open = computed(move |_| narrow.get() && pick.open.get());
-    let shown = Anim::new(0.);
-    watch(open, move |open| shown.go(if open.get() { 1. } else { 0. }, 0.32));
-    let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&Page::Studio) && role().get() == side);
-    mue_macroquad::input::back::use_back_handler(computed(move |_| open.get() && on_top.get()), move || pick.open.set(false));
-    let p = computed(move |_| shown.get());
-    let full = viewport.map(|v| v.width - 68.);
-    let list = list
-        .style(style! { position: absolute; left: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; })
-        .width(computed(move |_| Size::Px(if narrow.get() { full.get() } else { 437. })))
-        // Under an open page it steps back and fades: the panels are glass.
-        .opacity(p.map(|p| 1. - p))
-        .transform_list(p.map(|p| Transform(vec![TransformOp::Translate(Size::Px(-28. * p), Size::Px(0.))])))
-        .style(style! { pointer-events: {open.map(|open| if open { PointerEvents::None } else { PointerEvents::Auto })}; });
-    let page = page
-        .style(style! { position: absolute; right: {Size::Px(34.)}; top: {Size::Px(90.)}; bottom: {Size::Px(17.)}; })
-        .inset_left(narrow.map(|narrow| Size::Px(if narrow { 34. } else { 493. })))
-        .opacity(computed(move |_| if narrow.get() { p.get() } else { 1. }))
-        .transform_list(computed(move |_| {
-            let dx = if narrow.get() { (1. - p.get()) * 60. } else { 0. };
-            Transform(vec![TransformOp::Translate(Size::Px(dx), Size::Px(0.))])
-        }))
-        .style(style! { display: {computed(move |_| if !narrow.get() || p.get() > 0. { Display::Flex } else { Display::None })}; });
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children((block(Page::Studio, 1, list), block(Page::Studio, 2, page)))
-        .into_node()
-}
-
-/// `build(key)` in a layer that fills the parent; when `key` changes, the
-/// new layer rises in while the old one fades out (0.32 s).
-pub(super) fn crossfade<K: Clone + PartialEq + 'static>(key: ReadSignal<K>, build: impl Fn(&K) -> Node + 'static) -> Node {
-    let slots = [signal(Some(key.get_clone_untracked())), signal(None::<K>)];
-    let front = signal(0_usize);
-    let started = signal(-10_f32);
-    watch(key, move |key| {
-        let key = key.get_clone();
-        let f = front.get_untracked();
-        if slots[f].get_clone_untracked().as_ref() == Some(&key) {
-            return;
-        }
-        let next = 1 - f;
-        batch(|| {
-            slots[next].set(Some(key));
-            front.set(next);
-            started.set(now());
-        });
-        super::animate_for(0.4);
-    });
-    let build = Rc::new(build);
-    let layers = (0..2)
-        .map(|i| {
-            let motion = computed(move |_| {
-                let p = cubic_out(progress(started.get(), 0.32));
-                if front.get() == i { (13. * (1. - p), p, true) } else { (0., 1. - p, false) }
-            });
-            let content = computed(move |_| if motion.get().1 > 0. { slots[i].get_clone() } else { None });
-            let build = build.clone();
-            flexbox()
-                .style(style! {
-                    position: absolute; inset: 0px; flex-direction: column;
-                    opacity: {motion.map(|(_, alpha, _)| alpha)};
-                    transform: {motion.map(|(dy, _, _)| Transform(vec![TransformOp::Translate(Size::Px(0.), Size::Px(dy))]))};
-                    display: {motion.map(|(_, alpha, _)| if alpha > 0. { Display::Flex } else { Display::None })};
-                    pointer-events: {motion.map(|(_, _, on)| if on { PointerEvents::BoxNone } else { PointerEvents::None })};
-                })
-                .children(keyed(content, move |key| match key {
-                    Some(key) => build(key),
-                    None => flexbox().into_node(),
-                }))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    flexbox().style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; }).children(layers).into_node()
 }
 
 /// A round placeholder avatar with a name's first letter.
@@ -816,7 +710,7 @@ fn row(entry: Entry, pick: Picker) -> Node {
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: {Size::Px(7.)}; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(9.)}; padding: {(Size::Px(7.), Size::Px(7.))}; })
         .background(on.map(|on| if on { ink(0.1) } else { shade(0.) }))
-        .on_activate(move || pick.pick(id))
+        .on_activate(move || pick.pick(Some(id)))
         .children((
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
@@ -1232,7 +1126,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         .animate_height(true)
         .style(style! { flex-direction: column; width: 100%; })
         .gap(Size::Px(3.));
-    let detail_view = crossfade(*chosen, move |id| match id.and_then(|id| entries.get_clone_untracked().iter().find(|e| e.id() == id).cloned()) {
+    let detail_view = pick.page(move |id| match id.and_then(|id| entries.get_clone_untracked().iter().find(|e| e.id() == id).cloned()) {
         Some(entry) => detail(entry, actions),
         None => notice("upload", t("common", "list-empty")),
     });
@@ -1316,7 +1210,10 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
             split(
-                0,
+                Page::Studio,
+                1,
+                437.,
+                || role().get() == 0,
                 pick,
                 panel().style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; }).children((
                     // Aligned with the rows' content below.
