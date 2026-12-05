@@ -567,7 +567,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     ];
     // The description's first line; tapping it opens the whole of it.
     if let Some(text) = info.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-        lines.push(super::widgets::text_line(info.name.as_str().into(), "layers", text.into()));
+        lines.push(super::widgets::text_line(info.name.as_str().into(), "library-big", text.into()));
     }
     // A slim banner leaves out the owner and date.
     lines.push(
@@ -1395,7 +1395,7 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
                 presence(none_at_all, || {
                     flexbox()
                         .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
-                        .children(notice("layers", t("common", "list-empty")))
+                        .children(notice("library-big", t("common", "list-empty")))
                 })
                 .animation(PresenceAnimation::fade())
                 .style(style! { position: absolute; inset: 0px; }),

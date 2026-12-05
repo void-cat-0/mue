@@ -252,7 +252,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                     .style(style! { left: 9px; right: 9px; top: 9px; })
                     .children((
                         flexbox().opacity(count.map(|c| if c.is_some() { 1. } else { 0. })).style(style! { transition: 200ms ease-out; }).children(pill((
-                            icon("layers", 11., paper(0.9)),
+                            icon("library-big", 11., paper(0.9)),
                             super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 16.),
                         ))),
                         if summary.public {
@@ -440,7 +440,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
             .animation(PresenceAnimation::fade())
             .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
             .style(style! { position: absolute; inset: 0px; }),
-            presence(is_empty, || centered(notice("layers", t("common", "list-empty"))))
+            presence(is_empty, || centered(notice("library-big", t("common", "list-empty"))))
                 .animation(PresenceAnimation::fade())
                 .style(style! { position: absolute; inset: 0px; }),
             keyed(failed, move |failed| match failed {

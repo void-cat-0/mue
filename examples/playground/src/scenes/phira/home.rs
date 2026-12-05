@@ -210,12 +210,15 @@ fn card_shadow(y: f32, blur: f32) -> mue_macroquad::BoxShadows {
     super::theme::shadow(mue_macroquad::BoxShadows::from([mue_macroquad::BoxShadow::new(0., y, blur, Color::new(0., 0., 0., alpha))]))
 }
 
-/// A tile with a label and a big icon cut off by its bottom edge: tall
-/// (Event, Collections) or half height (Respack, Studio).
+/// A tile with a label and its icon, whole: at the bottom left of a tall
+/// tile (Event, Collections), at the right of a half-height one
+/// (Respack, Studio). Phira cuts its filled icons off at the bottom edge;
+/// Lucide's thin lines would not read cut.
 fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, action: impl Fn() + 'static) -> Node {
     let (x, y, w, h) = rect;
     let tall = h > 84.;
-    let (size, side) = if tall { (31., 78.) } else { (25., 56.) };
+    let (size, side) = if tall { (31., TALL_ICON) } else { (25., SHORT_ICON) };
+    let title_room = if tall { w - 30. } else { w - side - 34. };
     card()
         .style(style! {
             position: absolute; overflow: hidden;
@@ -229,15 +232,18 @@ fn tile_card(rect: (f32, f32, f32, f32), title: Prop<Rc<str>>, icon: Node, actio
         .height(h)
         .on_activate(action)
         .children((
-            super::fit(title, size, w - 30.).style(style! { position: absolute; left: 15px; }).inset_top(if tall { 15. } else { 11. }),
+            super::fit(title, size, title_room).style(style! { position: absolute; left: 15px; }).inset_top(if tall { 15. } else { 11. }),
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(if tall { 11. } else { w - side - 7. })
-                .inset_top(h - side * 0.58)
+                .inset_left(if tall { 15. } else { w - side - 14. })
+                .inset_top(if tall { h - side - 14. } else { (h - side) / 2. })
                 .children(icon),
         ))
         .into_node()
 }
+
+const TALL_ICON: f32 = 44.;
+const SHORT_ICON: f32 = 28.;
 
 /// The tiles' big icons: one line weight for all four, in an opaque gray
 /// (a translucent stroke would show darker where its lines cross).
@@ -257,10 +263,10 @@ fn tiles() -> Node {
         anchor,
         0.14,
         (
-            tile_card((0., 224., 151., 129.), super::i18n::t("home", "event"), icon("medal", 78., tile_ink()), move || s.push(Page::Event)),
-            tile_card((162., 224., 151., 129.), super::i18n::d("collections"), icon("layers", 78., tile_ink()), move || s.push(Page::Collections)),
-            tile_card((325., 224., 140., 59.), super::i18n::t("home", "respack"), icon("folder", 56., tile_ink()), move || s.push(Page::Respack)),
-            tile_card((325., 294., 140., 59.), super::i18n::d("studio"), icon("pencil", 56., tile_ink()), move || s.push(Page::Studio)),
+            tile_card((0., 224., 151., 129.), super::i18n::t("home", "event"), icon("award", TALL_ICON, tile_ink()), move || s.push(Page::Event)),
+            tile_card((162., 224., 151., 129.), super::i18n::d("collections"), icon("library-big", TALL_ICON, tile_ink()), move || s.push(Page::Collections)),
+            tile_card((325., 224., 140., 59.), super::i18n::t("home", "respack"), icon("palette", SHORT_ICON, tile_ink()), move || s.push(Page::Respack)),
+            tile_card((325., 294., 140., 59.), super::i18n::d("studio"), icon("pen-tool", SHORT_ICON, tile_ink()), move || s.push(Page::Studio)),
             // What the tip about the tiles points at: the row of them.
             flexbox()
                 .node_handle(super::tour::spot("home.tiles"))
