@@ -94,7 +94,7 @@ fn reader(messages: Rc<[Message]>) -> Node {
                         bold(Rc::<str>::from(message.title.as_str()), 36.).text_wrap(true),
                         label(subtitle(message), 16.).color(ink(0.55)),
                         flexbox().style(style! { width: 100%; height: 1px; }).background(ink(0.1)),
-                        label(Rc::<str>::from(message.content.as_str()), 22.).text_wrap(true).color(ink(0.85)),
+                        super::md::markdown(&message.content, 22.),
                     )),
             )
             .into_node()
