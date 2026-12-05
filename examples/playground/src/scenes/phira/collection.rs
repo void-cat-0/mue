@@ -12,8 +12,8 @@ use super::data::{self, ApiChart, Chart, Clear, class_color, cover_stops, diffic
 use super::i18n::{d, t, tf};
 use super::library::{Show, chart_tile};
 use super::net::{self, Load};
-use super::widgets::{avatar, caption, card, chip, clear_strip, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shade, shell};
+use super::widgets::{avatar, caption, card, chip, clear_strip, cover, fade_scroll, icon, icon_button, level_pill, mode_switch, notice, panel, rank_badge, skeleton};
+use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shell};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -834,32 +834,6 @@ fn order_pill(view: View, order: Order) -> Node {
                 None => flexbox().into_node(),
             }),
         ))
-        .into_node()
-}
-
-/// Grid or rows: two icons in a pill, the chosen one white.
-fn mode_switch(mode: Signal<usize>) -> Node {
-    flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; border-radius: 999px; })
-        .style(style! { padding: {(Size::Px(2.),)}; gap: {Size::Px(2.)}; })
-        .background(Brush::Solid(Color::new(1., 1., 1., 0.07)))
-        .children(
-            ["grid", "list"]
-                .into_iter()
-                .enumerate()
-                .map(|(k, name)| {
-                    let on = mode.map(move |m| m == k);
-                    card()
-                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; })
-                        .width(Size::Px(28.))
-                        .height(Size::Px(24.))
-                        .background(on.map(|on| if on { ink(1.) } else { shade(0.) }))
-                        .on_activate(move || mode.set(k))
-                        .children(icon(name, 13., on.map(|on| if on { super::on_accent() } else { ink(0.8) })))
-                        .into_node()
-                })
-                .collect::<Vec<_>>(),
-        )
         .into_node()
 }
 
