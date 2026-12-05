@@ -1292,7 +1292,7 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                     .gap(Size::Px(1.))
                     .children((
                         bold(value, 22.).color(color.map_or(paper(0.95), Brush::Solid)).style(style! { text-overflow: ellipsis; }),
-                        label(name, 14.).color(paper(0.5)).style(style! { text-overflow: ellipsis; }),
+                        label(name, 16.).color(paper(0.5)).style(style! { text-overflow: ellipsis; }),
                     ))
                     .into_node()
             };

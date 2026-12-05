@@ -254,7 +254,7 @@ fn movement_mark(change: i32) -> Node {
         .width(Size::Px(COL_MOVE))
         .children((
             icon(name, 11., color.clone()),
-            label(Rc::<str>::from(if change == 0 { String::new() } else { change.abs().to_string() }), 14.).color(color),
+            label(Rc::<str>::from(if change == 0 { String::new() } else { change.abs().to_string() }), 16.).color(color),
         ))
         .into_node()
 }
@@ -355,9 +355,9 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
         name_row.push(
             flexbox()
                 .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; padding: {(Size::Px(6.), Size::Px(0.))}; })
-                .height(Size::Px(16.))
+                .height(Size::Px(20.))
                 .background(Brush::Solid(Color::from_rgba(0x5C, 0x7C, 0xFA, 255)))
-                .children(bold(badge, 14.).line_height(Size::Px(16.)).color(paper(1.)))
+                .children(bold(badge, 16.).line_height(Size::Px(20.)).color(paper(1.)))
                 .into_node(),
         );
     }

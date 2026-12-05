@@ -595,9 +595,9 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
         flexbox()
             .style(style! { align-items: center; border-radius: 999px; flex-shrink: 0; transition: 220ms ease-out; })
             .style(style! { padding: {(Size::Px(6.), Size::Px(0.))}; })
-            .height(Size::Px(18.))
+            .height(Size::Px(20.))
             .background(lit.map(|on| if on { ink(1.) } else { ink(0.08) }))
-            .children(bold(text, 14.).line_height(Size::Px(18.)).color(lit.map(|on| if on { on_accent() } else { ink(0.5) })))
+            .children(bold(text, 16.).line_height(Size::Px(20.)).color(lit.map(|on| if on { on_accent() } else { ink(0.5) })))
             .into_node()
     };
     let last = flexbox()

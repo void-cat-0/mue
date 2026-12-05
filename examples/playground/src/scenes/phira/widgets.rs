@@ -664,7 +664,7 @@ pub fn back_to_top(handle: ScrollAreaHandle) -> Node {
 
 /// A small uppercase caption.
 pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuilder {
-    label(text, 14.).letter_spacing(Size::Px(2.)).color(ink(0.5))
+    label(text, 16.).letter_spacing(Size::Px(2.)).color(ink(0.5))
 }
 
 /// A muted caption over a value in Phira's score digits.
@@ -1083,7 +1083,7 @@ pub fn text_area(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, r
         .style(style! { font-size: {FontSize::Px(16.)}; });
     let mut parts = vec![area.into_node()];
     if let Some(max) = max {
-        parts.push(label(model.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 14.).color(ink(0.45)).style(style! { align-self: flex-end; }).into_node());
+        parts.push(label(model.map(move |t| Rc::<str>::from(format!("{} / {max}", t.chars().count()))), 16.).color(ink(0.45)).style(style! { align-self: flex-end; }).into_node());
     }
     flexbox()
         .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; width: 100%; flex-shrink: 0; })

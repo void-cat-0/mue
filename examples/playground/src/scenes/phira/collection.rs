@@ -733,7 +733,7 @@ fn histogram(charts: &[Item]) -> Node {
                                 .height(Size::Percent(4. + 70. * n as f32 / most as f32))
                                 .radius(Size::Px(4.))
                                 .background(if n == 0 { ink(0.06) } else { Brush::Solid(difficulty_color(level as f32 + 0.5)) }),
-                            label(Rc::<str>::from(if (level - lo) % every.max(1) == 0 { level.to_string() } else { String::new() }), 14.).color(ink(0.5)),
+                            label(Rc::<str>::from(if (level - lo) % every.max(1) == 0 { level.to_string() } else { String::new() }), 16.).color(ink(0.5)),
                         ))
                         .into_node()
                 })
@@ -881,7 +881,7 @@ fn hidden_mark(rows: bool) -> Node {
         .style(style! { left: {Size::Px(if rows { 12. } else { 11. })}; bottom: {Size::Px(if rows { 7. } else { 48. })}; gap: {Size::Px(3.)}; padding: {(Size::Px(7.), Size::Px(0.))}; })
         .height(Size::Px(17.))
         .background(super::dim(0.6))
-        .children(label(d("hidden-chart"), 14.).color(paper(0.85)))
+        .children(label(d("hidden-chart"), 16.).color(paper(0.85)))
         .into_node()
 }
 
