@@ -2199,6 +2199,57 @@ fn objection_card(chart: Rc<Chart>) -> Node {
     )
 }
 
+/// The edited chart as the song screen shows it: its art behind the
+/// level, state, and rating, the title and credits, and the tags; the
+/// description under it as Info shows it.
+fn chart_preview(chart: Rc<Chart>) -> Node {
+    let credit = |name: &'static str, value: Rc<str>| {
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; min-width: 0px; flex-shrink: 1; gap: 4px; })
+            .children((icon(name, 15., paper(0.55)), label(value, 19.).style(style! { text-overflow: ellipsis; min-width: 0px; })))
+    };
+    let tags = chart
+        .tags
+        .iter()
+        .map(|tag| {
+            flexbox()
+                .style(style! { border-radius: 999px; padding: 2px 9px; })
+                .background(Brush::Solid(Color::new(1., 1., 1., 0.12)))
+                .children(label(Rc::<str>::from(format!("#{tag}")), 16.))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
+    let mut parts = vec![
+        flexbox()
+            .style(style! { position: relative; flex-direction: column; flex-shrink: 0; overflow: hidden; border-radius: 7px; })
+            .children((
+                cover(&chart, false),
+                flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(linear_gradient(
+                    (0.5, 0.),
+                    (0.5, 1.),
+                    [ColorStop::new(0., Color::new(0., 0., 0., 0.2)), ColorStop::new(1., Color::new(0., 0., 0., 0.85))],
+                )),
+                flexbox()
+                    .style(style! { flex-direction: column; gap: 6px; padding: 101px 9px 13px 9px; })
+                    .children((
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; gap: 7px; })
+                            .children((level_pill(&chart, 17., true), state_badge(chart.state, 16.), rating(&chart, 17., true))),
+                        bold(chart.name.clone(), 40.).style(style! { text-overflow: ellipsis; max-width: 100%; }),
+                        flexbox()
+                            .style(style! { flex-direction: row; align-items: center; max-width: 100%; gap: 17px; })
+                            .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()), credit("brush", chart.illustrator.clone()))),
+                        flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; margin-top: 2px; }).children(tags),
+                    )),
+            ))
+            .into_node(),
+    ];
+    if !chart.description.is_empty() {
+        parts.push(info_card(t("song", "info-desc"), vec![super::md::markdown(&chart.description, 19.)]));
+    }
+    flexbox().style(style! { flex-direction: column; width: 100%; gap: 11px; }).children(parts).into_node()
+}
+
 /// A caption over an Edit field, in line with the heading and with the
 /// text inside the field.
 fn edit_caption(title: Prop<Rc<str>>) -> Node {
@@ -2240,30 +2291,49 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
             .children((edit_caption(title), super::widgets::field_with(model, "", TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Next, None)))
             .into_node()
     };
-    let save_chart = chart.clone();
-    let save = move || {
-        let mut edited = (*save_chart).clone();
-        edited.name = name.get_clone_untracked().trim().into();
-        edited.composer = composer.get_clone_untracked().trim().into();
-        edited.charter = charter.get_clone_untracked().trim().into();
-        edited.illustrator = illustrator.get_clone_untracked().trim().into();
-        let level_text = level.get_clone_untracked();
-        let mut words = level_text.split_whitespace();
-        if let Some(first) = words.next() {
-            edited.class = first.into();
-            edited.level = words.collect::<Vec<_>>().join(" ").into();
-        }
-        if let Ok(value) = difficulty.get_clone_untracked().trim().parse::<f32>() {
-            edited.difficulty = value.clamp(0., 20.);
-        }
-        let mut all = tags.get_clone_untracked();
-        all.push(Rc::from(DIVISIONS[division.get_untracked()]));
-        edited.tags = all.into();
-        edited.description = description.get_clone_untracked().trim().into();
-        data::edit(Rc::new(edited));
-        super::note_done(text_now("song", "edit-saved"));
-        close();
+    // The chart as the fields make it. Tracked.
+    let edited = {
+        let chart = chart.clone();
+        Rc::new(move || {
+            let mut edited = (*chart).clone();
+            edited.name = name.get_clone().trim().into();
+            edited.composer = composer.get_clone().trim().into();
+            edited.charter = charter.get_clone().trim().into();
+            edited.illustrator = illustrator.get_clone().trim().into();
+            let level_text = level.get_clone();
+            let mut words = level_text.split_whitespace();
+            if let Some(first) = words.next() {
+                edited.class = first.into();
+                edited.level = words.collect::<Vec<_>>().join(" ").into();
+            }
+            if let Ok(value) = difficulty.get_clone().trim().parse::<f32>() {
+                edited.difficulty = value.clamp(0., 20.);
+            }
+            let mut all = tags.get_clone();
+            all.push(Rc::from(DIVISIONS[division.get()]));
+            edited.tags = all.into();
+            edited.description = description.get_clone().trim().into();
+            edited
+        })
     };
+    let save = {
+        let edited = edited.clone();
+        move || {
+            data::edit(Rc::new(untracked(|| edited())));
+            super::note_done(text_now("song", "edit-saved"));
+            close();
+        }
+    };
+    // Write, or see the chart as the song screen will show it.
+    let preview = signal(0usize);
+    let previewed = computed(move |_| (preview.get() == 1).then(|| Rc::new(edited())));
+    let preview_view = flexbox()
+        .style(style! { flex-direction: column; width: 100%; })
+        .children(keyed(previewed, |chart| match chart {
+            Some(chart) => chart_preview(chart.clone()),
+            None => flexbox().into_node(),
+        }))
+        .into_node();
     let local = chart.local();
     fade_scroll()
         .style(style! { flex: 1; min-height: 0px; width: 100%; })
@@ -2272,7 +2342,10 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                 .style(style! { flex-direction: column; width: 100%; })
                 .style(style! { gap: 11px; padding: 0px 0px 22px 0px; })
                 .children((
-                    heading(t("chart_info", "edit-chart"), flexbox().into_node()),
+                    heading(t("chart_info", "edit-chart"), segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 18.)),
+                    super::widgets::steps(preview, vec![flexbox()
+                .style(style! { flex-direction: column; width: 100%; gap: 11px; })
+                .children((
                     row(t("chart_info", "chart-name"), name),
                     flexbox().style(style! { flex-direction: row; gap: 9px; }).children((
                         flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "composer"), composer)),
@@ -2306,6 +2379,8 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
                                     .style(style! { font-size: 16px; }),
                             ),
                     )),
+                ))
+                .into_node(), preview_view]),
                     when(!local, || {
                         flexbox()
                             .style(style! { flex-direction: row; align-items: center; gap: 6px; padding: 0px 9px; })
