@@ -1,7 +1,7 @@
 //! Player rankings, laid out like osu!'s and BeatLeader's: Phira's tab
-//! column (Global, Following, Language), a search field and the order, a
+//! column (Global, Following, Language), a search field, a
 //! podium for the first three, and a table of players with their rank
-//! movement, language, accuracy, plays, followers, and RKS on its colour
+//! movement, language, accuracy, plays, and RKS on its colour
 //! tier; your own row stays pinned at the bottom.
 //!
 //! Phira has no ranking endpoint, so the demo gathers players from the
@@ -12,7 +12,7 @@
 use super::data::{self, Page as ApiPage, User, UserStats};
 use super::i18n::{LANGUAGES, d, t};
 use super::net::{self, Load};
-use super::widgets::{avatar, caption, card, chip_with, fade_scroll, icon, notice, segmented, skeleton, skeleton_circle};
+use super::widgets::{avatar, caption, card, chip_with, fade_scroll, icon, notice, skeleton, skeleton_circle};
 use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shade, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -30,13 +30,12 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 /// Rows built at a time; more as the table nears its end.
 const BATCH: usize = 20;
 /// The table's columns, in units: rank, movement, language, accuracy,
-/// plays, followers, RKS. The name takes what is left.
+/// plays, RKS. The name takes what is left.
 const COL_RANK: f32 = 45.;
 const COL_MOVE: f32 = 28.;
 const COL_LANGUAGE: f32 = 73.;
 const COL_ACCURACY: f32 = 67.;
 const COL_PLAYS: f32 = 56.;
-const COL_FOLLOWERS: f32 = 67.;
 const COL_RKS: f32 = 78.;
 /// The gap between columns, and the rows' side padding.
 const COL_GAP: f32 = 9.;
@@ -220,10 +219,12 @@ fn tier(rks: f32) -> Brush {
     }
 }
 
+/// RKS on its tier, on a pill of one width for every value, so a column
+/// of them lines up.
 fn rks_pill(rks: f32, size: f32) -> Node {
     flexbox()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { padding: {(px(size * 0.45), px(0.))}; })
+        .width(size * 3.6)
         .height(size * 1.0625)
         .background(tier(rks))
         .children(digits(Rc::<str>::from(format!("{rks:.2}")), size).color(paper(1.)))
@@ -337,7 +338,7 @@ fn stat_cell(value: ReadSignal<Option<Rc<str>>>, width: f32) -> Node {
 }
 
 /// A player's row: rank, movement, avatar, name, language, accuracy,
-/// plays, followers, and RKS.
+/// plays, and RKS.
 fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, mine: bool) -> Node {
     let id = user.id;
     let figures = stats(id);
@@ -377,7 +378,6 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
                     label(language_name(&user.language), 16.).color(ink(0.55)).style(style! { flex-shrink: 0; text-overflow: ellipsis; }).width(COL_LANGUAGE),
                     stat_cell(accuracy, COL_ACCURACY),
                     stat_cell(plays, COL_PLAYS),
-                    right_cell(COL_FOLLOWERS, label(data::compact(user.follower_count as u64), 19.).color(ink(0.8))),
                     right_cell(COL_RKS, rks_pill(user.rks, 19.)),
                 )),
         )
@@ -399,35 +399,24 @@ fn columns() -> Node {
             flexbox().style(style! { flex-shrink: 0; }).width(COL_LANGUAGE).children(caption(d("rank-language"))).into_node(),
             right(d("accuracy"), COL_ACCURACY),
             right(d("plays"), COL_PLAYS),
-            right(d("followers"), COL_FOLLOWERS),
             right(Prop::Static("RKS".into()), COL_RKS),
         ))
         .into_node()
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Order {
-    Rks,
-    Followers,
 }
 
 #[derive(Clone, Copy)]
 struct Board {
     tab: Signal<usize>,
     query: Signal<String>,
-    order: Signal<Order>,
     language: Signal<Option<Rc<str>>>,
     /// When each tab's list last changed, for the rows' rise.
     shown: Signal<f32>,
 }
 
-/// `players` ranked by the order, then searched (ranks stay as ranked).
+/// `players` ranked by RKS, then searched (ranks stay as ranked).
 fn ranked(board: Board, players: &[Rc<User>]) -> Vec<(usize, Rc<User>)> {
     let mut list: Vec<Rc<User>> = players.to_vec();
-    match board.order.get() {
-        Order::Rks => list.sort_by(|a, b| b.rks.total_cmp(&a.rks)),
-        Order::Followers => list.sort_by(|a, b| b.follower_count.cmp(&a.follower_count)),
-    }
+    list.sort_by(|a, b| b.rks.total_cmp(&a.rks));
     let query = board.query.get_clone().to_lowercase();
     list.into_iter()
         .enumerate()
@@ -648,28 +637,7 @@ fn by_language(board: Board) -> Node {
         .into_node()
 }
 
-/// `build` once `page` is first on top: a segmented control placed while
-/// its page is still hidden keeps a highlight of no width.
-fn once_on_top(page: Page, build: impl FnOnce() -> Node + 'static) -> Node {
-    let s = super::shell();
-    let on_top = computed(move |_| s.stack.get_clone().last() == Some(&page));
-    let ever = signal(on_top.get_untracked());
-    watch(on_top, move |top| {
-        if top.get() {
-            ever.set(true);
-        }
-    });
-    let mut build = Some(build);
-    flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; })
-        .children(keyed(ever, move |&on| match if on { build.take() } else { None } {
-            Some(build) => build(),
-            None => flexbox().into_node(),
-        }))
-        .into_node()
-}
-
-/// The search field and the order, over every tab.
+/// The search field, over every tab.
 fn header(board: Board) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
@@ -689,8 +657,6 @@ fn header(board: Board) -> Node {
                         .style(style! { font-size: 14px; }),
                     when(board.query.map(|q| !q.is_empty()), move || card().on_activate(move || board.query.set(String::new())).children(icon("close", 12., ink(0.7)))),
                 )),
-            flexbox().style(style! { flex: 1; }),
-            once_on_top(Page::Ranking, move || segmented(vec![(Prop::Static("RKS".into()), Order::Rks), (d("followers"), Order::Followers)], board.order, 19.)),
         ))
         .into_node()
 }
@@ -699,7 +665,6 @@ pub fn view() -> Node {
     let board = Board {
         tab: signal(0usize),
         query: signal(String::new()),
-        order: signal(Order::Rks),
         language: signal(None),
         shown: signal(now()),
     };
