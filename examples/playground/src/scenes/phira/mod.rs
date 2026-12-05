@@ -102,11 +102,10 @@ pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node
         .text_wrap(false)
 }
 
-/// Numbers (scores, counts) in Noto Sans Bold, whose digits all have one
-/// width, so a changing score does not jitter; on a line `size` px tall,
-/// the font as large as the line, as Phira's score face was.
+/// Numbers (scores, counts, times) in Phira's score face, on a line
+/// `size` px tall with the font as large as the line, as Phira draws them.
 pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
-    label(content, size).font_size(size).font_weight(cosmic_text::Weight::BOLD)
+    label(content, size).font_family(FamilyOwned::Name("Untitled2".into())).font_size(size)
 }
 
 /// A theme token as a brush, its alpha scaled by `alpha`. Tracked inside
