@@ -231,7 +231,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
         card()
             .style(style! { position: absolute; inset: 0px; overflow: hidden; border-radius: 7px; })
             .style(style! { top: {STACK_PEEK}; })
-            .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
+            .background(Brush::Solid(collection::stack_colors()[0]))
             .on_activate(move || collection::open(id))
             .children((
                 art(&summary, loaded),
@@ -464,21 +464,18 @@ fn create_card(browse: Browse, open: Signal<bool>) -> Node {
         let e = cubic_out(progress(browse.shown.get()[2], 0.7));
         (34. * (1. - e), e)
     });
-    let face = super::on_art(move || {
-        card()
-            .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; })
-            .style(style! { top: {STACK_PEEK}; gap: 9px; })
-            .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
-            .on_activate(move || open.set(true))
-            .children((
-                flexbox()
-                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 45px; height: 45px; })
-                    .background(Brush::Solid(Color::new(1., 1., 1., 0.1)))
-                    .children(icon("plus", 20., paper(0.9))),
-                label(d("coll-new"), 22.).color(paper(0.85)),
-            ))
-            .into_node()
-    });
+    let face = card()
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; })
+        .style(style! { top: {STACK_PEEK}; gap: 9px; })
+        .background(Brush::Solid(collection::stack_colors()[0]))
+        .on_activate(move || open.set(true))
+        .children((
+            flexbox()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 45px; height: 45px; })
+                .background(ink(0.08))
+                .children(icon("plus", 20., ink(0.9))),
+            label(d("coll-new"), 22.).color(ink(0.85)),
+        ));
     cell(browse)
         .style(style! {
             opacity: {motion.map(|(_, alpha)| alpha)};

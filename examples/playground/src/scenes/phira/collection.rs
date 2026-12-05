@@ -263,6 +263,17 @@ pub fn art(info: &Summary, collection: Signal<Load<Rc<Collection>>>) -> Node {
     .into_node()
 }
 
+/// A collection card's colors in the theme in use: the face under its
+/// art, and the far and near cards of the stack behind it. Solid, so the
+/// stack never shows through itself; dark slate on the dark theme, pale
+/// steel on the light one.
+pub fn stack_colors() -> [Color; 3] {
+    match untracked(super::theme::mode) {
+        super::theme::Mode::Dark => [Color::from_rgba(30, 36, 48, 255), Color::from_rgba(52, 58, 72, 255), Color::from_rgba(84, 92, 110, 255)],
+        super::theme::Mode::Light => [Color::from_rgba(226, 232, 242, 255), Color::from_rgba(200, 210, 228, 255), Color::from_rgba(176, 188, 212, 255)],
+    }
+}
+
 /// Cards stacked behind a cover, showing `peek` px above it (the nearer
 /// one half that): solid, a step darker each, so a collection reads as
 /// several charts at a glance. As many as the charts beyond the first
@@ -277,11 +288,12 @@ pub fn sheets(peek: f32, charts: ReadSignal<Option<usize>>) -> Node {
             .opacity(charts.map(move |n| if n.is_some_and(|n| n >= needs) { 1. } else { 0. }))
             .into_node()
     };
+    let [_, far, near] = stack_colors();
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
         .children((
-            sheet(peek * 1.5, 0., Color::from_rgba(52, 58, 72, 255), 3),
-            sheet(peek * 0.75, peek * 0.5, Color::from_rgba(84, 92, 110, 255), 2),
+            sheet(peek * 1.5, 0., far, 3),
+            sheet(peek * 0.75, peek * 0.5, near, 2),
         ))
         .into_node()
 }
