@@ -351,8 +351,7 @@ pub fn blurred(url: &str, width: u32) -> ReadSignal<Option<SharedTexture>> {
 }
 
 /// Three box blurs of `radius` across and down, close to a Gaussian.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-fn blur(image: &mut image::RgbaImage, radius: usize) {
+pub fn blur(image: &mut image::RgbaImage, radius: usize) {
     let (w, h) = (image.width() as usize, image.height() as usize);
     let mut pixels: Vec<[f32; 3]> = image.pixels().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
     let mut line: Vec<[f32; 3]> = Vec::new();

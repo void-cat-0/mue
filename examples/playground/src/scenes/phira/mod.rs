@@ -18,8 +18,9 @@
 //! Online charts, players, and records come from the live Phira API (see
 //! [`net`]); signing in shows your own bests and charts, and opens your
 //! account page. The demo only reads: plays are set with sliders and never
-//! uploaded, and follows, reports, and account changes stay on this device. The Local tab keeps a few demo charts with
-//! drawn covers, so the screens also work offline.
+//! uploaded, and follows, reports, and account changes stay on this device.
+//! The Local tab keeps 20 demo charts with their own covers (art made for
+//! the playground, bundled with it), so the screens also work offline.
 mod collection;
 mod collections;
 mod account;

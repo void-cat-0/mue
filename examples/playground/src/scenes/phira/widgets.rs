@@ -2,7 +2,7 @@
 //! badges, rank badges, the rating, the clear strip, switches, chips,
 //! rippling cards, skeletons, and edge-fading lists. Lengths are in px;
 //! text sizes are the height of the line, in px.
-use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, cover_stops, difficulty_color};
+use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, difficulty_color};
 use super::net::Load;
 use super::{bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade};
 use super::super::super::icons::ico;
@@ -24,126 +24,126 @@ fn on(background: Color) -> Brush {
     if luma > 0.55 { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { paper(1.) }
 }
 
-/// Drawn covers share one atlas, so a grid of them batches into one draw
+/// The demo charts' covers: art made for the playground, one per chart
+/// (`assets/phira/covers`), as JPEG.
+const ART: [&[u8]; 20] = [
+    include_bytes!("../../../assets/phira/covers/1.jpg"),
+    include_bytes!("../../../assets/phira/covers/2.jpg"),
+    include_bytes!("../../../assets/phira/covers/3.jpg"),
+    include_bytes!("../../../assets/phira/covers/4.jpg"),
+    include_bytes!("../../../assets/phira/covers/5.jpg"),
+    include_bytes!("../../../assets/phira/covers/6.jpg"),
+    include_bytes!("../../../assets/phira/covers/7.jpg"),
+    include_bytes!("../../../assets/phira/covers/8.jpg"),
+    include_bytes!("../../../assets/phira/covers/9.jpg"),
+    include_bytes!("../../../assets/phira/covers/10.jpg"),
+    include_bytes!("../../../assets/phira/covers/11.jpg"),
+    include_bytes!("../../../assets/phira/covers/12.jpg"),
+    include_bytes!("../../../assets/phira/covers/13.jpg"),
+    include_bytes!("../../../assets/phira/covers/14.jpg"),
+    include_bytes!("../../../assets/phira/covers/15.jpg"),
+    include_bytes!("../../../assets/phira/covers/16.jpg"),
+    include_bytes!("../../../assets/phira/covers/17.jpg"),
+    include_bytes!("../../../assets/phira/covers/18.jpg"),
+    include_bytes!("../../../assets/phira/covers/19.jpg"),
+    include_bytes!("../../../assets/phira/covers/20.jpg"),
+];
+
+/// Demo covers share one atlas, so a grid of them batches into one draw
 /// call: the texture, and each cover's region in it.
 struct Atlas {
     texture: mue_macroquad::paint::shader::SharedTexture,
-    slots: std::collections::HashMap<(u32, u8), mue_macroquad::math::Rect>,
+    slots: std::collections::HashMap<u8, mue_macroquad::math::Rect>,
 }
 
 mue::core::local! {
-    static DRAWN: std::cell::RefCell<Option<Atlas>> = const { std::cell::RefCell::new(None) };
+    static ATLAS_COVERS: std::cell::RefCell<Option<Atlas>> = const { std::cell::RefCell::new(None) };
+    /// Full-size and blurred covers, decoded on first use.
+    static FULL: std::cell::RefCell<std::collections::HashMap<(u8, bool), mue_macroquad::paint::shader::SharedTexture>> = std::cell::RefCell::default();
 }
 
-/// The atlas's size: 5 × 9 covers, with a pixel between them.
+/// The atlas's size: 4 × 7 covers, with a pixel between them.
 const ATLAS: (usize, usize) = (2048, 2048);
 
-/// Pixels of a drawn cover's texture; it is stretched to its box, as the
-/// shapes are placed in fractions of the box.
-const DRAWN_SIZE: (usize, usize) = (384, 216);
+/// A cover's size in the atlas: half the art, enough for a card on a
+/// 1.5x screen.
+const CARD_ART: (usize, usize) = (480, 270);
 
-/// A drawn cover's picture: the hue's gradient with soft shapes over it,
-/// rasterized on the CPU once, so the cover draws as one textured quad
-/// instead of a gradient and shapes tessellated and filled over each other.
-fn drawn_texture(hue: f32, art: u8) -> (mue_macroquad::paint::shader::SharedTexture, mue_macroquad::math::Rect) {
-    let key = (hue.to_bits(), art % 3);
-    if let Some(found) = DRAWN.with_borrow(|d| d.as_ref().and_then(|a| a.slots.get(&key).map(|r| (a.texture.clone(), *r)))) {
+/// Demo cover `art` decoded, at half size when `half` (the decoder scales
+/// it down as it decodes, which is quicker than decoding it whole).
+fn decode_art(art: u8, half: bool) -> ::image::RgbaImage {
+    let mut decoder = ::image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(ART[art as usize % ART.len()])).expect("demo cover");
+    if half {
+        let _ = decoder.scale(CARD_ART.0 as u16, CARD_ART.1 as u16);
+    }
+    ::image::DynamicImage::from_decoder(decoder).expect("demo cover").to_rgba8()
+}
+
+fn texture_of(image: &::image::RgbaImage) -> mue_macroquad::paint::shader::SharedTexture {
+    let texture = macroquad::texture::Texture2D::from_rgba8(image.width() as u16, image.height() as u16, image.as_raw());
+    texture.set_filter(macroquad::texture::FilterMode::Linear);
+    texture.into()
+}
+
+/// Demo cover `art` for a card: its region in the shared atlas.
+fn art_texture(art: u8) -> (mue_macroquad::paint::shader::SharedTexture, mue_macroquad::math::Rect) {
+    if let Some(found) = ATLAS_COVERS.with_borrow(|d| d.as_ref().and_then(|a| a.slots.get(&art).map(|r| (a.texture.clone(), *r)))) {
         return found;
     }
-    let (w, h) = DRAWN_SIZE;
-    let [a, b, c] = cover_stops(hue);
-    // A shape: (left, top, width, height) as fractions, hexagon or ellipse,
-    // white alpha, and stroke width in pixels (0 to fill).
-    let shapes: &[((f32, f32, f32, f32), bool, f32, f32)] = match art % 3 {
-        0 => &[((0.52, 0.08, 0.40, 0.56), false, 0.2, 0.), ((0.08, 0.50, 0.22, 0.31), false, 0.1, 0.)],
-        1 => &[((0.10, 0.20, 0.34, 0.48), true, 0.14, 0.), ((0.55, 0.35, 0.26, 0.37), true, 0.3, 2.)],
-        _ => &[((0.25, 0.05, 0.50, 0.70), false, 0.18, 8.), ((0.44, 0.30, 0.12, 0.17), false, 0.35, 0.)],
-    };
-    // The texture is 1.6x a typical card: strokes keep their look.
-    let scale = 1.6;
-    let mut pixels = vec![0u8; w * h * 4];
-    for y in 0..h {
-        for x in 0..w {
-            let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-            // The gradient from (0.1, 0) to (0.9, 1).
-            let (dx, dy) = (0.8_f32, 1.0_f32);
-            let t = (((u - 0.1) * dx + v * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
-            let mix = |p: Color, q: Color, k: f32| [p.r + (q.r - p.r) * k, p.g + (q.g - p.g) * k, p.b + (q.b - p.b) * k];
-            let mut rgb = if t < 0.5 { mix(a, b, t / 0.5) } else { mix(b, c, (t - 0.5) / 0.5) };
-            for &((l, tp, sw, sh), hexagon, alpha, stroke) in shapes {
-                let (rx, ry) = (sw * w as f32 / 2., sh * h as f32 / 2.);
-                let (cx, cy) = (l * w as f32 + rx, tp * h as f32 + ry);
-                let (px, py) = ((x as f32 + 0.5 - cx) / rx, (y as f32 + 0.5 - cy) / ry);
-                // Signed distance in the unit shape, then roughly in pixels.
-                let sd = if hexagon {
-                    // Pointy-top hexagon of circumradius 1.
-                    let (qx, qy) = (px.abs(), py.abs());
-                    let k = 3_f32.sqrt() / 2.;
-                    // Its sides are |x| = k and the slants through the
-                    // points at (0, 1) and (k, 1/2).
-                    (qx - k).max(0.5 * qx + k * qy - k)
-                } else {
-                    (px * px + py * py).sqrt() - 1.
-                };
-                let d = sd * rx.min(ry);
-                let cover = if stroke > 0. {
-                    (stroke * scale / 2. - d.abs() + 0.5).clamp(0., 1.)
-                } else {
-                    (0.5 - d).clamp(0., 1.)
-                };
-                let k = alpha * cover;
-                for ch in &mut rgb {
-                    *ch += (1. - *ch) * k;
-                }
-            }
-            let i = (y * w + x) * 4;
-            pixels[i] = (rgb[0].clamp(0., 1.) * 255.) as u8;
-            pixels[i + 1] = (rgb[1].clamp(0., 1.) * 255.) as u8;
-            pixels[i + 2] = (rgb[2].clamp(0., 1.) * 255.) as u8;
-            pixels[i + 3] = 255;
-        }
-    }
-    DRAWN.with_borrow_mut(|d| {
+    let image = decode_art(art, true);
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    ATLAS_COVERS.with_borrow_mut(|d| {
         let atlas = d.get_or_insert_with(|| {
             let texture = macroquad::texture::Texture2D::from_rgba8(ATLAS.0 as u16, ATLAS.1 as u16, &vec![0; ATLAS.0 * ATLAS.1 * 4]);
             texture.set_filter(macroquad::texture::FilterMode::Linear);
             Atlas { texture: texture.into(), slots: Default::default() }
         });
-        let columns = ATLAS.0 / (w + 2);
+        let columns = ATLAS.0 / (CARD_ART.0 + 2);
         let index = atlas.slots.len();
-        let (x, y) = ((index % columns) * (w + 2) + 1, (index / columns) * (h + 2) + 1);
+        let (x, y) = ((index % columns) * (CARD_ART.0 + 2) + 1, (index / columns) * (CARD_ART.1 + 2) + 1);
         // Inset by half a pixel so linear filtering stays inside the cover.
         let region = mue_macroquad::math::Rect::new(x as f32 + 0.5, y as f32 + 0.5, w as f32 - 1., h as f32 - 1.);
-        if y + h <= ATLAS.1 {
-            let image = macroquad::texture::Image { bytes: pixels, width: w as u16, height: h as u16 };
-            atlas.texture.update_part(&image, x as i32, y as i32, w as i32, h as i32);
-            atlas.slots.insert(key, region);
-            (atlas.texture.clone(), region)
-        } else {
-            // A full atlas (more than 45 covers): a texture of its own.
-            let texture = macroquad::texture::Texture2D::from_rgba8(w as u16, h as u16, &pixels);
-            texture.set_filter(macroquad::texture::FilterMode::Linear);
-            (texture.into(), mue_macroquad::math::Rect::new(0., 0., w as f32, h as f32))
-        }
+        let image = macroquad::texture::Image { bytes: image.into_raw(), width: w as u16, height: h as u16 };
+        atlas.texture.update_part(&image, x as i32, y as i32, w as i32, h as i32);
+        atlas.slots.insert(art, region);
+        (atlas.texture.clone(), region)
     })
 }
 
-
-/// A drawn cover filling its parent (see [`drawn_texture`]).
-fn drawn(hue: f32, art: u8) -> Node {
-    let (texture, region) = drawn_texture(hue, art);
-    image(texture)
-        .region(Some(region))
-        .object_fill()
-        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-        .into_node()
+/// Demo cover `art` whole, or blurred as Phira's ending screen blurs an
+/// illustration.
+fn full_art(art: u8, blurred: bool) -> mue_macroquad::paint::shader::SharedTexture {
+    if let Some(found) = FULL.with_borrow(|f| f.get(&(art, blurred)).cloned()) {
+        return found;
+    }
+    let mut image = decode_art(art, blurred);
+    if blurred {
+        let radius = (image.width() as f32 * 50. / 2048.).round().max(2.) as usize;
+        net::blur(&mut image, radius);
+    }
+    let texture = texture_of(&image);
+    FULL.with_borrow_mut(|f| f.insert((art, blurred), texture.clone()));
+    texture
 }
 
-/// A chart's cover filling its parent: drawn, or its illustration (the
-/// small version unless `full`), over a quiet placeholder while it loads.
+/// A demo cover filling its parent, cropped to it: from the atlas on a
+/// card, or whole for a screen (`full`).
+fn art(art: u8, full: bool) -> Node {
+    let image = if full {
+        image(full_art(art, false))
+    } else {
+        let (texture, region) = art_texture(art);
+        image(texture).region(Some(region))
+    };
+    image.object_cover().style(style! { position: absolute; inset: 0px; pointer-events: none; }).into_node()
+}
+
+/// A chart's cover filling its parent: a demo chart's art, or its
+/// illustration (the small version unless `full`), over a quiet
+/// placeholder while it loads.
 pub fn cover(chart: &Chart, full: bool) -> Node {
     match &chart.cover {
-        Cover::Drawn(hue, art) => drawn(*hue, *art),
+        Cover::Art(k) => art(*k, full),
         Cover::Url(url) => {
             let texture = if full { net::image(url, 1600) } else { net::thumbnail(url) };
             flexbox()
@@ -165,13 +165,13 @@ pub fn cover(chart: &Chart, full: bool) -> Node {
 /// blurs it and darkened by `darken` (0 none, 1 black): the illustration
 /// is blurred once on a worker, and the darkening is the quad's color, so
 /// drawing it is one textured quad, with no dark layer filled over it.
-/// Drawn covers are soft already.
 pub fn blurred_cover(chart: &Chart, darken: f32) -> Node {
     let k = (1. - darken).clamp(0., 1.);
     match &chart.cover {
-        Cover::Drawn(hue, art) => flexbox()
+        Cover::Art(art) => image(full_art(*art, true))
+            .object_cover()
+            .color(Brush::Solid(Color::new(k, k, k, 1.)))
             .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-            .children((drawn(*hue, *art), flexbox().style(style! { position: absolute; inset: 0px; }).background(dim(darken))))
             .into_node(),
         Cover::Url(url) => {
             let texture = net::blurred(&format!("{url}.thumbnail"), 480);

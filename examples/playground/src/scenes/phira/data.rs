@@ -210,10 +210,11 @@ impl State {
     }
 }
 
-/// Where a cover comes from: drawn from a hue (demo charts), or an image.
+/// Where a cover comes from: a demo chart's art (by index, bundled with
+/// the playground), or an image.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cover {
-    Drawn(f32, u8),
+    Art(u8),
     Url(Rc<str>),
 }
 
@@ -527,7 +528,7 @@ pub fn noise(seed: u32) -> f32 {
 // Demo charts.
 
 macro_rules! demo {
-    ($id:literal, $name:literal, $composer:literal, $charter:literal, $illustrator:literal, $class:literal $level:literal, $difficulty:literal, $rating:literal / $votes:literal, $state:ident, [$($tag:literal),*], $hue:literal) => {
+    ($id:literal, $name:literal, $composer:literal, $charter:literal, $illustrator:literal, $class:literal $level:literal, $difficulty:literal, $rating:literal / $votes:literal, $state:ident, [$($tag:literal),*]) => {
         (
             $id,
             $name,
@@ -541,34 +542,33 @@ macro_rules! demo {
             $votes,
             State::$state,
             &[$($tag),*] as &[&str],
-            $hue,
         )
     };
 }
 
-type DemoRow = (i32, &'static str, &'static str, &'static str, &'static str, &'static str, u8, f32, f32, u32, State, &'static [&'static str], f32);
+type DemoRow = (i32, &'static str, &'static str, &'static str, &'static str, &'static str, u8, f32, f32, u32, State, &'static [&'static str]);
 
 const DEMO: [DemoRow; 20] = [
-    demo!(-1, "Aurora Line", "Kaori Lune", "fennel", "Mika Arai", "IN" 14, 14.6, 4.6 / 1284, Ranked, ["regular", "stream"], 200.),
-    demo!(-2, "Paper Satellites", "Odd Meridian", "tamsin", "Haru", "HD" 11, 11.2, 4.3 / 862, Ranked, ["regular"], 30.),
-    demo!(-3, "Glasswing", "Sora & the Static", "q.e.d.", "Noa Kim", "AT" 16, 16.3, 4.8 / 2011, Ranked, ["regular", "technical"], 285.),
-    demo!(-4, "Midnight Arcade", "VECTORLINE", "gale", "Ponta", "IN" 14, 14.2, 4.1 / 540, Special, ["visual"], 320.),
-    demo!(-5, "Hollow Lanterns", "Mirei Aster", "tamsin", "Lu Yan", "EZ" 4, 4.5, 3.9 / 211, Ranked, ["plain"], 45.),
-    demo!(-6, "Crimson Overdrive", "Hexfall", "gale", "R.K.", "IN" 15, 15.1, 4.4 / 1044, Ranked, ["regular", "jump"], 352.),
-    demo!(-7, "Saltwater Hymn", "Juniper Coast", "fennel", "Mika Arai", "HD" 12, 11.6, 4.5 / 702, Ranked, ["plain"], 178.),
-    demo!(-8, "Lattice", "t.n.r.", "q.e.d.", "Ponta", "IN" 14, 13.9, 3.8 / 330, Unstable, ["technical"], 140.),
-    demo!(-9, "Starboard", "Quiet Harbor", "fennel", "Haru", "HD" 10, 9.7, 4.2 / 455, Ranked, ["regular"], 220.),
-    demo!(-10, "Afterimage", "Kaori Lune", "tamsin", "Noa Kim", "AT" 16, 16.4, 4.7 / 1630, Ranked, ["regular", "stream"], 260.),
-    demo!(-11, "Copper Bloom", "Field Notes", "gale", "Lu Yan", "EZ" 5, 5.2, 4.0 / 190, Special, ["plain"], 18.),
-    demo!(-12, "Event Horizon Waltz", "Celeste Ito", "q.e.d.", "R.K.", "IN" 15, 15.6, 4.9 / 3120, Ranked, ["regular", "technical"], 240.),
-    demo!(-13, "Ribbon Theory", "Odd Meridian", "fennel", "Mika Arai", "HD" 12, 12.1, 4.2 / 512, Ranked, ["visual"], 300.),
-    demo!(-14, "Kitefall", "Ume Ando", "tamsin", "Haru", "IN" 13, 13.0, 4.0 / 404, Unstable, ["regular"], 160.),
-    demo!(-15, "Neon Postcard", "VECTORLINE", "gale", "Ponta", "HD" 11, 11.4, 3.6 / 120, Unreviewed, ["troll"], 330.),
-    demo!(-16, "Quiet Engine", "Field Notes", "q.e.d.", "Noa Kim", "IN" 15, 14.8, 4.3 / 860, Ranked, ["regular", "jump"], 100.),
-    demo!(-17, "Moonlit Relay", "Celeste Ito", "fennel", "Lu Yan", "SP" 17, 17.2, 4.9 / 980, Special, ["technical"], 270.),
-    demo!(-18, "Signal Garden", "Juniper Coast", "tamsin", "R.K.", "HD" 9, 8.8, 4.1 / 377, Ranked, ["regular"], 120.),
-    demo!(-19, "Polar Courier", "Hexfall", "gale", "Mika Arai", "IN" 13, 12.7, 3.9 / 266, Unstable, ["stream"], 210.),
-    demo!(-20, "Velvet Static", "t.n.r.", "q.e.d.", "Ponta", "AT" 15, 15.3, 4.5 / 1402, Ranked, ["regular", "jump"], 340.),
+    demo!(-1, "Aurora Line", "Kaori Lune", "fennel", "Mika Arai", "IN" 14, 14.6, 4.6 / 1284, Ranked, ["regular", "stream"]),
+    demo!(-2, "Paper Satellites", "Odd Meridian", "tamsin", "Haru", "HD" 11, 11.2, 4.3 / 862, Ranked, ["regular"]),
+    demo!(-3, "Glasswing", "Sora & the Static", "q.e.d.", "Noa Kim", "AT" 16, 16.3, 4.8 / 2011, Ranked, ["regular", "technical"]),
+    demo!(-4, "Midnight Arcade", "VECTORLINE", "gale", "Ponta", "IN" 14, 14.2, 4.1 / 540, Special, ["visual"]),
+    demo!(-5, "Hollow Lanterns", "Mirei Aster", "tamsin", "Lu Yan", "EZ" 4, 4.5, 3.9 / 211, Ranked, ["plain"]),
+    demo!(-6, "Crimson Overdrive", "Hexfall", "gale", "R.K.", "IN" 15, 15.1, 4.4 / 1044, Ranked, ["regular", "jump"]),
+    demo!(-7, "Saltwater Hymn", "Juniper Coast", "fennel", "Mika Arai", "HD" 12, 11.6, 4.5 / 702, Ranked, ["plain"]),
+    demo!(-8, "Lattice", "t.n.r.", "q.e.d.", "Ponta", "IN" 14, 13.9, 3.8 / 330, Unstable, ["technical"]),
+    demo!(-9, "Starboard", "Quiet Harbor", "fennel", "Haru", "HD" 10, 9.7, 4.2 / 455, Ranked, ["regular"]),
+    demo!(-10, "Afterimage", "Kaori Lune", "tamsin", "Noa Kim", "AT" 16, 16.4, 4.7 / 1630, Ranked, ["regular", "stream"]),
+    demo!(-11, "Copper Bloom", "Field Notes", "gale", "Lu Yan", "EZ" 5, 5.2, 4.0 / 190, Special, ["plain"]),
+    demo!(-12, "Event Horizon Waltz", "Celeste Ito", "q.e.d.", "R.K.", "IN" 15, 15.6, 4.9 / 3120, Ranked, ["regular", "technical"]),
+    demo!(-13, "Ribbon Theory", "Odd Meridian", "fennel", "Mika Arai", "HD" 12, 12.1, 4.2 / 512, Ranked, ["visual"]),
+    demo!(-14, "Kitefall", "Ume Ando", "tamsin", "Haru", "IN" 13, 13.0, 4.0 / 404, Unstable, ["regular"]),
+    demo!(-15, "Neon Postcard", "VECTORLINE", "gale", "Ponta", "HD" 11, 11.4, 3.6 / 120, Unreviewed, ["troll"]),
+    demo!(-16, "Quiet Engine", "Field Notes", "q.e.d.", "Noa Kim", "IN" 15, 14.8, 4.3 / 860, Ranked, ["regular", "jump"]),
+    demo!(-17, "Moonlit Relay", "Celeste Ito", "fennel", "Lu Yan", "SP" 17, 17.2, 4.9 / 980, Special, ["technical"]),
+    demo!(-18, "Signal Garden", "Juniper Coast", "tamsin", "R.K.", "HD" 9, 8.8, 4.1 / 377, Ranked, ["regular"]),
+    demo!(-19, "Polar Courier", "Hexfall", "gale", "Mika Arai", "IN" 13, 12.7, 3.9 / 266, Unstable, ["stream"]),
+    demo!(-20, "Velvet Static", "t.n.r.", "q.e.d.", "Ponta", "AT" 15, 15.3, 4.5 / 1402, Ranked, ["regular", "jump"]),
 ];
 
 /// Best plays on the demo charts: score, accuracy (percent), full combo.
@@ -690,7 +690,7 @@ Charting since **2023**, mostly *technical* and visual charts.
 mue::core::local! {
     static LOCAL: Rc<[Rc<Chart>]> = DEMO
         .iter()
-        .map(|&(id, name, composer, charter, illustrator, class, level, difficulty, rating, votes, state, tags, hue)| {
+        .map(|&(id, name, composer, charter, illustrator, class, level, difficulty, rating, votes, state, tags)| {
             Rc::new(Chart {
                 id,
                 name: name.into(),
@@ -705,7 +705,7 @@ mue::core::local! {
                 votes,
                 state,
                 tags: tags.iter().map(|t| Rc::from(*t)).collect(),
-                cover: Cover::Drawn(hue, (-id % 3) as u8),
+                cover: Cover::Art((-id - 1) as u8),
                 uploader: None,
                 updated: Rc::from("2026-10-01"),
             })

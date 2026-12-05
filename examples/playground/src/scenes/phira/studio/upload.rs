@@ -79,7 +79,8 @@ fn new_chart(name: &str, composer: &str, level: &str) -> Rc<Chart> {
         votes: 0,
         state: State::Unreviewed,
         tags: Rc::from([]),
-        cover: Cover::Drawn(noise(id.unsigned_abs()) * 360., (id.unsigned_abs() % 3) as u8),
+        // One of the demo pictures, until the upload carries its own.
+        cover: Cover::Art((noise(id.unsigned_abs()) * 20.) as u8 % 20),
         uploader: None,
         updated: today().into(),
     })
