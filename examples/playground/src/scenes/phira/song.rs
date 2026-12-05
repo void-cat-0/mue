@@ -449,6 +449,9 @@ fn art_share(open: &Open) -> f32 {
 pub fn card_opacity(chart: i32) -> ReadSignal<f32> {
     let open = state();
     computed(move |_| match open.get_clone() {
+        // Under a page pushed over the screen (a profile listing the same
+        // chart), the card shows.
+        Some(_) if hidden() || (suspended().get().is_some() && layering()) => 1.,
         Some(open) if open.chart.id == chart => {
             let x = progress(open.start, TRANSIT);
             if open.closing { ((x - 0.35) / 0.2).clamp(0., 1.) } else if x >= 0.3 { 0. } else { 1. }
