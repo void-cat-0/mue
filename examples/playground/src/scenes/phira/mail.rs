@@ -1,8 +1,9 @@
 //! Messages: the announcements Phira sends signed-in players, in a list
-//! and a reader beside it, and the way into Feedback at the top right.
+//! and a reader, laid out as Feedback is ([`split`]), and the way into
+//! Feedback at the top right.
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{card, fade_scroll, notice, panel, skeleton};
+use super::widgets::{Picker, caption, fade_scroll, notice, panel, skeleton, split};
 use super::{Page, block, bold, ink, label};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -31,62 +32,51 @@ fn subtitle(message: &Message) -> Prop<Rc<str>> {
     })
 }
 
-fn reader(messages: Rc<[Message]>, chosen: Signal<usize>) -> Node {
-    let list = fade_scroll()
-        .style(style! { position: absolute; left: {Size::Px(67.)}; top: {Size::Px(95.)}; bottom: {Size::Px(17.)}; width: {Size::Px(336.)}; })
-        .children(
-            flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(4.)).children(
-                messages
-                    .iter()
-                    .enumerate()
-                    .map(|(k, message)| {
-                        let on = chosen.map(move |c| c == k);
-                        card()
-                            .style(style! { flex-direction: column; border-radius: {Size::Px(7.)}; flex-shrink: 0; })
-                            .style(style! { gap: {Size::Px(2.)}; padding: {(Size::Px(11.), Size::Px(9.))}; })
-                            .background(on.map(|on| if on { ink(0.12) } else { ink(0.04) }))
-                            .on_activate(move || chosen.set(k))
-                            .children((
-                                bold(Rc::<str>::from(message.title.as_str()), 22.).style(style! { text-overflow: ellipsis; }),
-                                label(subtitle(message), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
-                            ))
-                            .into_node()
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-        );
-    let shown = keyed(chosen, move |&k| {
-        let Some(message) = messages.get(k) else { return flexbox().into_node() };
-        flexbox()
-            .style(style! { flex-direction: column; width: 100%; })
-            .gap(Size::Px(8.))
-            .children((
-                bold(Rc::<str>::from(message.title.as_str()), 36.).text_wrap(true),
-                label(subtitle(message), 16.).color(ink(0.55)),
-                flexbox().style(style! { width: 100%; }).height(mue_macroquad::style::Size::Px(1.)).background(ink(0.1)),
-                label(Rc::<str>::from(message.content.as_str()), 22.).text_wrap(true).color(ink(0.85)),
+fn reader(messages: Rc<[Message]>) -> Node {
+    let pick = Picker::new(messages.first().map(|m| m.id));
+    let rows = messages
+        .iter()
+        .map(|message| {
+            pick.row(message.id, (
+                bold(Rc::<str>::from(message.title.as_str()), 22.).style(style! { text-overflow: ellipsis; }),
+                label(subtitle(message), 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
             ))
+            .style(style! { flex-direction: column; width: 100%; })
+            .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(10.))}; })
             .into_node()
-    });
-    flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        })
+        .collect::<Vec<_>>();
+    let list = panel()
+        .style(style! { padding: {(Size::Px(7.), Size::Px(12.), Size::Px(0.), Size::Px(7.))}; gap: {Size::Px(7.)}; })
         .children((
-            block(Page::Mail, 0, list),
-            block(
-                Page::Mail,
-                1,
-                panel()
-                    .style(style! { position: absolute; left: {Size::Px(431.)}; right: {Size::Px(34.)}; top: {Size::Px(95.)}; bottom: {Size::Px(17.)}; padding: {(Size::Px(17.),)}; })
-                    .children(fade_scroll().style(style! { flex: 1; min-height: 0px; width: 100%; }).children(shown)),
-            ),
-        ))
-        .into_node()
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(Size::Px(10.), Size::Px(9.))}; }).children(caption(d("inbox"))),
+            fade_scroll()
+                .style(style! { flex: 1; min-height: 0px; width: 100%; })
+                .children(flexbox().style(style! { flex-direction: column; width: 100%; padding-bottom: {Size::Px(7.)}; }).gap(Size::Px(2.)).children(rows)),
+        ));
+    let page = panel().style(style! { padding: {(Size::Px(17.),)}; }).children(pick.page(move |id| {
+        let Some(message) = messages.iter().find(|m| Some(m.id) == *id) else { return flexbox().into_node() };
+        fade_scroll()
+            .style(style! { position: absolute; inset: 0px; })
+            .children(
+                flexbox()
+                    .style(style! { flex-direction: column; width: 100%; })
+                    .gap(Size::Px(8.))
+                    .children((
+                        bold(Rc::<str>::from(message.title.as_str()), 36.).text_wrap(true),
+                        label(subtitle(message), 16.).color(ink(0.55)),
+                        flexbox().style(style! { width: 100%; }).height(Size::Px(1.)).background(ink(0.1)),
+                        label(Rc::<str>::from(message.content.as_str()), 22.).text_wrap(true).color(ink(0.85)),
+                    )),
+            )
+            .into_node()
+    }));
+    split(Page::Mail, 0, 336., || true, pick, list, page)
 }
 
 /// The messages page. Phira only sends messages to signed-in players.
 pub fn view() -> Node {
     let me = super::data::store().me;
-    let chosen = signal(0usize);
     let body = keyed(me.map(|me| me.is_some()), move |&signed_in| {
         if !signed_in {
             return block(
@@ -106,13 +96,13 @@ pub fn view() -> Node {
         let messages: Signal<Load<Vec<Message>>> = net::fetch("/message/list");
         let list = keyed(messages, move |messages| match messages {
             Load::Loading => flexbox()
-                .style(style! { position: absolute; left: {Size::Px(67.)}; top: {Size::Px(95.)}; flex-direction: column; })
+                .style(style! { position: absolute; left: {Size::Px(34.)}; top: {Size::Px(84.)}; flex-direction: column; })
                 .gap(Size::Px(6.))
-                .children((0..5).map(|_| skeleton(Some(336.), 56.)).collect::<Vec<_>>())
+                .children((0..5).map(|_| skeleton(Some(336.), 66.)).collect::<Vec<_>>())
                 .into_node(),
             Load::Failed(error) => notice("refresh", error.clone()),
             Load::Ready(list) if list.is_empty() => notice("clock", t("message", "no-msg")),
-            Load::Ready(list) => reader(list.iter().cloned().collect(), chosen),
+            Load::Ready(list) => reader(list.iter().cloned().collect()),
         });
         flexbox().style(style! { position: absolute; inset: 0px; pointer-events: box-none; }).children(list).into_node()
     });

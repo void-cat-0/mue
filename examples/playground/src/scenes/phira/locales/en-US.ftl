@@ -140,6 +140,7 @@ theme-dark = Dark
 theme-light = Light
 respack-import = Import a respack
 mail-sign-in = Sign in to read Phira's messages.
+inbox = INBOX
 collections-label = COLLECTIONS
 collection-label = COLLECTION
 ranking-label = RANKINGS

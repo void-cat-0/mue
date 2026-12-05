@@ -134,6 +134,7 @@ theme-dark = 深色
 theme-light = 浅色
 respack-import = 导入资源包
 mail-sign-in = 登录后即可阅读 Phira 的消息。
+inbox = 收件箱
 collections-label = 谱面合集
 collection-label = 合集
 ranking-label = 排行榜
