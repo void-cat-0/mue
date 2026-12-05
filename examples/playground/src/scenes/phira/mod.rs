@@ -1035,6 +1035,7 @@ impl Scene for PhiraScene {
         fit_zoom();
         tick(self.time);
         net::pump();
+        widgets::pump_covers();
         tour::pump();
         apply_requests(ctx);
         Ok(())

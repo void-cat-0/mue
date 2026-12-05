@@ -58,10 +58,26 @@ struct Atlas {
     slots: std::collections::HashMap<u8, mue_macroquad::math::Rect>,
 }
 
+/// What is made of a demo cover: its copy for a card (in the atlas), the
+/// whole art for a screen, or the art blurred.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Made {
+    Card,
+    Full,
+    Blurred,
+}
+
+/// A made cover once it is ready: the texture and, for a card, its
+/// region in the atlas.
+type Ready = Option<(mue_macroquad::paint::shader::SharedTexture, Option<mue_macroquad::math::Rect>)>;
+
 mue::core::local! {
     static ATLAS_COVERS: std::cell::RefCell<Option<Atlas>> = const { std::cell::RefCell::new(None) };
-    /// Full-size and blurred covers, decoded on first use.
-    static FULL: std::cell::RefCell<std::collections::HashMap<(u8, bool), mue_macroquad::paint::shader::SharedTexture>> = std::cell::RefCell::default();
+    /// Every cover asked for, ready or still decoding; kept for the scene.
+    static MADE: std::cell::RefCell<std::collections::HashMap<(u8, Made), Signal<Ready>>> = std::cell::RefCell::default();
+    /// Covers to decode, one a frame, where there is no worker thread.
+    #[cfg(target_arch = "wasm32")]
+    static PENDING: std::cell::RefCell<std::collections::VecDeque<(u8, Made)>> = std::cell::RefCell::default();
 }
 
 /// The atlas's size: 4 × 7 covers, with a pixel between them.
@@ -81,18 +97,60 @@ fn decode_art(art: u8, half: bool) -> ::image::RgbaImage {
     ::image::DynamicImage::from_decoder(decoder).expect("demo cover").to_rgba8()
 }
 
+/// The pixels of `made` for cover `art`: the whole art, or half of it,
+/// blurred as Phira's ending screen blurs an illustration.
+fn make(art: u8, made: Made) -> ::image::RgbaImage {
+    let mut image = decode_art(art, made != Made::Full);
+    if made == Made::Blurred {
+        let radius = (image.width() as f32 * 50. / 2048.).round().max(2.) as usize;
+        net::blur(&mut image, radius);
+    }
+    image
+}
+
+/// Decoding a JPEG takes a few milliseconds, and a grid shows twenty: a
+/// worker decodes them while frames go on, and [`pump_covers`] hands
+/// them over.
+#[cfg(not(target_arch = "wasm32"))]
+mod decoder {
+    use super::Made;
+    use std::sync::{Mutex, OnceLock, mpsc};
+
+    type Done = Vec<(u8, Made, ::image::RgbaImage)>;
+
+    static DONE: Mutex<Done> = Mutex::new(Vec::new());
+
+    fn jobs() -> &'static Mutex<mpsc::Sender<(u8, Made)>> {
+        static JOBS: OnceLock<Mutex<mpsc::Sender<(u8, Made)>>> = OnceLock::new();
+        JOBS.get_or_init(|| {
+            let (send, receive) = mpsc::channel::<(u8, Made)>();
+            std::thread::spawn(move || {
+                while let Ok((art, made)) = receive.recv() {
+                    let image = super::make(art, made);
+                    DONE.lock().unwrap().push((art, made, image));
+                }
+            });
+            Mutex::new(send)
+        })
+    }
+
+    pub fn ask(art: u8, made: Made) {
+        let _ = jobs().lock().unwrap().send((art, made));
+    }
+
+    pub fn take() -> Done {
+        std::mem::take(&mut *DONE.lock().unwrap())
+    }
+}
+
 fn texture_of(image: &::image::RgbaImage) -> mue_macroquad::paint::shader::SharedTexture {
     let texture = macroquad::texture::Texture2D::from_rgba8(image.width() as u16, image.height() as u16, image.as_raw());
     texture.set_filter(macroquad::texture::FilterMode::Linear);
     texture.into()
 }
 
-/// Demo cover `art` for a card: its region in the shared atlas.
-fn art_texture(art: u8) -> (mue_macroquad::paint::shader::SharedTexture, mue_macroquad::math::Rect) {
-    if let Some(found) = ATLAS_COVERS.with_borrow(|d| d.as_ref().and_then(|a| a.slots.get(&art).map(|r| (a.texture.clone(), *r)))) {
-        return found;
-    }
-    let image = decode_art(art, true);
+/// Put card cover `art` in the shared atlas: the texture, and its region.
+fn place_in_atlas(art: u8, image: ::image::RgbaImage) -> (mue_macroquad::paint::shader::SharedTexture, mue_macroquad::math::Rect) {
     let (w, h) = (image.width() as usize, image.height() as usize);
     ATLAS_COVERS.with_borrow_mut(|d| {
         let atlas = d.get_or_insert_with(|| {
@@ -100,6 +158,9 @@ fn art_texture(art: u8) -> (mue_macroquad::paint::shader::SharedTexture, mue_mac
             texture.set_filter(macroquad::texture::FilterMode::Linear);
             Atlas { texture: texture.into(), slots: Default::default() }
         });
+        if let Some(region) = atlas.slots.get(&art) {
+            return (atlas.texture.clone(), *region);
+        }
         let columns = ATLAS.0 / (CARD_ART.0 + 2);
         let index = atlas.slots.len();
         let (x, y) = ((index % columns) * (CARD_ART.0 + 2) + 1, (index / columns) * (CARD_ART.1 + 2) + 1);
@@ -112,32 +173,76 @@ fn art_texture(art: u8) -> (mue_macroquad::paint::shader::SharedTexture, mue_mac
     })
 }
 
-/// Demo cover `art` whole, or blurred as Phira's ending screen blurs an
-/// illustration.
-fn full_art(art: u8, blurred: bool) -> mue_macroquad::paint::shader::SharedTexture {
-    if let Some(found) = FULL.with_borrow(|f| f.get(&(art, blurred)).cloned()) {
-        return found;
+/// Cover `art` made as `made`: ready at once when it was made before,
+/// otherwise once decoded.
+fn made(art: u8, made: Made) -> ReadSignal<Ready> {
+    if let Some(found) = MADE.with_borrow(|m| m.get(&(art, made)).copied()) {
+        return *found;
     }
-    let mut image = decode_art(art, blurred);
-    if blurred {
-        let radius = (image.width() as f32 * 50. / 2048.).round().max(2.) as usize;
-        net::blur(&mut image, radius);
+    let slot = Scope::null().run(|| signal(None));
+    MADE.with_borrow_mut(|m| m.insert((art, made), slot));
+    #[cfg(not(target_arch = "wasm32"))]
+    decoder::ask(art, made);
+    #[cfg(target_arch = "wasm32")]
+    PENDING.with_borrow_mut(|p| p.push_back((art, made)));
+    *slot
+}
+
+/// Hand decoded covers to what shows them; call once a frame.
+pub fn pump_covers() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let done = decoder::take();
+    #[cfg(target_arch = "wasm32")]
+    let done: Vec<_> = PENDING.with_borrow_mut(|p| p.pop_front()).map(|(art, made)| (art, made, make(art, made))).into_iter().collect();
+    for (art, made, image) in done {
+        let ready = match made {
+            Made::Card => {
+                let (texture, region) = place_in_atlas(art, image);
+                (texture, Some(region))
+            }
+            _ => (texture_of(&image), None),
+        };
+        if let Some(slot) = MADE.with_borrow(|m| m.get(&(art, made)).copied()) {
+            slot.set(Some(ready));
+        }
     }
-    let texture = texture_of(&image);
-    FULL.with_borrow_mut(|f| f.insert((art, blurred), texture.clone()));
-    texture
+}
+
+/// Cover `art` made as `made`, as a texture alone (the whole or blurred art).
+fn made_texture(art: u8, kind: Made) -> ReadSignal<Option<mue_macroquad::paint::shader::SharedTexture>> {
+    made(art, kind).map(|ready| ready.as_ref().map(|(texture, _)| texture.clone()))
 }
 
 /// A demo cover filling its parent, cropped to it: from the atlas on a
-/// card, or whole for a screen (`full`).
+/// card, or whole for a screen (`full`), over the card's copy the screen
+/// grew from. Each fades in once decoded.
 fn art(art: u8, full: bool) -> Node {
-    let image = if full {
-        image(full_art(art, false))
-    } else {
-        let (texture, region) = art_texture(art);
-        image(texture).region(Some(region))
-    };
-    image.object_cover().style(style! { position: absolute; inset: 0px; pointer-events: none; }).into_node()
+    if full {
+        return flexbox()
+            .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+            .children((made_art(art, Made::Card), made_art(art, Made::Full)))
+            .into_node();
+    }
+    made_art(art, Made::Card)
+}
+
+fn made_art(art: u8, kind: Made) -> Node {
+    let ready = made(art, kind);
+    let loaded = ready.map(|r| r.is_some());
+    let shown = Anim::new(if loaded.get_untracked() { 1. } else { 0. });
+    watch(loaded, move |loaded| shown.go(if loaded.get() { 1. } else { 0. }, 0.2));
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .opacity(computed(move |_| shown.get()))
+        .children(keyed(ready, |ready| match ready {
+            Some((texture, region)) => image(texture.clone())
+                .region(*region)
+                .object_cover()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .into_node(),
+            None => flexbox().into_node(),
+        }))
+        .into_node()
 }
 
 /// A chart's cover filling its parent: a demo chart's art, or its
@@ -179,65 +284,55 @@ fn fade_in_image(texture: ReadSignal<Option<mue_macroquad::paint::shader::Shared
         .into_node()
 }
 
+/// A chart's cover blurred (on a worker), once it is ready.
+fn blurred_texture(chart: &Chart) -> ReadSignal<Option<mue_macroquad::paint::shader::SharedTexture>> {
+    match &chart.cover {
+        Cover::Art(art) => made_texture(*art, Made::Blurred),
+        Cover::Url(url) => net::blurred(&format!("{url}.thumbnail"), 480),
+    }
+}
+
 /// A chart's cover filling its parent, blurred as Phira's ending screen
 /// blurs it and darkened by `darken` (0 none, 1 black): the illustration
 /// is blurred once on a worker, and the darkening is the quad's color, so
 /// drawing it is one textured quad, with no dark layer filled over it.
 pub fn blurred_cover(chart: &Chart, darken: f32) -> Node {
     let k = (1. - darken).clamp(0., 1.);
-    match &chart.cover {
-        Cover::Art(art) => image(full_art(*art, true))
-            .object_cover()
-            .color(Brush::Solid(Color::new(k, k, k, 1.)))
-            .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-            .into_node(),
-        Cover::Url(url) => {
-            let texture = net::blurred(&format!("{url}.thumbnail"), 480);
-            flexbox()
-                .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
-                .background(Brush::Solid(Color::new(30. / 255. * k, 34. / 255. * k, 44. / 255. * k, 1.)))
-                .children(keyed(texture, move |texture| match texture {
-                    Some(texture) => image(texture.clone())
-                        .object_cover()
-                        .color(Brush::Solid(Color::new(k, k, k, 1.)))
-                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                        .into_node(),
-                    None => flexbox().into_node(),
-                }))
-                .into_node()
-        }
-    }
+    let texture = blurred_texture(chart);
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
+        .background(Brush::Solid(Color::new(30. / 255. * k, 34. / 255. * k, 44. / 255. * k, 1.)))
+        .children(keyed(texture, move |texture| match texture {
+            Some(texture) => image(texture.clone())
+                .object_cover()
+                .color(Brush::Solid(Color::new(k, k, k, 1.)))
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .into_node(),
+            None => flexbox().into_node(),
+        }))
+        .into_node()
 }
 
 /// A chart's cover as frosted glass behind a list row: blurred (once, on
 /// a worker), darkened and a little see-through, fading in once loaded.
 pub fn cover_glass(chart: &Chart) -> Node {
     let tint = Brush::Solid(Color::new(0.4, 0.4, 0.4, 0.88));
-    match &chart.cover {
-        Cover::Art(art) => image(full_art(*art, true))
-            .object_cover()
-            .color(tint)
-            .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-            .into_node(),
-        Cover::Url(url) => {
-            let texture = net::blurred(&format!("{url}.thumbnail"), 480);
-            let ready = texture.map(|t| t.is_some());
-            let shown = Anim::new(if ready.get_untracked() { 1. } else { 0. });
-            watch(ready, move |ready| shown.go(if ready.get() { 1. } else { 0. }, 0.2));
-            flexbox()
-                .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
-                .opacity(computed(move |_| shown.get()))
-                .children(keyed(texture, move |texture| match texture {
-                    Some(texture) => image(texture.clone())
-                        .object_cover()
-                        .color(tint.clone())
-                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                        .into_node(),
-                    None => flexbox().into_node(),
-                }))
-                .into_node()
-        }
-    }
+    let texture = blurred_texture(chart);
+    let ready = texture.map(|t| t.is_some());
+    let shown = Anim::new(if ready.get_untracked() { 1. } else { 0. });
+    watch(ready, move |ready| shown.go(if ready.get() { 1. } else { 0. }, 0.2));
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
+        .opacity(computed(move |_| shown.get()))
+        .children(keyed(texture, move |texture| match texture {
+            Some(texture) => image(texture.clone())
+                .object_cover()
+                .color(tint.clone())
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .into_node(),
+            None => flexbox().into_node(),
+        }))
+        .into_node()
 }
 
 /// A plain round avatar: the player's picture, or Phira's user icon on a
