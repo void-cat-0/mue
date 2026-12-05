@@ -106,6 +106,7 @@ rks-history = RKS
 plays-per-day = Plays per day
 best = Best
 recent = Recent
+uploaded-charts = Charts
 report = Report
 report-reason = Reason
 report-what = What happened

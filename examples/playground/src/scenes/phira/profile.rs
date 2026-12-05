@@ -4,18 +4,18 @@
 //! Report (or,
 //! on your own, Studio and Sign out); a row of figures; the player's RKS
 //! over their recent plays, their plays per day, and the kinds of chart
-//! behind their best plays; and the best and recent plays, each opening its
-//! song screen.
+//! behind their best plays; and the best and recent plays, and a mapper's
+//! uploaded charts, each opening its song screen.
 //!
 //! Everything is the player's real data. The RKS line replays their
 //! records day by day the way Phira counts RKS (the mean of the best 20
 //! plays and the latest 10), ending at their RKS today. Follows stay on
 //! this device.
-use super::data::{self, Chart, Grade, Pool, Record, State, User, UserStats, play_rks};
+use super::data::{self, ApiChart, Chart, Grade, Page as ApiPage, Pool, Record, State, User, UserStats, play_rks};
 use super::i18n::{d, t};
 use super::net::{self, Load};
 use super::widgets::{
-    action, avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented, sliding,
+    action, avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, rating, segmented, sliding,
     skeleton, skeleton_circle,
 };
 use super::{Page, bold, digits, flow, ink, label, shell, surface};
@@ -508,11 +508,91 @@ fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>) -> Node {
     flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(list).into_node()
 }
 
-fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[Play]>>>) -> Node {
+/// A chart the player uploaded: its cover, name, level, and when it last
+/// changed, then its rating; it opens the song screen.
+fn chart_row(chart: Rc<Chart>) -> Node {
+    let handle = NodeHandle::new();
+    let row = NodeHandle::new();
+    let shown = super::song::card_opacity(chart.id);
+    let open = chart.clone();
+    card()
+        .node_handle(row)
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
+        .style(style! { gap: 9px; padding: 6px 7px; })
+        .on_activate(move || {
+            if let Some(rect) = handle.rect().or_else(|| row.rect()) {
+                super::song::open(open.clone(), rect);
+            }
+        })
+        .children((
+            flexbox()
+                .node_handle(handle)
+                .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
+                .opacity(shown)
+                .children(cover(&chart, false)),
+            flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
+                bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
+                flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; overflow: hidden; }).children((
+                    level_pill(&chart, 14., true),
+                    label(chart.updated.clone(), 16.).color(ink(0.5)).style(style! { flex-shrink: 0; }),
+                )),
+            )),
+            rating(&chart, 16., false),
+        ))
+        .into_node()
+}
+
+/// The charts a player uploaded, newest first.
+fn load_charts(id: i32) -> Signal<Load<Rc<[Rc<Chart>]>>> {
+    let state = signal(Load::Loading);
+    net::get(&format!("/chart?uploader={id}&order=-updated&page=1&pageNum=30"), move |page: Result<ApiPage<ApiChart>, String>| {
+        let _ = state.try_set(match page {
+            Ok(page) => {
+                let charts: Rc<[Rc<Chart>]> = page.results.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
+                data::remember(charts.iter().cloned());
+                Load::Ready(charts)
+            }
+            Err(error) => Load::Failed(error.into()),
+        });
+    });
+    state
+}
+
+/// The uploaded charts, as the plays' lists show their plays.
+fn charts_list(charts: ReadSignal<Load<Rc<[Rc<Chart>]>>>) -> Node {
+    let list = keyed(charts, move |charts| match charts {
+        Load::Loading => flexbox()
+            .style(style! { flex-direction: column; width: 100%; })
+            .children((0..6).map(|_| skeleton_play()).collect::<Vec<_>>())
+            .into_node(),
+        Load::Failed(error) => notice("refresh", error.clone()),
+        Load::Ready(charts) if charts.is_empty() => notice("upload", t("common", "list-empty")),
+        Load::Ready(charts) => fade_scroll()
+            .style(style! { flex: 1; min-height: 0px; width: 100%; })
+            .children(
+                flexbox()
+                    .style(style! { flex-direction: column; width: 100%; })
+                    .children(charts.iter().map(|c| chart_row(c.clone())).collect::<Vec<_>>()),
+            )
+            .into_node(),
+    });
+    flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(list).into_node()
+}
+
+fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[Play]>>>, uploaded: ReadSignal<Load<Rc<[Rc<Chart>]>>>) -> Node {
     let showing = signal(0usize);
     let list = move |plays: ReadSignal<Load<Rc<[Play]>>>| -> Box<dyn FnOnce() -> Node> {
         Box::new(move || flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; }).children(plays_list(plays)).into_node())
     };
+    // A mapper's charts get a third choice once they turn out to exist.
+    let mapper = computed(move |_| matches!(uploaded.get_clone(), Load::Ready(charts) if !charts.is_empty()));
+    let choices = keyed(mapper, move |&mapper| {
+        let mut options = vec![(d("best"), 0), (d("recent"), 1)];
+        if mapper {
+            options.push((d("uploaded-charts"), 2));
+        }
+        segmented(options, showing, 18.)
+    });
     // How many of the best plays reached each grade.
     let grades = keyed(best, |best| match best {
         Load::Ready(plays) if !plays.is_empty() => {
@@ -544,9 +624,9 @@ fn plays_panel(best: ReadSignal<Load<Rc<[Play]>>>, recent: ReadSignal<Load<Rc<[P
                 .style(style! { padding: 0px 4px; })
                 .children((
                     flexbox().style(style! { flex: 1; }).children(grades),
-                    segmented(vec![(d("best"), 0), (d("recent"), 1)], showing, 18.),
+                    flexbox().style(style! { flex-direction: row; }).children(choices),
                 )),
-            sliding(showing, vec![list(best), list(recent)]),
+            sliding(showing, vec![list(best), list(recent), Box::new(move || charts_list(uploaded))]),
         ))
         .into_node()
 }
@@ -639,6 +719,7 @@ fn body(id: i32) -> Node {
     let stats = net::fetch::<UserStats>(&format!("/user/{id}/stats"));
     let best = load_best(id);
     let recent = load_recent(id);
+    let uploaded = load_charts(id);
     let art = best.map(|b| b.ready().and_then(|plays| plays.first().map(|p| p.chart.clone())));
     let header = keyed(user, move |user| match user {
         Load::Ready(user) => flexbox()
@@ -671,7 +752,7 @@ fn body(id: i32) -> Node {
             flow(Page::Profile, 2, charts(best, recent))
                 .style(style! { width: {fit.map(|f| if f.narrow { percent(100.) } else { px(504.) })}; })
                 .style(style! { height: {fit.map(|f| if f.narrow { px(CHARTS_STACKED_H) } else { percent(100.) })}; }),
-            flow(Page::Profile, 3, plays_panel(*best, *recent)).style(style! { flex: 1; min-height: 0px; min-width: 0px; }),
+            flow(Page::Profile, 3, plays_panel(*best, *recent, *uploaded)).style(style! { flex: 1; min-height: 0px; min-width: 0px; }),
         ));
     fade_scroll()
         .style(style! { position: absolute; left: 0px; right: 0px; top: 84px; bottom: 0px; })

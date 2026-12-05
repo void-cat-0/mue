@@ -103,6 +103,7 @@ rks-history = RKS
 plays-per-day = 每日游玩
 best = 最佳
 recent = 最近
+uploaded-charts = 谱面
 report = 举报
 report-reason = 原因
 report-what = 发生了什么
