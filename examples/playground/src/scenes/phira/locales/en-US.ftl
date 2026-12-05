@@ -19,10 +19,6 @@ quick-progress = Progress
 filters = Filters
 clear-filters = Clear filters
 try-again = Try again
-chart-count = { $count ->
-    [one] 1 chart
-   *[other] { $count } charts
-}
 delete = Delete
 info = Info
 board = Board

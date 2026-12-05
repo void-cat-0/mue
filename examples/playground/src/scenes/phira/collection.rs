@@ -9,7 +9,7 @@
 //! one is instant. Likes stay on this device, as do your own collections
 //! and their changes (see `collection_edit.rs`).
 use super::data::{self, ApiChart, Chart, Clear, class_color, cover_stops, difficulty_color};
-use super::i18n::{d, t, tf};
+use super::i18n::{d, t};
 use super::library::{Browse, Cards, Opener, ROW_H, Show, chart_tile, filter_button, filter_sections, order_pill, order_pills, quick_filters, search_field};
 use super::net::{self, Load};
 use super::widgets::{avatar, caption, card, cover, fade_scroll, icon, icon_button, notice, panel, skeleton};
@@ -454,21 +454,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
             .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 4px; })
             .children((icon(name, 13., paper(0.6)), label(text, 19.).color(paper(0.75))))
     };
-    let mut meta: Vec<Node> = vec![
-        owner_row.into_node(),
-        fact(
-            "layers",
-            tf("demo", "chart-count", move || {
-                let mut args = mue_i18n::FluentArgs::new();
-                args.set("count", count.get().unwrap_or(0) as i64);
-                args
-            }),
-        )
-        .opacity(count.map(|c| if c.is_some() { 1. } else { 0. }))
-        .style(style! { transition: 200ms ease-out; })
-        .into_node(),
-        fact("clock", Prop::Static(data::day(&info.updated))).into_node(),
-    ];
+    let mut meta: Vec<Node> = vec![owner_row.into_node(), fact("clock", Prop::Static(data::day(&info.updated))).into_node()];
     if !info.public {
         meta.push(fact("lock", d("private")).into_node());
     }
@@ -487,7 +473,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     if let Some(text) = info.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         lines.push(super::widgets::text_line(info.name.as_str().into(), "layers", text.into()));
     }
-    // A slim banner leaves out the owner, count, and date.
+    // A slim banner leaves out the owner and date.
     lines.push(
         flexbox()
             .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; })
