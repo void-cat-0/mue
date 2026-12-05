@@ -269,30 +269,22 @@ fn kind_badge(kind: Kind) -> Node {
     pill(kind.text(), color)
 }
 
-fn messages_count(n: usize) -> Prop<Rc<str>> {
-    i18n::tf("demo", "ticket-messages", move || {
-        let mut args = mue_i18n::FluentArgs::new();
-        args.set("count", n);
-        args
-    })
-}
-
 fn ticket_card(ticket: &Ticket, pick: Picker) -> Node {
     let id = ticket.id;
     let when: Rc<str> = data::ago(ticket.records.last().map_or(&ticket.created, |r| &r.time));
-    let count = messages_count(ticket.records.len());
-    let tail = computed(move |_| Rc::<str>::from(format!("{when} · {}", count.get_clone())));
+    let status = ticket.status.text();
+    let subtitle = computed(move |_| Rc::<str>::from(format!("#{id} · {} · {when}", status.get_clone())));
+    // An open ticket where staff had the last word: something to read.
+    let replied = matches!(ticket.status, Status::Open | Status::WaitingUser) && ticket.records.last().is_some_and(|r| r.staff.is_some());
+    // The same two lines as a message in Messages.
     pick.row(id, (
         flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
-            digits(Rc::<str>::from(format!("#{id}")), 19.).color(ink(0.5)),
             bold(ticket.title.clone(), 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+            mue_macroquad::node::when(replied, || {
+                flexbox().style(style! { flex-shrink: 0; border-radius: 999px; background: #e62938; width: 8px; height: 8px; })
+            }),
         )),
-        flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
-            kind_badge(ticket.kind),
-            status_badge(ticket.status),
-            flexbox().style(style! { flex: 1; }),
-            label(tail, 16.).color(ink(0.5)),
-        )),
+        label(subtitle, 16.).color(ink(0.55)).style(style! { text-overflow: ellipsis; }),
     ))
     .style(style! { flex-direction: column; width: 100%; })
     .style(style! { gap: 6px; padding: 10px 12px; })
@@ -803,7 +795,7 @@ pub fn view() -> Node {
     let left = panel()
         .style(style! { padding: 12px 7px 0px 7px; gap: 7px; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: 0px 10px; }).children((
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: 0px 10px; height: 40px; }).children((
                 caption(d("my-tickets")).style(style! { flex: 1; }),
                 super::widgets::action("plus", d("new-ticket"), move || pick.pick(None)),
             )),

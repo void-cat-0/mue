@@ -373,10 +373,6 @@ feedback-label = FEEDBACK
 feedback = Feedback
 my-tickets = My tickets
 new-ticket = New ticket
-ticket-messages = { $count ->
-    [one] 1 message
-   *[other] { $count } messages
-}
 status-open = Open
 status-waiting = Waiting for you
 status-resolved = Resolved

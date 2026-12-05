@@ -78,7 +78,7 @@ fn reader(messages: Rc<[Message]>) -> Node {
     let list = panel()
         .style(style! { padding: 12px 7px 0px 7px; gap: 7px; })
         .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: 9px 10px; }).children(caption(d("inbox"))),
+            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: 0px 10px; height: 40px; }).children(caption(d("inbox"))),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
                 .children(flexbox().style(style! { flex-direction: column; width: 100%; padding-bottom: 7px; gap: 2px; }).children(rows)),

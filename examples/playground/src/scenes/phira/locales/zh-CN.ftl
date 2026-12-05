@@ -355,7 +355,6 @@ feedback-label = 问题反馈
 feedback = 问题反馈
 my-tickets = 我的工单
 new-ticket = 新工单
-ticket-messages = { $count } 条消息
 status-open = 处理中
 status-waiting = 等待你回复
 status-resolved = 已解决
