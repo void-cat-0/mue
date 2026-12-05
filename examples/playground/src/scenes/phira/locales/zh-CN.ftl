@@ -414,3 +414,8 @@ mp-host-picks = 由房主选择谱面
 mp-ready-count = { $ready }/{ $total } 已准备
 mp-pick = 在房间里玩
 mp-picked = 已选为房间谱面
+# The multiplayer server's refusals (phira-mp's own messages).
+mp-id-occupied = 房间 ID 已被占用
+mp-room-locked = 房间已锁定
+mp-game-ongoing = 游戏正在进行中
+mp-room-full = 房间已满

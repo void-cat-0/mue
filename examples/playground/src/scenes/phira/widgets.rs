@@ -1316,8 +1316,23 @@ pub fn field_with(
     action: mue_macroquad::input::text_input::TextInputAction,
     submit: Option<Rc<dyn Fn()>>,
 ) -> Node {
+    field_box(entry_with(input_of(model, placeholder).kind(kind), action, submit))
+}
+
+/// [`field_with`] for plain text of at most `max` characters.
+pub fn limited_field_with(
+    model: Signal<String>,
+    placeholder: impl Into<Prop<Rc<str>>>,
+    max: usize,
+    action: mue_macroquad::input::text_input::TextInputAction,
+    submit: Option<Rc<dyn Fn()>>,
+) -> Node {
+    field_box(entry_with(input_of(model, placeholder).max_length(Some(max)), action, submit))
+}
+
+fn entry_with(entry: InputBuilder, action: mue_macroquad::input::text_input::TextInputAction, submit: Option<Rc<dyn Fn()>>) -> InputBuilder {
     use mue_macroquad::input::text_input::TextInputAction;
-    let mut entry = input_of(model, placeholder).kind(kind).action(action);
+    let mut entry = entry.action(action);
     if let Some(submit) = submit {
         entry = entry.on_submit(move |action| {
             if !matches!(action, TextInputAction::Next | TextInputAction::Previous) {
@@ -1325,7 +1340,7 @@ pub fn field_with(
             }
         });
     }
-    field_box(entry)
+    entry
 }
 
 /// A pill with an icon, for a row's or a panel's action.

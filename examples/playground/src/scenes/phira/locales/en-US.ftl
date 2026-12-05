@@ -429,3 +429,8 @@ mp-host-picks = The host picks the chart
 mp-ready-count = { $ready }/{ $total } ready
 mp-pick = Play in room
 mp-picked = Chart set for the room
+# The multiplayer server's refusals (phira-mp's own messages).
+mp-id-occupied = Room ID is occupied
+mp-room-locked = Room is locked
+mp-game-ongoing = Game is ongoing
+mp-room-full = Room is full

@@ -11,19 +11,27 @@
 //! in room) and starts; once everyone is ready, the chart plays, and each
 //! result comes in as a message.
 //!
+//! The rules are those of Phira's server, phira-mp: a room takes 8
+//! players; a locked room, one in a game, or a full one cannot be joined,
+//! and a taken ID cannot be created (the server's own messages say so);
+//! the host alone picks the chart (online only), locks, cycles, and
+//! starts, and is ready at once; a host's Cancel calls the game off; a
+//! host who leaves hands the room to a random player; chat messages are
+//! up to 200 characters, room IDs up to 20.
+//!
 //! The demo has no multiplayer server: the other players are made up. They
 //! join, chat, pick charts (from the ranked charts online) while they host,
 //! get ready, and play on a schedule that [`pump`] runs.
 use super::data::{self, Chart};
 use super::i18n::{self, d, t, tf};
 use super::studio::initial;
-use super::widgets::{action, avatar, chip_with, fade_scroll, field_with, icon, icon_button, level_pill, main_action, notice, panel, primary, problem};
+use super::widgets::{action, avatar, chip_with, fade_scroll, icon, icon_button, level_pill, limited_field_with, main_action, notice, panel, primary, problem};
 use super::{Page, block, bold, digits, ink, label, note, note_done, note_error, shell};
 use macroquad::miniquad::window::clipboard_set;
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    input::text_input::{TextInputAction, TextInputKind},
+    input::text_input::TextInputAction,
     paint::{color::Color, shader::Brush},
     style::{Styleable, StyleableExt},
 };
@@ -34,6 +42,14 @@ pub const SERVER: &str = "mp2.phira.cn:12345";
 
 /// The players the demo makes up.
 const PEERS: [&str; 4] = ["Saki", "wren.", "fennel", "gale"];
+
+/// The most players a room takes (phira-mp's `ROOM_MAX_USERS`).
+const ROOM_MAX_USERS: usize = 8;
+
+/// Rooms the made-up players hold on the server, and the server's reason
+/// a join fails (its `join-*` messages): these IDs cannot be created, and
+/// joining them shows each refusal. Any other ID joins a room of three.
+const TAKEN: [(&str, &str); 3] = [("night-owls", "mp-room-locked"), ("marathon", "mp-game-ongoing"), ("full-house", "mp-room-full")];
 
 /// What the peers say in the chat.
 const CHATTER: [&str; 6] = ["hi!", "gg", "one more?", "ready when you are", "that drop though", "ok!"];
@@ -109,6 +125,11 @@ thread_local! {
     static QUEUE: RefCell<Vec<(f64, Task)>> = const { RefCell::new(Vec::new()) };
     /// Whether a game you play is open (it is over once the play closes).
     static IN_GAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Games played in this room.
+    static GAMES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Counts the made-up hosts' turns: a turn handed on (the host left, or
+    /// cycled) drops the picks still pending from the turn before.
+    static TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// The room's chart card: a game's results close into it.
     static CARD: NodeHandle = Scope::null().run(NodeHandle::new);
 }
@@ -230,7 +251,12 @@ fn disconnect() {
     reset();
 }
 
-fn create(id: &str) {
+/// Create room `id`, or the server's reason not to (a demo message key).
+fn create(id: &str) -> Result<(), &'static str> {
+    if TAKEN.iter().any(|(taken, _)| *taken == id) {
+        return Err("mp-id-occupied");
+    }
+    GAMES.set(0);
     let me = my_name();
     room().set(Some(Room {
         id: id.into(),
@@ -248,9 +274,15 @@ fn create(id: &str) {
     after(2.8, || peer_says(0, 0));
     after(4.2, || peer_joins(1));
     after(9.0, || peer_joins(2));
+    Ok(())
 }
 
-fn join(id: &str) {
+/// Join room `id`, or the server's reason not to (a demo message key).
+fn join(id: &str) -> Result<(), &'static str> {
+    if let Some((_, refusal)) = TAKEN.iter().find(|(taken, _)| *taken == id) {
+        return Err(refusal);
+    }
+    GAMES.set(0);
     let me = my_name();
     room().set(Some(Room {
         id: id.into(),
@@ -265,6 +297,7 @@ fn join(id: &str) {
     system("msg-join-room", &[("user", me)]);
     after(1.4, || peer_says(1, 0));
     peer_hosts();
+    Ok(())
 }
 
 fn leave() {
@@ -292,7 +325,7 @@ fn chat(text: &str) {
 
 fn peer_joins(k: usize) {
     let Some(r) = current() else { return };
-    if r.locked || r.members.iter().any(|m| &*m.name == PEERS[k]) {
+    if r.locked || r.phase != Phase::Select || r.members.len() >= ROOM_MAX_USERS || r.members.iter().any(|m| &*m.name == PEERS[k]) {
         return;
     }
     update(|r| r.members.push(member(PEERS[k])));
@@ -309,14 +342,17 @@ fn peer_says(k: usize, line: usize) {
 /// A made-up host picks a chart (one of the ranked charts online: a room
 /// plays only online charts), then starts the game.
 fn peer_hosts() {
-    after(2.6, || {
+    let turn = TURN.get() + 1;
+    TURN.set(turn);
+    let current_turn = move || TURN.get() == turn;
+    after(2.6, move || {
         let Some(r) = current() else { return };
-        if r.hosting() || r.phase != Phase::Select {
+        if r.hosting() || r.phase != Phase::Select || !current_turn() {
             return;
         }
         super::net::get("/chart?type=0&order=-rating&page=1&pageNum=30", move |page: Result<data::Page<data::ApiChart>, String>| {
             let Some(r) = current() else { return };
-            if r.hosting() || r.phase != Phase::Select {
+            if r.hosting() || r.phase != Phase::Select || !current_turn() {
                 return;
             }
             let Ok(page) = page else { return };
@@ -326,9 +362,9 @@ fn peer_hosts() {
             data::remember([chart.clone()]);
             update(|r| r.chart = Some(chart.clone()));
             system("msg-select-chart", &[("user", r.host.clone()), ("chart", chart.name.clone()), ("id", chart.id.to_string().into())]);
-            after(4.5, || {
+            after(4.5, move || {
                 let Some(r) = current() else { return };
-                if r.hosting() || r.phase != Phase::Select || r.chart.is_none() {
+                if r.hosting() || r.phase != Phase::Select || r.chart.is_none() || !current_turn() {
                     return;
                 }
                 begin_ready(r.host.clone());
@@ -448,6 +484,37 @@ fn game_ends() {
     } else if !r.hosting() {
         peer_hosts();
     }
+    // After the first game someone leaves: the host if it is not you (the
+    // server then hands the room to a random player), else the newest.
+    GAMES.set(GAMES.get() + 1);
+    if GAMES.get() == 1 && r.members.len() > 2 {
+        let host = current().map(|r| r.host).unwrap_or_else(|| r.host.clone());
+        let leaving = if host != my_name() { host } else { r.members.iter().rfind(|m| !m.me).map(|m| m.name.clone()).unwrap_or_default() };
+        after(3.0, move || peer_leaves(&leaving));
+    }
+}
+
+/// A made-up player leaves; a host that leaves hands the room to a random
+/// player (phira-mp's `on_user_leave`).
+fn peer_leaves(name: &str) {
+    let Some(r) = current() else { return };
+    if !r.members.iter().any(|m| &*m.name == name && !m.me) {
+        return;
+    }
+    update(|r| r.members.retain(|m| &*m.name != name));
+    system("msg-leave-room", &[("user", name.into())]);
+    if &*r.host == name {
+        let Some(r) = current() else { return };
+        let pick = (data::noise(r.members.len() as u32 * 31 + GAMES.get()) * r.members.len() as f32) as usize % r.members.len();
+        let next = r.members[pick].name.clone();
+        update(|r| r.host = next.clone());
+        system("msg-new-host", &[("user", next)]);
+        peer_hosts();
+    }
+    // The one who left may have been the last not ready.
+    if current().is_some_and(|r| r.phase == Phase::Ready && r.members.iter().all(|m| m.ready)) {
+        after(0.5, start_playing);
+    }
 }
 
 // What you do in a room.
@@ -564,7 +631,7 @@ fn field_row(model: Signal<String>, placeholder: Prop<Rc<str>>, button: Node, su
         .children((
             flexbox()
                 .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
-                .children(field_with(model, placeholder, TextInputKind::Text, TextInputAction::Go, Some(submit))),
+                .children(limited_field_with(model, placeholder, 20, TextInputAction::Go, Some(submit))),
             flexbox().style(style! { flex-direction: row; justify-content: flex-end; width: 170px; flex-shrink: 0; }).children(button),
         ))
         .into_node()
@@ -579,7 +646,9 @@ fn lobby() -> Node {
     let do_create = move || {
         let id = create_id.get_clone_untracked();
         if valid_id(&id) {
-            create(&id);
+            if let Err(refusal) = create(&id) {
+                problem_text.set(Some(i18n::now("demo", refusal)));
+            }
         } else {
             problem_text.set(Some(i18n::now("multiplayer", "create-invalid-id")));
         }
@@ -587,7 +656,9 @@ fn lobby() -> Node {
     let do_join = move || {
         let id = join_id.get_clone_untracked();
         if valid_id(&id) {
-            join(&id);
+            if let Err(refusal) = join(&id) {
+                problem_text.set(Some(i18n::now("demo", refusal)));
+            }
         } else {
             problem_text.set(Some(i18n::now("multiplayer", "join-room-invalid-id")));
         }
@@ -738,7 +809,7 @@ fn room_side() -> Node {
                 .style(style! { flex-direction: row; align-items: center; gap: 7px; padding: 0px 6px; })
                 .children((
                     label(t("multiplayer", "user-list"), 16.).color(ink(0.55)),
-                    digits(count.map(|n| Rc::<str>::from(n.to_string())), 16.).color(ink(0.55)),
+                    digits(count.map(|n| Rc::<str>::from(format!("{n}/{ROOM_MAX_USERS}"))), 16.).color(ink(0.55)),
                 )),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
@@ -906,7 +977,7 @@ fn messages() -> Node {
                 .children((
                     flexbox()
                         .style(style! { flex: 1; min-width: 0px; flex-direction: column; })
-                        .children(field_with(draft, t("multiplayer", "chat-placeholder"), TextInputKind::Text, TextInputAction::Send, Some(Rc::new(send)))),
+                        .children(limited_field_with(draft, t("multiplayer", "chat-placeholder"), 200, TextInputAction::Send, Some(Rc::new(send)))),
                     icon_button("send", 44., send),
                 )),
         ))
