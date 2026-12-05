@@ -17,7 +17,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{Size, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin},
+    style::{Size, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin, values::Display},
 };
 use std::rc::Rc;
 
@@ -271,17 +271,19 @@ fn small_button(name: &str, dot: bool, action: impl Fn() + 'static) -> Node {
 /// The player: name and RKS beside the avatar, or "Not logged in".
 fn user() -> Node {
     let me = data::store().me;
+    // On a very narrow window the name gives way, clear of the title.
+    let named = mue_macroquad::app::viewport::use_viewport().map(|v| v.width >= 640.);
     // The same tile, height, and corners as the buttons beside it.
     let pill = card()
         .node_handle(super::tour::spot("home.player"))
         .style(style! { flex-direction: row; align-items: center; border-radius: {Size::Px(4.)}; background: {tile()}; box-shadow: 0px 0px 2px rgba(0, 0, 0, 0.7); })
-        .style(style! { padding-left: {Size::Px(11.)}; padding-right: {Size::Px(5.)}; })
+        .style(style! { padding-left: {named.map(|on| Size::Px(if on { 11. } else { 5. }))}; padding-right: {Size::Px(5.)}; })
         .height(Size::Px(42.))
         .on_activate(move || match me.get_clone_untracked() {
             Some(me) => super::profile::open(me.id),
             None => super::login::open(),
         })
-        .children(keyed(me, |me| {
+        .children(keyed(me, move |me| {
             // Your name and avatar as edited on the account page.
             let (name, rks, picture): (Prop<Rc<str>>, Option<Rc<str>>, Node) = match me {
                 Some(me) => (
@@ -302,7 +304,10 @@ fn user() -> Node {
                 .style(style! { flex-direction: row; align-items: center; })
                 .gap(Size::Px(9.))
                 .children((
-                    flexbox().style(style! { flex-direction: column; align-items: flex-end; }).children(lines),
+                    flexbox()
+                        .style(style! { flex-direction: column; align-items: flex-end; })
+                        .style(style! { display: {named.map(|on| if on { Display::Flex } else { Display::None })}; })
+                        .children(lines),
                     picture,
                 ))
                 .into_node()
@@ -320,13 +325,22 @@ fn user() -> Node {
         .into_node()
 }
 
+/// The Continue card's widest size, and its margin from the window's edges.
+const RECENT_W: f32 = 414.;
+const RECENT_MARGIN: f32 = 34.;
+/// The card's height: its cover and padding.
+const RECENT_H: f32 = 85.;
+
 /// The last play, bottom left: its cover, name, level, grade, score, and
 /// accuracy. Tapping it opens the chart's song screen.
-fn recent() -> Node {
+///
+/// `width` is the room it has beside the cards; on a small window it
+/// narrows, leaving out the cover and then the accuracy.
+fn recent(width: ReadSignal<f32>) -> Node {
     let latest = data::store().latest;
     flexbox()
-        .style(style! { position: absolute; left: {Size::Px(34.)}; bottom: {Size::Px(34.)}; pointer-events: box-none; })
-        .children(keyed(latest, |latest| {
+        .style(style! { position: absolute; left: {Size::Px(RECENT_MARGIN)}; bottom: {Size::Px(RECENT_MARGIN)}; pointer-events: box-none; })
+        .children(keyed(latest, move |latest| {
             let Some((chart, record)) = latest.clone() else { return flexbox().into_node() };
             // The cover grows into the song screen and gives way to it.
             let handle = NodeHandle::new();
@@ -336,7 +350,7 @@ fn recent() -> Node {
                 .node_handle(super::tour::spot("home.continue"))
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
                 .style(style! { gap: {Size::Px(13.)}; padding: {(Size::Px(9.), Size::Px(9.), Size::Px(9.), Size::Px(9.))}; border-radius: {Size::Px(7.)}; })
-                .width(Size::Px(414.))
+                .width(width.map(Size::Px))
                 .background(tile())
                 .on_activate(move || {
                     if let Some(rect) = handle.rect() {
@@ -349,6 +363,7 @@ fn recent() -> Node {
                         .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: {Size::Px(4.)}; })
                         .width(Size::Px(112.))
                         .height(Size::Px(67.))
+                        .style(style! { display: {width.map(|w| if w < 360. { Display::None } else { Display::Flex })}; })
                         .opacity(shown)
                         .children(super::widgets::cover(&chart, false)),
                     flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; }).gap(Size::Px(3.)).children((
@@ -358,7 +373,9 @@ fn recent() -> Node {
                             super::widgets::level_pill(&chart, 16., false),
                             super::widgets::rank_badge(record.grade(), 22.),
                             super::digits(Rc::<str>::from(format!("{:07}", record.score)), 19.),
-                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 16.).color(paper(0.65)),
+                            label(Rc::<str>::from(format!("{:.2}%", record.accuracy * 100.)), 16.)
+                                .color(paper(0.65))
+                                .style(style! { display: {width.map(|w| if w < 280. { Display::None } else { Display::Flex })}; }),
                         )),
                     )),
                 ))
@@ -390,6 +407,16 @@ pub fn view() -> Node {
         let half = v.height / 2. - BARS;
         (v.width / FITS.0).min(half / FITS.1).min(half / FITS.2).min(1.)
     });
+    // The Continue card stops short of the cards when it would reach
+    // under the tiles.
+    let recent_w = computed(move |_| {
+        let (v, f) = (viewport.get(), fit.get());
+        let tiles_bottom = v.height / 2. + FITS.2 * f;
+        if tiles_bottom + 8. < v.height - RECENT_MARGIN - RECENT_H {
+            return RECENT_W;
+        }
+        (v.width - CENTER * f - RECENT_MARGIN - 17.).clamp(240., RECENT_W)
+    });
     let centered = move |content: Node| {
         flexbox()
             .style(style! { position: absolute; left: 0px; top: 50%; width: 100%; height: 0px; pointer-events: box-none; })
@@ -404,7 +431,7 @@ pub fn view() -> Node {
             block(Page::Home, 1, centered(super::on_art(play_card))),
             block(Page::Home, 2, centered(super::on_art(tiles))),
             block(Page::Home, 4, user()),
-            block(Page::Home, 0, super::on_art(recent)),
+            block(Page::Home, 0, super::on_art(move || recent(recent_w))),
             block(Page::Home, 5, exit()),
         ))
         .into_node()
