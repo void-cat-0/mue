@@ -146,6 +146,7 @@ fn online(browse: Browse, tab: usize, owner: ReadSignal<Option<i32>>) -> (Signal
         watch(query, move |query| start(query.get_clone()));
     }
     let fetched = Rc::new(std::cell::Cell::new(None::<u64>));
+    let owner = current_scope();
     watch(*browse.pages[tab], move |page| {
         let page = page.get();
         let Some((query, _)) = current.borrow().clone() else { return };
@@ -159,7 +160,7 @@ fn online(browse: Browse, tab: usize, owner: ReadSignal<Option<i32>>) -> (Signal
         let current = current.clone();
         let fetched = fetched.clone();
         let asked = query.clone();
-        net::get(&format!("{query}page={}&pageNum={PER_PAGE}", page + 1), move |result: Result<ApiPage<Summary>, String>| {
+        net::for_scope(owner, || net::get(&format!("{query}page={}&pageNum={PER_PAGE}", page + 1), move |result: Result<ApiPage<Summary>, String>| {
             if current.borrow().as_ref().map(|(q, _)| q) != Some(&asked) {
                 return;
             }
@@ -171,7 +172,7 @@ fn online(browse: Browse, tab: usize, owner: ReadSignal<Option<i32>>) -> (Signal
                         collection::remember(summary.clone());
                     }
                     let _ = browse.totals[tab].try_set(Some(fresh.count));
-                    let before: Vec<Rc<Summary>> = match (page, state.get_clone_untracked()) {
+                    let before: Vec<Rc<Summary>> = match (page, state.try_get_clone_untracked().unwrap_or(Load::Loading)) {
                         (0, _) => Vec::new(),
                         (_, Load::Ready(list)) => list.to_vec(),
                         _ => Vec::new(),
@@ -191,7 +192,7 @@ fn online(browse: Browse, tab: usize, owner: ReadSignal<Option<i32>>) -> (Signal
                     }
                 }
             }
-        });
+        }));
     });
     start(query.get_clone_untracked());
     (state, more)

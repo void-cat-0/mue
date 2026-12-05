@@ -283,6 +283,7 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
         });
     }
     let fetched = Rc::new(std::cell::Cell::new(None::<u64>));
+    let owner = current_scope();
     watch(*library.pages[tab], move |page| {
         let page = page.get();
         let Some((query, _)) = current.borrow().clone() else { return };
@@ -296,7 +297,7 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
         let current = current.clone();
         let fetched = fetched.clone();
         let asked = query.clone();
-        net::get(&format!("{query}page={}&pageNum={PER_PAGE}", page + 1), move |result: Result<ApiPage<data::ApiChart>, String>| {
+        net::for_scope(owner, || net::get(&format!("{query}page={}&pageNum={PER_PAGE}", page + 1), move |result: Result<ApiPage<data::ApiChart>, String>| {
             // The list changed meanwhile.
             if current.borrow().as_ref().map(|(q, _)| q) != Some(&asked) {
                 return;
@@ -307,7 +308,7 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
                     let charts: Vec<Rc<Chart>> = fresh.results.iter().map(|c| Rc::new(Chart::from_api(c))).collect();
                     data::remember(charts.iter().cloned());
                     let _ = library.totals[tab].try_set(fresh.count);
-                    let before: Vec<Rc<Chart>> = match (page, state.get_clone_untracked()) {
+                    let before: Vec<Rc<Chart>> = match (page, state.try_get_clone_untracked().unwrap_or(Load::Loading)) {
                         (0, _) => Vec::new(),
                         (_, Load::Ready((list, _))) => list.to_vec(),
                         _ => Vec::new(),
@@ -328,7 +329,7 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
                     }
                 }
             }
-        });
+        }));
     });
     (state, more)
 }

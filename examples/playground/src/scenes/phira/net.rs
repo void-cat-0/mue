@@ -26,7 +26,12 @@ enum Reply {
 type Callback = Box<dyn FnOnce(Reply)>;
 
 mue::core::local! {
-    static WAITING: RefCell<HashMap<u64, Callback>> = RefCell::default();
+    /// Callbacks by request, with the scope that asked: a reply for a
+    /// screen that has closed since is dropped instead of setting its
+    /// disposed signals.
+    static WAITING: RefCell<HashMap<u64, (Scope, Callback)>> = RefCell::default();
+    /// The scope requests are made for, when not the current one.
+    static OWNER: std::cell::Cell<Option<Scope>> = const { std::cell::Cell::new(None) };
     static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
     static IMAGES: RefCell<HashMap<Rc<str>, Signal<Option<SharedTexture>>>> = RefCell::default();
     static TOKEN: RefCell<Option<Rc<str>>> = const { RefCell::new(None) };
@@ -204,7 +209,8 @@ fn enqueue(url: String, kind: Kind, callback: Callback) {
         next.set(id + 1);
         id
     });
-    WAITING.with_borrow_mut(|waiting| waiting.insert(id, callback));
+    let owner = OWNER.get().unwrap_or_else(current_scope);
+    WAITING.with_borrow_mut(|waiting| waiting.insert(id, (owner, callback)));
     #[cfg(not(target_arch = "wasm32"))]
     worker::send(worker::Job {
         id,
@@ -220,7 +226,7 @@ fn enqueue(url: String, kind: Kind, callback: Callback) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = (url, kind);
-        if let Some(callback) = WAITING.with_borrow_mut(|waiting| waiting.remove(&id)) {
+        if let Some((_, callback)) = WAITING.with_borrow_mut(|waiting| waiting.remove(&id)) {
             callback(Reply::Text(Err("No network on the web build".into())));
         }
     }
@@ -239,10 +245,24 @@ enum Kind {
 pub fn pump() {
     #[cfg(not(target_arch = "wasm32"))]
     for (id, reply) in worker::drain() {
-        if let Some(callback) = WAITING.with_borrow_mut(|waiting| waiting.remove(&id)) {
+        let Some((owner, callback)) = WAITING.with_borrow_mut(|waiting| waiting.remove(&id)) else {
+            continue;
+        };
+        if owner.is_null() || owner.is_alive() {
             callback(reply);
         }
     }
+}
+
+/// Make the requests in `f` for `owner`: their replies are dropped once
+/// `owner` is disposed. Requests made while building a screen belong to
+/// the scope being built already; a watch that asks later (the next page
+/// of a list) runs in no particular scope and names its screen's here.
+pub fn for_scope<R>(owner: Scope, f: impl FnOnce() -> R) -> R {
+    let previous = OWNER.replace(Some(owner));
+    let result = f();
+    OWNER.set(previous);
+    result
 }
 
 /// Forget pending callbacks (their signals are going away). Images still
@@ -383,17 +403,18 @@ fn load_image(url: &str, kind: Kind) -> ReadSignal<Option<SharedTexture>> {
     }
     let slot = Scope::null().run(|| signal(None));
     IMAGES.with_borrow_mut(|images| images.insert(key, slot));
-    enqueue(
+    // Images are kept for the scene, whoever asked first.
+    for_scope(Scope::null(), || enqueue(
         url.to_string(),
         kind,
         Box::new(move |reply| {
             if let Reply::Image(Ok((w, h, bytes))) = reply {
                 let texture = macroquad::texture::Texture2D::from_rgba8(w, h, &bytes);
                 texture.set_filter(macroquad::texture::FilterMode::Linear);
-                slot.set(Some(texture.into()));
+                let _ = slot.try_set(Some(texture.into()));
             }
         }),
-    );
+    ));
     *slot
 }
 
