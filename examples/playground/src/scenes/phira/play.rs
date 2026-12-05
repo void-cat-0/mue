@@ -357,6 +357,10 @@ fn playing(p: &Play) -> Node {
         .into_node()
 }
 
+/// The rolling score's column width, in ems: a little wider than the
+/// face's own figures, as Phira's digits stand apart.
+const DIGIT_PITCH: f32 = 0.62;
+
 /// Phira's rolling score: each digit scrolls from seven places away into
 /// its value, the rightmost first, within a clipped band.
 fn rolling_score(score: u32, start: f32, size: f32) -> Node {
@@ -367,7 +371,7 @@ fn rolling_score(score: u32, start: f32, size: f32) -> Node {
         s /= 10;
     }
     let h = size;
-    let w = size * 0.5625;
+    let w = size * DIGIT_PITCH;
     let columns = digits_of
         .iter()
         .enumerate()
@@ -427,10 +431,17 @@ fn results(p: &Play) -> Node {
     let chart = p.chart.clone();
     let start = p.at;
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    // The window's half height.
-    let top = viewport.map(|v| v.height / 2.);
-    // The sector that reveals the illustration turns about this point, px
-    // from the window's center.
+    // The screen is laid out for a 1120 by 700 px window and scaled to fit
+    // the window, as Phira's is; the band and the corners still reach the
+    // window's edges. Half the window's width and height in layout px,
+    // and the scale.
+    let frame = viewport.map(|v| {
+        let s = (v.width / 1120.).min(v.height / 700.);
+        (v.width / 2. / s, v.height / 2. / s, s)
+    });
+    let scale = frame.map(|(_, _, s)| s);
+    // The sector that reveals the illustration turns about this point,
+    // layout px from the window's center.
     let ct = (-308_f32, 672_f32);
     let angle_start = (504_f32 - ct.1).atan2(700. - ct.0) * 0.4;
     let angle_end = (-392_f32 - ct.1).atan2(-84. - ct.0);
@@ -439,8 +450,8 @@ fn results(p: &Play) -> Node {
     let reveal = computed(move |_| cubic_out(progress(start + 0.1, 1.7)));
     let sector = move |offset: fn(f32) -> f32, width: f32| {
         computed(move |_| {
-            let v = viewport.get();
-            let center = Vector::new(v.width / 2. + ct.0, v.height / 2. + ct.1);
+            let (v, s) = (viewport.get(), scale.get());
+            let center = Vector::new(v.width / 2. + ct.0 * s, v.height / 2. + ct.1 * s);
             let s = sweep(offset(reveal.get()));
             Sector { center, start: s, end: s + width, feather: 0.002 }
         })
@@ -450,7 +461,7 @@ fn results(p: &Play) -> Node {
     // the bottom of the window; a short fade softens that cut.
     let uncovered = computed(move |_| {
         let edge = ct.1 + (560. - ct.0) * (sweep(reveal.get()) + center_angle).sin();
-        ((top.get() - edge) / 70.).clamp(0., 1.)
+        ((frame.get().1 - edge) / 70.).clamp(0., 1.)
     });
     let mods = super::song::mods().get_untracked();
     // Leaving, the screen shrinks into your best's card on the song screen
@@ -503,16 +514,18 @@ fn results(p: &Play) -> Node {
     let grade = Grade::of(record.score, record.full_combo);
     let (name, picture, _) = me();
     let slope = |y: f32, x0: f32, y0: f32| x0 + (y0 - y) / 1.9 * 0.4;
-    let center_layer = move |children: Vec<Node>| {
+    // Layout px from the window's center, scaled about it.
+    let center_layer = move |s: f32, children: Vec<Node>| {
         flexbox()
             .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; pointer-events: box-none; })
+            .transform_list(Transform(vec![TransformOp::Scale(s, s)]))
             .children(children)
             .into_node()
     };
     let rows_chart = chart.clone();
     let rated = p.rated;
     let practice = p.practice;
-    let rows = keyed(top, move |&half: &f32| {
+    let rows = keyed(frame, move |&(wide, half, s): &(f32, f32, f32)| {
         let chart = &rows_chart;
         let band_y = -half + 67.;
         let name_y = band_y - 39.;
@@ -522,9 +535,9 @@ fn results(p: &Play) -> Node {
             // The band behind the score, darkest on the left.
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(-560.))
+                .inset_left(Size::Px(-wide))
                 .inset_top(Size::Px(band_y))
-                .width(Size::Px(1120.))
+                .width(Size::Px(2. * wide))
                 .height(Size::Px(190.))
                 .background(linear_gradient(
                     (0., 0.),
@@ -536,18 +549,18 @@ fn results(p: &Play) -> Node {
             // A hairline along its bottom edge.
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(-560.))
+                .inset_left(Size::Px(-wide))
                 .inset_top(Size::Px(band_y + 190.))
-                .width(Size::Px(1120.))
+                .width(Size::Px(2. * wide))
                 .height(Size::Px(1.))
                 .background(paper(0.12))
                 .into_node(),
             // The band brightens for a moment as the grade lands.
             flexbox()
                 .style(style! { position: absolute; pointer-events: none; })
-                .inset_left(Size::Px(-560.))
+                .inset_left(Size::Px(-wide))
                 .inset_top(Size::Px(band_y))
-                .width(Size::Px(1120.))
+                .width(Size::Px(2. * wide))
                 .height(Size::Px(190.))
                 .background(linear_gradient(
                     (0., 0.5),
@@ -562,14 +575,14 @@ fn results(p: &Play) -> Node {
             // The chart's name and level on a thin band above.
             flexbox()
                 .style(style! { position: absolute; })
-                .inset_left(Size::Px(-560.))
+                .inset_left(Size::Px(-wide))
                 .inset_top(Size::Px(name_y))
-                .width(Size::Px(1120.))
+                .width(Size::Px(2. * wide))
                 .height(Size::Px(39.))
                 .background(dim(0.35))
                 .into_node(),
             at(slope(name_y, -297., 672.), name_y + 7., false, label(chart.name.clone(), 25.).color(paper(0.75))),
-            at(543., name_y + 7., true, label(chart.level_text(), 25.).color(paper(0.75))),
+            at(wide - 17., name_y + 7., true, label(chart.level_text(), 25.).color(paper(0.75))),
             // The score, digit by digit.
             at(lf, digits_y, false, rolling_score(record.score, start, 67.)),
             // Accuracy and error.
@@ -592,7 +605,7 @@ fn results(p: &Play) -> Node {
         if new_best {
             // Phira's plain line over the score's right end, fading in last.
             nodes.push(at(
-                lf + 259.,
+                lf + 7. * 67. * DIGIT_PITCH - 5.,
                 digits_y - 28.,
                 true,
                 flexbox()
@@ -666,9 +679,8 @@ fn results(p: &Play) -> Node {
         nodes.push(at(rx, ry, true, bold(t("ending", "rks-delta"), 29.).color(paper(0.6))));
         let rks_color = if rks_text.starts_with('+') { Brush::Solid(Color::from_rgba(0x8F, 0xE3, 0x9E, 255)) } else { paper(0.9) };
         nodes.push(at(rx + 17., ry, false, bold(rks_text.clone(), 29.).color(rks_color)));
-        center_layer(nodes)
+        center_layer(s, nodes)
     });
-    let grade_chart = top;
     let leave_chart = chart.clone();
     let screen = flexbox()
         .style(style! { position: absolute; inset: 0px; })
@@ -695,7 +707,7 @@ fn results(p: &Play) -> Node {
             // The grade, stamped in: it falls from 1.5x as it fades in,
             // squashes a little on landing, and the landing sends out two
             // thinning rings and a soft flash.
-            keyed(grade_chart, move |&half: &f32| {
+            keyed(frame, move |&(_, half, s): &(f32, f32, f32)| {
                 let cy = -half + 67. + 95.;
                 let side = 146.;
                 let land = start + 2.05;
@@ -704,9 +716,7 @@ fn results(p: &Play) -> Node {
                 // The landing blooms: a soft light behind the badge flares
                 // and settles into a faint halo that stays.
                 let bloom = computed(move |_| progress(land - 0.05, 0.9));
-                flexbox()
-                    .style(style! { position: absolute; left: 50%; top: 50%; width: 0px; height: 0px; })
-                    .children((
+                center_layer(s, vec![
                         flexbox()
                             .style(style! { position: absolute; pointer-events: none; })
                             .inset_left(Size::Px(420. - side))
@@ -735,7 +745,8 @@ fn results(p: &Play) -> Node {
                             .transform_list(bloom.map(|t| {
                                 let s = 0.7 + 0.35 * cubic_out(t.clamp(0., 1.));
                                 Transform(vec![TransformOp::Scale(s, s)])
-                            })),
+                            }))
+                            .into_node(),
                         flexbox()
                             .style(style! { position: absolute; })
                             .inset_left(Size::Px(420. - side / 2.))
@@ -752,33 +763,34 @@ fn results(p: &Play) -> Node {
                             }))
                             .children(rank_badge(grade, side))
                             .into_node(),
-                    ))
-                    .into_node()
+                ])
             }),
-            // You, top left.
-            flexbox()
-                .style(style! { position: absolute; flex-direction: row; align-items: center; })
-                .style(style! { left: {Size::Px(22.)}; top: {Size::Px(22.)}; gap: {Size::Px(7.)}; })
-                .opacity(fade)
-                .children((
+            // You, top left, and Retry and Proceed, bottom right.
+            keyed(frame, move |&(wide, half, s): &(f32, f32, f32)| {
+                center_layer(s, vec![
                     flexbox()
-                        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
+                        .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
                         .style(style! { gap: {Size::Px(9.)}; padding-left: {Size::Px(6.)}; padding-right: {Size::Px(16.)}; })
+                        .inset_left(Size::Px(22. - wide))
+                        .inset_top(Size::Px(22. - half))
                         .height(Size::Px(56.))
+                        .opacity(fade)
                         .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
                         .outline(Size::Px(1.), paper(0.14), Size::Px(-1.))
                         .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
-                        .children((avatar(picture, 22.), label(name, 25.))),
-                )),
-            // Retry and Proceed.
-            flexbox()
-                .style(style! { position: absolute; flex-direction: row; })
-                .style(style! { right: {Size::Px(22.)}; bottom: {Size::Px(22.)}; gap: {Size::Px(11.)}; })
-                .opacity(fade)
-                .children((
-                    result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)),
-                    result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results),
-                )),
+                        .children((avatar(picture.clone(), 22.), label(name.clone(), 25.)))
+                        .into_node(),
+                    flexbox()
+                        .style(style! { position: absolute; flex-direction: row; })
+                        .style(style! { right: {Size::Px(22. - wide)}; bottom: {Size::Px(22. - half)}; gap: {Size::Px(11.)}; })
+                        .opacity(fade)
+                        .children((
+                            result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)),
+                            result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results),
+                        ))
+                        .into_node(),
+                ])
+            }),
         ))
         .opacity(leave.map(|x| 1. - (x / 0.45).min(1.)))
         .into_node();
