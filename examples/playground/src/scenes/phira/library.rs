@@ -427,10 +427,10 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
         Some((path, retry))
     });
     let current = Rc::new(std::cell::RefCell::new(None::<(String, u32)>));
-    {
+    let follow = {
         let current = current.clone();
-        watch(query, move |query| {
-            let Some(query) = query.get_clone() else { return };
+        move |query: Option<(String, u32)>| {
+            let Some(query) = query else { return };
             if current.borrow().as_ref() == Some(&query) {
                 return;
             }
@@ -442,7 +442,11 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
                 library.pages[tab].set(u64::MAX);
             }
             library.pages[tab].set(0);
-        });
+        }
+    };
+    {
+        let follow = follow.clone();
+        watch(query, move |query| follow(query.get_clone()));
     }
     let fetched = Rc::new(std::cell::Cell::new(None::<u64>));
     let owner = current_scope();
@@ -493,6 +497,9 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
             }
         }));
     });
+    // The tab is built when it first shows, so its list is already asked
+    // for: start on it now.
+    follow(query.get_clone_untracked());
     (state, more)
 }
 
