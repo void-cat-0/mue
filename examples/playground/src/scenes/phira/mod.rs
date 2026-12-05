@@ -1112,8 +1112,17 @@ fn title_band() -> Node {
             }
         });
         let x = if page == Page::Home { 28. } else { 73. };
-        // Per-letter tracking, as Phira draws the title glyph by glyph.
-        let mut row = vec![bold(page.title(), 54.).letter_spacing(7.).into_node()];
+        // Per-letter tracking, as Phira draws the title glyph by glyph. A
+        // Chinese or Japanese title is set solid, and lifted: its glyphs come
+        // from the fallback face and would sit low against the back arrow.
+        let title = page.title();
+        let latin = title.map(|t| t.is_ascii());
+        let mut row = vec![
+            bold(title, 54.)
+                .letter_spacing(latin.select(7., 0.))
+                .style(style! { margin-bottom: {latin.map(|on| px(if on { 0. } else { 5. }))}; })
+                .into_node(),
+        ];
         if page == Page::Home {
             row.push(bold("v0.6.7", 22.).color(ink(0.4)).style(style! { margin-left: 6px; margin-bottom: 7px; }).into_node());
         }
