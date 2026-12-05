@@ -35,7 +35,7 @@ Copyright 2022 Google Inc.
 https://github.com/googlefonts/noto-emoji
 License: OFL-NotoEmoji.txt
 
-Chakra Petch 1.000 (Regular), for the Phira scene's numbers
+Chakra Petch 1.000 (Medium), for the Phira scene's numbers
 Copyright 2018 The Chakra Petch Project Authors
 https://github.com/m4rc1e/Chakra-Petch
 License: OFL-ChakraPetch.txt

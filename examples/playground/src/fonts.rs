@@ -71,7 +71,7 @@ const FONTS: &[(&str, &[u8])] = &[
     ),
     // Phira's title face and the Phira scene's numbers.
     ("Onest-Bold.ttf", include_bytes!("../assets/phira/Onest-Bold.ttf")),
-    ("ChakraPetch-Regular.ttf", include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf")),
+    ("ChakraPetch-Medium.ttf", include_bytes!("../assets/fonts/ChakraPetch-Medium.ttf")),
 ];
 
 const NOTICES: &[&str] = &[

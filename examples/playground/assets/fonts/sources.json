@@ -276,14 +276,14 @@
       "license": "OFL-NotoEmoji.txt"
     },
     {
-      "file": "ChakraPetch-Regular.ttf",
-      "source": "https://raw.githubusercontent.com/google/fonts/4febb7aee8aa924ee197e5d6e47365ea4bbb1426/ofl/chakrapetch/ChakraPetch-Regular.ttf",
-      "bytes": 78488,
-      "sha256": "98fcd638baa5c81ff0316b7538ce330ee3b23b1302726de3526d5933a8ecf986",
+      "file": "ChakraPetch-Medium.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/4febb7aee8aa924ee197e5d6e47365ea4bbb1426/ofl/chakrapetch/ChakraPetch-Medium.ttf",
+      "bytes": 78600,
+      "sha256": "d480f4f97405fac3600652e2e14fd0b14339031c0af4da11582994878f04d919",
       "license": "OFL-ChakraPetch.txt",
       "font_metadata": {
         "0": "Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)",
-        "1": "Chakra Petch",
+        "1": "Chakra Petch Medium",
         "2": "Regular",
         "5": "Version 1.000; ttfautohint (v1.6)"
       }

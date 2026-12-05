@@ -102,7 +102,7 @@ pub fn bold(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node
         .text_wrap(false)
 }
 
-/// Numbers (scores, counts, times) in Chakra Petch, an open face in the
+/// Numbers (scores, counts, times) in Chakra Petch Medium, an open face in the
 /// spirit of Phira's squared score digits; on a line `size` px tall with the font as large
 /// as the line, as Phira draws them.
 pub fn digits(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
