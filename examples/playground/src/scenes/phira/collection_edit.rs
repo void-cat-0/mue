@@ -7,7 +7,7 @@
 //! stand in for yours so the tools can be tried.
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
-use super::super::widgets::{caption, card, cover, fade_scroll, icon, icon_button, level_pill, primary, segmented, sheet, text_link};
+use super::super::widgets::{caption, card, cover, danger, danger_action, fade_scroll, icon, icon_button, level_pill, primary, segmented, sheet, text_link};
 use super::super::{bold, digits, ink, label, note, paper, shell};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
@@ -209,33 +209,6 @@ fn visibility(public: Signal<bool>) -> Node {
         .into_node()
 }
 
-/// The red pill of an action that cannot be undone.
-fn danger(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> Node {
-    let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
-    card()
-        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
-        .height(Size::Px(48.))
-        .background(Brush::Solid(red))
-        .ripple_color(paper(1.))
-        .on_activate(run)
-        .children((icon(name, 16., paper(1.)), bold(text, 22.).color(paper(1.))))
-        .into_node()
-}
-
-/// The quiet red text button that leads to a destructive action.
-fn danger_link(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> Node {
-    let red = Brush::Solid(Color::from_rgba(0xFF, 0x8A, 0x8A, 255));
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; align-self: flex-start; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
-        .height(Size::Px(36.))
-        .background(Brush::Solid(Color::new(0.9, 0.3, 0.3, 0.14)))
-        .on_activate(run)
-        .children((icon(name, 15., red.clone()), label(text, 19.).color(red)))
-        .into_node()
-}
-
 // Making one.
 
 /// The sheet that makes a collection, then opens it.
@@ -403,7 +376,7 @@ fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
                 labeled(d("coll-cover"), cover_picker(info.clone(), charts, picked)),
                 primary(d("save"), ready, computed(|_| false), save),
                 flexbox().height(Size::Px(2.)).into_node(),
-                danger_link("trash", d("coll-delete"), move || {
+                danger_action("trash", d("coll-delete"), move || {
                     open.set(false);
                     delete_open.set(true);
                 }),
@@ -438,7 +411,7 @@ fn delete_sheet(open: Signal<bool>, id: i32) -> Node {
                         .color(warn)
                         .style(style! { flex: 1; min-width: 0px; }),
                     )),
-                danger("trash", d("coll-delete"), move || {
+                danger("trash", d("coll-delete"), true, move || {
                     DELETED.with(|d| d.update(|list| *list = list.iter().copied().chain(std::iter::once(id)).collect()));
                     open.set(false);
                     let s = shell();

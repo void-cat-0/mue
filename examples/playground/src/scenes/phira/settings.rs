@@ -3,7 +3,7 @@
 //! its value, a choice, or an action. General starts with your account,
 //! which opens the account page (or signs in).
 use super::i18n::{self, d, t};
-use super::widgets::{card, dropdown, fade_scroll, icon, range_slider, segmented, switch};
+use super::widgets::{action, card, dropdown, fade_scroll, icon, range_slider, segmented, switch};
 use super::{Page, block, bold, digits, icons, ink, label, tabs_view};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -38,18 +38,6 @@ pub fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl Into
 
 fn toggle(on: bool) -> Node {
     switch(signal(on))
-}
-
-/// A quiet pill button with an icon.
-pub fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
-        .height(Size::Px(36.))
-        .background(Brush::Solid(Color::new(1., 1., 1., 0.1)))
-        .on_activate(run)
-        .children((icon(name, 15., ink(0.9)), label(text, 19.)))
-        .into_node()
 }
 
 /// A slider and its value.

@@ -1,15 +1,14 @@
 //! Resource packs: the skins notes and hit effects are drawn with. The
 //! demo has Phira's built-in pack; importing one is not part of it.
 use super::i18n::{d, t, tf};
-use super::widgets::{card, fade_scroll, icon, panel};
-use super::{Page, block, bold, ink, label, shade};
+use super::widgets::{action, card, fade_scroll, icon, panel};
+use super::{Page, block, bold, ink, label};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     paint::{color::Color, shader::Brush},
     style::{Size, Styleable, StyleableExt},
 };
-use std::rc::Rc;
 
 /// A note as the default pack draws it: a bar with a light edge.
 fn note(color: Color, width: f32) -> Node {
@@ -49,17 +48,6 @@ fn preview() -> Node {
             flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(Size::Px(235.)).inset_top(Size::Px(174.)).width(Size::Px(56.)).height(Size::Px(56.)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xFF, 0xEC, 0xA0, 230)), Size::Px(0.)),
             flexbox().style(style! { position: absolute; border-radius: 999px; }).inset_left(Size::Px(448.)).inset_top(Size::Px(174.)).width(Size::Px(56.)).height(Size::Px(56.)).outline(Size::Px(3.), Brush::Solid(Color::from_rgba(0xB4, 0xE1, 0xFF, 230)), Size::Px(0.)),
         ))
-        .into_node()
-}
-
-fn action(name: &'static str, text: Prop<Rc<str>>, act: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(7.))}; })
-        .background(shade(0.3))
-        .outline(Size::Px(1.), ink(0.12), Size::Px(-1.))
-        .on_activate(act)
-        .children((icon(name, 15., ink(0.85)), label(text, 19.)))
         .into_node()
 }
 

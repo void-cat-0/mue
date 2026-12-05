@@ -15,7 +15,7 @@ use super::data::{self, Chart, Grade, Pool, Record, State, User, UserStats, play
 use super::i18n::{d, t};
 use super::net::{self, Load};
 use super::widgets::{
-    avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented, sliding,
+    action, avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, segmented, sliding,
     skeleton, skeleton_circle,
 };
 use super::{Page, block, bold, digits, ink, label, shell, surface};
@@ -107,17 +107,6 @@ fn follow_button(user: Rc<User>) -> Node {
                 ))
                 .into_node()
         }))
-        .into_node()
-}
-
-fn action(name: &'static str, text: Prop<Rc<str>>, run: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
-        .height(Size::Px(39.))
-        .background(Brush::Solid(Color::new(1., 1., 1., 0.14)))
-        .on_activate(run)
-        .children((icon(name, 17., ink(1.)), label(text, 19.)))
         .into_node()
 }
 

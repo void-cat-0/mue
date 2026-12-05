@@ -1148,11 +1148,13 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                     .gap(Size::Px(7.))
                     .children((glyph(&super::icons().warn, 17., ink(0.7)), label(d("pick-delete-note"), 19.).color(ink(0.75)))),
                 super::widgets::danger(
+                    "close",
                     tf("demo", "pick-delete", move || {
                         let mut args = mue_i18n::FluentArgs::new();
                         args.set("count", count.get());
                         args
                     }),
+                    true,
                     move || {
                         let picked = library.picked.get_clone_untracked();
                         library.removed.update(|removed| removed.extend(picked));

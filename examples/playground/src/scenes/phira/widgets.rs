@@ -1063,19 +1063,77 @@ pub fn field_with(
         .into_node()
 }
 
-/// A destructive action's pill: red, with a warning icon, so it never
-/// reads as the usual white main action.
-pub fn danger(text: impl Into<Prop<Rc<str>>>, action: impl Fn() + 'static) -> Node {
-    let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
+/// A pill with an icon, for a row's or a panel's action.
+pub fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
+    action_when(name, text, true, run)
+}
+
+/// [`action`], dim and inert while `enabled` is false.
+pub fn action_when(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl Into<Prop<bool>>, run: impl Fn() + 'static) -> Node {
+    pill(name, text, enabled.into(), PillKind::Plain, run)
+}
+
+/// The white pill of a page's main action, dim and inert while `enabled`
+/// is false.
+pub fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl Into<Prop<bool>>, run: impl Fn() + 'static) -> Node {
+    pill(name, text, enabled.into(), PillKind::Main, run)
+}
+
+/// The quiet red pill of a row that leads to a destructive action (which a
+/// sheet then confirms with [`danger`]).
+pub fn danger_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
+    pill(name, text, Prop::Static(true), PillKind::Danger, run)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PillKind {
+    Plain,
+    Main,
+    Danger,
+}
+
+fn pill(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: Prop<bool>, kind: PillKind, run: impl Fn() + 'static) -> Node {
+    let red = Brush::Solid(Color::from_rgba(0xFF, 0x8A, 0x8A, 255));
+    let (fill, ink_of) = match kind {
+        PillKind::Plain => (ink(0.1), ink(0.9)),
+        PillKind::Main => (ink(1.), on_accent()),
+        PillKind::Danger => (Brush::Solid(Color::new(0.9, 0.3, 0.3, 0.16)), red),
+    };
+    let on = enabled.clone();
     card()
-        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
+        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
+        .height(Size::Px(36.))
+        .background(fill)
+        .opacity(enabled.map(|on| if on { 1. } else { 0.4 }))
+        .ripple_color(if kind == PillKind::Main { Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)) } else { paper(0.3) })
+        .on_activate(move || {
+            if on.get_untracked() {
+                run();
+            }
+        })
+        .children((icon(name, 15., ink_of.clone()), label(text, 19.).color(ink_of)))
+        .into_node()
+}
+
+/// The red button of an action that cannot be undone, beside or in place
+/// of [`primary`]; dim and inert while `enabled` is false.
+pub fn danger(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl Into<Prop<bool>>, run: impl Fn() + 'static) -> Node {
+    let red = Color::from_rgba(0xE5, 0x48, 0x4D, 255);
+    let enabled: Prop<bool> = enabled.into();
+    let on = enabled.clone();
+    card()
+        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
         .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
         .height(Size::Px(48.))
-        .background(Brush::Solid(red))
-        .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
+        .background(enabled.map(move |on| Brush::Solid(if on { red } else { Color { a: 0.18, ..red } })))
         .ripple_color(paper(1.))
-        .on_activate(action)
-        .children((icon("close", 15., paper(1.)), bold(text, 22.).color(paper(1.))))
+        .on_activate(move || {
+            if on.get_untracked() {
+                run();
+            }
+        })
+        .children((icon(name, 16., paper(1.)), bold(text, 22.).color(enabled.map(|on| paper(if on { 1. } else { 0.45 })))))
         .into_node()
 }
 

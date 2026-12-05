@@ -25,7 +25,7 @@ mod upload;
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{Picker, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, notice, panel, segmented, skeleton, split, stat};
+use super::widgets::{Picker, action, action_when, card, caption, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat};
 use super::{Anim, Page, block, bold, cubic_out, ink, label, now, on_accent, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
@@ -143,38 +143,6 @@ pub(super) fn icon_line(name: &str, text: impl Into<Prop<Rc<str>>>, tint: Brush)
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
         .gap(Size::Px(6.))
         .children((icon(name, 15., tint.clone()), label(text, 19.).color(tint).text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
-        .into_node()
-}
-
-/// A secondary pill button with an icon.
-pub(super) fn action(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl Into<Prop<bool>>, act: impl Fn() + 'static) -> Node {
-    let enabled: Prop<bool> = enabled.into();
-    let on = enabled.clone();
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-        .height(Size::Px(31.))
-        .background(ink(0.08))
-        .opacity(enabled.map(|on| if on { 1. } else { 0.4 }))
-        .on_activate(move || {
-            if on.get_untracked() {
-                act();
-            }
-        })
-        .children((icon(name, 13., ink(0.9)), label(text, 19.).color(ink(0.9))))
-        .into_node()
-}
-
-/// The white pill of a page's main action, with an icon.
-pub(super) fn main_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, act: impl Fn() + 'static) -> Node {
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(4.)}; padding: {(Size::Px(10.), Size::Px(0.))}; })
-        .height(Size::Px(31.))
-        .background(ink(1.))
-        .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
-        .on_activate(act)
-        .children((icon(name, 13., on_accent()), label(text, 19.).color(on_accent())))
         .into_node()
 }
 
@@ -988,8 +956,8 @@ fn detail(entry: Entry, actions: Actions) -> Node {
         let (update_entry, request_entry, hide_entry) = (entry.clone(), entry.clone(), entry.clone());
         let hidden = entry.hidden;
         flexbox().style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }).gap(Size::Px(6.)).children((
-            action("upload", d("upload-version"), can_update, move || actions.update(update_entry.clone())),
-            action("arrow-up", t("song", "stabilize"), can_request, move || {
+            action_when("upload", d("upload-version"), can_update, move || actions.update(update_entry.clone())),
+            action_when("arrow-up", t("song", "stabilize"), can_request, move || {
                 request_entry.stable_request.set(true);
                 super::note(format!("{} · {}", super::i18n::now("song", "stabilize-requested"), super::i18n::now("demo", "not-sent")));
             }),
@@ -1169,7 +1137,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         flexbox()
             .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
             .gap(Size::Px(7.))
-            .children((caption(d("studio-mine")).style(style! { flex: 1; }), main_action("upload", d("upload-chart"), open_upload)))
+            .children((caption(d("studio-mine")).style(style! { flex: 1; }), main_action("upload", d("upload-chart"), true, open_upload)))
             .into_node()
     } else {
         flexbox()
@@ -1177,8 +1145,8 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
             .gap(Size::Px(7.))
             .children((
                 caption(d("sample-charts")).style(style! { flex: 1; }),
-                action("user-check", t("login", "login"), true, super::login::open),
-                main_action("upload", d("upload-chart"), open_upload),
+                action("user-check", t("login", "login"), super::login::open),
+                main_action("upload", d("upload-chart"), true, open_upload),
             ))
             .into_node()
     };

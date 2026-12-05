@@ -109,7 +109,7 @@ pub fn view() -> Node {
     // Feedback, beside the messages whether signed in or not.
     let feedback = flexbox()
         .style(style! { position: absolute; flex-direction: row; right: {Size::Px(34.)}; top: {Size::Px(31.)}; })
-        .children(super::settings::action("help", d("feedback"), super::feedback::open));
+        .children(super::widgets::action("help", d("feedback"), super::feedback::open));
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((body, block(Page::Mail, 2, feedback)))

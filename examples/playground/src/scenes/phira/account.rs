@@ -10,9 +10,8 @@
 use super::data::{self, User};
 use super::i18n::{self, d, t, tf};
 use super::login::{RESEND_AFTER, check_email, countdown, name_problem, password_problem, valid_email};
-use super::settings::action;
 use super::widgets::{
-    avatar, card, caption, cover, dropdown, fade_scroll, icon, primary, problem, range_slider, segmented,
+    action, avatar, card, caption, cover, danger, danger_action, dropdown, main_action, fade_scroll, icon, primary, problem, range_slider, segmented,
     sheet, steps, switch, text_link,
 };
 use super::{Page, bold, ink, label, net, note, tabs_view};
@@ -262,37 +261,6 @@ fn last(model: Signal<String>, placeholder: impl Into<Prop<Rc<str>>>, kind: Text
             }
         })),
     )
-}
-
-/// The red button of an action that cannot be undone.
-fn danger(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, run: impl Fn() + 'static) -> Node {
-    let red = Color::from_rgba(0xE5, 0x4B, 0x4B, 255);
-    card()
-        .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; transition: 160ms ease-out; })
-        .style(style! { gap: {Size::Px(7.)}; padding: {(Size::Px(22.), Size::Px(0.))}; })
-        .height(Size::Px(48.))
-        .background(enabled.map(move |on| Brush::Solid(if on { red } else { Color { a: 0.18, ..red } })))
-        .ripple_color(super::paper(1.))
-        .on_activate(move || {
-            if enabled.get_untracked() {
-                run();
-            }
-        })
-        .children(bold(text, 22.).color(enabled.map(|on| super::paper(if on { 1. } else { 0.45 }))))
-        .into_node()
-}
-
-/// The quiet red pill of a row that leads to a destructive action.
-fn danger_action(name: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Node {
-    let red = Color::from_rgba(0xFF, 0x8A, 0x8A, 255);
-    card()
-        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: {Size::Px(6.)}; padding: {(Size::Px(12.), Size::Px(0.))}; })
-        .height(Size::Px(36.))
-        .background(Brush::Solid(Color::new(0.9, 0.3, 0.3, 0.16)))
-        .on_activate(run)
-        .children((icon(name, 15., Brush::Solid(red)), label(text, 19.).color(Brush::Solid(red))))
-        .into_node()
 }
 
 /// A line led by an icon, for what a sheet must say.
@@ -699,7 +667,7 @@ fn unlink_sheet(open: Signal<bool>, linked: Signal<Option<u32>>) -> Node {
             .children((
                 fact_line("log-out", d("unlink-cost"), warn.clone()),
                 fact_line("mail", d("unlink-keep-email"), ink(0.75)),
-                danger(d("unlink"), computed(|_| true), move || {
+                danger("close", d("unlink"), true, move || {
                     linked.set(None);
                     open.set(false);
                     not_sent(i18n::now("demo", "unlinked"));
@@ -752,7 +720,8 @@ fn security_tab(user: Rc<User>) -> Node {
                 next(new, d("new-password"), TextInputKind::Password),
                 last(again, d("confirm-password"), TextInputKind::Password, ready, change),
                 problem(issue),
-                flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(flexbox().style(style! { flex-direction: column; }).width(Size::Px(224.)).children(primary(d("change-password"), ready, computed(|_| false), change))),
+                // A pill, as the security tab's other actions.
+                flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(main_action("check", d("change-password"), ready, change)),
             )),
         heading(d("h-linked")),
         row(
@@ -869,7 +838,7 @@ fn devices_tab() -> Node {
                 .gap(Size::Px(11.))
                 .children((
                     fact_line("monitor", d("keeps-this-device"), ink(0.75)),
-                    danger(d("sign-out-others"), computed(|_| true), move || {
+                    danger("log-out", d("sign-out-others"), true, move || {
                         for g in others.iter() {
                             g.set(true);
                         }
@@ -1001,7 +970,7 @@ fn delete_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
                 fact_line("close", d("delete-forever"), red),
                 fact_line("clock", d("delete-pending"), ink(0.75)),
                 labeled(prompt, last(typed, Prop::Static(name.clone()), TextInputKind::Text, matches, delete)),
-                danger(t("profile", "delete"), matches, delete),
+                danger("close", t("profile", "delete"), matches, delete),
             ))
             .into_node()
     })

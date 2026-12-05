@@ -776,7 +776,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                 caption(d("attachments")).into_node(),
                 flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(7.)).children((
                     file_list,
-                    flexbox().style(style! { flex-direction: row; }).children(super::settings::action("paperclip", d("attach"), attach)),
+                    flexbox().style(style! { flex-direction: row; }).children(super::widgets::action("paperclip", d("attach"), attach)),
                 )).into_node(),
             ),
             disclosure(d("device-info"), device_open, {
@@ -819,7 +819,7 @@ pub fn view() -> Node {
         .children((
             flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; }).style(style! { padding: {(Size::Px(10.), Size::Px(0.))}; }).children((
                 caption(d("my-tickets")).style(style! { flex: 1; }),
-                super::settings::action("plus", d("new-ticket"), move || pick.pick(None)),
+                super::widgets::action("plus", d("new-ticket"), move || pick.pick(None)),
             )),
             fade_scroll().style(style! { flex: 1; min-height: 0px; width: 100%; }).children(list),
         ));
