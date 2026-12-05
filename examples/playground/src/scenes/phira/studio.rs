@@ -8,8 +8,9 @@
 //!   timeline (versions and review votes with the reviewers' comments), and
 //!   its versions. Uploading a chart or a new version runs the whole flow
 //!   (slots, rules, file, fields) without sending anything ([`upload`]).
-//! - **Reviewer** (phira-web's review queue and review card): see
-//!   [`review`]. The demo shows a sample queue to everyone.
+//! - **Reviewer** (审核, phira-web's review queue and review card) for new
+//!   charts and edits, and **Board** (评议) for stable requests: see
+//!   [`review`]. The demo shows sample queues to everyone.
 //!
 //! In a narrow window each side shows its list, and a chart's page slides
 //! in over it when picked ([`split`]).
@@ -1363,7 +1364,7 @@ fn mapper_side() -> Node {
 }
 
 mue::core::local! {
-    /// The side on show: 0 Mapper, 1 Reviewer.
+    /// The side on show: 0 Mapper, 1 Reviewer, 2 Board.
     static ROLE: Signal<usize> = Scope::null().run(|| signal(0));
 }
 
@@ -1377,7 +1378,7 @@ pub fn view() -> Node {
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            slides(role, 2, false, |i| if i == 0 { mapper_side() } else { review::view() }),
+            slides(role, 3, false, |i| if i == 0 { mapper_side() } else { review::view(i == 2) }),
             block(
                 Page::Studio,
                 0,
@@ -1385,7 +1386,7 @@ pub fn view() -> Node {
                     .style(style! { position: absolute; flex-direction: row; align-items: center; })
                     .style(style! { right: {Size::Px(34.)}; top: {Size::Px(27.)}; })
                     .height(Size::Px(45.))
-                    .children(segmented(vec![(d("studio-mapper"), 0), (d("studio-reviewer"), 1)], role, 19.)),
+                    .children(segmented(vec![(d("studio-mapper"), 0), (d("studio-reviewer"), 1), (d("board"), 2)], role, 19.)),
             ),
         ))
         .into_node()

@@ -1,6 +1,7 @@
-//! The Reviewer side: phira-web's review queue and review card in one
-//! screen. The queue, filtered by kind (a new chart, an edit, a stable
-//! request) and sorted by wait or votes, with how long each has waited, the
+//! The Reviewer and Board sides: phira-web's review queue and review card
+//! in one screen. Reviewers (审核) get new charts and edits, filtered by
+//! kind; the review board (评议) gets the stable requests. The queue is
+//! sorted by wait or votes, with how long each has waited, the
 //! votes so far, and what the automated checks found. For the chosen chart:
 //! the checks (a stolen or duplicate file, the copyright lookup, blocked
 //! words, the offset against the audio, and the info fields), each problem
@@ -708,8 +709,10 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
     })
 }
 
-pub fn view() -> Node {
-    let items = queue();
+/// The review queue (审核: new charts and edits) or, with `board`, the
+/// review board's (评议: stable requests).
+pub fn view(board: bool) -> Node {
+    let items: Rc<[Item]> = queue().iter().filter(|i| (i.kind == Kind::Stable) == board).cloned().collect();
     // The one waiting longest first.
     let pick = Picker::new(items.iter().max_by_key(|i| i.waited).map(|i| i.chart.id));
     let chosen = pick.chosen;
@@ -725,7 +728,6 @@ pub fn view() -> Node {
             .filter(|i| match f {
                 1 => i.kind == Kind::New,
                 2 => i.kind == Kind::Edit,
-                3 => i.kind == Kind::Stable,
                 _ => true,
             })
             .cloned()
@@ -767,7 +769,7 @@ pub fn view() -> Node {
         ))
         .into_node();
     split(
-        1,
+        if board { 2 } else { 1 },
         pick,
         panel().style(style! { padding: {(Size::Px(11.), Size::Px(9.))}; gap: {Size::Px(9.)}; }).children((
             // Aligned with the rows' content below.
@@ -775,9 +777,9 @@ pub fn view() -> Node {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
                     .gap(Size::Px(7.))
-                    .children((caption(d("sample-queue")).style(style! { flex: 1; }), sort_menu(sort))),
+                    .children((caption(d(if board { "board-vote" } else { "sample-queue" })).style(style! { flex: 1; }), sort_menu(sort))),
                 stats,
-                tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit"), d("kind-stable")]),
+                if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
             )),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
