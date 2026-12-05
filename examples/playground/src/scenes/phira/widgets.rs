@@ -1544,7 +1544,7 @@ impl Picker {
 /// window, the list `list_width` wide; in a narrow one the list takes the
 /// width and the page slides in over it when an item is picked, leaving
 /// again with Back while `active` (a screen with several splits says
-/// which one is showing).
+/// which one is showing; one that stops showing closes its page).
 pub fn split(at: Page, first: usize, list_width: f32, active: impl Fn() -> bool + 'static, pick: Picker, list: FlexboxBuilder, page: FlexboxBuilder) -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let narrow = viewport.map(|v| v.width < NARROW);
@@ -1553,7 +1553,13 @@ pub fn split(at: Page, first: usize, list_width: f32, active: impl Fn() -> bool 
     let open = computed(move |_| narrow.get() && pick.open.get());
     let shown = Anim::new(0.);
     watch(open, move |open| shown.go(if open.get() { 1. } else { 0. }, 0.32));
-    let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&at) && active());
+    let active = computed(move |_| active());
+    watch(active, move |active| {
+        if !active.get() {
+            pick.open.set(false);
+        }
+    });
+    let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&at) && active.get());
     mue_macroquad::input::back::use_back_handler(computed(move |_| open.get() && on_top.get()), move || pick.open.set(false));
     let p = computed(move |_| shown.get());
     let seen = computed(move |_| !narrow.get() || p.get() > 0.);
