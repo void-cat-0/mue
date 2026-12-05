@@ -675,8 +675,8 @@ pub fn note_error(message: impl Into<Rc<str>>) {
     toast_with(Tone::Error, message);
 }
 
-/// An acrylic pill at the bottom center with the tone's icon and Phira's
-/// countdown along its bottom edge. Tap it, or flick it down or sideways,
+/// A dark acrylic pill (in either theme) at the bottom center with the
+/// tone's icon and Phira's countdown along its bottom edge. Tap it, or flick it down or sideways,
 /// to dismiss it early; let go short of that and it springs back.
 fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
     let (icon_name, color) = tone.look();
@@ -699,7 +699,7 @@ fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
                 (x * k, y * k)
             });
             let fade = dragged.map(|(x, y)| (1. - (x.abs() / 160.).max(y / 90.)).clamp(0., 1.));
-            widgets::acrylic()
+            widgets::dark_acrylic()
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; border-radius: 999px; })
                 .style(style! { gap: 7px; padding-left: 9px; padding-right: 17px; max-width: 672px; height: 42px; })
                 .opacity(fade)
@@ -756,7 +756,7 @@ fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
                         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 26px; height: 26px; })
                         .background(Brush::Solid(Color { a: 0.2, ..color }))
                         .children(widgets::icon(icon_name, 16., Brush::Solid(color))),
-                    label(title, 22.).style(style! { text-overflow: ellipsis; min-width: 0px; }),
+                    label(title, 22.).color(paper(0.95)).style(style! { text-overflow: ellipsis; min-width: 0px; }),
                     // Phira's countdown: what is left of the time, along the
                     // bottom edge, clipped by the rounded ends.
                     flexbox()
