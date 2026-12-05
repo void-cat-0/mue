@@ -578,7 +578,8 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
                 let (hx, hw) = (x.get(), w.get());
                 place(k).map_or(if chosen.get() == Some(k) { 1. } else { 0. }, |p| coverage(p, hx, hw))
             });
-            let tint = covered.map(|c| match (on_accent(), ink(0.8)) {
+            let (on, off) = (on_accent(), ink(0.8));
+            let tint = covered.map(move |c| match (on.clone(), off.clone()) {
                 (Brush::Solid(a), Brush::Solid(b)) => {
                     let mix = |p: f32, q: f32| q + (p - q) * c;
                     Brush::Solid(Color::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)))
@@ -1306,11 +1307,12 @@ pub fn danger(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl 
 /// The white pill of a sheet's main action; dim and inert while `enabled`
 /// is false, with a spinner while `busy`.
 pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: ReadSignal<bool>, action: impl Fn() + 'static) -> Node {
+    let (fill, idle, rim, label_on, quiet) = (ink(1.), ink(0.1), ink(0.12), on_accent(), ink(0.4));
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; })
         .style(style! { gap: 7px; padding: 0px 22px; height: 48px; })
-        .background(enabled.map(|on| if on { ink(1.) } else { ink(0.1) }))
-        .outline(px(1.), enabled.map(|on| if on { ink(0.) } else { ink(0.12) }), px(-1.))
+        .background(enabled.map(move |on| if on { fill.clone() } else { idle.clone() }))
+        .outline(px(1.), enabled.map(move |on| if on { Brush::Solid(Color::TRANSPARENT) } else { rim.clone() }), px(-1.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
         .on_activate(move || {
             if enabled.get_untracked() && !busy.get_untracked() {
@@ -1319,7 +1321,7 @@ pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: 
         })
         .children((
             mue_macroquad::node::when(busy, || spinner().size(ControlSize::Sm).style(style! { color: #444444; })),
-            bold(text, 22.).color(enabled.map(|on| if on { on_accent() } else { ink(0.4) })),
+            bold(text, 22.).color(enabled.map(move |on| if on { label_on.clone() } else { quiet.clone() })),
         ))
         .into_node()
 }

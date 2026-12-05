@@ -125,10 +125,26 @@ pub fn fit(content: impl Into<Prop<Rc<str>>>, size: f32, width: f32) -> mue_macr
 
 /// A theme token as a brush, its alpha scaled by `alpha`. Tracked inside
 /// a computed value; elsewhere it is read once, and switching the theme
-/// rebuilds the screens (see [`view`]).
+/// rebuilds the screens (see [`view`]). Built under [`on_art_chrome`], it is
+/// the dark theme's.
 fn token(key: &'static str, alpha: f32) -> Brush {
-    let c = theme::color(key).get();
+    let c = if mue_core::scope::inject::<DarkChrome>().is_some() { theme::dark(key) } else { theme::color(key).get() };
     Brush::Solid(Color { a: c.a * alpha, ..c })
+}
+
+#[derive(Clone)]
+struct DarkChrome;
+
+/// [`on_art`] for a whole screen on artwork, with its own chrome (panels,
+/// pills, fields, lists): the theme's tokens read while building it are the
+/// dark theme's, so it looks the same in both themes. Read a token before a
+/// closure that runs later, not inside it, or it is the page's.
+pub fn on_art_chrome<T: IntoNode>(view: impl FnOnce() -> T) -> Node {
+    let scope = OwnedScope::new_inherited();
+    scope.provide(DarkChrome);
+    let node = scope.run(|| on_art(view));
+    node.retain_owned_scope(scope);
+    node
 }
 
 /// Text and icons on the page (see [`theme`]).
@@ -1351,7 +1367,7 @@ fn screens() -> Node {
                     ))
                     .into_node(),
             ),
-            hidden_under(playing, themed(|| on_art(song::view))),
+            hidden_under(playing, themed(|| on_art_chrome(song::view))),
             themed(|| on_art(play::view)),
             themed(event::page_view),
             themed(report::view),
