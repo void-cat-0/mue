@@ -1132,8 +1132,9 @@ fn back_button() -> Node {
         .inset_top(Size::Px(22.))
         .width(Size::Px(45.))
         .height(Size::Px(45.))
-        .on_activate(move || {
-            s.pop();
+        // Back as Escape goes: what a page opened over itself closes first.
+        .on_activate(|| {
+            mue_macroquad::input::back::dispatch_back();
         })
         .children(
             flexbox()
