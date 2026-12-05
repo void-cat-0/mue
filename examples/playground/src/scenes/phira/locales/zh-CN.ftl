@@ -253,7 +253,6 @@ finish-checklist = 请勾选全部核查项
 findings-open = 还有 { $n } 个问题需处理或忽略
 vote-approve = 通过此版本
 vote-deny = 打回
-vote-final = 投票后无法更改
 voted-approve = 你已通过
 voted-deny = 你已打回
 tpl-stolen = 该文件与其他上传者的谱面完全一致。请仅上传本人制作的谱面。

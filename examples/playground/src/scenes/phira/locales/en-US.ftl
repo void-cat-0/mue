@@ -271,7 +271,6 @@ findings-open = { $n ->
 }
 vote-approve = Approve this version
 vote-deny = Send back
-vote-final = Votes are final
 voted-approve = You approved
 voted-deny = You sent it back
 tpl-stolen = This file is identical to another uploader's chart. Upload only charts you made.

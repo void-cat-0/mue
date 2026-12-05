@@ -15,10 +15,10 @@
 use super::super::data::{Chart, local_charts};
 use super::super::i18n::{d, now as text_now, t};
 use super::super::widgets::{Picker, card, caption, cover, dropdown, fade_scroll, icon, level_pill, notice, panel, primary, split, stat};
-use super::super::{bold, ink, label, on_accent, shade};
+use super::super::{bold, ink, label, on_accent, paper};
 use super::super::super::super::icons::ico;
 use super::super::Page;
-use super::{ArgValue, amber, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, SECTION_GAP, tf1, tf2, tf_live};
+use super::{ArgValue, amber, chart_card, columns, green, icon_line, initial, pick, pill, red, section, slides, solid, tabs, tf1, tf2, tf_live};
 use mue_components::{system::Palette, *};
 use super::super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -522,61 +522,38 @@ fn form(item: &Item, cast_count: Signal<(u32, u32)>) -> Node {
             super::super::widgets::text_area(comment, d("review-message"), 3, Some(1000)),
             blockers,
             primary(label_text, ready, computed(|_| false), submit),
-            icon_line("alert", d("vote-final"), ink(0.5)),
         ))
         .into_node()
 }
 
 fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
     let chart = item.chart.clone();
-    // The cover opens the chart's song screen, growing from it.
-    let handle = mue_macroquad::node::NodeHandle::new();
-    let open_chart = chart.clone();
-    let header = card()
-        .node_handle(handle)
-        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 7px; })
-        .on_activate(move || {
-            if let Some(rect) = handle.rect() {
-                super::super::song::open(open_chart.clone(), rect);
-            }
-        })
-        .height(123.)
-        .children((
-            cover(&chart, true),
-            flexbox().style(style! { position: absolute; inset: 0px; background: {shade(0.45)}; }),
-            flexbox()
-                .style(style! { position: absolute; flex-direction: column; })
-                .style(style! { left: 13px; bottom: 11px; right: 13px; gap: 4px; })
-                .children((
-                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((item.kind.pill(), level_pill(&chart, 16., true))),
-                    bold(chart.name.clone(), 36.).style(style! { text-overflow: ellipsis; }),
-                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
-                        initial(&item.uploader, 8.),
-                        label(item.uploader.clone(), 19.),
-                        label(chart.composer.clone(), 19.).color(ink(0.6)).style(style! { text-overflow: ellipsis; min-width: 0px; flex-shrink: 1; }),
-                        flexbox().style(style! { flex: 1; }),
-                        icon("clock", 12., ink(0.6)),
-                        label(waited(item.waited), 19.).color(ink(0.75)),
-                    )),
-                )),
-        ))
-        .into_node();
-    let sections: Vec<Node> = vec![
-        header,
-        section(caption(d("checks")), checks(&item)),
-        section(caption(d("checklist")), checklist(&item)),
-        section(caption(d("review-votes")), votes(&item)),
-        section(caption(d("decision")), flexbox().style(style! { position: relative; width: 100%; flex-shrink: 0; }).children(decision_flow(&item, cast_count))),
-    ];
-    fade_scroll()
-        .style(style! { flex: 1; min-height: 0px; width: 100%; })
-        .children(
-            flexbox()
-                .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {SECTION_GAP}; padding: 0px 0px 22px 0px; })
-                .children(sections),
-        )
-        .into_node()
+    // The card: kind and level, then the name over who sent it and how
+    // long it has waited.
+    let header = chart_card(
+        &chart,
+        flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((item.kind.pill(), level_pill(&chart, 16., true))).into_node(),
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; gap: 6px; })
+            .children((
+                initial(&item.uploader, 8.),
+                label(item.uploader.clone(), 19.).color(paper(1.)).style(style! { flex-shrink: 0; }),
+                label(chart.composer.clone(), 19.).color(paper(0.6)).style(style! { text-overflow: ellipsis; min-width: 0px; flex-shrink: 1; }),
+                flexbox().style(style! { flex: 1; }),
+                icon("clock", 13., paper(0.7)),
+                label(waited(item.waited), 19.).color(paper(0.8)).style(style! { flex-shrink: 0; }),
+            ))
+            .into_node(),
+    );
+    // What to look at on the left, what others said and your say on the
+    // right.
+    columns(
+        vec![header, section(caption(d("checks")), checks(&item)), section(caption(d("checklist")), checklist(&item))],
+        vec![
+            section(caption(d("review-votes")), votes(&item)),
+            section(caption(d("decision")), flexbox().style(style! { position: relative; width: 100%; flex-shrink: 0; }).children(decision_flow(&item, cast_count))),
+        ],
+    )
 }
 
 /// The decision in the flow of the list: the form until you vote, then
