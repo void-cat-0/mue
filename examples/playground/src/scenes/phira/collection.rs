@@ -257,23 +257,25 @@ pub fn art(info: &Summary, collection: Signal<Load<Rc<Collection>>>) -> Node {
     .into_node()
 }
 
-/// Two cards stacked behind a cover, showing `peek` px above it (the
-/// nearer one half that): solid, a step darker each, so a collection
-/// reads as several charts at a glance. Fills its parent, under the cover
-/// placed `peek` below its top.
-pub fn sheets(peek: f32) -> Node {
-    let sheet = |inset: f32, top: f32, color: Color| {
+/// Cards stacked behind a cover, showing `peek` px above it (the nearer
+/// one half that): solid, a step darker each, so a collection reads as
+/// several charts at a glance. As many as the charts beyond the first
+/// (`charts`, once known), two at most; each fades in or out as the count
+/// changes. Fills its parent, under the cover placed `peek` below its top.
+pub fn sheets(peek: f32, charts: ReadSignal<Option<usize>>) -> Node {
+    let sheet = |inset: f32, top: f32, color: Color, needs: usize| {
         flexbox()
-            .style(style! { position: absolute; pointer-events: none; border-radius: 7px; })
+            .style(style! { position: absolute; pointer-events: none; border-radius: 7px; transition: 200ms ease-out; })
             .style(style! { left: {inset}; right: {inset}; top: {top}; height: 34px; })
             .background(Brush::Solid(color))
+            .opacity(charts.map(move |n| if n.is_some_and(|n| n >= needs) { 1. } else { 0. }))
             .into_node()
     };
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
         .children((
-            sheet(peek * 1.5, 0., Color::from_rgba(52, 58, 72, 255)),
-            sheet(peek * 0.75, peek * 0.5, Color::from_rgba(84, 92, 110, 255)),
+            sheet(peek * 1.5, 0., Color::from_rgba(52, 58, 72, 255), 3),
+            sheet(peek * 0.75, peek * 0.5, Color::from_rgba(84, 92, 110, 255), 2),
         ))
         .into_node()
 }
@@ -585,7 +587,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
                         .width(fit.map(|f| px(f.cover())))
                         .height(fit.map(|f| px(f.cover() + if f.slim { 0. } else { COVER_PEEK })))
                         .children((
-                            flexbox().style(style! { position: absolute; inset: 0px; }).opacity(slim.map(|s| if s { 0. } else { 1. })).children(sheets(COVER_PEEK)),
+                            flexbox().style(style! { position: absolute; inset: 0px; }).opacity(slim.map(|s| if s { 0. } else { 1. })).children(sheets(COVER_PEEK, count)),
                             flexbox()
                                 .style(style! { position: absolute; inset: 0px; overflow: hidden; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.5); })
                                 .style(style! { top: {slim.map(|s| px(if s { 0. } else { COVER_PEEK }))}; })

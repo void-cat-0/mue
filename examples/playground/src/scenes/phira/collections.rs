@@ -298,7 +298,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
             opacity: {motion.map(|(_, alpha)| alpha)};
             transform: {motion.map(|(dy, _)| Transform(vec![TransformOp::Translate(px(0.), px(dy))]))};
         })
-        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK), keyed(info, face))))
+        .children(flexbox().style(style! { position: relative; width: 100%; height: 100%; }).children((sheets(STACK_PEEK, count), keyed(info, face))))
         .into_node()
 }
 
