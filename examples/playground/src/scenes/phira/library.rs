@@ -14,7 +14,7 @@
 use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch};
+use super::widgets::{back_to_top, card, chip, chip_with, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch, cover_glass};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -760,6 +760,9 @@ fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>
         .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; pointer-events: none; })
         .style(style! { gap: 9px; padding: 11px 9px 5px 5px; })
         .children((
+            // The art behind the row, frosted: opening the song grows it
+            // from what the row already shows.
+            cover_glass(chart),
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 71px; height: 40px; })
                 .children(cover(chart, false)),

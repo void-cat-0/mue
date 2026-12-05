@@ -209,6 +209,37 @@ pub fn blurred_cover(chart: &Chart, darken: f32) -> Node {
     }
 }
 
+/// A chart's cover as frosted glass behind a list row: blurred (once, on
+/// a worker), darkened and a little see-through, fading in once loaded.
+pub fn cover_glass(chart: &Chart) -> Node {
+    let tint = Brush::Solid(Color::new(0.4, 0.4, 0.4, 0.88));
+    match &chart.cover {
+        Cover::Art(art) => image(full_art(*art, true))
+            .object_cover()
+            .color(tint)
+            .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+            .into_node(),
+        Cover::Url(url) => {
+            let texture = net::blurred(&format!("{url}.thumbnail"), 480);
+            let ready = texture.map(|t| t.is_some());
+            let shown = Anim::new(if ready.get_untracked() { 1. } else { 0. });
+            watch(ready, move |ready| shown.go(if ready.get() { 1. } else { 0. }, 0.2));
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
+                .opacity(computed(move |_| shown.get()))
+                .children(keyed(texture, move |texture| match texture {
+                    Some(texture) => image(texture.clone())
+                        .object_cover()
+                        .color(tint.clone())
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                        .into_node(),
+                    None => flexbox().into_node(),
+                }))
+                .into_node()
+        }
+    }
+}
+
 /// A plain round avatar: the player's picture, or Phira's user icon on a
 /// dark circle.
 pub fn avatar(picture: Option<Rc<str>>, radius: f32) -> Node {
