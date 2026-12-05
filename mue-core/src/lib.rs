@@ -30,6 +30,8 @@
 //! See [`scope`], [`signal`], [`effect`], and [`task`] for their respective
 //! lifecycle and scheduling contracts.
 
+#[doc(hidden)]
+pub mod arena;
 mod disposable;
 pub mod effect;
 pub mod local;

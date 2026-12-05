@@ -6,7 +6,9 @@ use std::{
 
 use crate::local::AccessError;
 
-use slotmap::{Key, SlotMap};
+use slotmap::Key;
+
+use crate::arena::Arena;
 use smallvec::SmallVec;
 
 use crate::{
@@ -56,7 +58,7 @@ impl DependencyTracker {
 
     /// Whether a value this run read was changed afterwards by someone else
     /// (another effect running nested in this one): the run saw a stale value.
-    fn read_stale(&self, effect: EffectId, signals: &SlotMap<SignalId, SignalInner>) -> bool {
+    fn read_stale(&self, effect: EffectId, signals: &Arena<SignalId, SignalInner>) -> bool {
         self.started != change_count()
             && self.reads.iter().any(|&(id, read_at)| {
                 signals.get(id).is_some_and(|signal| {
@@ -144,9 +146,9 @@ impl Drop for EffectRun<'_> {
 
 /// The reactive runtime that manages all signals, memos, and effects.
 pub(crate) struct Runtime {
-    pub signals: RefCell<SlotMap<SignalId, SignalInner>>,
-    pub effects: RefCell<SlotMap<EffectId, EffectInner>>,
-    pub scopes: RefCell<SlotMap<ScopeId, ScopeInner>>,
+    pub signals: RefCell<Arena<SignalId, SignalInner>>,
+    pub effects: RefCell<Arena<EffectId, EffectInner>>,
+    pub scopes: RefCell<Arena<ScopeId, ScopeInner>>,
 
     pub null_signal: SignalId,
 
@@ -178,7 +180,7 @@ impl Drop for Runtime {
 
 impl Runtime {
     fn new() -> Self {
-        let signals = RefCell::new(SlotMap::with_key());
+        let signals = RefCell::new(Arena::with_key());
         let null_signal = signals.borrow_mut().insert(SignalInner::new(
             None,
             None,
@@ -188,8 +190,8 @@ impl Runtime {
 
         Self {
             signals,
-            effects: RefCell::new(SlotMap::with_key()),
-            scopes: RefCell::new(SlotMap::with_key()),
+            effects: RefCell::new(Arena::with_key()),
+            scopes: RefCell::new(Arena::with_key()),
 
             null_signal,
 
@@ -637,6 +639,25 @@ crate::local! {
 /// example to skip work that only depends on signals.
 pub fn change_count() -> u64 {
     CHANGES.with(std::cell::Cell::get)
+}
+
+/// Give back the storage of reactive resources that are gone: after a
+/// large tree was disposed, the arenas of signals, effects, and scopes are
+/// cut down to what is still alive. Cheap when nothing is sparse; hosts call
+/// it between frames (mue's `App` does).
+pub fn shrink_storage() {
+    let _ = Runtime::try_with(|rt| {
+        fn shrink<K: Key, V>(arena: &RefCell<Arena<K, V>>) {
+            if let Ok(mut arena) = arena.try_borrow_mut()
+                && arena.is_sparse()
+            {
+                arena.shrink();
+            }
+        }
+        shrink(&rt.signals);
+        shrink(&rt.effects);
+        shrink(&rt.scopes);
+    });
 }
 
 /// Live arena entry counts for current-thread lifecycle instrumentation.

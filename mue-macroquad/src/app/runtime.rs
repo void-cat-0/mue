@@ -9,7 +9,7 @@ use std::{
 use mue_core::local::AccessError;
 
 use ordered_float::NotNan;
-use slotmap::SlotMap;
+use mue_core::arena::Arena as SlotMap;
 use taffy::TaffyTree;
 
 use crate::{
@@ -223,6 +223,18 @@ impl Runtime {
     pub fn node(&self, id: NodeId) -> Ref<'_, NodeInner> {
         Ref::map(self.nodes.borrow(), |arena| &arena[id])
     }
+}
+
+/// Give back the node arena's storage once most nodes are gone (see
+/// [`mue_core::runtime::shrink_storage`]).
+pub(crate) fn shrink_storage() {
+    let _ = Runtime::try_with(|rt| {
+        if let Ok(mut nodes) = rt.nodes.try_borrow_mut()
+            && nodes.is_sparse()
+        {
+            nodes.shrink();
+        }
+    });
 }
 
 pub fn get_time() -> f32 {

@@ -375,6 +375,9 @@ impl App {
         if drawable(frame.viewport) {
             crate::paint::texture::flush_pending_texture_deletions();
         }
+        // After a large tree was dropped, give its storage back.
+        crate::app::runtime::shrink_storage();
+        mue_core::runtime::shrink_storage();
         result
     }
 

@@ -56,6 +56,11 @@ impl Subscribers {
             }
             Self::Many(set) => {
                 set.swap_remove(effect);
+                // A theme signal read by a huge list keeps the room for all
+                // of it after the list is gone: give most of it back.
+                if set.capacity() > 64 && set.len() < set.capacity() / 4 {
+                    set.shrink_to(set.len() * 2);
+                }
             }
         }
     }
