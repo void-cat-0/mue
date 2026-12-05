@@ -1258,6 +1258,9 @@ fn grid(library: Library, tab: usize) -> Node {
     let count = page.map(|p| p.ready().map(|(_, count)| *count));
     let loaded = page.map(|p| p.ready().map_or(0, |(charts, _)| charts.len() as u64));
     let loading = page.map(|p| matches!(p, Load::Loading));
+    let skeleton_fade = super::Anim::new(if loading.get_untracked() { 1. } else { 0. });
+    watch(loading, move |l| skeleton_fade.go(if l.get() { 1. } else { 0. }, 0.25));
+    let skeleton_opacity = computed(move |_| skeleton_fade.get());
     let failed = page.map(|p| match p {
         Load::Failed(error) => Some(error),
         _ => None,
@@ -1288,12 +1291,14 @@ fn grid(library: Library, tab: usize) -> Node {
                             }),
                         )),
                     ),
-                // While loading: the grid's shape, shimmering.
+                // While loading: the grid's shape, shimmering, fading out
+                // as the cards rise in.
                 flexbox()
                     .style(style! {
                         position: absolute; inset: 0px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; overflow: hidden;
-                        padding: {(px(GRID_PAD),)};
-                        display: {loading.map(|l| if l { Display::Flex } else { Display::None })};
+                        padding: {(px(GRID_PAD),)}; pointer-events: none;
+                        opacity: {skeleton_opacity};
+                        display: {skeleton_opacity.map(|o| if o > 0. { Display::Flex } else { Display::None })};
                     })
                     .children((0..12).map(|_| skeleton_card(library.browse.show)).collect::<Vec<_>>()),
                 when(is_empty, move || empty(library)),
