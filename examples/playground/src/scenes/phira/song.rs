@@ -437,8 +437,8 @@ const SWITCH_TIME: f32 = 0.36;
 
 /// The art's shade: a soft band of white light that crosses it every 12
 /// seconds (while `live`), and the darkening toward the bottom and the
-/// left, as one shader pass instead of three translucent layers filled
-/// over the whole window.
+/// left (at `strength`, 0 to 1), as one shader pass instead of three
+/// translucent layers filled over the whole window.
 const ART_SHADE: &str = r#"#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -448,6 +448,7 @@ precision mediump float;
 varying highp vec2 v_pos;
 uniform vec4 u_rect;
 uniform vec3 u_sweep;
+uniform float u_strength;
 void main() {
     vec2 uv = (v_pos - u_rect.xy) / max(u_rect.zw, vec2(1.0));
     // The band: 30 % of the width wide, turned 0.35 rad, centered at
@@ -456,19 +457,19 @@ void main() {
     vec2 c = vec2(u_rect.x + u_sweep.x, u_rect.y + u_rect.w * 0.5);
     float d = abs(dot(v_pos - c, n));
     float light = u_sweep.z * clamp(1.0 - d / max(u_sweep.y, 1.0), 0.0, 1.0);
-    float down = uv.y < 0.55 ? mix(0.45, 0.5, uv.y / 0.55) : mix(0.5, 0.88, (uv.y - 0.55) / 0.45);
-    float left = 0.35 * clamp(1.0 - uv.x / 0.6, 0.0, 1.0);
+    float down = u_strength * (uv.y < 0.55 ? mix(0.45, 0.5, uv.y / 0.55) : mix(0.5, 0.88, (uv.y - 0.55) / 0.45));
+    float left = u_strength * 0.35 * clamp(1.0 - uv.x / 0.6, 0.0, 1.0);
     float keep = (1.0 - down) * (1.0 - left);
     float alpha = 1.0 - (1.0 - light) * keep;
     gl_FragColor = vec4(vec3(light * keep / max(alpha, 0.0001)), alpha);
 }
 "#;
 
-fn art_shade(live: ReadSignal<bool>, time: ReadSignal<f32>) -> Node {
+fn art_shade(live: ReadSignal<bool>, time: ReadSignal<f32>, strength: ReadSignal<f32>) -> Node {
     use macroquad::prelude::{UniformDesc, UniformType};
     use mue_macroquad::paint::material::UiMaterial;
     let material = Rc::new(
-        UiMaterial::new(ART_SHADE, vec![UniformDesc::new("u_sweep", UniformType::Float3)], Vec::new()).expect("the art shade compiles"),
+        UiMaterial::new(ART_SHADE, vec![UniformDesc::new("u_sweep", UniformType::Float3), UniformDesc::new("u_strength", UniformType::Float1)], Vec::new()).expect("the art shade compiles"),
     );
     let handle = NodeHandle::new();
     let shader = material.clone();
@@ -485,6 +486,7 @@ fn art_shade(live: ReadSignal<bool>, time: ReadSignal<f32>) -> Node {
             (0., 0.)
         };
         shader.set_uniform("u_sweep", macroquad::math::vec3(x, 0.15 * w, alpha));
+        shader.set_uniform("u_strength", strength.get_untracked());
     });
     node.into_node()
 }
@@ -535,11 +537,13 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
             TransformOp::Scale(s, s),
         ])
     });
+    // The shade darkens as the card grows into the screen and lifts as it
+    // shrinks back, so the art meets its card as bright as the card is.
+    let strength = geometry.map(|g| g.map_or(0., |(_, p, _)| p));
     flexbox()
         .style(style! {
-            position: absolute; overflow: hidden;
+            position: absolute;
             display: {geometry.map(|g| if g.is_some() { Display::Flex } else { Display::None })};
-            border-radius: {geometry.map(|g| px(4. * (1. - g.map_or(1., |(_, p, _)| p))))};
         })
         .opacity(geometry.map(|g| g.map_or(0., |(_, _, share)| share)))
         .inset_left(part(|r| r.x))
@@ -550,6 +554,9 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         .on_pan(swipe)
         .children((
             flexbox()
+                .style(style! { position: absolute; inset: 0px; overflow: hidden; })
+                .style(style! { border-radius: {geometry.map(|g| px(4. * (1. - g.map_or(1., |(_, p, _)| p))))}; })
+                .children(flexbox()
                 .style(style! { position: absolute; inset: 0px; })
                 .transform_list(drift)
                 .children((
@@ -569,9 +576,11 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                             None => flexbox().into_node(),
                         })),
                 )),
+            ),
             // The light sweeping across and the darkening at the bottom and
-            // left, where the text sits, in one pass over the art.
-            art_shade(live, time),
+            // left, where the text sits, in one pass over the art. Outside
+            // the rounded clip, which a custom material is not drawn under.
+            art_shade(live, time, strength),
         ))
         .into_node()
 }
@@ -2292,8 +2301,9 @@ fn edit_panel(chart: Rc<Chart>) -> Node {
 pub fn view() -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let open = state();
-    // The screen rises in once the art has grown; when closing it is gone
-    // (0.12 s) before the shrinking art leaves the page around it.
+    // The screen rises in once the art has grown; when closing it fades and
+    // sinks (0.24 s) as the art shrinks, gone before the art leaves the page
+    // around it.
     let content = computed(move |_| open.get_clone().map(|o| (o.chart, o.opened.to_bits())));
     let appeared = computed(move |_| open.get_clone().map_or(0., |o| o.opened + TRANSIT * 0.7));
     let entered = computed(move |_| open.get_clone().map_or(0., |o| o.entered));
@@ -2305,7 +2315,7 @@ pub fn view() -> Node {
         (y, (1. - pulled().abs() / 240.).clamp(0., 1.))
     });
     let fade = computed(move |_| match open.get_clone() {
-        Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.3)),
+        Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.6)),
         _ => 1.,
     });
     let closing = open.map(|o| o.is_some_and(|o| o.closing));
@@ -2347,6 +2357,7 @@ pub fn view() -> Node {
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                     .opacity(fade)
+                    .transform_list(fade.map(|f| Transform(vec![TransformOp::Translate(px(0.), px(22. * (1. - f)))])))
                     .children((
                         flexbox()
                             .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
