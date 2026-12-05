@@ -1149,26 +1149,35 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         .into_node()
 }
 
-/// The Mapper side: sample charts signed out, yours signed in.
+/// The Mapper side: sample charts signed out, yours signed in. An expired
+/// session shows the samples with Login, as signed out; another failure,
+/// what went wrong and Try again.
 fn mapper_side() -> Node {
     let me = data::store().me;
+    let retry = signal(0_u32);
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children(keyed(me.map(|me| me.map(|m| m.id)), |id| match id {
+        .children(keyed(computed(move |_| me.get_clone().map(|m| (m.id, retry.get()))), move |id| match id {
             None => mapper(samples().into(), false),
             Some(_) => {
                 let charts = mine();
                 flexbox()
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-                    .children(keyed(charts, |charts| match charts {
+                    .children(keyed(charts, move |charts| match charts {
                         Load::Ready(seeds) => mapper(seeds.clone(), true),
                         Load::Loading => flexbox()
                             .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
                             .children(spinner().style(style! { color: #ffffff; }))
                             .into_node(),
+                        Load::Failed(error) if error.starts_with("HTTP 401") => mapper(samples().into(), false),
                         Load::Failed(error) => flexbox()
-                            .style(style! { position: absolute; inset: 0px; align-items: center; justify-content: center; })
-                            .children(notice("refresh", error.clone()))
+                            .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 11px; })
+                            .children((
+                                notice("alert", error.clone()),
+                                super::text_button(d("try-again"), 22., true)
+                                    .style(style! { padding: 7px 17px; })
+                                    .on_activate(move || retry.update(|r| *r += 1)),
+                            ))
                             .into_node(),
                     }))
                     .into_node()
