@@ -578,11 +578,10 @@ pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>
     })
 }
 
-/// A [`chip`] that shows an icon for its name, which a tooltip gives on
-/// hover or a long press.
-pub fn icon_chip(name: &'static str, hint: impl Into<Prop<Rc<str>>>, on: Signal<bool>) -> Node {
-    let chip = chip_with(*on, move || on.toggle(), move |ink_of, _| vec![icon(name, 17., ink_of)]);
-    tooltip(hint, chip).placement(Placement::Bottom).into_node()
+/// A [`chip`] with an icon before its name.
+pub fn icon_chip(name: &'static str, text: impl Into<Prop<Rc<str>>>, on: Signal<bool>) -> Node {
+    let text: Prop<Rc<str>> = text.into();
+    chip_with(*on, move || on.toggle(), move |ink_of, _| vec![icon(name, 15., ink_of.clone()), label(text, 19.).color(ink_of).into_node()])
 }
 
 /// A chip that is one of a choice: white while `on`; pressing it runs
