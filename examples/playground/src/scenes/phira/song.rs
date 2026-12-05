@@ -854,10 +854,11 @@ fn rise(start: ReadSignal<f32>, delay: f32) -> (Prop<f32>, Prop<Transform>) {
 fn uploader(id: i32, size: f32) -> Node {
     card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: 6px; padding: 2px 9px 2px 2px; })
+        // The name ends about as far in as the avatar's middle sits.
+        .style(style! { gap: 7px; padding: 2px 12px 2px 2px; })
         .background(dim(0.35))
         .on_activate(move || super::profile::open(id))
-        .children((player_avatar(id, 12.), player_name(id, size).style(style! { margin-right: 6px; })))
+        .children((player_avatar(id, 12.), player_name(id, size)))
         .into_node()
 }
 
