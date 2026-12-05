@@ -81,7 +81,10 @@ enum Side {
     Leaderboard,
     Info,
     Mods,
+    /// The first review (审核), until the chart is published.
     Review,
+    /// The review board (评议) on a published chart.
+    Board,
     Edit,
 }
 
@@ -833,7 +836,11 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             None => flexbox().into_node(),
         },
         pill_button("play", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
-        pill_button("check", d(if chart.state == State::Unreviewed { "review" } else { "board" }), || toggle_side(Side::Review)),
+        if chart.state == State::Unreviewed {
+            pill_button("check", d("review"), || toggle_side(Side::Review))
+        } else {
+            pill_button("users", d("board"), || toggle_side(Side::Board))
+        },
     ];
     if editable(&chart) {
         actions.push(pill_button("pencil", t("chart_info", "edit-chart"), || toggle_side(Side::Edit)));
@@ -1055,7 +1062,7 @@ fn top_bar_left() -> Signal<f32> {
 
 /// The panels in the order of their buttons, so a switch slides the way
 /// the buttons lie.
-const SIDES: [Side; 5] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Review, Side::Edit];
+const SIDES: [Side; 6] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Review, Side::Board, Side::Edit];
 
 /// The side panel: a wash over the screen and one panel that slides in
 /// from the right with whichever content is open. Switching to another
@@ -1993,22 +2000,14 @@ fn not_sent(action: &str) {
     super::note(format!("{action} · {}", text_now("demo", "not-sent")));
 }
 
-/// Review: the chart's review and stability state, who voted, the history
-/// with comments, and the actions a reviewer or the uploader has.
-fn review_panel(chart: Rc<Chart>) -> Node {
-    let status: Signal<Load<Stability>> = if chart.local() {
-        signal(Load::Ready(Stability::default()))
-    } else {
-        net::fetch(&format!("/chart/{}/stabilize-status", chart.id))
-    };
-    let comment = signal(String::new());
-    let reviewed = !matches!(chart.state, State::Unreviewed);
+/// Where the chart stands: reviewed, then Special, then Ranked.
+fn standing_steps(chart: &Chart) -> Node {
     let steps = [
-        (t("song", "reviewed"), reviewed),
+        (t("song", "reviewed"), !matches!(chart.state, State::Unreviewed)),
         (t("common", "chart-special"), matches!(chart.state, State::Special | State::Ranked)),
         (t("common", "chart-ranked"), chart.state == State::Ranked),
     ];
-    let progress_row = flexbox()
+    flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(9.)}; })
         .gap(Size::Px(7.))
         .children(
@@ -2039,7 +2038,61 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                 })
                 .collect::<Vec<_>>(),
         )
-        .into_node();
+        .into_node()
+}
+
+/// A side panel's scrolling column under its heading.
+fn side_column(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
+    fade_scroll()
+        .style(style! { flex: 1; min-height: 0px; width: 100%; })
+        .children(
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; })
+                .style(style! { gap: {Size::Px(13.)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(22.), Size::Px(0.))}; })
+                .children((heading(title, flexbox().into_node()), flexbox().style(style! { flex-direction: column; width: 100%; }).gap(Size::Px(13.)).children(content))),
+        )
+        .into_node()
+}
+
+/// Review (审核): the first review of a chart not yet published. A
+/// reviewer approves or denies it, with a note to the uploader.
+fn review_panel(chart: Rc<Chart>) -> Node {
+    let comment = signal(String::new());
+    let green = Color::from_rgba(0x6B, 0xD6, 0x8A, 255);
+    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
+    side_column(
+        d("review"),
+        (
+            standing_steps(&chart),
+            info_card(
+                d("review-actions"),
+                vec![
+                    flexbox().style(style! { flex-direction: row; }).gap(Size::Px(7.)).children((
+                        vote_button("check", t("song", "review-approve"), green, || not_sent("review-approve")),
+                        vote_button("close", t("song", "review-deny"), red, || not_sent("review-deny")),
+                    )).into_node(),
+                    super::widgets::field_with(comment, d("review-note"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
+                        if !comment.get_clone_untracked().trim().is_empty() {
+                            comment.set(String::new());
+                            not_sent("review-note");
+                        }
+                    }))),
+                ],
+            ),
+        ),
+    )
+}
+
+/// Board (评议): the review board on a published chart. Its stable vote
+/// (request it, vote, comment) until decided, objections, and the history
+/// of the board's votes with their comments.
+fn board_panel(chart: Rc<Chart>) -> Node {
+    let status: Signal<Load<Stability>> = if chart.local() {
+        signal(Load::Ready(Stability::default()))
+    } else {
+        net::fetch(&format!("/chart/{}/stabilize-status", chart.id))
+    };
+    let comment = signal(String::new());
     let history = keyed(status, |status| match status {
         Load::Loading => flexbox()
             .style(style! { flex-direction: column; })
@@ -2087,62 +2140,33 @@ fn review_panel(chart: Rc<Chart>) -> Node {
                 .into_node()
         }
     });
-    let green = Color::from_rgba(0x6B, 0xD6, 0x8A, 255);
-    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
     let blue = Color::from_rgba(0x7C, 0xB8, 0xFF, 255);
-    fade_scroll()
-        .style(style! { flex: 1; min-height: 0px; width: 100%; })
-        .children(
-            flexbox()
-                .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: {Size::Px(13.)}; padding: {(Size::Px(0.), Size::Px(0.), Size::Px(22.), Size::Px(0.))}; })
-                .children((
-                    heading(d(if chart.state == State::Unreviewed { "review" } else { "board" }), flexbox().into_node()),
-                    progress_row,
-                    // The first review, until the chart is published: approve
-                    // or deny it, with a note to the uploader.
-                    when(chart.state == State::Unreviewed, move || {
-                        info_card(
-                            d("review-actions"),
-                            vec![
-                                flexbox().style(style! { flex-direction: row; }).gap(Size::Px(7.)).children((
-                                    vote_button("check", t("song", "review-approve"), green, || not_sent("review-approve")),
-                                    vote_button("close", t("song", "review-deny"), red, || not_sent("review-deny")),
-                                )).into_node(),
-                                super::widgets::field_with(comment, d("review-note"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
-                                    if !comment.get_clone_untracked().trim().is_empty() {
-                                        comment.set(String::new());
-                                        not_sent("review-note");
-                                    }
-                                }))),
-                            ],
-                        )
-                    }),
-                    // The board's stable vote, once published and until it
-                    // is decided: request it, vote, and comment.
-                    when(chart.state == State::Unstable, move || {
-                        info_card(
-                            d("board-vote"),
-                            vec![
-                                flexbox().style(style! { flex-direction: row; }).gap(Size::Px(7.)).children((
-                                    vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
-                                    vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
-                                )).into_node(),
-                                super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
-                                    if !comment.get_clone_untracked().trim().is_empty() {
-                                        comment.set(String::new());
-                                        not_sent("stabilize-comment");
-                                    }
-                                }))),
-                            ],
-                        )
-                    }),
-                    objection_card(chart.clone()),
-                    caption(d("history")).style(style! { padding-left: {Size::Px(9.)}; }).into_node(),
-                    flexbox().style(style! { flex-direction: column; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(9.)}; }).children(history).into_node(),
-                )),
-        )
-        .into_node()
+    side_column(
+        d("board"),
+        (
+            standing_steps(&chart),
+            when(chart.state == State::Unstable, move || {
+                info_card(
+                    d("board-vote"),
+                    vec![
+                        flexbox().style(style! { flex-direction: row; }).gap(Size::Px(7.)).children((
+                            vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
+                            vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
+                        )).into_node(),
+                        super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
+                            if !comment.get_clone_untracked().trim().is_empty() {
+                                comment.set(String::new());
+                                not_sent("stabilize-comment");
+                            }
+                        }))),
+                    ],
+                )
+            }),
+            objection_card(chart.clone()),
+            caption(d("history")).style(style! { padding-left: {Size::Px(9.)}; }).into_node(),
+            flexbox().style(style! { flex-direction: column; padding-left: {Size::Px(9.)}; padding-right: {Size::Px(9.)}; }).children(history).into_node(),
+        ),
+    )
 }
 
 /// Objections to a published chart (the review board's flow): anyone
@@ -2150,9 +2174,6 @@ fn review_panel(chart: Rc<Chart>) -> Node {
 /// the chart goes to a final review once objections lead by two. Charts
 /// tagged Legacy are exempt. Nothing is sent: the votes stay here.
 fn objection_card(chart: Rc<Chart>) -> Node {
-    if chart.state == State::Unreviewed {
-        return flexbox().into_node();
-    }
     let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
     let green = Color::from_rgba(0x6B, 0xD6, 0x8A, 255);
     if chart.tags.iter().any(|t| t.eq_ignore_ascii_case("legacy")) {
@@ -2481,7 +2502,11 @@ pub fn view() -> Node {
                             (Side::Leaderboard, Box::new(move || leaderboard_panel(a))),
                             (Side::Info, Box::new(move || info_panel(b))),
                             (Side::Mods, Box::new(mods_panel)),
-                            (Side::Review, Box::new(move || review_panel(c))),
+                            (Side::Review, Box::new({
+                                let c = c.clone();
+                                move || review_panel(c)
+                            })),
+                            (Side::Board, Box::new(move || board_panel(c))),
                             (Side::Edit, Box::new(move || edit_panel(e))),
                         ]),
                         top_bar(f, appeared),
