@@ -1021,8 +1021,10 @@ pub fn text_line(title: Rc<str>, icon_name: &'static str, source: Rc<str>) -> No
         .style(style! { gap: 4px; padding: 2px 4px; margin-left: -4px; })
         .on_activate(move || open.set(true))
         .children((
-            label(preview, 19.).color(ink(0.8)).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
-            icon("chevron-right", 15., ink(0.6)),
+            // The text's own color (white on artwork, ink on the page),
+            // dimmed.
+            label(preview, 19.).color(super::text_color()).opacity(0.8).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }),
+            flexbox().opacity(0.6).children(icon("chevron-right", 15., super::text_color())),
             sheet,
         ))
         .into_node()
