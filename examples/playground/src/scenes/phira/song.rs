@@ -6,8 +6,10 @@
 //!
 //! Opened from a list (the library's tabs, a collection's Play and
 //! Shuffle), a swipe up or down on the art changes to the next or previous
-//! chart in it, like a playlist; closing then shrinks into that chart's
-//! card.
+//! chart in it, like a playlist: the art follows the finger with the next
+//! chart's art edge to edge, and Play stays where it is. The arrow keys and
+//! the mouse wheel page the same way. Closing then shrinks into that
+//! chart's card.
 //!
 //! Leaderboard, Info, Mods, Review, and Edit open as panels that slide in
 //! from the right. Review shows the chart's review state and its history
@@ -73,10 +75,11 @@ impl PartialEq for Playlist {
 
 /// How far the swipe must go to change charts, in px, unless flicked.
 const SWIPE: f32 = 110.;
-/// How long the next chart takes to slide in.
+/// How long the new chart's title takes to settle after a change.
 const SWAP_TIME: f32 = 0.34;
-/// How long its art takes to squeeze in over the one before.
-const ART_SWAP_TIME: f32 = 0.6;
+/// How long the art takes to slide the rest of the way to the next chart
+/// (a let-go swipe, an arrow key, or the wheel).
+const SLIDE_TIME: f32 = 0.42;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
@@ -132,8 +135,12 @@ mue::core::local! {
     /// How far a vertical swipe has pulled the screen, in px, and when it
     /// was let go (it then eases back), or a negative time while held.
     static PULL: Signal<(f32, f32)> = Scope::null().run(|| signal((0., -10.)));
-    /// The chart before a swipe, its art fading out under the new one.
-    static PREVIOUS: Signal<Option<Rc<Chart>>> = Scope::null().run(|| signal(None));
+    /// A change of chart sliding the rest of the way: the chart coming in,
+    /// the offset the slide started from (px), when, and which way (1 the
+    /// next chart, coming up from below; -1 the previous one, from above).
+    static SLIDE: Signal<Option<(Rc<Chart>, f32, f32, f32)>> = Scope::null().run(|| signal(None));
+    /// The window's height, for how far a slide goes.
+    static HEIGHT: std::cell::Cell<f32> = const { std::cell::Cell::new(560.) };
     /// The open chart's leaderboard.
     static BOARD: Signal<Load<Rc<[Record]>>> = Scope::null().run(|| signal(Load::Loading));
 }
@@ -164,8 +171,34 @@ fn pulled() -> f32 {
     if released < 0. { y } else { y * (1. - cubic_out(progress(released, 0.3))) }
 }
 
-fn previous() -> Signal<Option<Rc<Chart>>> {
-    PREVIOUS.with(|p| *p)
+fn slide() -> Signal<Option<(Rc<Chart>, f32, f32, f32)>> {
+    SLIDE.with(|s| *s)
+}
+
+/// How far the open chart's art and title are moved now, in px (negative
+/// up), and the chart coming in beside them with the side it comes from.
+/// The art follows a swipe exactly; let go, it slides the rest of the way.
+/// Tracked.
+fn offset() -> (f32, Option<(Rc<Chart>, f32)>) {
+    if let Some((chart, from, start, way)) = slide().get_clone() {
+        let to = -way * HEIGHT.get();
+        let y = from + (to - from) * cubic_out(progress(start, SLIDE_TIME));
+        return (y, Some((chart, way)));
+    }
+    let y = pulled();
+    if y == 0. {
+        return (0., None);
+    }
+    let way = if y < 0. { 1. } else { -1. };
+    (y, neighbor_tracked(way as isize).map(|chart| (chart, way)))
+}
+
+/// [`neighbor`], tracked.
+fn neighbor_tracked(by: isize) -> Option<Rc<Chart>> {
+    let open = state().get_clone()?;
+    let list = playlist().get_clone()?;
+    let k = list.charts.iter().position(|chart| chart.id == open.chart.id)?;
+    list.charts.get(k.checked_add_signed(by)?).cloned()
 }
 
 fn suspended() -> Signal<Option<usize>> {
@@ -275,7 +308,7 @@ pub fn open(chart: Rc<Chart>, from: Rect) {
     let chart = data::edited(chart);
     playlist().set(None);
     pull().set((0., -10.));
-    previous().set(None);
+    slide().set(None);
     state().set(Some(Open { chart: chart.clone(), from, opened: now(), entered: now() + TRANSIT * 0.7, from_side: 0., start: now(), closing: false }));
     load_chart(&chart);
     animate_for(TRANSIT + 0.8);
@@ -320,7 +353,9 @@ fn swipe(event: &mue_macroquad::input::gesture::PanEvent) {
         /// The last two positions and times, for the release speed.
         static TRACK: std::cell::Cell<(f32, f32, f32, f32)> = const { std::cell::Cell::new((0., 0., 0., 0.)) };
     }
-    let busy = side().get_untracked().is_some() || state().get_clone_untracked().is_none_or(|open| open.closing);
+    let busy = side().get_untracked().is_some()
+        || slide().get_clone_untracked().is_some()
+        || state().get_clone_untracked().is_none_or(|open| open.closing);
     let y = event.translation.y;
     // Past either end the screen gives, but less and less.
     let toward = if y < 0. { 1 } else { -1 };
@@ -344,7 +379,7 @@ fn swipe(event: &mue_macroquad::input::gesture::PanEvent) {
             let flicked = speed.abs() > 700. && speed.signum() == y.signum() && y.abs() > 24.;
             let next = (event.phase == GesturePhase::End && room && (y.abs() > SWIPE || flicked)).then(|| neighbor(toward)).flatten();
             match next {
-                Some(next) => change_to(next, toward as f32),
+                Some(next) => slide_to(next, toward as f32, pull().get_untracked().0),
                 None => settle_pull(),
             }
         }
@@ -358,16 +393,47 @@ fn settle_pull() {
     animate_for(0.3);
 }
 
-/// Show `chart` in place of the open one; its title and Play slide in
-/// from `from_side` (1 below, -1 above) while the art crossfades.
+/// Slide the rest of the way from `from` px to `chart`, the next (`way`
+/// 1) or previous (-1) one; it takes the open chart's place once there.
+fn slide_to(chart: Rc<Chart>, way: f32, from: f32) {
+    pull().set((0., -10.));
+    slide().set(Some((chart, from, now(), way)));
+    animate_for(SLIDE_TIME + 0.1);
+}
+
+/// Change to the next (`by` 1) or previous (-1) chart in the playlist, as
+/// a swipe would: the arrow keys and the mouse wheel.
+pub fn step(by: isize) {
+    let busy = side().get_untracked().is_some()
+        || slide().get_clone_untracked().is_some()
+        || pull().get_untracked().1 < 0. && pull().get_untracked().0 != 0.
+        || state().get_clone_untracked().is_none_or(|open| open.closing)
+        || untracked(hidden);
+    if busy {
+        return;
+    }
+    if let Some(next) = neighbor(by) {
+        slide_to(next, by as f32, 0.);
+    } else {
+        // Nothing that way: the art gives a little and settles.
+        pull().set((-(by as f32) * 36., now()));
+        animate_for(0.3);
+    }
+}
+
+/// Show `chart` in place of the open one once its art has slid in: the
+/// art is where the open one's was, and the title settles from `from_side`
+/// (1 below, -1 above).
 fn change_to(chart: Rc<Chart>, from_side: f32) {
     let Some(open) = state().get_clone_untracked() else { return };
     let chart = data::edited(chart);
-    previous().set(Some(open.chart.clone()));
-    pull().set((0., -10.));
-    state().set(Some(Open { chart: chart.clone(), entered: now(), from_side, ..open }));
+    batch(|| {
+        slide().set(None);
+        pull().set((0., -10.));
+        state().set(Some(Open { chart: chart.clone(), entered: now(), from_side, ..open }));
+    });
     load_chart(&chart);
-    animate_for(ART_SWAP_TIME + 0.2);
+    animate_for(SWAP_TIME + 0.1);
 }
 
 fn load_board(chart: &Chart, purity: bool) {
@@ -417,6 +483,9 @@ pub fn close() {
     if let Some((which, _, false)) = side().get_untracked() {
         side().set(Some((which, now(), true)));
         animate_for(SIDE_TIME);
+        return;
+    }
+    if slide().get_clone_untracked().is_some() {
         return;
     }
     let Some(open) = state().get_clone_untracked().filter(|open| !open.closing) else { return };
@@ -583,27 +652,31 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
-    // After a swipe the art changes as the home Play card's does: the new
-    // chart's art squeezes in from the side it came from while the one
-    // before squeezes out the other way.
-    let share = computed(move |_| match open.get_clone() {
-        Some(open) if previous().get_clone().is_some() => cubic_out(progress(open.entered, ART_SWAP_TIME)),
-        _ => 1.,
-    });
-    let from_below = open.map(|o| o.is_none_or(|o| o.from_side >= 0.));
+    // A swipe moves the art with the finger, the neighbor's art following
+    // edge to edge from the side it comes in from, like a vertical pager;
+    // let go past the point of changing (or an arrow key, or the wheel), it
+    // slides the rest of the way and the neighbor takes the open chart's
+    // place.
+    let moved = computed(|_| offset());
+    let shift = moved.map(|(y, _)| y);
+    let incoming = moved.map(|(_, incoming)| incoming.map(|(chart, _)| chart));
+    let way = moved.map(|(_, incoming)| incoming.map_or(1., |(_, way)| way));
     let strip = move |new: bool| {
-        let shown: ReadSignal<Option<Rc<Chart>>> = if new { chart } else { *previous() };
-        let height = share.map(move |p| percent(100. * if new { p } else { 1. - p }));
-        // The new art grows from the bottom when it came from below.
-        let at_top = from_below.map(move |below| below != new);
+        let shown: ReadSignal<Option<Rc<Chart>>> = if new { incoming } else { chart };
+        let place = computed(move |_| {
+            let y = shift.get();
+            let mut ops = vec![TransformOp::Translate(px(0.), px(y))];
+            if new {
+                ops.push(TransformOp::Translate(px(0.), percent(100. * way.get())));
+            }
+            Transform(ops)
+        });
         flexbox()
             .style(style! {
-                position: absolute; left: 0px; width: 100%; overflow: hidden;
-                top: {at_top.map(|top| if top { px(0.) } else { mue_macroquad::style::Size::Auto })};
-                bottom: {at_top.map(|top| if top { mue_macroquad::style::Size::Auto } else { px(0.) })};
-                display: {share.map(move |p| if (if new { p } else { 1. - p }) <= 0. { Display::None } else { Display::Flex })};
+                position: absolute; inset: 0px; overflow: hidden;
+                display: {shown.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
             })
-            .height(height)
+            .transform_list(place)
             .children(keyed(shown, |chart| match chart {
                 Some(chart) => cover(chart, true),
                 None => flexbox().into_node(),
@@ -644,6 +717,23 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         .height(part(|r| r.h))
         // Swiped up or down, the playlist's next or previous chart.
         .on_pan(swipe)
+        .on_update(move |_: &f32| {
+            HEIGHT.set(viewport.get_untracked().height);
+            // A slide that has arrived hands the screen to its chart.
+            if let Some((chart, _, start, way)) = slide().get_clone_untracked()
+                && now() - start >= SLIDE_TIME
+            {
+                change_to(chart, way);
+            }
+        })
+        // The wheel pages too, one chart a notch.
+        .on_wheel_event(|event: &mue_macroquad::input::wheel::WheelEvent| {
+            let dy = event.remaining_delta().y;
+            if dy != 0. {
+                step(if dy < 0. { 1 } else { -1 });
+                event.consume_delta(event.remaining_delta());
+            }
+        })
         .children((
             flexbox()
                 .style(style! { position: absolute; inset: 0px; overflow: hidden; })
@@ -921,7 +1011,7 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             Some(id) => uploader(id, 18.),
             None => flexbox().into_node(),
         },
-        pill_button("play", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
+        pill_button("target", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
         if chart.state == State::Unreviewed {
             pill_button("check", d("review"), || toggle_side(Side::Review))
         } else {
@@ -950,7 +1040,7 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; max-width: 100%; })
                 .style(style! { gap: 17px; })
-                .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()), credit("brush", chart.illustrator.clone()))),
+                .children((credit("music", chart.composer.clone()), credit("pen-tool", chart.charter.clone()), credit("palette", chart.illustrator.clone()))),
             flexbox()
                 .node_handle(super::tour::spot("song.tools"))
                 .style(style! { flex-direction: row; align-items: center; })
@@ -1009,8 +1099,9 @@ fn track_landing(handle: NodeHandle, active: impl Fn() -> bool + 'static) -> imp
 }
 
 /// Your best and the Play pill.
-fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
-    let (alpha, lift) = rise(start, 0.16);
+fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f32>, leaving: ReadSignal<f32>) -> Node {
+    let (alpha, lift) = rise(appeared, 0.16);
+    let best_p = computed(move |_| cubic_out(progress(entered.get() + 0.16, 0.45)));
     let active = mods();
     let id = chart.id;
     let best = computed(move |_| data::best(id));
@@ -1186,8 +1277,12 @@ fn play_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         .opacity(alpha)
         .transform_list(lift)
         .children((
-            my_standing(chart.clone()),
-            best_card,
+            flexbox()
+                .style(style! { flex-direction: column; align-items: stretch; })
+                // It goes with the chart's title as the next one slides in.
+                .opacity(computed(move |_| best_p.get() * leaving.get()))
+                .transform_list(best_p.map(|p| Transform(vec![TransformOp::Translate(px(0.), px(22. * (1. - p)))])))
+                .children((my_standing(chart.clone()), best_card)),
             play,
         ))
         .into_node()
@@ -2317,7 +2412,7 @@ fn chart_preview(chart: Rc<Chart>) -> Node {
                         bold(chart.name.clone(), 40.).style(style! { text-overflow: ellipsis; max-width: 100%; }),
                         flexbox()
                             .style(style! { flex-direction: row; align-items: center; max-width: 100%; gap: 17px; })
-                            .children((credit("music", chart.composer.clone()), credit("pencil", chart.charter.clone()), credit("brush", chart.illustrator.clone()))),
+                            .children((credit("music", chart.composer.clone()), credit("pen-tool", chart.charter.clone()), credit("palette", chart.illustrator.clone()))),
                         flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; margin-top: 2px; }).children(tags),
                     )),
             ))
@@ -2484,8 +2579,9 @@ pub fn view() -> Node {
     // chart's slide in from the side the swipe came from.
     let follow = computed(move |_| {
         let (side, at) = open.get_clone().map_or((0., 0.), |o| (o.from_side, o.entered));
-        let y = pulled() + side * 56. * (1. - cubic_out(progress(at, SWAP_TIME)));
-        (y, (1. - pulled().abs() / 240.).clamp(0., 1.))
+        let (moved, _) = offset();
+        let y = moved + side * 56. * (1. - cubic_out(progress(at, SWAP_TIME)));
+        (y, (1. - moved.abs() / 240.).clamp(0., 1.))
     });
     let fade = computed(move |_| match open.get_clone() {
         Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.6)),
@@ -2547,7 +2643,10 @@ pub fn view() -> Node {
                             .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                             .opacity(follow.map(|(_, alpha)| alpha))
                             .transform_list(follow.map(|(y, _)| Transform(vec![TransformOp::Translate(px(0.), px(y))])))
-                            .children((info_block(chart.clone(), entered), play_block(chart.clone(), entered))),
+                            .children(info_block(chart.clone(), entered)),
+                        // Play stays where it is while the charts change
+                        // under it; only your best on it changes.
+                        play_block(chart.clone(), appeared, entered, follow.map(|(_, alpha)| alpha)),
                         side_panels(chart.clone(), vec![
                             (Side::Leaderboard, Box::new(move || leaderboard_panel(a.clone(), purity, scope))),
                             (Side::Info, Box::new(move || info_panel(b.clone()))),

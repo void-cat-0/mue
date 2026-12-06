@@ -54,6 +54,11 @@ pub fn open(target: Target) {
 }
 
 /// Close the sheet; false when it was not open.
+/// Whether the report sheet is open. Untracked.
+pub fn is_open() -> bool {
+    state().get_clone_untracked().is_some()
+}
+
 pub fn close() -> bool {
     if state().get_clone_untracked().is_none() {
         return false;

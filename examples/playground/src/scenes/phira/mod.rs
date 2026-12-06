@@ -1042,6 +1042,16 @@ impl Scene for PhiraScene {
         widgets::pump_covers();
         mp::pump();
         tour::pump();
+        // The arrow keys page through the song screen's playlist, as a
+        // swipe does, unless a sheet over it takes the keys.
+        if !report::is_open() && !login::is_open() && untracked(song::showing) {
+            use macroquad::input::{KeyCode, is_key_pressed};
+            if is_key_pressed(KeyCode::Down) {
+                song::step(1);
+            } else if is_key_pressed(KeyCode::Up) {
+                song::step(-1);
+            }
+        }
         apply_requests(ctx);
         Ok(())
     }

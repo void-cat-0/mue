@@ -45,6 +45,11 @@ pub fn open() {
 }
 
 /// Close the sheet; false when it was not open.
+/// Whether the sign-in sheet is open. Untracked.
+pub fn is_open() -> bool {
+    open_state().get_untracked()
+}
+
 pub fn close() -> bool {
     let open = open_state();
     if !open.get_untracked() {
