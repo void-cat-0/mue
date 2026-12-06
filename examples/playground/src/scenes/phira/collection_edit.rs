@@ -323,6 +323,16 @@ fn column(children: impl IntoChildren) -> Node {
         .into_node()
 }
 
+/// "12 charts" for collection `id`, as it is now.
+fn current_count(id: i32) -> Prop<Rc<str>> {
+    let n = detail(id).get_clone_untracked().ready().map_or(0, |c| c.charts.len()) as i64;
+    i18n::tf("demo", "coll-count", move || {
+        let mut args = mue_i18n::FluentArgs::new();
+        args.set("count", n);
+        args
+    })
+}
+
 /// The edit page for collection `id`.
 fn page(id: i32) -> Node {
     let Some(current) = detail(id).get_clone_untracked().ready().cloned() else { return flexbox().into_node() };
@@ -363,61 +373,53 @@ fn page(id: i32) -> Node {
         )),
         1 => column(cover_picker(info.clone(), charts.clone(), picked)),
         _ => {
-            // The collection as it stands, Save, and Delete apart at the
-            // bottom.
-            let summary = keyed(detail(id), move |loaded| {
-                let Some(current) = loaded.ready() else { return flexbox().into_node() };
-                let base = current.info.clone();
+            // The collection as it will show, edits and all: its cover
+            // across the card, the name, how many charts, who sees it.
+            let count = current_count(id);
+            let preview = keyed(computed(move |_| values()), move |(name, description, public, cover_chart)| {
+                let Some(current) = detail(id).get_clone_untracked().ready().cloned() else { return flexbox().into_node() };
+                let shown = Summary { cover_chart: *cover_chart, ..(*current.info).clone() };
+                let mut facts: Vec<Node> = vec![label(count.clone(), 17.).color(paper(0.8)).into_node()];
+                if !*public {
+                    facts.push(icon("lock", 13., paper(0.8)));
+                }
+                let mut text: Vec<Node> = vec![
+                    bold(Rc::<str>::from(name.trim()), 29.).color(paper(1.)).style(style! { text-overflow: ellipsis; }).into_node(),
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children(facts).into_node(),
+                ];
+                if !description.trim().is_empty() {
+                    text.insert(1, label(Rc::<str>::from(description.trim()), 17.).color(paper(0.7)).style(style! { text-overflow: ellipsis; }).into_node());
+                }
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: center; gap: 13px; })
+                    .style(style! { position: relative; overflow: hidden; flex-direction: column; justify-content: flex-end; flex-shrink: 0; border-radius: 7px; height: 150px; padding: 13px; })
                     .children((
-                        flexbox()
-                            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 5px; width: 112px; height: 63px; })
-                            // The cover as picked, saved or not.
-                            .children(keyed(picked, move |&cover_chart| super::art(&Summary { cover_chart, ..(*base).clone() }, detail(id)))),
-                        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 4px; }).children((
-                            bold(Rc::<str>::from(current.info.name.as_str()), 27.).style(style! { text-overflow: ellipsis; }),
-                            label(
-                                i18n::tf("demo", "coll-count", {
-                                    let n = current.charts.len() as i64;
-                                    move || {
-                                        let mut args = mue_i18n::FluentArgs::new();
-                                        args.set("count", n);
-                                        args
-                                    }
-                                }),
-                                17.,
-                            )
-                            .color(ink(0.6)),
-                        )),
+                        flexbox().style(style! { position: absolute; inset: 0px; }).children(super::art(&shown, detail(id))),
+                        flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(super::super::widgets::card_shade()),
+                        flexbox().style(style! { position: relative; flex-direction: column; gap: 3px; }).children(text),
                     ))
                     .into_node()
             });
             let name_now: Rc<str> = info.name.as_str().into();
-            flexbox()
-                .style(style! { flex-direction: column; position: absolute; inset: 0px; padding: 22px 34px 22px 34px; gap: 18px; })
-                .children((
-                    flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).children(summary),
-                    flexbox().style(style! { flex-direction: row; }).children(super::super::studio::save_pill(dirty, nudged, save.clone())),
-                    super::super::studio::save_note(dirty, nudged, d("kept-here")),
-                    flexbox().style(style! { flex: 1; }),
-                    flexbox().style(style! { flex-direction: row; }).children(danger_action("trash", d("delete"), move || delete_open.set(true))),
-                    confirm_delete(
-                        *delete_open,
-                        d("coll-delete-title"),
-                        i18n::tf("demo", "coll-delete-forever", move || {
-                            let mut args = mue_i18n::FluentArgs::new();
-                            args.set("name", name_now.to_string());
-                            args
-                        }),
-                        move || delete_open.set(false),
-                        move || {
-                            delete_open.set(false);
-                            delete(id);
-                        },
-                    ),
-                ))
-                .into_node()
+            // Then, as Settings' rows: keeping the edits, and deleting it.
+            super::super::settings::list((
+                flexbox().style(style! { flex-direction: column; flex-shrink: 0; padding: 11px 28px 13px 34px; }).children(preview),
+                super::super::settings::row_with(d("edits-title"), Some(super::super::studio::save_note(dirty, nudged, d("kept-here"))), super::super::studio::save_pill(dirty, nudged, save.clone())),
+                super::super::settings::row(d("coll-delete-row"), Some(d("coll-delete-note")), danger_action("trash", d("delete"), move || delete_open.set(true))),
+                confirm_delete(
+                    *delete_open,
+                    d("coll-delete-title"),
+                    i18n::tf("demo", "coll-delete-forever", move || {
+                        let mut args = mue_i18n::FluentArgs::new();
+                        args.set("name", name_now.to_string());
+                        args
+                    }),
+                    move || delete_open.set(false),
+                    move || {
+                        delete_open.set(false);
+                        delete(id);
+                    },
+                ),
+            ))
         }
     })
 }

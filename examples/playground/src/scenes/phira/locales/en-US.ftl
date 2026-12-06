@@ -401,6 +401,8 @@ coll-count = { $count ->
    *[other] { $count } charts
 }
 coll-delete-title = Delete this collection?
+coll-delete-row = Delete collection
+coll-delete-note = Its chart list goes with it; the charts stay
 coll-delete-forever = { $name } and its chart list are deleted for good
 coll-deleted = Collection deleted
 coll-created = Collection created
@@ -436,8 +438,14 @@ state-draft = Draft
 tl-drafted = Saved as a draft
 draft-saved = Saved as a draft
 submit-review = Submit for review
+edits-title = Edits
+submit-review-title = Review
+submit-review-note = Reviewers vote on it before it is published
+upload-version-title = Chart file
+upload-version-note = A new version goes through review again
 submitted = Sent for review
 chart-delete-title = Delete this chart?
+chart-delete-row = Delete chart
 chart-delete-note = Its versions, plays and comments go with it.
 chart-deleted = Chart deleted
 cfg-preview = Preview

@@ -13,9 +13,9 @@
 //! shakes Save. Back again drops the changes. Nothing is sent.
 use super::super::data::{self, Chart, noise};
 use super::super::i18n::{d, now as text_now, t};
-use super::super::settings::{heading, row};
+use super::super::settings::{heading, row, row_with};
 use super::super::widgets::{action_when, caption, danger_action, field, field_with, icon, main_action, range_slider, segmented, select_field, switch, tag_editor};
-use super::super::{Page, animate_for, block, bold, ink, label, now, progress, shell, tabs_view_with_header, Tabs};
+use super::super::{Page, animate_for, block, bold, ink, label, now, paper, progress, shell, tabs_view_with_header, Tabs};
 use super::{Actions, Entry, VersionRow, initial, solid, amber};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -507,11 +507,11 @@ fn submit(target: Target, form: Form, dirty: ReadSignal<bool>, nudged: Signal<f3
     let draft = review.map(|r| r.as_ref() == "draft");
     let can_update = review.map(|r| !matches!(r.as_ref(), "draft" | "awaiting_first_review" | "awaiting_collaborators" | "has_pending_edit"));
     let save_button = save_pill(dirty, nudged, save.clone());
-    let send = {
-        let entry = entry.clone();
+    // A draft goes to review; a chart already there gets a new version.
+    let send_button = {
         let save = save.clone();
         let sender = entry.clone();
-        keyed(draft, move |&draft| {
+        move |draft: bool| {
             let sender = sender.clone();
             let save = save.clone();
             if draft {
@@ -531,42 +531,48 @@ fn submit(target: Target, form: Form, dirty: ReadSignal<bool>, nudged: Signal<f3
             } else {
                 action_when("upload", d("upload-version"), can_update, move || actions.update(sender.clone()))
             }
-        })
+        }
     };
-    let _ = form;
     let id = entry.id();
-    // The chart as it stands, then what to do with it; Delete apart, at
-    // the bottom.
-    let summary = keyed(entry.info, {
-        let entry = entry.clone();
-        move |chart| {
+    // The chart as the song screen will show it, edits and all.
+    let base = entry.info;
+    let preview_entry = entry.clone();
+    let preview = keyed(computed(move |_| form.values()), move |_| {
+        let chart = Rc::new(untracked(|| form.chart(&base.get_clone())));
+        let credit = |name: &'static str, value: Rc<str>| {
+            flexbox()
+                .style(style! { flex-direction: row; align-items: center; min-width: 0px; flex-shrink: 1; gap: 4px; })
+                .children((icon(name, 14., paper(0.6)), label(value, 17.).color(paper(0.85)).style(style! { text-overflow: ellipsis; min-width: 0px; })))
+                .into_node()
+        };
+        super::chart_card(
+            &chart,
+            flexbox()
+                .style(style! { flex-direction: row; align-items: center; gap: 6px; })
+                .children((super::super::widgets::level_pill(&chart, 16., true), super::tags(&preview_entry, false)))
+                .into_node(),
             flexbox()
                 .style(style! { flex-direction: row; align-items: center; gap: 13px; })
-                .children((
-                    flexbox()
-                        .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 5px; width: 112px; height: 63px; })
-                        .children(super::super::widgets::cover(chart, false)),
-                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 6px; }).children((
-                        bold(chart.name.clone(), 27.).style(style! { text-overflow: ellipsis; }),
-                        flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; }).children((
-                            super::super::widgets::level_pill(chart, 14., false),
-                            super::tags(&entry, true),
-                        )),
-                    )),
-                ))
-                .into_node()
+                .children((credit("music", chart.composer.clone()), credit("pen-tool", chart.charter.clone()), credit("palette", chart.illustrator.clone())))
+                .into_node(),
+        )
+    });
+    // Then, as Settings' rows: keeping the edits here, sending the chart
+    // on, and deleting it.
+    let send_row = keyed(draft, move |&draft| {
+        if draft {
+            row(d("submit-review-title"), Some(d("submit-review-note")), send_button(true))
+        } else {
+            row(d("upload-version-title"), Some(d("upload-version-note")), send_button(false))
         }
     });
-    flexbox()
-        .style(style! { flex-direction: column; position: absolute; inset: 0px; padding: 22px 34px 22px 34px; gap: 18px; })
-        .children((
-            flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).children(summary),
-            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 9px; }).children((save_button, flexbox().children(send))),
-            save_note(dirty, nudged, d("kept-here")),
-            flexbox().style(style! { flex: 1; }),
-            flexbox().style(style! { flex-direction: row; }).children(danger_action("trash", d("delete"), move || actions.ask_delete(id))),
-        ))
-        .into_node()
+    super::super::settings::list((
+        flexbox().style(style! { flex-direction: column; flex-shrink: 0; padding: 11px 28px 13px 34px; }).children(preview),
+        row_with(d("edits-title"), Some(save_note(dirty, nudged, d("kept-here"))), save_button),
+        send_row,
+        row(d("chart-delete-row"), Some(d("chart-delete-note")), danger_action("trash", d("delete"), move || actions.ask_delete(id))),
+    ))
+
 }
 
 fn page(target: Target) -> Node {

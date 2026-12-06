@@ -17,10 +17,13 @@ fn s(key: &'static str) -> Prop<Rc<str>> {
 
 /// A row: title (and a muted note) on the left, `control` on the right.
 pub fn row(title: Prop<Rc<str>>, note: Option<Prop<Rc<str>>>, control: impl IntoNode + 'static) -> Node {
+    row_with(title, note.map(|note| label(note, 16.).color(ink(0.55)).into_node()), control)
+}
+
+/// A [`row`] whose note is any node (one that changes, say).
+pub fn row_with(title: Prop<Rc<str>>, note: Option<Node>, control: impl IntoNode + 'static) -> Node {
     let mut text: Vec<Node> = vec![label(title, 27.).into_node()];
-    if let Some(note) = note {
-        text.push(label(note, 16.).color(ink(0.55)).into_node());
-    }
+    text.extend(note);
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; height: 73px; })
         .style(style! { padding-left: 34px; padding-right: 28px; gap: 22px; })
