@@ -15,7 +15,7 @@ use super::data::{self, ApiChart, Chart, Grade, Page as ApiPage, Pool, Record, S
 use super::i18n::{d, t};
 use super::net::{self, Load};
 use super::widgets::{
-    action, avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, rating, segmented, sliding,
+    action, avatar, card, caption, cover, cover_glass, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, rating, segmented, sliding,
     skeleton, skeleton_circle,
 };
 use super::{Page, bold, digits, flow, ink, label, shell, surface};
@@ -445,8 +445,8 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
 }
 
 fn play_row(index: usize, play: Play) -> Node {
-    // The cover grows into the song screen and gives way to it.
-    let handle = NodeHandle::new();
+    // The row, over its frosted cover, grows into the song screen and gives
+    // way to it, as a library row does.
     let row = NodeHandle::new();
     let chart = play.chart.clone();
     let record = play.record.clone();
@@ -458,23 +458,19 @@ fn play_row(index: usize, play: Play) -> Node {
     // Shown only in compact rows, or only in full ones.
     let only = move |in_compact: bool| compact.map(move |c| if c == in_compact { Display::Flex } else { Display::None });
     let rks: Rc<str> = Rc::from(format!("{:.2}", play.rks));
-    card()
+    row_card(shown, card()
         .node_handle(row)
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
-        .style(style! { gap: 9px; padding: 6px 7px; })
         .on_activate(move || {
-            // From the cover, or from the row when the cover is left out.
-            if let Some(rect) = handle.rect().or_else(|| row.rect()) {
+            if let Some(rect) = row.rect() {
                 super::song::open(play.chart.clone(), rect);
             }
         })
         .children((
+            cover_glass(&chart),
             digits(Rc::<str>::from(format!("{}", index + 1)), 19.).color(ink(0.5)).width(25.),
             flexbox()
-                .node_handle(handle)
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
                 .style(style! { display: {only(false)}; })
-                .opacity(shown)
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
                 bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
@@ -499,7 +495,20 @@ fn play_row(index: usize, play: Play) -> Node {
             flexbox()
                 .style(style! { flex-direction: column; align-items: flex-end; width: 50px; display: {only(false)}; })
                 .children((digits(rks, 21.).color(Brush::Solid(RKS_BLUE)), caption("RKS"))),
-        ))
+        )))
+}
+
+/// A chart's row in a profile's lists. The opacity is on a plain wrapper,
+/// not on the card: the card's press transition would make it trail the
+/// song screen's art, leaving a frame with neither.
+fn row_card(shown: ReadSignal<f32>, card: RippleSurface) -> Node {
+    flexbox()
+        .style(style! { flex-shrink: 0; width: 100%; })
+        .opacity(shown)
+        .children(
+            card.style(style! { position: relative; overflow: hidden; flex-direction: row; align-items: center; width: 100%; border-radius: 7px; })
+                .style(style! { gap: 9px; padding: 6px 7px; }),
+        )
         .into_node()
 }
 
@@ -542,24 +551,20 @@ fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>) -> Node {
 /// A chart the player uploaded: its cover, name, level, and when it last
 /// changed, then its rating; it opens the song screen.
 fn chart_row(chart: Rc<Chart>) -> Node {
-    let handle = NodeHandle::new();
     let row = NodeHandle::new();
     let shown = super::song::card_opacity(chart.id);
     let open = chart.clone();
-    card()
+    row_card(shown, card()
         .node_handle(row)
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
-        .style(style! { gap: 9px; padding: 6px 7px; })
         .on_activate(move || {
-            if let Some(rect) = handle.rect().or_else(|| row.rect()) {
+            if let Some(rect) = row.rect() {
                 super::song::open(open.clone(), rect);
             }
         })
         .children((
+            cover_glass(&chart),
             flexbox()
-                .node_handle(handle)
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
-                .opacity(shown)
                 .children(cover(&chart, false)),
             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 3px; }).children((
                 bold(chart.name.clone(), 22.).style(style! { text-overflow: ellipsis; }),
@@ -569,8 +574,7 @@ fn chart_row(chart: Rc<Chart>) -> Node {
                 )),
             )),
             rating(&chart, 16., false),
-        ))
-        .into_node()
+        )))
 }
 
 /// The charts a player uploaded, newest first.
