@@ -78,11 +78,6 @@ impl TimelineBuilder {
         self
     }
 
-    pub fn item(mut self, item: TimelineItem) -> Self {
-        self.items.push(item);
-        self
-    }
-
     pub fn items(mut self, items: impl IntoIterator<Item = TimelineItem>) -> Self {
         self.items.extend(items);
         self

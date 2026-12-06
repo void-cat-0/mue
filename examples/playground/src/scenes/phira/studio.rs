@@ -844,45 +844,8 @@ fn callout(name: &'static str, color: Color, title: Prop<Rc<str>>, body: Node) -
         .into_node()
 }
 
-/// A part of a detail pane: its caption (or tabs) over its content, closer
-/// to each other than to the parts around them.
-pub(super) fn section(head: impl IntoNode, content: impl IntoNode) -> Node {
-    flexbox()
-        .style(style! { flex-direction: column; width: 100%; flex-shrink: 0; gap: 9px; })
-        .children((head.into_node(), content.into_node()))
-        .into_node()
-}
-
 /// The gap between the parts of a detail pane.
 pub(super) const SECTION_GAP: f32 = 18.;
-
-/// A detail pane: `top` (the chart's card) across it, then two columns
-/// side by side when the pane has room for both (each 200 px or more),
-/// the second under the first otherwise.
-pub(super) fn columns(top: Node, first: Vec<Node>, second: Vec<Node>) -> Node {
-    let column = |parts: Vec<Node>| {
-        flexbox()
-            .style(style! { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 200px; min-width: 0px; })
-            .style(style! { gap: {SECTION_GAP}; })
-            .children(parts)
-            .into_node()
-    };
-    fade_scroll()
-        .style(style! { flex: 1; min-height: 0px; width: 100%; })
-        .children(
-            flexbox()
-                .style(style! { flex-direction: column; width: 100%; padding: 0px 0px 17px 0px; })
-                .style(style! { gap: {SECTION_GAP}; })
-                .children((
-                    top,
-                    flexbox()
-                        .style(style! { flex-direction: row; flex-wrap: wrap; align-items: flex-start; width: 100%; })
-                        .style(style! { column-gap: 22px; row-gap: {SECTION_GAP}; })
-                        .children((column(first), column(second))),
-                )),
-        )
-        .into_node()
-}
 
 /// A figure on a cover: a muted name over the value in score digits.
 pub(super) fn figure(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>) -> Node {

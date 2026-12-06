@@ -251,25 +251,10 @@ found-restricted = { $track } is restricted
 found-in-fields = Found in { $fields }
 found-offset = { $ms } ms off the audio
 found-composer-uk = Composer left as UK
-ignore = Ignore
-checklist = Checklist
-cl-sync = Audio and chart in sync
-cl-art = Illustration is appropriate
-cl-full = Played through the whole chart
-cl-file = File downloads and plays
-review-votes = Votes
-no-votes = No votes yet
-review-you = you
 decision = Decision
-templates = Templates
 review-message = Tell the uploader what to fix
-finish-checklist = Tick every checklist item
-findings-open = { $n ->
-    [one] 1 problem to fix or ignore
-   *[other] { $n } problems to fix or ignore
-}
 vote-approve = Approve this version
-vote-deny = Send back
+send-back-n = Send back ({ $n })
 voted-approve = You approved
 voted-deny = You sent it back
 tpl-stolen = This file is identical to another uploader's chart. Upload only charts you made.
