@@ -18,7 +18,7 @@ use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label,
 use mue_components::*;
 use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
-    math::Rect,
+    math::{Rect, Vector},
     input::{
         files::{FileKind, FilePicker, has_file_picker, pick_files},
         gesture::{DragEvent, GesturePhase},
@@ -529,7 +529,9 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
     });
     // A lifted card leaves a faint place behind; the drag layer draws it
     // under the finger.
-    let lifted = computed(move |_| library.drag.get_clone().is_some_and(|drag| drag.ids.contains(&id)));
+    // Once dropped, the place fills in under the settling card, so the
+    // card is whole when the drag layer lets it go.
+    let lifted = computed(move |_| library.drag.get_clone().is_some_and(|drag| drag.dropped.is_none() && drag.ids.contains(&id)));
     let lift = super::Anim::new(0.);
     watch(lifted, move |on| lift.go(if on.get() { 1. } else { 0. }, 0.2));
     let motion = computed(move |_| {
@@ -796,6 +798,32 @@ fn best_mark(mine: ReadSignal<Option<data::Record>>) -> ChildrenPlan {
     })
 }
 
+/// A card dragged near the top or bottom of `view` scrolls the list,
+/// faster the closer it gets, and the others keep making room.
+fn edge_scroll(library: Library, view: NodeHandle, scroll: ScrollAreaHandle) -> impl FnMut(&f32) + 'static {
+    const EDGE: f32 = 64.;
+    move |dt: &f32| {
+        let Some(drag) = library.drag.get_clone_untracked().filter(|drag| drag.dropped.is_none()) else { return };
+        let Some(r) = view.rect() else { return };
+        let y = drag.at.1;
+        let pull = if y < r.y + EDGE {
+            -((r.y + EDGE - y) / EDGE).min(1.)
+        } else if y > r.y + r.h - EDGE {
+            ((y - (r.y + r.h - EDGE)) / EDGE).min(1.)
+        } else {
+            return;
+        };
+        let before = scroll.offset().y;
+        // Eased, so a card resting at the edge creeps and one pushed past
+        // it runs.
+        scroll.scroll_by(Vector::new(0., pull.signum() * pull * pull * 1100. * dt.min(0.05)), false);
+        animate_for(0.1);
+        if scroll.offset().y != before {
+            library.drop_at(&drag.ids, drag.at);
+        }
+    }
+}
+
 /// The card being dragged in your order, under the finger, a little
 /// larger and lifted with a shadow; with more picked, a count on it.
 fn drag_layer(library: Library) -> Node {
@@ -820,9 +848,13 @@ fn drag_layer(library: Library) -> Node {
             };
             (x - origin.0, y - origin.1)
         });
+        // It takes over from the held card mid-press: from its pressed
+        // scale and under its press wash, rising out of both.
         let lift = super::Anim::new(0.);
-        lift.go(1., 0.18);
-        let s = computed(move |_| 1. + 0.04 * lift.get() * (1. - settled.get()));
+        lift.go(1., 0.22);
+        let wash = super::Anim::new(1.);
+        wash.go(0., 0.3);
+        let s = computed(move |_| 1. + (0.07 * lift.get() - 0.03) * (1. - settled.get()));
         flexbox()
             .style(style! { position: absolute; box-shadow: 0px 8px 24px rgba(0, 0, 0, 0.55); })
             .opacity(settled.map(|e| 1. - 0.15 * e))
@@ -834,6 +866,10 @@ fn drag_layer(library: Library) -> Node {
             .transform_list(s.map(|s| Transform(vec![TransformOp::Scale(s, s)])))
             .children((
                 chart_tile(chart, library.browse.show, None),
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; border-radius: 10px; })
+                    .background(Brush::Solid(Color::new(1., 1., 1., 0.18)))
+                    .opacity(computed(move |_| wash.get())),
                 when(computed(move |_| count > 1), move || {
                     flexbox()
                         .style(style! { position: absolute; align-items: center; justify-content: center; border-radius: 999px; })
@@ -1218,12 +1254,13 @@ fn grid(library: Library, tab: usize) -> Node {
     let scroll = ScrollAreaHandle::new();
     let wrap = || flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(px(GRID_PAD),)}; });
     if tab == 0 {
+        let view = NodeHandle::new();
         let list = local_list(library);
         let is_empty = list.map(|l| l.is_empty());
         return flexbox()
             .style(style! { position: absolute; inset: 0px; flex-direction: column; pointer-events: box-none; })
             .children((
-                flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
+                flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).node_handle(view).on_update(edge_scroll(library, view, scroll.clone())).children((
                     fade_scroll()
                         .handle(scroll.clone())
                         .node_handle(super::tour::spot("library.grid"))
