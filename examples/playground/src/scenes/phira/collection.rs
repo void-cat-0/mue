@@ -12,7 +12,7 @@
 //! kept for the scene; the browse page's cards load them too, so opening
 //! one is instant. Likes stay on this device, as do your own collections
 //! and their changes (see `collection_edit.rs`).
-use super::data::{self, ApiChart, Chart, cover_stops, difficulty_color};
+use super::data::{self, ApiChart, Chart, difficulty_color};
 use super::i18n::{d, t};
 use super::library::{Browse, Cards, Opener, ROW_H, Show, chart_tile, filter_button, filter_sections, order_pill, order_pills, quick_filters, search_field};
 use super::net::{self, Load};
@@ -213,13 +213,10 @@ pub fn owner_avatar(owner: i32, radius: f32) -> Node {
 }
 
 /// A collection's art filling its parent: its cover, or the covers of its
-/// first four charts, or a gradient of its own hue while neither is known.
+/// first four charts, over the card's plain face while neither is known
+/// (a made-up hue would flash by as a list scrolls in).
 pub fn art(info: &Summary, collection: Signal<Load<Rc<Collection>>>) -> Node {
-    let hue = (info.id.unsigned_abs() * 47 % 360) as f32;
-    let [a, b, c] = cover_stops(hue);
-    let base = flexbox()
-        .style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; })
-        .background(linear_gradient((0.1, 0.), (0.9, 1.), [ColorStop::new(0., a), ColorStop::new(0.5, b), ColorStop::new(1., c)]));
+    let base = flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; overflow: hidden; });
     if let Some(picked) = info.cover_chart {
         let chart = collection.map(move |c| c.ready().and_then(|c| c.charts.iter().find(|item| item.chart.id == picked).map(|item| item.chart.clone())));
         return base
