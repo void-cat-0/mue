@@ -223,6 +223,7 @@ fn about() -> Node {
                     flexbox().style(style! { flex-direction: row; gap: 9px; }).children((
                         action("arrow-right", "phira.moe", || super::note("phira.moe")),
                         action("arrow-right", "GitHub", || super::note("github.com/TeamFlos/phira")),
+                        action("help", d("feedback"), super::feedback::open),
                     )),
                     label("Development · Operations · Documentation · Art · Music · Localization", 19.)
                         .color(ink(0.45))
