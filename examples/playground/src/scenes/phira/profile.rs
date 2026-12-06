@@ -1,11 +1,16 @@
-//! A player's profile, laid out like osu! and BeatLeader profiles: a banner
-//! with the avatar, name, badges, dates, and the bio's first line (the
-//! whole bio, Markdown with pictures, opens in a sheet), and Follow and
-//! Report (or,
-//! on your own, Studio and Sign out); a row of figures; the player's RKS
-//! over their recent plays, their plays per day, and the kinds of chart
-//! behind their best plays; and the best and recent plays, and a mapper's
-//! uploaded charts, each opening its song screen.
+//! A player's profile, on one screen, laid out like osu! and BeatLeader
+//! profiles: a banner with the avatar, name, badges, dates, and the bio's
+//! first line (the whole bio, Markdown with pictures, opens in a sheet),
+//! and beside them Follow and Report (or, on your own, Covers, Edit
+//! profile, Studio, and Sign out) over the player's figures; then the
+//! player's RKS over their recent plays and their plays per day; and the
+//! best and recent plays, and a mapper's uploaded charts, each opening its
+//! song screen.
+//!
+//! The banner and the page behind it show chart covers the player chose
+//! (on your own profile, Covers): their own charts come first, a mapper's
+//! reward, then the charts of their plays. A player who chose none shows
+//! their first chart, or their best play's.
 //!
 //! Everything is the player's real data. The RKS line replays their
 //! records day by day the way Phira counts RKS (the mean of the best 20
@@ -18,7 +23,7 @@ use super::widgets::{
     action, avatar, card, caption, cover, cover_glass, fade_scroll, icon, icon_button, level_pill, notice, panel, rank_badge, rating, segmented, sliding,
     skeleton, skeleton_circle,
 };
-use super::{Page, bold, digits, flow, ink, label, shell, surface};
+use super::{Page, bold, digits, flow, ink, label, paper, shell, surface};
 use mue_components::{system::Palette, *};
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -27,7 +32,7 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    style::{Size, Styleable, StyleableExt, percent, px, values::Display},
+    style::{Styleable, StyleableExt, percent, px, values::Display},
 };
 use std::{collections::HashMap, rc::Rc};
 use taffy::{AlignItems, FlexDirection};
@@ -38,6 +43,66 @@ mue::core::local! {
     /// The players of the profiles further down the page stack, the
     /// nearest last: each comes back when the one above it is popped.
     static UNDER: std::cell::RefCell<Vec<i32>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The covers players chose for their profiles, by player (yours, set
+    /// here; nobody else's is known).
+    static LOOKS: Signal<HashMap<i32, Look>> = Scope::null().run(|| signal(HashMap::new()));
+}
+
+/// The covers a profile shows: in its banner, and behind the page.
+#[derive(Clone, PartialEq, Default)]
+struct Look {
+    banner: Option<Rc<Chart>>,
+    backdrop: Option<Rc<Chart>>,
+}
+
+fn looks() -> Signal<HashMap<i32, Look>> {
+    LOOKS.with(|l| *l)
+}
+
+/// The covers a player may show: their own charts first (a mapper's
+/// reward), then the charts of their best and recent plays.
+fn cover_choices(uploaded: &Load<Rc<[Rc<Chart>]>>, best: &Load<Rc<[Play]>>, recent: &Load<Rc<[Play]>>) -> Vec<Rc<Chart>> {
+    let mut seen = std::collections::HashSet::new();
+    let own = uploaded.ready().into_iter().flat_map(|charts| charts.iter().cloned());
+    let played = [best, recent].into_iter().filter_map(|plays| plays.ready()).flat_map(|plays| plays.iter().map(|p| p.chart.clone()).collect::<Vec<_>>());
+    own.chain(played).filter(|chart| seen.insert(chart.id)).take(24).collect()
+}
+
+/// `build`'s node for the chart `chart` names, fading in over the one before
+/// when it changes.
+fn fading(chart: ReadSignal<Option<Rc<Chart>>>, build: impl Fn(&Chart) -> Node + Clone + 'static) -> Node {
+    let top = signal(chart.get_clone_untracked());
+    let bottom = signal(None::<Rc<Chart>>);
+    let at = signal(-10_f32);
+    watch(chart, move |chart| {
+        let chart = chart.get_clone();
+        if top.get_clone_untracked().map(|c| c.id) == chart.as_ref().map(|c| c.id) {
+            return;
+        }
+        batch(|| {
+            bottom.set(top.get_clone_untracked());
+            top.set(chart);
+            at.set(super::now());
+        });
+        super::animate_for(0.5);
+    });
+    let layer = move |chart: Signal<Option<Rc<Chart>>>| {
+        let build = build.clone();
+        keyed(chart, move |chart| match chart {
+            Some(chart) => build(chart),
+            None => flexbox().into_node(),
+        })
+    };
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+        .children((
+            flexbox().style(style! { position: absolute; inset: 0px; }).children(layer(bottom)),
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; })
+                .opacity(computed(move |_| super::cubic_out(super::progress(at.get(), 0.45))))
+                .children(layer(top)),
+        ))
+        .into_node()
 }
 
 fn target() -> Signal<Option<i32>> {
@@ -150,13 +215,15 @@ fn bio_source(user: &User, mine: bool) -> Option<Rc<str>> {
     }
 }
 
-/// The banner: art from the best play, the avatar, name, badges, dates,
-/// bio, and the actions.
-fn banner(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
-    super::on_art(move || banner_body(user, art))
+/// The banner over its chosen cover: the avatar, name, badges, dates, and
+/// bio; the actions over the player's figures.
+/// It is artwork in both themes: its parts take the dark theme's colors.
+fn banner(user: Rc<User>, look: ReadSignal<Look>, stats: Signal<Load<UserStats>>, choices: ReadSignal<Vec<Rc<Chart>>>) -> Node {
+    super::on_art_chrome(move || banner_body(user, look, stats, choices))
 }
 
-fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
+fn banner_body(user: Rc<User>, look: ReadSignal<Look>, stats: Signal<Load<UserStats>>, choices: ReadSignal<Vec<Rc<Chart>>>) -> Node {
+    let art = look.map(|l| l.banner);
     let me = data::store().me;
     let mine = me.get_clone_untracked().is_some_and(|me| me.id == user.id);
     let mut badges: Vec<Node> = user
@@ -171,6 +238,7 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
         flexbox()
             .style(style! { flex-direction: row; gap: 8px; })
             .children((
+                covers_button(user.id, look, choices),
                 action("pencil", d("edit-profile"), || shell().push(Page::Account)),
                 action("upload", d("studio"), || shell().push(Page::Studio)),
                 action("log-out", t("profile", "logout"), || {
@@ -249,73 +317,113 @@ fn banner_body(user: Rc<User>, art: ReadSignal<Option<Rc<Chart>>>) -> Node {
     }
     let narrow = Fit::now().map(|f| f.narrow);
     flexbox()
-        .style(style! { position: relative; overflow: hidden; border-radius: 7px; width: 100%; })
-        .style(style! { height: {narrow.map(|n| px(if n { BANNER_STACKED } else { BANNER_H }))}; })
+        .style(style! { position: relative; overflow: hidden; border-radius: 7px; width: 100%; flex-shrink: 0; })
         .background(Brush::Solid(Color::from_rgba(30, 36, 48, 255)))
         .children((
-            keyed(art, |chart| match chart {
-                Some(chart) => cover(chart, false),
-                None => flexbox().into_node(),
-            }),
+            fading(art, |chart| cover(chart, false)),
             flexbox().style(style! { position: absolute; inset: 0px; }).background(linear_gradient(
                 (0., 0.5),
                 (1., 0.5),
-                [ColorStop::new(0., Color::new(0.04, 0.05, 0.07, 0.94)), ColorStop::new(1., Color::new(0.04, 0.05, 0.07, 0.5))],
+                // Darker under the name and under the figures, so any
+                // cover keeps them legible.
+                [
+                    ColorStop::new(0., Color::new(0.04, 0.05, 0.07, 0.94)),
+                    ColorStop::new(0.5, Color::new(0.04, 0.05, 0.07, 0.66)),
+                    ColorStop::new(1., Color::new(0.04, 0.05, 0.07, 0.84)),
+                ],
             )),
-            // On a narrow window the actions go in a row under the rest.
+            // The figures and actions sit to the right of the rest, or under
+            // it on a narrow window.
             flexbox()
-                .style(style! { position: absolute; inset: 0px; justify-content: center; })
+                .style(style! { position: relative; width: 100%; })
                 .style(style! { flex-direction: {narrow.map(|n| if n { FlexDirection::Column } else { FlexDirection::Row })}; })
-                .style(style! { align-items: {narrow.map(|n| Some(if n { AlignItems::FlexEnd } else { AlignItems::Center }))}; })
-                .style(style! { gap: 17px; padding: 17px 22px; })
+                .style(style! { align-items: {narrow.map(|n| Some(if n { AlignItems::Stretch } else { AlignItems::Center }))}; })
+                .style(style! { min-height: {BANNER_H}; gap: 17px; padding: 17px 22px; })
                 .children((
                     flexbox()
-                        .style(style! { flex-direction: row; align-items: center; min-width: 0px; })
-                        .style(style! { flex-grow: {narrow.map(|n| if n { 0. } else { 1. })}; width: {narrow.map(|n| if n { percent(100.) } else { Size::Auto })}; gap: 17px; })
+                        .style(style! { flex-direction: row; align-items: center; flex: 1; min-width: 0px; gap: 17px; })
                         .children((
                             if mine { super::account::avatar_of(&user, 42.) } else { avatar(user.avatar.as_deref().map(Rc::from), 42.) },
                             flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 4px; }).children(lines),
                         )),
-                    actions,
+                    flexbox()
+                        .style(style! { flex-direction: column; flex-shrink: 0; gap: 13px; })
+                        .style(style! { align-items: {narrow.map(|n| Some(if n { AlignItems::FlexStart } else { AlignItems::FlexEnd }))}; })
+                        .children((actions, figures(user.clone(), stats))),
                 )),
         ))
         .into_node()
 }
 
-/// One figure: a caption over its value, on a tile of its own.
-fn figure(name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>) -> FlexboxBuilder {
-    panel()
-        .style(style! { flex: 1; min-width: 0px; justify-content: center; })
-        .style(style! { flex-basis: {Fit::now().map(|f| if f.narrow { percent(30.) } else { px(0.) })}; })
-        .style(style! { padding: 8px 13px; gap: 3px; })
-        .height(FIGURE_H)
-        .background(super::shade(0.4))
-        .children((caption(name), digits(value, 30.)))
+/// On your own profile: choose the covers your profile shows.
+fn covers_button(id: i32, look: ReadSignal<Look>, choices: ReadSignal<Vec<Rc<Chart>>>) -> Node {
+    let open = signal(false);
+    let which = signal(0usize);
+    let sheet = super::widgets::sheet(open, 616., "image", d("profile-covers"), move || {
+        let tiles = keyed(choices, move |choices| {
+            if choices.is_empty() {
+                return notice("image", t("common", "list-empty"));
+            }
+            flexbox()
+                .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: 9px; })
+                .children(choices.iter().map(|chart| cover_tile(id, chart.clone(), look, which)).collect::<Vec<_>>())
+                .into_node()
+        });
+        flexbox()
+            .style(style! { flex-direction: column; width: 100%; gap: 12px; })
+            .children((
+                flexbox()
+                    .style(style! { flex-direction: row; })
+                    .children(segmented(vec![(d("cover-banner"), 0), (d("cover-backdrop"), 1)], which, 18.)),
+                tiles,
+            ))
+            .into_node()
+    });
+    flexbox()
+        .children((icon_button("image", 39., move || open.set(true)), sheet))
+        .into_node()
+}
+
+/// A cover to choose in the covers sheet (four to a row), ringed while it
+/// is the one shown where `which` says (0 the banner, 1 the page).
+fn cover_tile(id: i32, chart: Rc<Chart>, look: ReadSignal<Look>, which: Signal<usize>) -> Node {
+    let chart_id = chart.id;
+    let chosen = computed(move |_| {
+        let look = look.get_clone();
+        let shown = if which.get() == 0 { look.banner } else { look.backdrop };
+        shown.is_some_and(|c| c.id == chart_id)
+    });
+    let pick = chart.clone();
+    card()
+        .style(style! { position: relative; overflow: hidden; border-radius: 6px; width: 23.8%; height: 77px; transition: 160ms ease-out; })
+        .outline(chosen.map(|on| px(if on { 2.5 } else { 0. })), paper(0.95), px(-2.5))
+        .on_activate(move || {
+            let chart = Some(pick.clone());
+            looks().update(|looks| {
+                let look = looks.entry(id).or_default();
+                if which.get_untracked() == 0 {
+                    look.banner = chart;
+                } else {
+                    look.backdrop = chart;
+                }
+            });
+        })
+        .children(cover(&chart, false))
+        .into_node()
+}
+
+/// One figure on the banner: a muted name over its value.
+fn figure(name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>, tint: Brush) -> FlexboxBuilder {
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; gap: 1px; })
+        .children((label(name, 16.).color(paper(0.6)), digits(value, 27.).color(tint)))
 }
 
 /// RKS's blue, as on the plays and the RKS line.
 const RKS_BLUE: Color = Color { r: 0x7C as f32 / 255., g: 0xB8 as f32 / 255., b: 1., a: 1. };
 
-/// The RKS figure, first and lit: RKS's blue glows in from its left edge
-/// under a hairline of it, and the number is in it. The RKS tip points here.
-fn rks_figure(rks: f32) -> Node {
-    panel()
-        .node_handle(super::tour::spot("profile.rks"))
-        .style(style! { flex: 1; min-width: 0px; justify-content: center; })
-        .style(style! { flex-basis: {Fit::now().map(|f| if f.narrow { percent(30.) } else { px(0.) })}; })
-        .height(FIGURE_H)
-        .style(style! { padding: 8px 13px; gap: 3px; })
-        .background(linear_gradient(
-            (0., 0.5),
-            (1., 0.5),
-            [ColorStop::new(0., Color { a: 0.26, ..RKS_BLUE }), ColorStop::new(1., Color { a: 0.06, ..RKS_BLUE })],
-        ))
-        .outline(px(1.), Brush::Solid(Color { a: 0.22, ..RKS_BLUE }), px(-1.))
-        .children((caption(Prop::Static("RKS".into())), digits(Rc::<str>::from(format!("{rks:.2}")), 30.).color(Brush::Solid(RKS_BLUE))))
-        .into_node()
-}
-
-/// RKS, plays, accuracy, and follows.
+/// RKS (first, in its blue; the RKS tip points here), plays, accuracy,
+/// and follows.
 fn figures(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
     let plays = stats.map(|s| Rc::<str>::from(s.ready().map_or("-".into(), |s| s.num_records.to_string())));
     let accuracy = stats.map(|s| Rc::<str>::from(s.ready().and_then(|s| s.accuracy()).map_or("-".into(), |a| format!("{:.2}%", a * 100.))));
@@ -324,16 +432,14 @@ fn figures(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
         let user = user.clone();
         move |_| Rc::<str>::from((base + i64::from(data::follows(&user))).to_string())
     });
-    // Five abreast, or on a narrow window three over two, so no figure
-    // runs into the next.
     flexbox()
-        .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: 9px; })
+        .style(style! { flex-direction: row; flex-wrap: wrap; column-gap: 22px; row-gap: 7px; })
         .children((
-            rks_figure(user.rks),
-            figure(d("plays"), plays),
-            figure(d("avg-accuracy"), accuracy),
-            figure(d("followers"), followers),
-            figure(d("following-count"), Rc::<str>::from(user.following_count.to_string())),
+            figure(Prop::Static("RKS".into()), Rc::<str>::from(format!("{:.2}", user.rks)), Brush::Solid(RKS_BLUE)).node_handle(super::tour::spot("profile.rks")),
+            figure(d("plays"), plays, paper(1.)),
+            figure(d("avg-accuracy"), accuracy, paper(1.)),
+            figure(d("followers"), followers, paper(1.)),
+            figure(d("following-count"), Rc::<str>::from(user.following_count.to_string()), paper(1.)),
         ))
         .into_node()
 }
@@ -445,6 +551,10 @@ fn charts(best: Signal<Load<Rc<[Play]>>>, recent: Signal<Load<Rc<[Play]>>>) -> N
 }
 
 fn play_row(index: usize, play: Play) -> Node {
+    super::on_art_chrome(move || play_row_body(index, play))
+}
+
+fn play_row_body(index: usize, play: Play) -> Node {
     // The row, over its frosted cover, grows into the song screen and gives
     // way to it, as a library row does.
     let row = NodeHandle::new();
@@ -498,9 +608,10 @@ fn play_row(index: usize, play: Play) -> Node {
         )))
 }
 
-/// A chart's row in a profile's lists. The opacity is on a plain wrapper,
-/// not on the card: the card's press transition would make it trail the
-/// song screen's art, leaving a frame with neither.
+/// A chart's row in a profile's lists, over its frosted cover: artwork in
+/// both themes, built under [`super::on_art_chrome`]. The opacity is on a
+/// plain wrapper, not on the card: the card's press transition would make
+/// it trail the song screen's art, leaving a frame with neither.
 fn row_card(shown: ReadSignal<f32>, card: RippleSurface) -> Node {
     flexbox()
         .style(style! { flex-shrink: 0; width: 100%; })
@@ -551,6 +662,10 @@ fn plays_list(plays: ReadSignal<Load<Rc<[Play]>>>) -> Node {
 /// A chart the player uploaded: its cover, name, level, and when it last
 /// changed, then its rating; it opens the song screen.
 fn chart_row(chart: Rc<Chart>) -> Node {
+    super::on_art_chrome(move || chart_row_body(chart))
+}
+
+fn chart_row_body(chart: Rc<Chart>) -> Node {
     let row = NodeHandle::new();
     let shown = super::song::card_opacity(chart.id);
     let open = chart.clone();
@@ -755,12 +870,20 @@ fn body(id: i32) -> Node {
     let best = load_best(id);
     let recent = load_recent(id);
     let uploaded = load_charts(id);
-    let art = best.map(|b| b.ready().and_then(|plays| plays.first().map(|p| p.chart.clone())));
+    let choices = computed(move |_| cover_choices(&uploaded.get_clone(), &best.get_clone(), &recent.get_clone()));
+    // The covers chosen, or made up from the player's own: their first
+    // chart (or best play) in the banner, the next behind the page.
+    let look = computed(move |_| {
+        let chosen = looks().get_clone().get(&id).cloned().unwrap_or_default();
+        let options = choices.get_clone();
+        Look {
+            banner: chosen.banner.or_else(|| options.first().cloned()),
+            backdrop: chosen.backdrop.or_else(|| options.get(1).or(options.first()).cloned()),
+        }
+    });
+    let backdrop = look.map(|l| l.backdrop);
     let header = keyed(user, move |user| match user {
-        Load::Ready(user) => flexbox()
-            .style(style! { flex-direction: column; width: 100%; gap: 12px; })
-            .children((flow(Page::Profile, 0, banner(user.clone(), art)), flow(Page::Profile, 1, figures(user.clone(), stats))))
-            .into_node(),
+        Load::Ready(user) => flow(Page::Profile, 0, banner(user.clone(), look, stats, choices)).into_node(),
         Load::Loading => flexbox()
             .style(style! { flex-direction: row; align-items: center; border-radius: 7px; flex-shrink: 0; })
             .style(style! { height: {BANNER_H}; gap: 17px; padding: 17px 22px; })
@@ -771,41 +894,42 @@ fn body(id: i32) -> Node {
             ))
             .into_node(),
         Load::Failed(error) => flexbox()
-            .style(style! { flex-direction: column; flex-shrink: 0; height: {px(BANNER_H + 12. + FIGURE_H)}; justify-content: center; })
+            .style(style! { flex-direction: column; flex-shrink: 0; height: {BANNER_H}; justify-content: center; })
             .children(notice("refresh", error.clone()))
             .into_node(),
     });
     let fit = Fit::now();
-    // The charts and the plays: side by side under the figures, filling the
-    // window's height; on a narrow window, one under the other. A short
-    // window scrolls the whole page.
+    // All on one screen: the charts and the plays fill what the banner
+    // leaves, side by side, or one under the other on a narrow window.
     let panels = flexbox()
-        .style(style! { width: 100%; flex-shrink: 0; gap: 11px; })
+        .style(style! { width: 100%; flex: 1; min-height: 0px; gap: 11px; })
         .style(style! { flex-direction: {fit.map(|f| if f.narrow { FlexDirection::Column } else { FlexDirection::Row })}; })
-        .style(style! { height: {fit.map(|f| px(f.panels_h()))}; })
         .children((
-            flow(Page::Profile, 2, charts(best, recent))
-                .style(style! { width: {fit.map(|f| if f.narrow { percent(100.) } else { px(504.) })}; })
+            flow(Page::Profile, 1, charts(best, recent))
+                .style(style! { flex-shrink: 0; width: {fit.map(|f| if f.narrow { percent(100.) } else { px(504.) })}; })
                 .style(style! { height: {fit.map(|f| if f.narrow { px(CHARTS_STACKED_H) } else { percent(100.) })}; }),
-            flow(Page::Profile, 3, plays_panel(*best, *recent, *uploaded)).style(style! { flex: 1; min-height: 0px; min-width: 0px; }),
+            flow(Page::Profile, 2, plays_panel(*best, *recent, *uploaded)).style(style! { flex: 1; min-height: 0px; min-width: 0px; }),
         ));
-    fade_scroll()
-        .style(style! { position: absolute; left: 0px; right: 0px; top: 84px; bottom: 0px; })
-        .children(
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((
+            // The chosen cover behind the page, blurred and faint.
             flexbox()
-                .style(style! { flex-direction: column; width: 100%; gap: 11px; })
+                .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                .opacity(0.45)
+                .children(fading(backdrop, |chart| super::widgets::blurred_cover(chart, 0.35))),
+            flexbox()
+                .style(style! { position: absolute; left: 0px; right: 0px; top: 84px; bottom: 0px; flex-direction: column; gap: 11px; })
                 .style(style! { padding: 0px 34px 17px 34px; })
                 .children((header, panels)),
-        )
+        ))
         .into_node()
 }
 
-/// The banner's height, and its height with the actions under the rest.
-const BANNER_H: f32 = 134.;
-const BANNER_STACKED: f32 = 196.;
-const FIGURE_H: f32 = 64.;
+/// The banner's least height.
+const BANNER_H: f32 = 118.;
 /// The charts' panel over the plays on a narrow window.
-const CHARTS_STACKED_H: f32 = 300.;
+const CHARTS_STACKED_H: f32 = 220.;
 
 /// How the profile fits its window. Values: a resize lays the page out
 /// again, it is not rebuilt.
@@ -829,16 +953,6 @@ impl Fit {
         panel < 480.
     }
 
-    /// The height of the charts and plays: the rest of the window under the
-    /// figures, at least enough for a few plays. On a narrow window the
-    /// plays fill a window of their own under the charts.
-    fn panels_h(self) -> f32 {
-        if self.narrow {
-            CHARTS_STACKED_H + 11. + (self.height - 84. - 17.).max(360.)
-        } else {
-            (self.height - 84. - BANNER_H - 12. - FIGURE_H - 11. - 17.).max(300.)
-        }
-    }
 }
 
 pub fn view() -> Node {
