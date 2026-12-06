@@ -14,7 +14,7 @@
 use super::super::data::{self, Chart, noise};
 use super::super::i18n::{d, now as text_now, t};
 use super::super::settings::{heading, row};
-use super::super::widgets::{action_when, caption, danger_action, field, field_with, icon, main_action, range_slider, segmented, switch, tag_editor};
+use super::super::widgets::{action_when, caption, danger_action, field, field_with, icon, main_action, range_slider, segmented, select_field, switch, tag_editor};
 use super::super::{Page, animate_for, block, bold, ink, label, now, progress, shell, tabs_view_with_header, Tabs};
 use super::{Actions, Entry, VersionRow, initial, solid, amber};
 use mue_components::*;
@@ -252,10 +252,16 @@ fn info(form: Form, suggestions: Rc<[Rc<str>]>) -> Node {
             labeled(t("chart_info", "level-displayed"), form.level),
             flexbox().style(style! { flex-direction: column; width: 101px; }).children(labeled(t("chart_info", "diff"), form.difficulty)),
         )),
-        flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 6px; }).children((
-            caption(t("chart_info", "tags")).style(style! { padding: 0px 9px; }),
-            flexbox().style(style! { flex-direction: row; }).children(segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), form.division, 18.)),
-            tag_editor(form.tags, suggestions, 64),
+        // The division, one of four, beside the free tags.
+        flexbox().style(style! { flex-direction: row; align-items: flex-start; flex-shrink: 0; gap: 9px; }).children((
+            flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; }).children((
+                caption(d("division")).style(style! { padding: 0px 9px; }),
+                select_field(form.division, DIVISIONS.iter().map(|key| t("tags", key)).collect(), 150.),
+            )),
+            flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 4px; }).children((
+                caption(t("chart_info", "tags")).style(style! { padding: 0px 9px; }),
+                tag_editor(form.tags, suggestions, 64),
+            )),
         )),
         flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 6px; }).children((
             flexbox().style(style! { flex-direction: row; align-items: center; padding: 0px 0px 0px 9px; }).children((

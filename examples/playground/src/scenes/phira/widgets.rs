@@ -983,6 +983,45 @@ pub fn dropdown(
         .into_node()
 }
 
+/// A field that drops down a choice of `options`, `width` px wide: the
+/// chosen one in it, as a text field shows its text.
+pub fn select_field(chosen: Signal<usize>, options: Vec<Prop<Rc<str>>>, width: f32) -> Node {
+    let open = signal(false);
+    let names = options.clone();
+    let trigger = card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 7px; flex-shrink: 0; })
+        .style(style! { padding: 0px 11px; gap: 6px; height: 48px; })
+        .width(width)
+        .background(ink(0.07))
+        .children((
+            label(computed(move |_| names[chosen.get().min(names.len() - 1)].get_clone()), 19.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+            icon("chevron-down", 14., ink(0.6)),
+        ));
+    dropdown(trigger, open, width, move || {
+        flexbox()
+            .style(style! { flex-direction: column; padding: 6px; })
+            .children(
+                options
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, name)| {
+                        let on = chosen.map(move |c| c == i);
+                        card()
+                            .style(style! { flex-direction: row; align-items: center; border-radius: 4px; flex-shrink: 0; })
+                            .style(style! { padding: 0px 9px; gap: 6px; height: 39px; })
+                            .on_activate(move || {
+                                chosen.set(i);
+                                open.set(false);
+                            })
+                            .children((label(name, 19.).style(style! { flex: 1; }), icon("check", 14., on.map(|on| if on { ink(1.) } else { ink(0.) }))))
+                            .into_node()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .into_node()
+    })
+}
+
 /// A pill with the chosen language that drops down Phira's languages;
 /// picking one runs `pick` with its index.
 pub fn language_picker(chosen: ReadSignal<usize>, pick: impl Fn(usize) + Clone + 'static) -> Node {
@@ -1645,10 +1684,10 @@ pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: u
         .style(style! { flex-direction: column; flex-shrink: 0; gap: 7px; })
         .children((
             flexbox()
+                // As the other fields: the same fill, no rim.
                 .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: 7px; })
-                .style(style! { padding-left: 7px; padding-right: 11px; padding-top: 4px; padding-bottom: 4px; min-height: 48px; })
-                .background(shade(0.35))
-                .outline(px(1.), ink(0.12), px(-1.))
+                .style(style! { padding-left: 7px; padding-right: 11px; padding-top: 6px; padding-bottom: 6px; min-height: 48px; })
+                .background(ink(0.07))
                 .children((
                     chips,
                     input()

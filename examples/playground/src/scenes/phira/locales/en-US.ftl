@@ -431,6 +431,7 @@ edit-info = Info
 edit-config = Config
 edit-submit = Submit
 edit-unsaved = Unsaved changes
+division = Division
 state-draft = Draft
 tl-drafted = Saved as a draft
 draft-saved = Saved as a draft

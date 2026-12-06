@@ -416,6 +416,7 @@ edit-info = 信息
 edit-config = 配置
 edit-submit = 提交
 edit-unsaved = 有未保存的更改
+division = 分区
 state-draft = 草稿
 tl-drafted = 存为草稿
 draft-saved = 已存为草稿
