@@ -516,13 +516,17 @@ impl Shell {
             self.stack.update(|stack| top = stack.pop());
         }
         let Some(top) = top else { return false };
+        if top == Page::Profile {
+            profile::popped();
+        }
         self.leaving.set(Some(top));
         self.transition.set((now(), true));
         animate_for(PAGE_TIME + 0.4);
         true
     }
 
-    fn busy(self) -> bool {
+    /// Whether a push or pop is still running (another waits for it).
+    pub fn busy(self) -> bool {
         now() - self.transition.get_untracked().0 < PAGE_TIME
     }
 }
@@ -560,7 +564,9 @@ fn page_motion(page: Page, index: usize) -> (f32, f32) {
         } else {
             (0., 0.)
         }
-    } else if Some(page) == s.leaving.get() {
+    } else if Some(page) == s.leaving.get() && (page != top || p < 1.) {
+        // A profile popped off another profile is the same page: it
+        // leaves, then stays as the one under it.
         (RISE * e, 1. - e)
     } else if page == top {
         (SINK * q, 1. - q)

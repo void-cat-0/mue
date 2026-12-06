@@ -11,6 +11,10 @@
 //! the mouse wheel page the same way. Closing then shrinks into that
 //! chart's card.
 //!
+//! A player's profile opened from the screen goes over it, and a song
+//! screen opened from that profile over both: Back returns through each in
+//! turn, and each screen comes back as it was.
+//!
 //! Leaderboard, Info, Mods, Review, and Edit open as panels that slide in
 //! from the right. Review shows the chart's review state and its history
 //! (from the API); its votes, like Edit's Save on an online chart, are
@@ -139,10 +143,24 @@ mue::core::local! {
     /// the offset the slide started from (px), when, and which way (1 the
     /// next chart, coming up from below; -1 the previous one, from above).
     static SLIDE: Signal<Option<(Rc<Chart>, f32, f32, f32)>> = Scope::null().run(|| signal(None));
+    /// Song screens waiting under the pages above them, the nearest last:
+    /// each comes back when the screen opened over its page closes.
+    static SAVED: std::cell::RefCell<Vec<Saved>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Set when a saved screen comes back already out of sight under a
+    /// page, so it does not sink away again.
+    static RESTORED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The window's height, for how far a slide goes.
     static HEIGHT: std::cell::Cell<f32> = const { std::cell::Cell::new(560.) };
     /// The open chart's leaderboard.
     static BOARD: Signal<Load<Rc<[Record]>>> = Scope::null().run(|| signal(Load::Loading));
+}
+
+/// A song screen waiting under a page: what it showed, its playlist, and
+/// the depth of the page stack it comes back at.
+struct Saved {
+    open: Open,
+    playlist: Option<Playlist>,
+    at: usize,
 }
 
 fn state() -> Signal<Option<Open>> {
@@ -235,7 +253,16 @@ fn layer_motion() -> (f32, f32) {
 /// screen shows going and coming back. Tracked.
 pub fn beneath(page: super::Page) -> bool {
     let Some(at) = suspended().get() else { return false };
-    state().get_clone().is_some_and(|open| !open.closing) && at > 0 && shell().stack.get_clone().get(at - 1) == Some(&page)
+    let s = shell();
+    let stack = s.stack.get_clone();
+    if !(state().get_clone().is_some_and(|open| !open.closing) && at > 0 && stack.get(at - 1) == Some(&page)) {
+        return false;
+    }
+    // The same page can also be over the screen (a profile opened from a
+    // song screen opened from a profile): shown then, and while it leaves.
+    let over = stack.len() > at && stack.last() == Some(&page);
+    let leaving = s.leaving.get() == Some(page) && progress(s.transition.get().0, super::PAGE_TIME) < 1.;
+    !over && !leaving
 }
 
 /// Whether the song screen is open and showing (not hidden under a page
@@ -286,6 +313,7 @@ pub fn notes(chart: &Chart) -> u32 {
 
 /// Forget the song screen a previous visit left open.
 pub fn reset() {
+    SAVED.with_borrow_mut(Vec::clear);
     state().set(None);
     side().set(None);
     suspended().set(None);
@@ -295,8 +323,13 @@ pub fn reset() {
 
 /// Grow `chart`'s card from `from` (window pixels) into its song screen.
 pub fn open(chart: Rc<Chart>, from: Rect) {
-    // A suspended screen gives way to the new one.
+    // A screen suspended under a page waits there, and comes back when the
+    // screen opened over that page closes.
     if untracked(hidden) {
+        if let (Some(open), Some(at)) = (state().get_clone_untracked(), suspended().get_untracked()) {
+            let playlist = playlist().get_clone_untracked();
+            SAVED.with_borrow_mut(|saved| saved.push(Saved { open, playlist, at }));
+        }
         state().set(None);
         side().set(None);
     }
@@ -321,6 +354,29 @@ pub fn open_in(chart: Rc<Chart>, from: Rect, list: Playlist) {
     if !was_open && list.charts.len() > 1 {
         playlist().set(Some(list));
     }
+}
+
+/// Bring back the song screen saved under the page on top, out of sight
+/// under it until that page is popped; then it rises back as it was.
+fn restore() {
+    if state().try_get_clone_untracked().flatten().is_some() {
+        return;
+    }
+    let depth = shell().stack.get_clone_untracked().len();
+    let Some(saved) = SAVED.with_borrow_mut(|saved| if saved.last().is_some_and(|s| s.at < depth) { saved.pop() } else { None }) else {
+        return;
+    };
+    let chart = saved.open.chart.clone();
+    RESTORED.set(true);
+    batch(|| {
+        suspended().set(Some(saved.at));
+        layer().set((-10., true));
+        playlist().set(saved.playlist);
+        pull().set((0., -10.));
+        slide().set(None);
+        state().set(Some(Open { closing: false, ..saved.open }));
+    });
+    load_chart(&chart);
 }
 
 /// Load what the screen shows for `chart`: its leaderboard and your best.
@@ -648,6 +704,9 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
             open.set(None);
             shell().song.set(None);
             side().set(None);
+            // Not from inside this watch, which then would not see the
+            // next close.
+            mue_macroquad::app::runtime::set_timeout(0., restore);
         }
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
@@ -2599,6 +2658,9 @@ pub fn view() -> Node {
     let over = computed(|_| hidden());
     watch(over, move |over| {
         let over = over.get();
+        if RESTORED.replace(false) {
+            return;
+        }
         if untracked(|| suspended().get().is_some()) {
             layer().set((now(), over));
             animate_for(super::PAGE_TIME + 0.1);

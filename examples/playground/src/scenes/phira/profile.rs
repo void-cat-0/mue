@@ -35,6 +35,9 @@ use taffy::{AlignItems, FlexDirection};
 mue::core::local! {
     /// The player on the profile page.
     static TARGET: Signal<Option<i32>> = Scope::null().run(|| signal(None));
+    /// The players of the profiles further down the page stack, the
+    /// nearest last: each comes back when the one above it is popped.
+    static UNDER: std::cell::RefCell<Vec<i32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn target() -> Signal<Option<i32>> {
@@ -44,17 +47,45 @@ fn target() -> Signal<Option<i32>> {
 /// Forget the profile a previous visit showed.
 pub fn reset() {
     target().set(None);
+    UNDER.with_borrow_mut(Vec::clear);
 }
 
 /// Show player `id`'s profile.
+///
+/// Each profile is its own page on the stack: a profile opened from a song
+/// screen opened from a profile goes over both, and Back returns through
+/// each in turn.
 pub fn open(id: i32) {
+    let s = shell();
+    if s.busy() {
+        return;
+    }
+    let stack = s.stack.get_clone_untracked();
+    // Already showing this player, with nothing over the page.
+    if stack.last() == Some(&Page::Profile) && !untracked(super::song::showing) && target().get_untracked() == Some(id) {
+        return;
+    }
     // The song screen waits under the profile and comes back with Back.
     super::song::suspend();
     super::report::close();
+    if stack.contains(&Page::Profile)
+        && let Some(below) = target().get_untracked()
+    {
+        UNDER.with_borrow_mut(|under| under.push(below));
+    }
     target().set(Some(id));
-    let s = shell();
-    if s.stack.get_clone_untracked().last() != Some(&Page::Profile) {
-        s.push(Page::Profile);
+    s.push(Page::Profile);
+}
+
+/// The profile on top was popped: the one under it comes back once the
+/// popped one has gone (the same page shows both).
+pub fn popped() {
+    if let Some(below) = UNDER.with_borrow_mut(Vec::pop) {
+        mue_macroquad::app::runtime::set_timeout(super::PAGE_TIME + 0.05, move || {
+            if TARGET.with(|t| t.try_get_untracked()).is_some() {
+                target().set(Some(below));
+            }
+        });
     }
 }
 
