@@ -1665,15 +1665,19 @@ impl Picker {
         let on = computed(move |_| !narrow.get() && self.chosen.get() == Some(id));
         card()
             .style(style! { position: relative; flex-shrink: 0; border-radius: 7px; transition: 160ms ease-out; })
-            .background(on.map(|on| if on { ink(0.1) } else { ink(0.) }))
             .on_activate(move || self.pick(Some(id)))
             .children((
+                children,
+                // The tint and the bar lie over the row's own background (a
+                // frosted cover, in Studio).
+                flexbox()
+                    .style(style! { position: absolute; inset: 0px; pointer-events: none; transition: 160ms ease-out; })
+                    .background(on.map(|on| if on { ink(0.1) } else { ink(0.) })),
                 flexbox()
                     .style(style! { position: absolute; left: 0px; border-radius: 999px; transition: 160ms ease-out; })
                     .style(style! { top: 17px; bottom: 17px; width: 3px; })
                     .background(ink(0.9))
                     .opacity(on.map(|on| if on { 1. } else { 0. })),
-                children,
             ))
     }
 

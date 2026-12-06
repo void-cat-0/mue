@@ -25,7 +25,7 @@ mod upload;
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{Picker, action, action_when, card, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
+use super::widgets::{Picker, action, action_when, card, cover, cover_glass, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
 use super::{Page, block, bold, cubic_out, ink, label, now, on_accent, paper, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
@@ -652,6 +652,8 @@ fn row(entry: Entry, pick: Picker) -> Node {
     let chart = entry.seed.chart.clone();
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
     pick.row(id, (
+        // Frosted, as the library's rows are.
+        cover_glass(&chart),
         flexbox()
             .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
             .children(cover(&chart, false)),
@@ -671,7 +673,7 @@ fn row(entry: Entry, pick: Picker) -> Node {
         )),
         tags(&entry, true),
     ))
-    .style(style! { flex-direction: row; align-items: center; })
+    .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
     .style(style! { gap: 9px; padding: 7px 7px; })
     .into_node()
 }
