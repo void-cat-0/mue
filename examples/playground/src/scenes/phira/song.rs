@@ -552,6 +552,16 @@ pub fn close() {
     animate_for(TRANSIT + 0.1);
 }
 
+/// Close the screen into `rect` (a place on the page beneath it, such as
+/// a room's chart card) rather than into the card it opened from.
+pub fn close_into(rect: Rect) {
+    side().set(None);
+    let Some(open) = state().get_clone_untracked().filter(|open| !open.closing) else { return };
+    pull().set((0., -10.));
+    state().set(Some(Open { start: now(), closing: true, from: rect, ..open }));
+    animate_for(TRANSIT + 0.1);
+}
+
 /// Whether the song screen covers the whole window: open, grown, and not
 /// closing. What lies below need not be drawn then.
 pub fn covering() -> ReadSignal<bool> {
@@ -1100,11 +1110,6 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     if editable(&chart) {
         actions.push(pill_button("pencil", t("chart_info", "edit-chart"), || toggle_side(Side::Edit)));
     }
-    // Hosting a room that is picking its chart: this one.
-    if super::mp::picking() {
-        let room_chart = chart.clone();
-        actions.push(pill_button("send", d("mp-pick"), move || super::mp::choose(room_chart.clone())));
-    }
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
         .style(style! { left: 34px; bottom: 34px; gap: 8px; width: 672px; })
@@ -1321,6 +1326,13 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
     let tag_p = computed(move |_| tagged.get());
     let play_handle = super::tour::spot("song.play");
     let has_best = best.map(|b| b.is_some());
+    // Hosting a room that is picking its chart, the pill picks this one.
+    let picking = super::mp::picking();
+    let (face, word): (Node, Prop<Rc<str>>) = if picking {
+        (icon("check", 30., chosen_text()), d("mp-select"))
+    } else {
+        (glyph(&icons().play, 34., chosen_text()).into_node(), t("home", "play"))
+    };
     let play = card()
         .node_handle(play_handle)
         .on_update(track_landing(play_handle, move || !has_best.get_untracked()))
@@ -1334,10 +1346,10 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
         .outline(tag_p.map(|p| px(2.5 * p)), Brush::Solid(amber), px(0.))
         .ripple_color(Brush::Solid(Color::new(0.2, 0.2, 0.2, 1.)))
         .height(62.)
-        .on_activate(move || super::play::start(play_chart.clone()))
+        .on_activate(move || if picking { super::mp::choose(play_chart.clone()) } else { super::play::start(play_chart.clone()) })
         .children((
-            glyph(&icons().play, 34., chosen_text()),
-            bold(t("home", "play"), 32.).letter_spacing(3.).color(chosen_text()),
+            face,
+            bold(word, 32.).letter_spacing(3.).color(chosen_text()),
             flexbox()
                 .style(style! { flex-shrink: 0; overflow: hidden; flex-direction: row; })
                 .width(tag_p.map(|p| px(73. * p)))

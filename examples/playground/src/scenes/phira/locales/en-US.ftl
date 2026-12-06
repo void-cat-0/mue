@@ -427,7 +427,7 @@ mp-choose = Choose chart
 mp-no-chart = No chart yet
 mp-host-picks = The host picks the chart
 mp-ready-count = { $ready }/{ $total } ready
-mp-pick = Play in room
+mp-select = Select
 mp-picked = Chart set for the room
 # The multiplayer server's refusals (phira-mp's own messages).
 mp-id-occupied = Room ID is occupied

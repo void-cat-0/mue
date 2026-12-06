@@ -412,7 +412,7 @@ mp-choose = 选择谱面
 mp-no-chart = 还没有谱面
 mp-host-picks = 由房主选择谱面
 mp-ready-count = { $ready }/{ $total } 已准备
-mp-pick = 在房间里玩
+mp-select = 选择
 mp-picked = 已选为房间谱面
 # The multiplayer server's refusals (phira-mp's own messages).
 mp-id-occupied = 房间 ID 已被占用

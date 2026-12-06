@@ -7,8 +7,9 @@
 //! or join one by its ID; then the room. The room shows its ID, whether it
 //! is locked, whether the host passes on after each game (cycle mode), its
 //! players and who is ready, the chart, and the room's messages and chat,
-//! in Phira's own words. The host picks the chart on the song screen (Play
-//! in room) and starts; once everyone is ready, the chart plays, and each
+//! in Phira's own words. The host picks the chart from the online charts
+//! (the song screen's Play reads Select then, and the screen closes into
+//! the room) and starts; once everyone is ready, the chart plays, and each
 //! result comes in as a message.
 //!
 //! The rules are those of Phira's server, phira-mp: a room takes 8
@@ -132,6 +133,8 @@ thread_local! {
     static TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// The room's chart card: a game's results close into it.
     static CARD: NodeHandle = Scope::null().run(NodeHandle::new);
+    /// The room's chart, or the panel in its place.
+    static AREA: NodeHandle = Scope::null().run(NodeHandle::new);
 }
 
 fn link() -> Signal<Link> {
@@ -553,8 +556,8 @@ fn toggle_cycle() {
     system("msg-room-cycle", &[("cycle", (!r.cycle).to_string().into())]);
 }
 
-/// Whether you host a room that is picking its chart: the song screen
-/// then offers Play in room.
+/// Whether you host a room that is picking its chart: the song screen's
+/// Play then picks it.
 pub fn picking() -> bool {
     current().is_some_and(|r| r.hosting() && r.phase == Phase::Select)
 }
@@ -573,12 +576,25 @@ pub fn choose(chart: Rc<Chart>) {
     update(|r| r.chart = Some(chart.clone()));
     system("msg-select-chart", &[("user", my_name()), ("chart", chart.name.clone()), ("id", chart.id.to_string().into())]);
     note_done(i18n::now("demo", "mp-picked"));
-    super::song::close();
+    // Opened from the room, the library goes at once and the song screen
+    // shrinks into the room's chart card, once the room is laid out again.
     let stack = shell().stack.get_clone_untracked();
-    if stack.ends_with(&[Page::Multiplayer, Page::Library]) {
-        mue_macroquad::app::runtime::set_timeout(0.3, || {
-            shell().pop();
-        });
+    if stack.ends_with(&[Page::Multiplayer, Page::Library]) && shell().pop() {
+        close_into_room(4);
+    } else {
+        super::song::close();
+    }
+}
+
+/// Close the song screen into the room's chart, waiting up to `frames`
+/// frames for the room page to be laid out.
+fn close_into_room(frames: u32) {
+    match AREA.with(|area| area.rect()).filter(|rect| rect.w > 0.) {
+        Some(area) => super::song::close_into(area),
+        None if frames > 0 => {
+            mue_macroquad::app::runtime::set_timeout(0., move || close_into_room(frames - 1));
+        }
+        None => super::song::close(),
     }
 }
 
@@ -862,6 +878,7 @@ fn chart_area() -> Node {
             .into_node()
     };
     flexbox()
+        .node_handle(AREA.with(|area| *area))
         .style(style! { position: relative; flex-direction: column; flex-shrink: 0; height: 160px; })
         .children(keyed(chart, move |chart| match chart {
             Some(chart) => flexbox()

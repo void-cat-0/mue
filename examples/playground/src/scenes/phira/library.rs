@@ -1596,7 +1596,11 @@ pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
 /// Whether the library was opened to pick a room's chart: it opens on
 /// online charts then (a room plays only those).
 fn for_room() -> bool {
-    super::shell().stack.get_clone_untracked().ends_with(&[Page::Multiplayer, Page::Library]) && super::mp::picking()
+    untracked(for_room_tracked)
+}
+
+fn for_room_tracked() -> bool {
+    super::shell().stack.get_clone().ends_with(&[Page::Multiplayer, Page::Library]) && super::mp::picking()
 }
 
 pub fn view() -> Node {
@@ -1641,17 +1645,50 @@ pub fn view() -> Node {
     // Picking ends when the tab or the page changes.
     watch(*selected, move |_| library.picked.set(Vec::new()));
     let batch = Batch { tags: signal(false), collection: signal(false), delete: signal(false) };
-    let tabs = vec![
-        t("library", "local"),
-        t("common", "chart-ranked"),
-        t("common", "chart-special"),
-        t("common", "chart-unstable"),
-        t("library", "popular"),
-    ];
+    // Picking a room's chart, the column leaves out Local (a room plays
+    // online charts only). Decided while the library is on top, so it does
+    // not change under the page as it slides away.
+    let room = computed(move |before: Option<&bool>| match before {
+        Some(&before) if s.stack.get_clone().last() != Some(&Page::Library) => before,
+        _ => for_room_tracked(),
+    });
+    let was_room = std::rc::Rc::new(std::cell::Cell::new(false));
+    let column = keyed(room, move |&room| {
+        let skip = usize::from(room);
+        // Back from picking for a room, the library opens on Local again.
+        if was_room.replace(room) && !room {
+            selected.set(0);
+        }
+        let tabs: Vec<_> = [
+            t("library", "local"),
+            t("common", "chart-ranked"),
+            t("common", "chart-special"),
+            t("common", "chart-unstable"),
+            t("library", "popular"),
+        ]
+        .into_iter()
+        .skip(skip)
+        .collect();
+        // The column's place, kept in step with the library's tab.
+        let place = signal(selected.get_untracked().saturating_sub(skip));
+        watch(*place, move |place| {
+            let tab = place.get() + skip;
+            if selected.get_untracked() != tab {
+                selected.set(tab);
+            }
+        });
+        watch(*selected, move |selected| {
+            let at = selected.get().saturating_sub(skip);
+            if place.get_untracked() != at {
+                place.set(at);
+            }
+        });
+        block(Page::Library, 0, tabs_view_with_header(place, tabs, Some(filter_row(library, batch)), super::Tabs::Kept, move |at| grid(library, at + skip)))
+    });
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
         .children((
-            block(Page::Library, 0, tabs_view_with_header(selected, tabs, Some(filter_row(library, batch)), super::Tabs::Kept, move |tab| grid(library, tab))),
+            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: box-none; }).children(column),
             block(Page::Library, 1, toolbar(library)),
             batch_dialogs(library, batch),
             drag_layer(library),
