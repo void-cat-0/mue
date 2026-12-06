@@ -1417,9 +1417,11 @@ fn screens() -> Node {
                     ])
                     .into_node(),
             ),
+            // An event's page lies over the shell and under the song
+            // screen, so its charts grow over it as over any page.
+            hidden_under(shell_covered, themed(event::page_view)),
             hidden_under(playing, themed(|| on_art_chrome(song::view))),
             themed(|| on_art(play::view)),
-            themed(event::page_view),
             themed(report::view),
             themed(login::view),
             themed(tour::view),

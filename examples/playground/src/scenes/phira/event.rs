@@ -33,8 +33,6 @@ pub struct Event {
 /// How long the card takes to grow into the page, or the page to shrink
 /// back into it.
 const TRANSIT: f32 = 0.4;
-/// How long the page takes to fade out under the song screen, or back in.
-const FADE: f32 = 0.3;
 
 /// How the open page is moving.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -261,19 +259,16 @@ thread_local! {
 }
 
 /// A chart of an event's collection: the song screen, paging through the
-/// collection. The event's page fades out under it, kept as it was
-/// (scrolled where it was), and back in as the screen closes.
+/// collection. Its card grows over the event's page, as over any page;
+/// the page waits under the screen as it was (scrolled where it was), and
+/// the screen shrinks back into the card on it.
 fn open_chart(chart: Rc<Chart>, from: Rect, list: song::Playlist) {
     let Some(open) = state().get_clone_untracked().filter(|o| matches!(o.motion, Motion::Grow | Motion::Return)) else { return };
-    state().set(Some(Open { start: now(), motion: Motion::Leave, ..open.clone() }));
-    animate_for(FADE + 0.1);
+    state().set(Some(Open { motion: Motion::Leave, ..open.clone() }));
     ON_SONG_CLOSED.with_borrow_mut(|slot| {
         *slot = Some(Box::new(move || {
             let Some(left) = state().get_clone_untracked().filter(|o| o.motion == Motion::Leave && o.event.id == open.event.id) else { return };
-            // From as far as it had faded.
-            let gone = progress(left.start, FADE);
-            state().set(Some(Open { start: now() - FADE * (1. - gone), motion: Motion::Return, ..left }));
-            animate_for(FADE + 0.1);
+            state().set(Some(Open { motion: Motion::Return, ..left }));
         }))
     });
     song::open_in(chart, from, list);
@@ -554,8 +549,8 @@ fn art_geometry(open: &Open, window: Rect) -> Option<(Rect, f32, f32)> {
     Some((Rect::new(lerp(from.x, window.x), lerp(from.y, window.y), lerp(from.w, window.w), lerp(from.h, window.h)), p, share))
 }
 
-/// An event's page over everything, with its UML drawn below a first
-/// screen that carries its name. It grows from its card: the art first,
+/// An event's page over the shell (under the song screen its charts open),
+/// with its UML drawn below a first screen that carries its name. It grows from its card: the art first,
 /// then the page fades in over it; closing, the page fades out quickly and
 /// the art shrinks back into the card.
 pub fn page_view() -> Node {
@@ -581,12 +576,8 @@ pub fn page_view() -> Node {
             open.set(None);
         }
     });
-    // The whole page fades out under the song screen and back in.
-    let whole = computed(move |_| match open.get_clone() {
-        Some(o) if o.motion == Motion::Leave => 1. - cubic_out(progress(o.start, FADE)),
-        Some(o) if o.motion == Motion::Return => cubic_out(progress(o.start, FADE)),
-        _ => 1.,
-    });
+    // Under the song screen once it covers the window, the page is not
+    // drawn and its clock stands still.
     // What lies over the art rises in once it has grown, and fades out
     // quickly as it shrinks.
     let content = computed(move |_| match open.get_clone() {
@@ -594,13 +585,13 @@ pub fn page_view() -> Node {
         Some(o) if o.motion == Motion::Shrink => 1. - cubic_out(progress(o.start, TRANSIT * 0.5)),
         _ => 1.,
     });
-    let live = computed(move |_| open.get_clone().is_some() && whole.get() > 0.);
+    let covered = song::covering();
+    let live = computed(move |_| open.get_clone().is_some_and(|o| o.motion != Motion::Leave || !covered.get()));
     let interactive = open.map(|o| o.is_some_and(|o| matches!(o.motion, Motion::Grow | Motion::Return)));
     let key = open.map(|o| o.map(|o| o.event.id));
     flexbox()
         .style(style! { position: absolute; inset: 0px; display: {live.map(|on| if on { Display::Flex } else { Display::None })}; })
         .style(style! { pointer-events: {interactive.map(|on| if on { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
-        .opacity(whole)
         .children(keyed(key, move |key| {
             let Some(_) = key else { return flexbox().into_node() };
             let Some(open) = open.get_clone_untracked() else { return flexbox().into_node() };
