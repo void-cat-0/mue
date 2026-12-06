@@ -40,6 +40,7 @@ mod net;
 mod play;
 mod profile;
 mod ranking;
+mod replay;
 mod report;
 mod respack;
 mod settings;

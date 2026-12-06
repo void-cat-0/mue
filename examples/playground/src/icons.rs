@@ -78,6 +78,7 @@ const STROKED: &[(&str, &str)] = &[
     ("eye-off", include_str!("../assets/icons/eye-off.svg")),
     ("inbox", include_str!("../assets/icons/inbox.svg")),
     ("sort", include_str!("../assets/icons/arrow-down-up.svg")),
+    ("history", include_str!("../assets/icons/history.svg")),
 ];
 
 /// Icons drawn solid: their outline filled with the text color.

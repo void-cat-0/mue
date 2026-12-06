@@ -15,14 +15,17 @@
 //! screen opened from that profile over both: Back returns through each in
 //! turn, and each screen comes back as it was.
 //!
-//! Leaderboard, Info, Mods, and Board open as panels that slide in from
-//! the right. Board shows the chart's review state and the review board's
-//! votes (from the API); its votes are built but not sent. Reviewing and
+//! Leaderboard, Info, Mods, Board, and Replays open as panels that slide
+//! in from the right. Board shows the chart's review state and the review
+//! board's votes (from the API); its votes are built but not sent. Replays
+//! lists your best and latest plays and imported ones, to watch, export,
+//! or delete (see [`super::replay`]). Reviewing and
 //! editing a chart are in Studio. Closing fades the screen, shrinks the art back into
 //! its card, and clears the page last.
 use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, difficulty_color, judgment_color};
 use super::i18n::{d, now as text_now, t};
 use super::net::{self, Load};
+use super::replay;
 use super::widgets::{
     avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, player_avatar,
     player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
@@ -92,6 +95,8 @@ enum Side {
     Mods,
     /// The review board (评议). Reviewing and editing are in Studio.
     Board,
+    /// Your replays of the chart, and ones you imported.
+    Replays,
 }
 
 /// Mods that cannot both be on: Fade In/Fade Out, the two Instant Deaths.
@@ -1094,6 +1099,7 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
         },
         pill_button("target", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
         pill_button("users", d("board"), || toggle_side(Side::Board)),
+        pill_button("history", d("replays"), || toggle_side(Side::Replays)),
     ];
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
@@ -1378,7 +1384,7 @@ fn top_bar_left() -> Signal<f32> {
 
 /// The panels in the order of their buttons, so a switch slides the way
 /// the buttons lie.
-const SIDES: [Side; 4] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Board];
+const SIDES: [Side; 5] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Board, Side::Replays];
 
 /// The side panel: a wash over the screen and one panel that slides in
 /// from the right with whichever content is open. Switching to another
@@ -2261,6 +2267,110 @@ fn board_panel(chart: Rc<Chart>) -> Node {
     )
 }
 
+/// Replays: your best and your latest plays of the chart, and replays you
+/// imported, to watch (a tap), export, or delete. Import adds a replay
+/// someone shared.
+fn replays_panel(chart: Rc<Chart>) -> Node {
+    replay::seed(&chart);
+    let id = chart.id;
+    let list = computed(move |_| replay::of(id));
+    // The replay waiting for Delete to be confirmed.
+    let deleting = signal(None::<u32>);
+    let import_chart = chart.clone();
+    let import = card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
+        .style(style! { gap: 5px; padding: 0px 13px; })
+        .background(paper(0.1))
+        .height(34.)
+        .on_activate(move || {
+            let replay = replay::import(&import_chart);
+            super::note(format!("{} · {}", text_now("demo", "replay-imported"), replay.player.as_deref().unwrap_or("")));
+        })
+        .children((icon("download", 15., paper(0.85)), label(d("replays-import"), 19.)))
+        .into_node();
+    let rows = keyed(list, move |list: &Vec<replay::Replay>| {
+        if list.is_empty() {
+            return notice("history", d("replays-empty"));
+        }
+        flexbox()
+            .style(style! { flex-direction: column; gap: 7px; })
+            .children(list.iter().map(|r| replay_row(chart.clone(), r.clone(), deleting)).collect::<Vec<_>>())
+            .into_node()
+    });
+    flexbox()
+        .style(style! { flex-direction: column; flex: 1; min-height: 0px; width: 100%; })
+        .children((
+            fade_scroll()
+                .style(style! { flex: 1; min-height: 0px; width: 100%; })
+                .children(
+                    flexbox()
+                        .style(style! { flex-direction: column; width: 100%; gap: 13px; padding: 0px 0px 22px 0px; })
+                        .children((heading(d("replays"), import), rows)),
+                ),
+            super::widgets::confirm_delete(
+                deleting.map(|d| d.is_some()),
+                d("replay-delete"),
+                d("replay-delete-note"),
+                move || deleting.set(None),
+                move || {
+                    if let Some(id) = deleting.get_untracked() {
+                        replay::remove(id);
+                    }
+                },
+            ),
+        ))
+        .into_node()
+}
+
+/// A replay's row: play, the score and how it went, when and whose; Export
+/// and Delete at the end.
+fn replay_row(chart: Rc<Chart>, replay: replay::Replay, deleting: Signal<Option<u32>>) -> Node {
+    let r = &replay.record;
+    let stamp = match &replay.player {
+        Some(player) => Rc::<str>::from(format!("{player} · {}", data::ago(&r.time))),
+        None => data::ago(&r.time),
+    };
+    let (watch_chart, watched) = (chart.clone(), replay.clone());
+    let (export_chart, exported) = (chart, replay.clone());
+    let id = replay.id;
+    card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 13px; })
+        .style(style! { gap: 11px; padding: 9px 9px 9px 11px; })
+        .background(Brush::Solid(Color::new(1., 1., 1., if replay.best() { 0.09 } else { 0.05 })))
+        .on_activate(move || super::play::watch_replay(watch_chart.clone(), watched.clone()))
+        .children((
+            flexbox()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 39px; height: 39px; })
+                .background(paper(0.12))
+                .children(icon("play", 16., paper(0.95))),
+            flexbox()
+                .style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 2px; })
+                .children((
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; gap: 7px; })
+                        .children((
+                            digits(Rc::<str>::from(format!("{:07}", r.score)), 24.),
+                            clear_chip(r, 17.),
+                            when(replay.best(), || {
+                                flexbox()
+                                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; padding: 0px 7px; })
+                                    .height(19.)
+                                    .background(paper(0.14))
+                                    .children(label(d("replay-best"), 15.).color(paper(0.85)))
+                            }),
+                        )),
+                    label(Rc::<str>::from(format!("{:.2}% · {stamp}", r.accuracy * 100.)), 17.)
+                        .color(paper(0.6))
+                        .style(style! { text-overflow: ellipsis; }),
+                )),
+            icon_button("upload", 34., move || {
+                super::note(format!("{} · {}", text_now("demo", "replay-exported"), replay::file_name(&export_chart, &exported)));
+            }),
+            icon_button("trash", 34., move || deleting.set(Some(id))),
+        ))
+        .into_node()
+}
+
 /// Objections to a published chart (the review board's flow): anyone
 /// can raise one with a reason; others vote objection or no objection, and
 /// the chart goes to a final review once objections lead by two. Charts
@@ -2478,7 +2588,7 @@ pub fn view() -> Node {
             transit(viewport),
             keyed(content, move |content| {
                 let Some((chart, _)) = content.clone() else { return flexbox().into_node() };
-                let (a, b, c, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone());
+                let (a, b, c, e, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone(), chart.clone());
                 // The board's order and circle outlive the panel; the row
                 // left open does not.
                 let purity = signal(false);
@@ -2511,6 +2621,7 @@ pub fn view() -> Node {
                             (Side::Info, Box::new(move || info_panel(b.clone()))),
                             (Side::Mods, Box::new(mods_panel)),
                             (Side::Board, Box::new(move || board_panel(c.clone()))),
+                            (Side::Replays, Box::new(move || replays_panel(e.clone()))),
                         ]),
                         top_bar(f, appeared),
                         // The back arrow, above everything on this screen.

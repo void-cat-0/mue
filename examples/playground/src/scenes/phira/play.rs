@@ -3,6 +3,11 @@
 //! results screen. Nothing is uploaded; a better rated play becomes your
 //! best for this session. Practice plays the same way, unrated.
 //!
+//! Each finished play keeps a replay (see [`super::replay`]). Watching one
+//! plays it back: the judgments and the score count up as it goes, a tap
+//! pauses it and shows a bar to seek with, and it ends on the same results
+//! screen, where Retry watches it again.
+//!
 //! The results follow Phira's ending screen over a soft, blurred copy of
 //! the art: the illustration is revealed through a sector that turns about
 //! a point below the window's left edge, each digit of the score rolls into
@@ -10,6 +15,7 @@
 //! judgments, max combo, and RKS change sit on a slope (1.9 down for 0.4
 //! across).
 use super::data::{self, Chart, Grade, Record, judgment_color, play_rks};
+use super::replay::{self, Replay};
 use super::i18n::{d, t};
 use super::widgets::{avatar, blurred_cover, card, cover, icon, icon_button, level_pill, panel, range_slider, rank_badge};
 use super::{animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress};
@@ -22,7 +28,6 @@ use mue_macroquad::{
         color::Color,
         shader::{Brush, ColorStop, linear_gradient},
     },
-    node::when,
     style::{Styleable, StyleableExt, Transform, TransformOp, percent, px, values::Display},
 };
 use std::rc::Rc;
@@ -49,6 +54,8 @@ struct Play {
     /// A multiplayer room's game: no Retry, and the results close into the
     /// room's chart card ([`ROOM_CARD`]).
     room: bool,
+    /// The replay being watched, if this is one.
+    replay: Option<Replay>,
 }
 
 mue::core::local! {
@@ -63,6 +70,15 @@ fn play() -> Signal<Option<Play>> {
 
 fn result() -> Signal<Option<(Record, Option<Record>)>> {
     RESULT.with(|r| *r)
+}
+
+mue::core::local! {
+    /// The replay the finished play kept, for the results' Replay button.
+    static KEPT: Signal<Option<Replay>> = Scope::null().run(|| signal(None));
+}
+
+fn kept() -> Signal<Option<Replay>> {
+    KEPT.with(|k| *k)
 }
 
 mue::core::local! {
@@ -101,13 +117,14 @@ thread_local! {
     static ROOM_CARD: std::cell::Cell<Option<mue_macroquad::node::NodeHandle>> = const { std::cell::Cell::new(None) };
 }
 
-fn begin(chart: Rc<Chart>, practice: bool, room: bool) {
+fn begin(chart: Rc<Chart>, practice: bool, room: bool, replay: Option<Replay>) {
     let notes = super::song::notes(&chart);
     let mods = super::song::mods().get_untracked();
-    let rated = !practice && !super::song::UNRANKED.iter().any(|&k| mods[k]);
+    let rated = replay.is_none() && !practice && !super::song::UNRANKED.iter().any(|&k| mods[k]);
     leaving().set(None);
     result().set(None);
-    play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated, practice, room }));
+    kept().set(None);
+    play().set(Some(Play { chart, phase: Phase::Loading, at: now(), notes, rated, practice, room, replay }));
     animate_for(LOADING + 0.5);
 }
 
@@ -116,23 +133,29 @@ pub fn reset() {
     play().set(None);
     result().set(None);
     leaving().set(None);
+    kept().set(None);
 }
 
 /// Play `chart`: the loading screen first.
 pub fn start(chart: Rc<Chart>) {
-    begin(chart, false, false);
+    begin(chart, false, false, None);
 }
 
 /// Play `chart` as a multiplayer room's game; the results close into
 /// `card`.
 pub fn start_in_room(chart: Rc<Chart>, card: mue_macroquad::node::NodeHandle) {
     ROOM_CARD.set(Some(card));
-    begin(chart, false, true);
+    begin(chart, false, true, None);
 }
 
 /// Practice `chart`: the same, unrated.
 pub fn start_practice(chart: Rc<Chart>) {
-    begin(chart, true, false);
+    begin(chart, true, false, None);
+}
+
+/// Watch `replay` of `chart`: the loading screen, then the replay.
+pub fn watch_replay(chart: Rc<Chart>, replay: Replay) {
+    begin(chart, false, false, Some(replay));
 }
 
 /// Whether a play (its loading, play, or results screen) is open.
@@ -170,6 +193,14 @@ pub fn back() -> bool {
     }
 }
 
+/// Who played: you, or an imported replay's player.
+fn player(p: &Play) -> (Prop<Rc<str>>, Option<Rc<str>>, Option<f32>) {
+    match p.replay.as_ref().and_then(|r| r.player.clone()) {
+        Some(name) => (Prop::Static(name), None, None),
+        None => me(),
+    }
+}
+
 fn me() -> (Prop<Rc<str>>, Option<Rc<str>>, Option<f32>) {
     match data::store().me.get_clone_untracked() {
         Some(me) => (Prop::Static(me.name.as_str().into()), me.avatar.as_deref().map(Rc::from), Some(me.rks)),
@@ -184,7 +215,14 @@ fn loading(p: &Play) -> Node {
     let start = p.at;
     let fill = computed(move |_| progress(start, LOADING));
     let shown = computed(move |_| cubic_out(progress(start, 0.5)));
-    let (name, picture, rks) = me();
+    let (name, picture, rks) = player(p);
+    let tag = if p.replay.is_some() {
+        Some(d("replay-tag"))
+    } else if p.practice {
+        Some(t("song", "exercise"))
+    } else {
+        None
+    };
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
@@ -204,13 +242,15 @@ fn loading(p: &Play) -> Node {
                         .children((
                             flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children((
                                 level_pill(&chart, 22., true),
-                                when(p.practice, || {
-                                    flexbox()
+                                match tag {
+                                    Some(tag) => flexbox()
                                         .style(style! { align-items: center; border-radius: 999px; })
                                         .style(style! { padding: 0px 9px; height: 22px; })
                                         .background(paper(0.16))
-                                        .children(label(t("song", "exercise"), 18.))
-                                }),
+                                        .children(label(tag, 18.))
+                                        .into_node(),
+                                    None => flexbox().into_node(),
+                                },
                             )),
                             bold(chart.name.clone(), 58.).style(style! { text-overflow: ellipsis; max-width: 100%; }),
                             label(Rc::<str>::from(format!("{}  ·  {}", chart.composer, chart.charter)), 22.)
@@ -241,6 +281,9 @@ fn loading(p: &Play) -> Node {
 
 /// The sliders that set how the play went, and a live preview.
 fn playing(p: &Play) -> Node {
+    if let Some(replay) = &p.replay {
+        return watching(p, replay.clone());
+    }
     let chart = p.chart.clone();
     let notes = p.notes as f32;
     let good = signal(0_f32);
@@ -302,6 +345,8 @@ fn playing(p: &Play) -> Node {
     let perfect = record.map(|r| Rc::<str>::from(r.perfect.to_string()));
     let finish_chart = chart.clone();
     let rated = p.rated;
+    // Practice and a room's game keep no replay.
+    let keeps = !p.practice && !p.room;
     flexbox()
         .style(style! { position: absolute; inset: 0px; })
         .children((
@@ -369,14 +414,192 @@ fn playing(p: &Play) -> Node {
                     record.time = format!("{}T00:00:00Z", data::today());
                     record.best = true;
                     let before = data::best(finish_chart.id);
+                    // The chart's earlier replays come from its best,
+                    // before this play can replace it.
+                    if keeps {
+                        replay::seed(&finish_chart);
+                    }
                     if rated {
                         data::offer_best(record.clone());
                         data::played(finish_chart.clone(), record.clone());
+                    }
+                    if keeps {
+                        kept().set(Some(replay::keep(record.clone())));
                     }
                     result().set(Some((record, before)));
                     enter(Phase::Results);
                 })
                 .children((icon("check", 22., chosen_text()), bold(d("finish"), 27.).color(chosen_text()))),
+        ))
+        .into_node()
+}
+
+/// How long a pause's bar takes to show or hide.
+const BAR_TIME: f32 = 0.24;
+
+/// A replay playing back: the art, the chart and whose replay it is, the
+/// judgments and the score counting up as it goes, and a thin progress line
+/// along the top. A tap pauses it: the bar to seek with and Resume rise
+/// from the bottom. It ends on the results screen.
+fn watching(p: &Play, replay: Replay) -> Node {
+    let chart = p.chart.clone();
+    let length = replay::length(&chart);
+    let record = replay.record.clone();
+    // Where it was when it last started or stopped (s), when (clock), and
+    // whether it is playing.
+    let clock = signal((now(), 0_f32, true));
+    animate_for(length + 0.2);
+    let position = computed(move |_| {
+        let (at, from, playing) = clock.get();
+        if playing {
+            let rest = (length - from).max(0.);
+            from + progress(at, rest) * rest
+        } else {
+            from
+        }
+    });
+    let paused = clock.map(|(_, _, playing)| !playing);
+    // When it last paused or resumed, for the bar's slide.
+    let toggled = signal(-10_f32);
+    let set_playing = move |playing: bool| {
+        let from = position.get_untracked().min(length);
+        // Resuming at the end starts over.
+        let from = if playing && from >= length - 0.05 { 0. } else { from };
+        clock.set((now(), from, playing));
+        toggled.set(now());
+        animate_for(if playing { length - from + 0.2 } else { BAR_TIME + 0.05 });
+    };
+    // The seek bar's value: set when paused, and moving it seeks.
+    let seek = signal(0_f32);
+    watch(paused, move |paused| {
+        if paused.get() {
+            seek.set(position.get_untracked());
+        }
+    });
+    watch(*seek, move |seek| {
+        let to = seek.get();
+        let (at, from, playing) = clock.get_untracked();
+        if !playing && (to - from).abs() > 1e-3 {
+            clock.set((at, to.clamp(0., length), false));
+        }
+    });
+    // The end: the results, as a play's.
+    let ended = std::cell::Cell::new(false);
+    let result_record = record.clone();
+    watch(position, move |position| {
+        if position.get() >= length && clock.get_untracked().2 && !ended.replace(true) {
+            result().set(Some((result_record.clone(), None)));
+            enter(Phase::Results);
+        }
+    });
+    // The judgments so far: each spread evenly over the play.
+    let notes = record.notes().max(1);
+    let so_far = computed(move |_| {
+        let f = (position.get() / length).clamp(0., 1.);
+        let part = |n: u32| (n as f32 * f).floor() as u32;
+        let (perfect, good, bad, miss) = (part(record.perfect), part(record.good), part(record.bad), part(record.miss));
+        let combo = ((notes as f32 * f).floor() as u32).min(record.max_combo);
+        let judged = perfect + good + bad + miss;
+        let score = data::score(perfect, good, notes, combo);
+        let accuracy = if judged == 0 { 1. } else { data::accuracy(perfect, good, judged) };
+        ([perfect, good, bad, miss], combo, score, accuracy)
+    });
+    let bar = computed(move |_| {
+        let p = cubic_out(progress(toggled.get(), BAR_TIME));
+        if paused.get() { p } else { 1. - p }
+    });
+    let time = |s: f32| Rc::<str>::from(format!("{}:{:02}", s as u32 / 60, s as u32 % 60));
+    let (name, _, _) = player(p);
+    let tag: Prop<Rc<str>> = {
+        let tag = d("replay-tag");
+        computed(move |_| Rc::<str>::from(format!("{} · {}", tag.get_clone(), name.get_clone()))).into()
+    };
+    let counts = (0..4).map(|k| {
+        let names = ["Perfect", "Good", "Bad", "Miss"];
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; gap: 6px; })
+            .children((
+                flexbox()
+                    .style(style! { border-radius: 999px; flex-shrink: 0; width: 8px; height: 8px; })
+                    .background(Brush::Solid(judgment_color(k))),
+                label(names[k], 21.).color(paper(0.7)),
+                bold(so_far.map(move |(j, ..)| Rc::<str>::from(j[k].to_string())), 22.),
+            ))
+            .into_node()
+    }).collect::<Vec<_>>();
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; })
+        .children((
+            blurred_cover(&chart, 0.62),
+            // A tap anywhere pauses or resumes.
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; })
+                .on_activate(move || set_playing(paused.get_untracked())),
+            // The progress line.
+            flexbox()
+                .style(style! { position: absolute; left: 0px; top: 0px; height: 3px; })
+                .width(position.map(move |s| percent(s / length * 100.)))
+                .background(paper(0.85)),
+            // The chart, top left, and Quit.
+            flexbox()
+                .style(style! { position: absolute; flex-direction: row; align-items: center; })
+                .style(style! { left: 34px; top: 28px; gap: 11px; })
+                .children((
+                    icon_button("close", 45., || {
+                        play().set(None);
+                    }),
+                    flexbox().style(style! { flex-direction: column; gap: 2px; }).children((
+                        bold(chart.name.clone(), 31.),
+                        level_pill(&chart, 17., true),
+                    )),
+                )),
+            // Whose replay, top right.
+            flexbox()
+                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { right: 34px; top: 34px; gap: 6px; padding: 0px 14px 0px 11px; })
+                .height(36.)
+                .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
+                .outline(px(1.), paper(0.14), px(-1.))
+                .children((icon("history", 17., paper(0.92)), label(tag, 19.))),
+            // The score so far, in the middle.
+            flexbox()
+                .style(style! { position: absolute; left: 0px; right: 0px; top: 0px; bottom: 0px; pointer-events: none; })
+                .style(style! { flex-direction: column; align-items: center; justify-content: center; gap: 6px; })
+                .children((
+                    digits(so_far.map(|(_, _, score, _)| Rc::<str>::from(format!("{score:07}"))), 67.),
+                    label(so_far.map(|(.., accuracy)| Rc::<str>::from(format!("{:.2}%", accuracy * 100.))), 27.).color(paper(0.8)),
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: baseline; gap: 7px; margin-top: 9px; })
+                        .children((
+                            bold(so_far.map(|(_, combo, ..)| Rc::<str>::from(combo.to_string())), 34.),
+                            label(d("replay-combo"), 19.).color(paper(0.6)),
+                        )),
+                    flexbox()
+                        .style(style! { flex-direction: row; align-items: center; gap: 22px; margin-top: 13px; })
+                        .children(counts),
+                )),
+            // Paused: Resume and the bar, risen from the bottom.
+            flexbox()
+                .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
+                .style(style! { left: 34px; right: 34px; bottom: 28px; gap: 13px; padding: 7px 22px 7px 7px; })
+                .background(Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)))
+                .outline(px(1.), paper(0.14), px(-1.))
+                .box_shadow(mue_macroquad::BoxShadows::elevation(8.))
+                .opacity(bar)
+                .transform_list(bar.map(|b| Transform(vec![TransformOp::Translate(px(0.), px(34. * (1. - b)))])))
+                .style(style! { pointer-events: {bar.map(|b| if b > 0.5 { mue_macroquad::input::hit_test::PointerEvents::Auto } else { mue_macroquad::input::hit_test::PointerEvents::None })}; })
+                .children((
+                    card()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+                        .width(45.)
+                        .height(45.)
+                        .background(paper(1.))
+                        .on_activate(move || set_playing(true))
+                        .children(icon("play", 20., chosen_text())),
+                    label(seek.map(time), 19.).style(style! { width: 50px; text-align: right; }),
+                    flexbox().style(style! { flex: 1; }).children(range_slider(seek, 0., length, 0.1)),
+                    label(time(length), 19.).color(paper(0.6)).style(style! { width: 50px; }),
+                )),
         ))
         .into_node()
 }
@@ -541,7 +764,7 @@ fn results(p: &Play) -> Node {
         Rc::from(format!("{:+.2}", rks_now - rks_before))
     };
     let grade = Grade::of(record.score, record.full_combo);
-    let (name, picture, _) = me();
+    let (name, picture, _) = player(p);
     let slope = |y: f32, x0: f32, y0: f32| x0 + (y0 - y) / 1.9 * 0.4;
     // Layout px from the window's center, scaled about it.
     let center_layer = move |s: f32, children: Vec<Node>| {
@@ -555,6 +778,8 @@ fn results(p: &Play) -> Node {
     let rated = p.rated;
     let practice = p.practice;
     let room = p.room;
+    let watched = p.replay.is_some();
+    let replay_chart = chart.clone();
     let rows = keyed(frame, move |&(wide, half, s): &(f32, f32, f32)| {
         let chart = &rows_chart;
         let band_y = -half + 67.;
@@ -630,7 +855,7 @@ fn results(p: &Play) -> Node {
             ),
             // What kind of play it was and its mods, centered on the band's
             // bottom edge, starting on the slope the score's lines follow.
-            at(slope(band_y + 190., -269., 672.) - 10., band_y + 190. - 13., false, play_tags(rated, practice, mods)),
+            at(slope(band_y + 190., -269., 672.) - 10., band_y + 190. - 13., false, play_tags(rated, practice, watched, mods)),
         ];
         if new_best {
             // Phira's plain line over the score's right end, fading in last.
@@ -814,12 +1039,17 @@ fn results(p: &Play) -> Node {
                         .style(style! { right: {22. - wide}; bottom: {px(22. - half)}; gap: 11px; })
                         .opacity(fade)
                         .children({
-                            // A room plays each chart once.
+                            // A room plays each chart once. Retry on a
+                            // replay watches it again.
                             let mut buttons = Vec::new();
-                            if !room {
-                                buttons.push(result_button(t("ending", "retry"), false, icons().retry.clone(), || enter(Phase::Playing)));
+                            if let Some(replay) = kept().get_clone_untracked() {
+                                let chart = replay_chart.clone();
+                                buttons.push(result_button(d("replay-tag"), false, |ink| icon("history", 26., ink), move || watch_replay(chart.clone(), replay.clone())));
                             }
-                            buttons.push(result_button(t("ending", "proceed"), true, icons().proceed.clone(), leave_results));
+                            if !room {
+                                buttons.push(result_button(t("ending", "retry"), false, |ink| glyph(&icons().retry, 28., ink), || enter(Phase::Playing)));
+                            }
+                            buttons.push(result_button(t("ending", "proceed"), true, |ink| glyph(&icons().proceed, 28., ink), leave_results));
                             buttons
                         })
                         .into_node(),
@@ -859,9 +1089,9 @@ fn results(p: &Play) -> Node {
         .into_node()
 }
 
-/// What kind of play it was (UNRATED, Practice) and the mods it used, as
+/// What kind of play it was (a replay, UNRATED, Practice) and the mods it used, as
 /// dark chips with a hairline edge; nothing for a plain rated play.
-fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
+fn play_tags(rated: bool, practice: bool, watched: bool, mods: [bool; 9]) -> Node {
     let h = 27.;
     let chip = || {
         flexbox()
@@ -872,7 +1102,14 @@ fn play_tags(rated: bool, practice: bool, mods: [bool; 9]) -> Node {
             .box_shadow(mue_macroquad::BoxShadows::elevation(6.))
     };
     let mut row: Vec<Node> = Vec::new();
-    if !rated {
+    if watched {
+        row.push(
+            chip()
+                .style(style! { gap: 5px; padding-left: 9px; padding-right: 11px; })
+                .children((icon("history", 15., paper(0.92)), bold(d("replay-tag"), 18.).color(paper(0.92))))
+                .into_node(),
+        );
+    } else if !rated {
         let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
         let tag = if practice { t("song", "exercise") } else { Prop::Static("UNRATED".into()) };
         row.push(
@@ -905,7 +1142,7 @@ fn stagger(at: f32) -> (ReadSignal<f32>, ReadSignal<Transform>) {
 
 /// Phira's pills, as on the song screen: the main action white, the other
 /// glass.
-fn result_button(text: Prop<Rc<str>>, main: bool, texture: mue_macroquad::paint::shader::SharedTexture, action: impl Fn() + 'static) -> Node {
+fn result_button(text: Prop<Rc<str>>, main: bool, mark: impl FnOnce(Brush) -> Node, action: impl Fn() + 'static) -> Node {
     let ink = if main { chosen_text() } else { paper(1.) };
     card()
         .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.45); })
@@ -913,7 +1150,7 @@ fn result_button(text: Prop<Rc<str>>, main: bool, texture: mue_macroquad::paint:
         .background(if main { paper(1.) } else { Brush::Solid(Color::new(0.03, 0.035, 0.05, 0.78)) })
         .outline(px(1.), paper(if main { 0. } else { 0.16 }), px(-1.))
         .on_activate(action)
-        .children((glyph(&texture, 28., ink.clone()), bold(text, 20.).color(ink)))
+        .children((mark(ink.clone()), bold(text, 20.).color(ink)))
         .into_node()
 }
 
