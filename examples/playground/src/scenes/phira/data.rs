@@ -349,15 +349,21 @@ pub fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// "3d", "2mo", "1y" since an RFC 3339 time.
+/// "3d", "2mo", "1y" (or "today") since an RFC 3339 time, in the chosen
+/// language.
 pub fn ago(time: &str) -> Rc<str> {
     let days = days_between(time, &today());
-    Rc::from(match days {
-        ..=0 => "today".to_string(),
-        1..=29 => format!("{days}d"),
-        30..=364 => format!("{}mo", days / 30),
-        _ => format!("{}y", days / 365),
-    })
+    let count = |key: &'static str, n: i64| {
+        let mut args = mue_i18n::FluentArgs::new();
+        args.set("n", n);
+        super::i18n::now_with("demo", key, &args)
+    };
+    match days {
+        ..=0 => super::i18n::now("demo", "today"),
+        1..=29 => count("days-short", days),
+        30..=364 => count("months-short", days / 30),
+        _ => count("years-short", days / 365),
+    }
 }
 
 /// "1.2k" for counts of a thousand and more.
