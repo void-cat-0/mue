@@ -70,6 +70,17 @@ enum Check {
 impl Check {
     const ALL: [Check; 6] = [Self::Stolen, Self::Duplicate, Self::Copyright, Self::Words, Self::Offset, Self::Info];
 
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Stolen => "shield",
+            Self::Duplicate => "copy",
+            Self::Copyright => "music",
+            Self::Words => "ban",
+            Self::Offset => "waveform",
+            Self::Info => "file",
+        }
+    }
+
     fn name(self) -> Prop<Rc<str>> {
         d(match self {
             Self::Stolen => "check-stolen",
@@ -339,52 +350,77 @@ fn waited(days: u32) -> Prop<Rc<str>> {
 }
 
 /// The six checks, each a button that marks it as a reason to send the
-/// chart back: what it found under its name, tinted by how bad, red and
-/// crossed once marked. Settled once you vote.
+/// chart back. What they found is told in full, tinted by how bad, in a
+/// column; the clean ones follow as small pills. Marked ones turn red and
+/// crossed; the problems start marked. Settled once you vote.
 fn reasons(item: &Item) -> Node {
     let flagged = item.flagged;
     let voted = item.mine.map(|m| m.is_some());
+    let toggle = move |check: Check| {
+        move || {
+            flagged.update(|list| {
+                if let Some(i) = list.iter().position(|c| *c == check) {
+                    list.remove(i);
+                } else {
+                    list.push(check);
+                }
+            })
+        }
+    };
     let rows = item
         .findings
         .iter()
+        .filter(|f| f.level != Level::Ok)
         .map(|f| {
             let check = f.check;
             let on = flagged.map(move |list| list.contains(&check));
-            let tint = match f.level {
-                Level::Ok => ink(0.55),
-                Level::Warning => solid(amber(), 1.),
-                Level::Problem => solid(red(), 1.),
-            };
+            let color = if f.level == Level::Problem { red() } else { amber() };
             card()
-                .style(style! { flex-direction: row; align-items: center; flex: 1; min-height: 0px; border-radius: 7px; transition: 160ms ease-out; })
-                .style(style! { gap: 9px; padding: 0px 11px; })
-                .background(on.map(|on| if on { solid(red(), 0.2) } else { ink(0.05) }))
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; transition: 160ms ease-out; })
+                .style(style! { gap: 9px; padding: 9px 11px; })
+                .background(on.map(move |on| if on { solid(red(), 0.2) } else { solid(color, 0.1) }))
                 .outline(px(1.), on.map(|on| if on { solid(red(), 0.6) } else { solid(red(), 0.) }), px(-1.))
-                .on_activate(move || {
-                    flagged.update(|list| {
-                        if let Some(i) = list.iter().position(|c| *c == check) {
-                            list.remove(i);
-                        } else {
-                            list.push(check);
-                        }
-                    })
-                })
+                .on_activate(toggle(check))
                 .children((
                     level_icon(f.level, 17.),
-                    flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 1px; }).children((
+                    flexbox().style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 2px; }).children((
                         label(check.name(), 19.),
-                        label(f.detail.clone(), 16.).color(tint).style(style! { text-overflow: ellipsis; }),
+                        label(f.detail.clone(), 16.).color(solid(color, 1.)).text_wrap(true),
                     )),
                     icon("close", 15., on.map(|on| if on { solid(red(), 1.) } else { ink(0.) })),
                 ))
                 .into_node()
         })
         .collect::<Vec<_>>();
+    let pills = item
+        .findings
+        .iter()
+        .filter(|f| f.level == Level::Ok)
+        .map(|f| {
+            let check = f.check;
+            let on = flagged.map(move |list| list.contains(&check));
+            card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 160ms ease-out; })
+                .style(style! { gap: 4px; padding: 0px 9px; height: 29px; })
+                .background(on.map(|on| if on { solid(red(), 0.2) } else { ink(0.06) }))
+                .outline(px(1.), on.map(|on| if on { solid(red(), 0.6) } else { solid(red(), 0.) }), px(-1.))
+                .on_activate(toggle(check))
+                .children((
+                    icon(check.icon(), 13., ink(0.6)),
+                    label(check.name(), 16.).color(ink(0.8)),
+                    keyed(on, |&on| if on { icon("close", 12., solid(red(), 1.)) } else { icon("check", 12., solid(green(), 1.)) }),
+                ))
+                .into_node()
+        })
+        .collect::<Vec<_>>();
     flexbox()
-        .style(style! { flex-direction: column; flex: 1; min-height: 0px; gap: 4px; transition: 200ms ease-out; })
+        .style(style! { flex-direction: column; flex-shrink: 0; width: 100%; gap: 6px; transition: 200ms ease-out; })
         .style(style! { pointer-events: {voted.map(|v| if v { PointerEvents::None } else { PointerEvents::Auto })}; })
         .opacity(voted.map(|v| if v { 0.6 } else { 1. }))
-        .children(rows)
+        .children((
+            flexbox().style(style! { flex-direction: column; width: 100%; gap: 6px; }).children(rows),
+            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; gap: 5px; }).children(pills),
+        ))
         .into_node()
 }
 
@@ -451,9 +487,10 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
     );
     // The card across the pane, the checks on the left and the decision on
     // the right filling what is left: nothing to scroll.
-    let column = |head: Node, body: Node| -> Node {
+    // The checks' pills want two to a line; the decision takes the rest.
+    let column = |grow: f32, head: Node, body: Node| -> Node {
         flexbox()
-            .style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 9px; })
+            .style(style! { flex-direction: column; flex-basis: 0px; flex-grow: {grow}; min-width: 0px; gap: 9px; })
             .children((head, body))
             .into_node()
     };
@@ -462,9 +499,9 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
         .style(style! { gap: {SECTION_GAP}; })
         .children((
             header,
-            flexbox().style(style! { flex-direction: row; flex: 1; min-height: 0px; width: 100%; gap: 22px; }).children((
-                column(caption(d("checks")).into_node(), reasons(&item)),
-                column(caption(d("decision")).into_node(), flexbox().style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; }).children(decision_flow(&item, cast_count)).into_node()),
+            flexbox().style(style! { flex-direction: row; flex: 1; min-height: 0px; width: 100%; gap: 18px; }).children((
+                column(1.15, caption(d("checks")).into_node(), reasons(&item)),
+                column(1., caption(d("decision")).into_node(), flexbox().style(style! { position: relative; flex: 1; min-height: 0px; width: 100%; }).children(decision_flow(&item, cast_count)).into_node()),
             )),
         ))
         .into_node()
@@ -639,5 +676,5 @@ pub fn view(board: bool) -> Node {
         Some(item) => detail(item, cast_count),
         None => notice("inbox", t("common", "list-empty")),
     });
-    split(Page::Studio, 1, 437., || super::role().get() == 1, pick, list_panel, panel().style(style! { padding: 13px 13px; }).children(shown_detail))
+    split(Page::Studio, 1, 380., || super::role().get() == 1, pick, list_panel, panel().style(style! { padding: 13px 13px; }).children(shown_detail))
 }
