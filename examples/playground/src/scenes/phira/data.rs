@@ -6,7 +6,6 @@
 //! Online charts come from the API. The Local tab holds a few demo charts
 //! with drawn covers, so the screens work offline (and on the web build).
 use super::net::{self, Load};
-use super::hsl;
 use mue_core::prelude::*;
 use mue_macroquad::paint::color::Color;
 use serde::Deserialize;
@@ -827,11 +826,6 @@ pub fn demo_leaderboard(chart: &Chart) -> Vec<(Rc<str>, Record)> {
         record.rank = Some(k as u32 + 1);
     }
     rows
-}
-
-/// A drawn cover's colors.
-pub fn cover_stops(hue: f32) -> [Color; 3] {
-    [hsl(hue, 0.65, 0.62, 1.), hsl(hue + 30., 0.55, 0.38, 1.), hsl(hue + 65., 0.5, 0.16, 1.)]
 }
 
 // What is known about the player and the charts.
