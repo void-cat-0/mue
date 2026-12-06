@@ -606,14 +606,19 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
     // A row keeps its corners.
     let radius = computed(move |_| px(if rows.get() { 7. } else { 4. + 6. * round.get() }));
     let face_chart = chart.clone();
-    card()
+    // The opacity is on a plain wrapper, not on the card: the card's press
+    // transition would make it trail the song screen's art, leaving a frame
+    // with neither.
+    flexbox()
+        .style(style! { width: 100%; height: 100%; })
+        .opacity(opened)
+        .children(card()
             .node_handle(handle)
             .style(style! {
                 width: 100%; height: 100%;
                 overflow: hidden;
                 border-radius: {radius};
                 background: {rows.map(|rows| if rows { Brush::Solid(Color::new(1., 1., 1., 0.05)) } else { Brush::Solid(Color::BLACK) })};
-                opacity: {opened};
             })
             .on_activate(move || {
                 if let Some(library) = pick.filter(|_| picking.get_untracked()) {
@@ -688,7 +693,7 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
                     .opacity(computed(move |_| 1. - round.get()))
                     .children(clear_strip(id, 4.)),
                 pick_mark(picking, picked, radius, rows.map(|rows| if rows { 2. } else { 3.5 })),
-            ))
+            )))
         .into_node()
 }
 

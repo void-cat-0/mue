@@ -129,10 +129,11 @@ fn event_card(event: Rc<Event>) -> Node {
     let handle = NodeHandle::new();
     let opacity = card_opacity(event.id);
     on_art(move || {
-        card()
+        // The opacity is on a plain wrapper: the card's press transition
+        // would make it trail the event screen's art.
+        flexbox().style(style! { flex-shrink: 0; }).opacity(opacity).children(card()
             .node_handle(handle)
             .style(style! { flex-direction: column; justify-content: flex-end; border-radius: 7px; overflow: hidden; })
-            .opacity(opacity)
             .style(style! { padding: 10px 12px; gap: 3px; })
             .width(card_size().map(|(w, _)| px(w)))
             .height(card_size().map(|(_, h)| px(h)))
@@ -175,7 +176,7 @@ fn event_card(event: Rc<Event>) -> Node {
                     16.,
                 )
                 .color(paper(0.7)),
-            ))
+            )))
             .into_node()
     })
 }
