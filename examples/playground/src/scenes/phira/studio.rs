@@ -27,6 +27,7 @@ mod review;
 mod upload;
 
 pub use edit::view as edit_view;
+pub(super) use edit::{save_note, save_pill, unsaved_guard};
 
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};

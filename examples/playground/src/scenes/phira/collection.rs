@@ -115,7 +115,7 @@ pub fn liked_map() -> Signal<Rc<HashMap<i32, bool>>> {
 
 #[path = "collection_edit.rs"]
 mod edit;
-pub use edit::{create_sheet, is_deleted, mine};
+pub use edit::{create_sheet, edit_view, is_deleted, mine};
 
 /// Forget what a previous visit opened, liked, and made.
 pub fn reset() {

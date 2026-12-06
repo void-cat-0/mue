@@ -434,6 +434,64 @@ fn config(form: Form, chart: Rc<Chart>) -> Node {
         .into_node()
 }
 
+/// Guards an editing page against losing changes: Back, while `page` is
+/// on top with changes unsaved, moves to tab `to` (where Save is) and
+/// nudges Save instead of leaving; Back again leaves without them. Gives
+/// when that nudge started (0 until then); set it to 0 after saving.
+pub(in super::super) fn unsaved_guard(page: Page, dirty: ReadSignal<bool>, tab: Signal<usize>, to: usize) -> Signal<f32> {
+    let nudged = signal(0_f32);
+    let s = shell();
+    let on_top = computed(move |_| s.stack.get_clone().last() == Some(&page));
+    use_back_handler(computed(move |_| on_top.get() && dirty.get() && nudged.get() <= 0.), move || {
+        tab.set(to);
+        nudged.set(now() + 0.15);
+        animate_for(0.8);
+    });
+    nudged
+}
+
+/// Whether Back has found changes unsaved: from the nudge's start.
+/// `progress` tracks the clock until then.
+fn warned(dirty: ReadSignal<bool>, nudged: Signal<f32>) -> ReadSignal<bool> {
+    computed(move |_| dirty.get() && nudged.get() > 0. && progress(nudged.get(), 0.001) >= 1.)
+}
+
+/// Save: lit while there are changes, amber and shaking once Back found
+/// them (see [`unsaved_guard`]).
+pub(in super::super) fn save_pill(dirty: ReadSignal<bool>, nudged: Signal<f32>, save: Rc<dyn Fn()>) -> Node {
+    let shake = computed(move |_| {
+        let p = progress(nudged.get(), 0.5);
+        if p >= 1. { 0. } else { (p * std::f32::consts::TAU * 4.).sin() * 9. * (1. - p) }
+    });
+    let warn = warned(dirty, nudged);
+    let ink_on = move || if dirty.get() { Brush::Solid(Color::from_rgba(20, 22, 28, 255)) } else { ink(0.5) };
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; })
+        .transform_list(shake.map(|x| Transform(vec![TransformOp::Translate(px(x), px(0.))])))
+        .children(
+            super::super::widgets::card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 200ms ease-out; gap: 6px; padding: 0px 14px; height: 38px; })
+                .background(computed(move |_| if warn.get() { solid(amber(), 1.) } else if dirty.get() { ink(1.) } else { ink(0.1) }))
+                .on_activate(move || {
+                    if dirty.get_untracked() {
+                        save();
+                    }
+                })
+                .children((icon("check", 15., computed(move |_| ink_on())), label(d("save"), 19.).color(computed(move |_| ink_on())))),
+        )
+        .into_node()
+}
+
+/// The line under Save: `idle`, until Back finds changes unsaved.
+pub(in super::super) fn save_note(dirty: ReadSignal<bool>, nudged: Signal<f32>, idle: Prop<Rc<str>>) -> Node {
+    let warn = warned(dirty, nudged);
+    flexbox().style(style! { position: relative; height: 20px; flex-shrink: 0; }).children((
+        presence(computed(move |_| !warn.get()), move || label(idle.clone(), 16.).color(ink(0.5)).style(style! { position: absolute; left: 0px; top: 0px; })).animation(PresenceAnimation::fade()),
+        presence(warn, || label(d("edit-unsaved"), 16.).color(solid(amber(), 1.)).style(style! { position: absolute; left: 0px; top: 0px; })).animation(PresenceAnimation::fade()),
+    ))
+    .into_node()
+}
+
 /// Submit: Save (shaking, amber, when Back found changes), sending the
 /// chart on, and Delete.
 fn submit(target: Target, form: Form, dirty: ReadSignal<bool>, nudged: Signal<f32>, save: Rc<dyn Fn()>) -> Node {
@@ -442,33 +500,7 @@ fn submit(target: Target, form: Form, dirty: ReadSignal<bool>, nudged: Signal<f3
     let review = entry.review;
     let draft = review.map(|r| r.as_ref() == "draft");
     let can_update = review.map(|r| !matches!(r.as_ref(), "draft" | "awaiting_first_review" | "awaiting_collaborators" | "has_pending_edit"));
-    let shake = computed(move |_| {
-        let p = progress(nudged.get(), 0.5);
-        if p >= 1. { 0. } else { (p * std::f32::consts::TAU * 4.).sin() * 9. * (1. - p) }
-    });
-    // `progress` tracks the clock until the nudge starts.
-    let warn = computed(move |_| dirty.get() && nudged.get() > 0. && progress(nudged.get(), 0.001) >= 1.);
-    let save_button = {
-        let save = save.clone();
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; gap: 9px; })
-            .transform_list(shake.map(|x| Transform(vec![TransformOp::Translate(px(x), px(0.))])))
-            .children((
-                super::super::widgets::card()
-                    .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; transition: 200ms ease-out; gap: 6px; padding: 0px 14px; height: 38px; })
-                    .background(computed(move |_| if warn.get() { solid(amber(), 1.) } else if dirty.get() { ink(1.) } else { ink(0.1) }))
-                    .on_activate(move || {
-                        if dirty.get_untracked() {
-                            save();
-                        }
-                    })
-                    .children((
-                        icon("check", 15., computed(move |_| if dirty.get() { Brush::Solid(Color::from_rgba(20, 22, 28, 255)) } else { ink(0.5) })),
-                        label(d("save"), 19.).color(computed(move |_| if dirty.get() { Brush::Solid(Color::from_rgba(20, 22, 28, 255)) } else { ink(0.5) })),
-                    )),
-            ))
-            .into_node()
-    };
+    let save_button = save_pill(dirty, nudged, save.clone());
     let send = {
         let entry = entry.clone();
         let save = save.clone();
@@ -524,11 +556,7 @@ fn submit(target: Target, form: Form, dirty: ReadSignal<bool>, nudged: Signal<f3
         .children((
             flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).children(summary),
             flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 9px; }).children((save_button, flexbox().children(send))),
-            // The note under the buttons turns into the warning.
-            flexbox().style(style! { position: relative; height: 20px; flex-shrink: 0; }).children((
-                presence(computed(move |_| !warn.get()), || label(d("kept-here"), 16.).color(ink(0.5)).style(style! { position: absolute; left: 0px; top: 0px; })).animation(PresenceAnimation::fade()),
-                presence(warn, || label(d("edit-unsaved"), 16.).color(solid(amber(), 1.)).style(style! { position: absolute; left: 0px; top: 0px; })).animation(PresenceAnimation::fade()),
-            )),
+            save_note(dirty, nudged, d("kept-here")),
             flexbox().style(style! { flex: 1; }),
             flexbox().style(style! { flex-direction: row; }).children(danger_action("trash", d("delete"), move || actions.ask_delete(id))),
         ))
@@ -544,14 +572,7 @@ fn page(target: Target) -> Node {
     let tab = signal(0_usize);
     // When Back last found unsaved changes: Save shakes, and Back again
     // leaves without them.
-    let nudged = signal(0_f32);
-    let s = shell();
-    let on_top = computed(move |_| s.stack.get_clone().last() == Some(&Page::ChartEdit));
-    use_back_handler(computed(move |_| on_top.get() && dirty.get() && nudged.get() <= 0.), move || {
-        tab.set(2);
-        nudged.set(now() + 0.15);
-        animate_for(0.8);
-    });
+    let nudged = unsaved_guard(Page::ChartEdit, dirty, tab, 2);
     let suggestions: Rc<[Rc<str>]> = {
         let mut counts: Vec<(Rc<str>, usize)> = Vec::new();
         for known in data::local_charts().iter() {

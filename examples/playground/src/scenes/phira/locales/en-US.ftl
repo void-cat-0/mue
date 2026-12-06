@@ -390,10 +390,14 @@ coll-description = Description
 coll-description-hint = What ties these charts together
 coll-visibility = Who can see it
 coll-public = Everyone
-coll-edit = Edit collection
+coll-edit-label = EDIT COLLECTION
 coll-cover = Cover
 coll-more = { $count } more
-coll-delete = Delete collection
+coll-count = { $count ->
+    [one] 1 chart
+   *[other] { $count } charts
+}
+coll-delete-title = Delete this collection?
 coll-delete-forever = { $name } and its chart list are deleted for good
 coll-deleted = Collection deleted
 coll-created = Collection created

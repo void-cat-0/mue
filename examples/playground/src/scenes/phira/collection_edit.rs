@@ -1,14 +1,16 @@
 //! Your own collections: making one (name, description, who sees it),
-//! editing it (the same, and the cover, picked from its charts), arranging
-//! its charts (dragged into a new place, or taken out), and deleting it.
+//! editing it on its own page as Studio edits a chart (Info: the same;
+//! Cover: picked from its charts; Submit: Save and Delete, with Back
+//! guarding unsaved changes), arranging its charts (dragged into a new
+//! place, or taken out), and deleting it (after asking).
 //!
 //! Nothing is sent: changes stay on this device, as the rest of the demo
 //! does, and each says it was not sent. Signed out, a few collections
 //! stand in for yours so the tools can be tried.
 use super::super::data::{self, Chart};
 use super::super::i18n::{self, d};
-use super::super::widgets::{caption, card, cover, danger, danger_action, icon, icon_button, limited_field, primary, segmented, sheet, text_area, text_link};
-use super::super::{ink, label, note, paper, shell};
+use super::super::widgets::{caption, card, confirm_delete, cover, danger_action, fade_scroll, icon, icon_button, limited_field, primary, segmented, sheet, text_area, text_link};
+use super::super::{Page, Tabs, block, bold, ink, label, note, paper, shell, tabs_view_with_header};
 use super::{Collection, DETAILS, Item, Summary, detail, remember};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -25,6 +27,9 @@ mue::core::local! {
     static DELETED: Signal<Rc<[i32]>> = Scope::null().run(|| signal(Rc::from([])));
     static MOCKED: Cell<bool> = const { Cell::new(false) };
     static NEXT: Cell<i32> = const { Cell::new(-200) };
+    /// The collection the edit page shows, and how many times a page was
+    /// opened, so opening the same one again builds the page afresh.
+    static EDITING: Signal<Option<(i32, u32)>> = Scope::null().run(|| signal(None));
 }
 
 /// The stand-ins for your collections while signed out.
@@ -282,97 +287,166 @@ fn cover_picker(info: Rc<Summary>, charts: Rc<[Rc<Chart>]>, picked: Signal<Optio
         .into_node()
 }
 
-/// The sheet that edits collection `id`; its end leads to deleting it.
-fn edit_sheet(open: Signal<bool>, delete_open: Signal<bool>, id: i32) -> Node {
-    sheet(open, 560., "pencil", d("coll-edit"), move || {
-        let Some(current) = detail(id).get_clone_untracked().ready().cloned() else { return flexbox().into_node() };
-        let info = current.info.clone();
-        let name = signal(info.name.clone());
-        let description = signal(info.description.clone().unwrap_or_default());
-        let public = signal(info.public);
-        let picked = signal(info.cover_chart);
-        let ready = name.map(|n| !n.trim().is_empty());
-        let save = move || {
-            change(id, |info, _| {
-                info.name = name.get_clone_untracked().trim().to_string();
-                let text = description.get_clone_untracked();
-                info.description = (!text.trim().is_empty()).then(|| text.trim().to_string());
-                info.public = public.get_untracked();
-                info.cover_chart = picked.get_untracked();
-            });
-            open.set(false);
-            not_sent(i18n::now("demo", "coll-saved"));
-        };
-        let charts: Rc<[Rc<Chart>]> = current.charts.iter().map(|item| item.chart.clone()).collect();
-        flexbox()
-            .style(style! { flex-direction: column; width: 100%; gap: 13px; })
-            .children((
-                labeled(d("coll-name"), limited_field(name, d("coll-name"), 40)),
-                labeled(d("coll-description"), text_area(description, d("coll-description-hint"), 3, Some(300))),
-                labeled(d("coll-visibility"), visibility(public)),
-                labeled(d("coll-cover"), cover_picker(info.clone(), charts, picked)),
-                primary(d("save"), ready, computed(|_| false), save),
-                flexbox().height(2.).into_node(),
-                danger_action("trash", d("coll-delete"), move || {
-                    open.set(false);
-                    delete_open.set(true);
-                }),
-            ))
-            .into_node()
-    })
+/// Open the edit page for collection `id`.
+fn open_edit(id: i32) {
+    EDITING.with(|e| {
+        let serial = e.get_clone_untracked().map_or(0, |(_, serial)| serial + 1);
+        e.set(Some((id, serial)));
+    });
+    shell().push(Page::CollectionEdit);
 }
 
-/// The confirmation before collection `id` is deleted.
-fn delete_sheet(open: Signal<bool>, id: i32) -> Node {
-    sheet(open, 448., "trash", d("coll-delete"), move || {
-        let name: Rc<str> = super::summary(id).map_or_else(|| Rc::from(""), |s| Rc::from(s.name.as_str()));
-        let warn = Brush::Solid(Color::from_rgba(0xFF, 0xA0, 0xA0, 255));
-        flexbox()
-            .style(style! { flex-direction: column; width: 100%; gap: 13px; })
-            .children((
+/// Delete collection `id`, leaving its pages.
+fn delete(id: i32) {
+    DELETED.with(|d| d.update(|list| *list = list.iter().copied().chain(std::iter::once(id)).collect()));
+    let s = shell();
+    // The collection's page under the edit page goes too, so Back lands
+    // where the collection was opened from.
+    if s.stack.get_clone_untracked().last() == Some(&Page::CollectionEdit) {
+        s.stack.update(|stack| {
+            if stack.len() > 2 && stack[stack.len() - 2] == Page::Collection {
+                stack.remove(stack.len() - 2);
+            }
+        });
+    }
+    if matches!(s.stack.get_clone_untracked().last(), Some(Page::Collection | Page::CollectionEdit)) {
+        s.pop();
+    }
+    not_sent(i18n::now("demo", "coll-deleted"));
+}
+
+/// A tab's scrolling column, as Edit Chart's.
+fn column(children: impl IntoChildren) -> Node {
+    fade_scroll()
+        .style(style! { position: absolute; inset: 0px; })
+        .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: 17px 34px 28px 34px; gap: 13px; }).children(children))
+        .into_node()
+}
+
+/// The edit page for collection `id`.
+fn page(id: i32) -> Node {
+    let Some(current) = detail(id).get_clone_untracked().ready().cloned() else { return flexbox().into_node() };
+    let info = current.info.clone();
+    let name = signal(info.name.clone());
+    let description = signal(info.description.clone().unwrap_or_default());
+    let public = signal(info.public);
+    let picked = signal(info.cover_chart);
+    let values = move || (name.get_clone(), description.get_clone(), public.get(), picked.get());
+    let saved = signal(untracked(values));
+    let dirty = computed(move |_| values() != saved.get_clone());
+    let tab = signal(0_usize);
+    let nudged = super::super::studio::unsaved_guard(Page::CollectionEdit, dirty, tab, 2);
+    let save: Rc<dyn Fn()> = Rc::new(move || {
+        // A collection needs a name: back to it.
+        if name.get_clone_untracked().trim().is_empty() {
+            tab.set(0);
+            return;
+        }
+        change(id, |info, _| {
+            info.name = name.get_clone_untracked().trim().to_string();
+            let text = description.get_clone_untracked();
+            info.description = (!text.trim().is_empty()).then(|| text.trim().to_string());
+            info.public = public.get_untracked();
+            info.cover_chart = picked.get_untracked();
+        });
+        saved.set(untracked(values));
+        nudged.set(0.);
+        not_sent(i18n::now("demo", "coll-saved"));
+    });
+    let charts: Rc<[Rc<Chart>]> = current.charts.iter().map(|item| item.chart.clone()).collect();
+    let delete_open = signal(false);
+    tabs_view_with_header(tab, vec![d("edit-info"), d("coll-cover"), d("edit-submit")], None, Tabs::Kept, move |i| match i {
+        0 => column((
+            labeled(d("coll-name"), limited_field(name, d("coll-name"), 40)),
+            labeled(d("coll-description"), text_area(description, d("coll-description-hint"), 5, Some(300))),
+            labeled(d("coll-visibility"), visibility(public)),
+        )),
+        1 => column(cover_picker(info.clone(), charts.clone(), picked)),
+        _ => {
+            // The collection as it stands, Save, and Delete apart at the
+            // bottom.
+            let summary = keyed(detail(id), move |loaded| {
+                let Some(current) = loaded.ready() else { return flexbox().into_node() };
+                let base = current.info.clone();
                 flexbox()
-                    .style(style! { flex-direction: row; align-items: flex-start; width: 100%; gap: 7px; })
+                    .style(style! { flex-direction: row; align-items: center; gap: 13px; })
                     .children((
-                        flexbox().style(style! { flex-shrink: 0; margin-top: 2px; }).children(icon("alert", 17., warn.clone())),
-                        label(
-                            super::super::i18n::tf("demo", "coll-delete-forever", move || {
-                                let mut args = mue_i18n::FluentArgs::new();
-                                args.set("name", name.to_string());
-                                args
-                            }),
-                            19.,
-                        )
-                        .text_wrap(true)
-                        .color(warn)
-                        .style(style! { flex: 1; min-width: 0px; }),
-                    )),
-                danger("trash", d("coll-delete"), true, move || {
-                    DELETED.with(|d| d.update(|list| *list = list.iter().copied().chain(std::iter::once(id)).collect()));
-                    open.set(false);
-                    let s = shell();
-                    if s.stack.get_clone_untracked().last() == Some(&super::super::Page::Collection) {
-                        s.pop();
-                    }
-                    not_sent(i18n::now("demo", "coll-deleted"));
-                }),
-            ))
-            .into_node()
+                        flexbox()
+                            .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 5px; width: 112px; height: 63px; })
+                            // The cover as picked, saved or not.
+                            .children(keyed(picked, move |&cover_chart| super::art(&Summary { cover_chart, ..(*base).clone() }, detail(id)))),
+                        flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 4px; }).children((
+                            bold(Rc::<str>::from(current.info.name.as_str()), 27.).style(style! { text-overflow: ellipsis; }),
+                            label(
+                                i18n::tf("demo", "coll-count", {
+                                    let n = current.charts.len() as i64;
+                                    move || {
+                                        let mut args = mue_i18n::FluentArgs::new();
+                                        args.set("count", n);
+                                        args
+                                    }
+                                }),
+                                17.,
+                            )
+                            .color(ink(0.6)),
+                        )),
+                    ))
+                    .into_node()
+            });
+            let name_now: Rc<str> = info.name.as_str().into();
+            flexbox()
+                .style(style! { flex-direction: column; position: absolute; inset: 0px; padding: 22px 34px 22px 34px; gap: 18px; })
+                .children((
+                    flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).children(summary),
+                    flexbox().style(style! { flex-direction: row; }).children(super::super::studio::save_pill(dirty, nudged, save.clone())),
+                    super::super::studio::save_note(dirty, nudged, d("kept-here")),
+                    flexbox().style(style! { flex: 1; }),
+                    flexbox().style(style! { flex-direction: row; }).children(danger_action("trash", d("delete"), move || delete_open.set(true))),
+                    confirm_delete(
+                        *delete_open,
+                        d("coll-delete-title"),
+                        i18n::tf("demo", "coll-delete-forever", move || {
+                            let mut args = mue_i18n::FluentArgs::new();
+                            args.set("name", name_now.to_string());
+                            args
+                        }),
+                        move || delete_open.set(false),
+                        move || {
+                            delete_open.set(false);
+                            delete(id);
+                        },
+                    ),
+                ))
+                .into_node()
+        }
     })
 }
 
-/// Edit, for a collection of yours, on its banner (with its sheets).
+/// The edit page, for the collection last opened in it.
+pub fn edit_view() -> Node {
+    let editing = EDITING.with(|e| *e);
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children(block(
+            Page::CollectionEdit,
+            0,
+            flexbox()
+                .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+                .children(keyed(editing, |editing| match editing {
+                    Some((id, _)) => page(*id),
+                    None => flexbox().into_node(),
+                })),
+        ))
+        .into_node()
+}
+
+/// Edit, for a collection of yours, on its banner: opens the edit page.
 pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
     if !untracked(|| owns(&info)) {
         return Vec::new();
     }
     let id = info.id;
-    let edit_open = signal(false);
-    let delete_open = signal(false);
-    vec![
-        icon_button("pencil", 36., move || edit_open.set(true)),
-        edit_sheet(edit_open, delete_open, id),
-        delete_sheet(delete_open, id),
-    ]
+    vec![icon_button("pencil", 36., move || open_edit(id))]
 }
 
 // Arranging.
