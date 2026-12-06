@@ -836,8 +836,10 @@ fn results(p: &Play) -> Node {
         .width(window_part(|r| r.w))
         .height(window_part(|r| r.h))
         .style(style! { border-radius: {window.map(|(_, x)| px(6. * x.min(1.) * 1.5))}; })
-        // The art over the card fades into it at the end.
-        .opacity(window.map(|(_, x)| 1. - ((x - 0.65) / 0.35).clamp(0., 1.)))
+        // The art fades into the card as the window closes in on it, so
+        // the card shows through as it lands instead of being covered by
+        // a patch of art.
+        .opacity(window.map(|(_, x)| 1. - ((x - 0.3) / 0.4).clamp(0., 1.)))
         .children(
             flexbox()
                 .style(style! { position: absolute; })
