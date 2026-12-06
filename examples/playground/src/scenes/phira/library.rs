@@ -10,7 +10,7 @@
 //! read from the Phira API a page at a time, with skeleton cards in the
 //! cards' exact layout while a page loads. A card grows into its song
 //! screen; its left edge shows your clear (AP, FC, or played).
-use super::data::{self, Chart, Page as ApiPage, class_color, local_charts};
+use super::data::{self, Chart, Page as ApiPage, class_brush, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{back_to_top, card, chip, chip_with, icon_chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch, cover_glass};
@@ -1586,7 +1586,7 @@ pub(super) fn quick_filters(browse: Browse, lead: impl IntoChildren) -> Node {
     let levels = CLASSES
         .iter()
         .enumerate()
-        .map(|(k, class)| chip(*class, browse.classes[k], Some(class_color(class))))
+        .map(|(k, class)| chip(*class, browse.classes[k], Some(class_brush(class))))
         .collect::<Vec<_>>();
     let progress = vec![icon_chip("circle-dashed", d("not-played"), browse.not_played), icon_chip("target", d("no-fc"), browse.not_fc)];
     flexbox()

@@ -7,7 +7,10 @@
 //! with drawn covers, so the screens work offline (and on the web build).
 use super::net::{self, Load};
 use mue_core::prelude::*;
-use mue_macroquad::paint::color::Color;
+use mue_macroquad::paint::{
+    color::Color,
+    shader::{Brush, ColorStop, linear_gradient},
+};
 use serde::Deserialize;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -368,14 +371,33 @@ pub fn compact(count: u64) -> Rc<str> {
 
 // Colors.
 
-/// A level class's color.
+/// A level class's color, in rainbow order from easy to hard: EZ blue, HD
+/// yellow-green, IN amber, AT red. SP is black (its marks carry
+/// [`class_brush`]'s rainbow); a class that is none of these is gray.
 pub fn class_color(class: &str) -> Color {
     match class {
-        "EZ" => Color::from_rgba(0x57, 0xC2, 0x6B, 255),
-        "HD" => Color::from_rgba(0x3C, 0x8D, 0xDB, 255),
-        "IN" => Color::from_rgba(0xE0, 0x47, 0x3A, 255),
-        "AT" => Color::from_rgba(0x9A, 0x9A, 0xA6, 255),
-        _ => Color::from_rgba(0xB4, 0x6C, 0xF0, 255),
+        "EZ" => Color::from_rgba(0x3D, 0x9B, 0xF0, 255),
+        "HD" => Color::from_rgba(0x9B, 0xCF, 0x3A, 255),
+        "IN" => Color::from_rgba(0xF4, 0xA2, 0x24, 255),
+        "AT" => Color::from_rgba(0xF0, 0x3A, 0x47, 255),
+        "SP" => Color::from_rgba(0x14, 0x14, 0x18, 255),
+        _ => Color::from_rgba(0x8E, 0x8E, 0x99, 255),
+    }
+}
+
+/// What a level class's marks (its name on a pill, a filter's dot) are
+/// drawn with: the rainbow for SP, which sits on black, as CHUNITHM's
+/// hardest does; [`class_color`] otherwise.
+pub fn class_brush(class: &str) -> Brush {
+    if class == "SP" {
+        let stop = |at: f32, rgb: [u8; 3]| ColorStop::new(at, Color::from_rgba(rgb[0], rgb[1], rgb[2], 255));
+        linear_gradient(
+            (0., 0.5),
+            (1., 0.5),
+            [stop(0., [0xFF, 0x6B, 0x6B]), stop(0.25, [0xFF, 0xC8, 0x4A]), stop(0.5, [0x6B, 0xE6, 0x8A]), stop(0.75, [0x5C, 0xB8, 0xFF]), stop(1., [0xC0, 0x7C, 0xFF])],
+        )
+    } else {
+        Brush::Solid(class_color(class))
     }
 }
 

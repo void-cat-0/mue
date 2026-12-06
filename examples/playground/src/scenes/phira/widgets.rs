@@ -3,7 +3,7 @@
 //! rippling cards, skeletons, edge-fading lists, and a screen's list and
 //! page panels. Lengths are in px;
 //! text sizes are the height of the line, in px.
-use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, difficulty_color};
+use super::data::{self, Chart, Clear, Cover, Grade, State, class_brush, class_color, difficulty_color};
 use super::net::Load;
 use super::{Anim, Page, block, bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade, shell};
 use super::super::super::icons::ico;
@@ -406,7 +406,7 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = class_color(&chart.class);
     let height = size * 0.9375;
-    let segment = |text: Rc<str>, color: Color| {
+    let segment = |text: Rc<str>, color: Color, ink: Brush| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
         // differ, so either face is centered on the pill's own line height.
         let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
@@ -414,13 +414,15 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
             .style(style! { flex-direction: row; align-items: center; justify-content: center; })
             .style(style! { padding: {(px(size * 0.5), px(0.))}; })
             .background(Brush::Solid(color))
-            .children(words.color(on(color)).line_height(height))
+            .children(words.color(ink).line_height(height))
             .into_node()
     };
-    let mut parts = vec![segment(chart.level_text(), class)];
+    // SP's name is the rainbow on its black; the others ink for contrast.
+    let class_ink = if chart.class.as_ref() == "SP" { class_brush("SP") } else { on(class) };
+    let mut parts = vec![segment(chart.level_text(), class, class_ink)];
     if with_difficulty {
         let scale = difficulty_color(chart.difficulty);
-        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale));
+        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, on(scale)));
     }
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
@@ -575,15 +577,15 @@ pub fn switch(on: Signal<bool>) -> Node {
 }
 
 /// A toggle chip: dark when off, the white chosen style when on.
-pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Color>) -> Node {
+pub fn chip(text: impl Into<Prop<Rc<str>>>, on: Signal<bool>, dot: Option<Brush>) -> Node {
     let text: Prop<Rc<str>> = text.into();
     chip_with(*on, move || on.toggle(), move |ink_of, _| {
         let mut row: Vec<Node> = Vec::new();
-        if let Some(color) = dot {
+        if let Some(brush) = dot {
             row.push(
                 flexbox()
                     .style(style! { border-radius: 999px; flex-shrink: 0; width: 8px; height: 8px; })
-                    .background(Brush::Solid(color))
+                    .background(brush)
                     .into_node(),
             );
         }
