@@ -24,7 +24,7 @@ use mue_macroquad::{
     node::{NodeHandle, TextEditHandle, when},
     paint::{
         color::Color,
-        shader::{Brush, ColorStop, linear_gradient},
+        shader::Brush,
     },
     style::{Size, Styleable, StyleableExt, Transform, TransformOp, px, values::Display},
 };
@@ -708,15 +708,7 @@ fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: Rea
             // Darker toward the bottom, where the text sits.
             flexbox()
                 .style(style! { position: absolute; inset: 0px; pointer-events: none; })
-                .background(linear_gradient(
-                    (0.5, 0.),
-                    (0.5, 1.),
-                    [
-                        ColorStop::new(0., Color::new(0., 0., 0., 0.15)),
-                        ColorStop::new(0.45, Color::new(0., 0., 0., 0.3)),
-                        ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
-                    ],
-                )),
+                .background(super::widgets::card_shade()),
             // Top row: state and level.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })

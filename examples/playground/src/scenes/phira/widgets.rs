@@ -245,6 +245,20 @@ fn made_art(art: u8, kind: Made) -> Node {
         .into_node()
 }
 
+/// A chart card's darkening over its cover, toward the title at its
+/// bottom (the song screen's art meets a card through the same).
+pub fn card_shade() -> Brush {
+    mue_macroquad::paint::shader::linear_gradient(
+        (0.5, 0.),
+        (0.5, 1.),
+        [
+            mue_macroquad::paint::shader::ColorStop::new(0., Color::new(0., 0., 0., 0.15)),
+            mue_macroquad::paint::shader::ColorStop::new(0.45, Color::new(0., 0., 0., 0.3)),
+            mue_macroquad::paint::shader::ColorStop::new(1., Color::new(0., 0., 0., 0.88)),
+        ],
+    )
+}
+
 /// A chart's cover filling its parent: a demo chart's art, or its
 /// illustration (the small version unless `full`), over a quiet
 /// placeholder while it loads.

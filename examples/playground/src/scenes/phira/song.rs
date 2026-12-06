@@ -802,8 +802,11 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                     flexbox()
                         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                         .opacity(sharp.map(|s| if s < 1. { 1. } else { 0. }))
+                        // As dark as the row's own frosted art (see
+                        // `cover_glass`), so the row does not darken on
+                        // its way to the screen.
                         .children(keyed(chart, |chart| match chart {
-                            Some(chart) => super::widgets::blurred_cover(chart, 0.7),
+                            Some(chart) => super::widgets::blurred_cover(chart, 0.6),
                             None => flexbox().into_node(),
                         })),
                     flexbox()
@@ -811,6 +814,17 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                         .opacity(sharp)
                         .transform_list(drift)
                         .children((strip(false), strip(true))),
+                    // A grid card's own darkening toward its title, at the
+                    // card's size, giving way to the screen's shade as the
+                    // art grows: the art meets the card as dark as the card
+                    // is, instead of flashing brighter.
+                    flexbox()
+                        .style(style! { position: absolute; inset: 0px; pointer-events: none; })
+                        .opacity(computed(move |_| {
+                            let big = open.get_clone().is_some_and(|o| o.from.w >= 150. && o.from.w < o.from.h * 3.);
+                            if big { 1. - geometry.get().map_or(1., |(_, p, _)| p) } else { 0. }
+                        }))
+                        .background(super::widgets::card_shade()),
                 )),
             // The light sweeping across and the darkening at the bottom and
             // left, where the text sits, in one pass over the art. Outside
