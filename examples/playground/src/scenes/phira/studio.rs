@@ -891,7 +891,7 @@ pub(super) fn columns(top: Node, first: Vec<Node>, second: Vec<Node>) -> Node {
 pub(super) fn figure(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>) -> Node {
     flexbox()
         .style(style! { flex-direction: column; flex-shrink: 0; gap: 2px; })
-        .children((label(name, 16.).color(paper(0.7)), super::digits(value, 22.).color(paper(1.))))
+        .children((label(name, 16.).color(paper(0.7)), super::bold(value, 22.).color(paper(1.))))
         .into_node()
 }
 

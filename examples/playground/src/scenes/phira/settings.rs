@@ -4,7 +4,7 @@
 //! which opens the account page (or signs in).
 use super::i18n::{self, d, t};
 use super::widgets::{action, fade_scroll, language_picker, limited_field, problem, range_slider, segmented, switch};
-use super::{Page, block, bold, digits, icons, ink, label, tabs_view};
+use super::{Page, block, bold, icons, ink, label, tabs_view};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::style::Styleable;
@@ -42,7 +42,7 @@ fn slider(value: Signal<f32>, (min, max, step): (f32, f32, f32), format: fn(f32)
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 17px; width: 347px; })
         .children((
             range_slider(value, min, max, step),
-            digits(value.map(move |v| Rc::<str>::from(format(v))), 22.).style(style! { text-align: right; width: 67px; }),
+            bold(value.map(move |v| Rc::<str>::from(format(v))), 22.).style(style! { text-align: right; width: 67px; }),
         ))
         .into_node()
 }

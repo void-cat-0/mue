@@ -1129,7 +1129,7 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 31px; height: 31px; })
                 .on_activate(move || library.picked.set(Vec::new()))
                 .children(icon("close", 15., ink(0.9))),
-            super::digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 22.),
+            super::bold(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 22.),
             label(d("picked"), 19.).color(ink(0.65)),
             flexbox().style(style! { flex: 1; }),
             stagger(0, button("check", d("pick-all"), None, Box::new(move || {

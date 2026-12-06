@@ -17,7 +17,7 @@ use super::i18n::{d, t};
 use super::library::{Browse, Cards, Opener, ROW_H, Show, chart_tile, filter_button, filter_sections, order_pill, order_pills, quick_filters, search_field};
 use super::net::{self, Load};
 use super::widgets::{avatar, caption, card, cover, fade_scroll, icon, icon_button, notice, panel, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shell};
+use super::{Page, animate_for, block, bold, cubic_out, ink, label, now, paper, progress, shell};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -867,10 +867,10 @@ fn summary_body(collection: Rc<Collection>) -> Node {
                 .children((
                     flexbox().style(style! { flex-direction: row; flex-shrink: 0; gap: 13px; }).children((
                         figure(d("coll-played"), (
-                            digits(played, 30.),
-                            digits(Rc::<str>::from(format!("/{total}")), 19.).color(ink(0.5)).style(style! { margin-bottom: 3px; }),
+                            bold(played, 30.),
+                            bold(Rc::<str>::from(format!("/{total}")), 19.).color(ink(0.5)).style(style! { margin-bottom: 3px; }),
                         )),
-                        figure(d("avg-difficulty"), digits(average, 30.)),
+                        figure(d("avg-difficulty"), bold(average, 30.)),
                     )),
                     section(d("difficulty-spread"), histogram(&charts)),
                 )),
@@ -1268,7 +1268,7 @@ fn batch_bar(view: View, id: i32, list: ReadSignal<Option<Rc<[Item]>>>, picking:
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 31px; height: 31px; })
                 .on_activate(move || view.picked.set(Vec::new()))
                 .children(icon("close", 15., ink(0.9))),
-            digits(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 22.),
+            bold(count.map(|n| Rc::<str>::from(n.max(1).to_string())), 22.),
             label(d("picked"), 19.).color(ink(0.65)),
             flexbox().style(style! { flex: 1; }),
             stagger(0, button("check", d("pick-all"), None, Box::new(move || {

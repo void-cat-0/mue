@@ -253,7 +253,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                     .children((
                         flexbox().opacity(count.map(|c| if c.is_some() { 1. } else { 0. })).style(style! { transition: 200ms ease-out; }).children(pill((
                             icon("library-big", 11., paper(0.9)),
-                            super::digits(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 16.),
+                            super::bold(count.map(|c| Rc::<str>::from(c.unwrap_or(0).to_string())), 16.),
                         ))),
                         if summary.public {
                             flexbox().into_node()
@@ -272,7 +272,7 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
                                         if on { Brush::Solid(Color::from_rgba(0xFF, 0x6B, 0x8B, 255)) } else { paper(0.9) },
                                     )
                                 }),
-                                super::digits(computed(move |_| data::compact(collection::likes(&summary).max(0) as u64)), 16.),
+                                super::bold(computed(move |_| data::compact(collection::likes(&summary).max(0) as u64)), 16.),
                             )
                         }),
                     )),

@@ -577,7 +577,7 @@ fn play_row_body(index: usize, play: Play) -> Node {
         })
         .children((
             cover_glass(&chart),
-            digits(Rc::<str>::from(format!("{}", index + 1)), 19.).color(ink(0.5)).width(25.),
+            bold(Rc::<str>::from(format!("{}", index + 1)), 19.).color(ink(0.5)).width(25.),
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
                 .style(style! { display: {only(false)}; })

@@ -1615,7 +1615,7 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                 .style(style! { gap: 9px; padding-left: 9px; padding-right: 9px; height: 62px; })
                 .on_activate(move || expanded.update(|e| *e = if *e == Some(id) { None } else { Some(id) }))
                 .children((
-                    digits(Rc::<str>::from(if rank > 0 { format!("{rank}") } else { "–".into() }), 22.)
+                    bold(Rc::<str>::from(if rank > 0 { format!("{rank}") } else { "–".into() }), 22.)
                         .color(rank_color(rank))
                         .width(28.),
                     who,
@@ -1723,7 +1723,7 @@ fn my_standing(chart: Rc<Chart>) -> Node {
             .style(style! { flex-direction: row; align-items: center; gap: 7px; })
             .opacity(alpha)
             .children((
-                digits(Rc::<str>::from(format!("#{}", record.rank.unwrap_or(0))), 17.).width(39.),
+                bold(Rc::<str>::from(format!("#{}", record.rank.unwrap_or(0))), 17.).width(39.),
                 flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; }).children(who),
                 digits(Rc::<str>::from(format!("{:07}", record.score)), 17.),
             ))
@@ -1913,14 +1913,14 @@ fn info_panel(chart: Rc<Chart>) -> Node {
             flexbox().style(style! { flex-direction: column; gap: 2px; }).children((
                 caption(t("song", "info-rating")),
                 flexbox().style(style! { flex-direction: row; align-items: flex-end; gap: 4px; }).children((
-                    digits(Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 40.),
+                    bold(Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}"))), 40.),
                     label("/ 5.00", 19.).color(paper(0.55)).style(style! { margin-bottom: 3px; }),
                 )),
                 label(Rc::<str>::from(format!("{} ★", data::compact(chart.votes as u64))), 16.).color(paper(0.5)),
             )),
             flexbox().style(style! { flex-direction: column; gap: 2px; }).children((
                 caption(t("song", "info-difficulty")),
-                digits(Rc::<str>::from(format!("{:.1}", chart.difficulty)), 40.),
+                bold(Rc::<str>::from(format!("{:.1}", chart.difficulty)), 40.),
                 label(Rc::<str>::from(format!("{notes} notes")), 16.).color(paper(0.5)),
             )),
             flexbox().style(style! { flex-direction: column; gap: 2px; }).children((

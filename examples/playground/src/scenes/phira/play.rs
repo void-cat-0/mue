@@ -294,7 +294,7 @@ fn playing(p: &Play) -> Node {
             .children((
                 flexbox().style(style! { flex-direction: row; align-items: center; gap: 6px; width: 123px; }).children((dot(color), label(name, 21.))),
                 range_slider(value, min, max, 1.),
-                digits(value.map(|v| Rc::<str>::from(format!("{}", v as u32))), 22.)
+                bold(value.map(|v| Rc::<str>::from(format!("{}", v as u32))), 22.)
                     .style(style! { text-align: right; width: 56px; }),
             ))
             .into_node()

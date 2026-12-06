@@ -371,7 +371,7 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
                 .background(if mine { Brush::Solid(Color::new(0.36, 0.48, 0.98, 0.2)) } else if rank % 2 == 0 { ink(0.03) } else { shade(0.) })
                 .on_activate(move || super::profile::open(id))
                 .children((
-                    digits(Rc::<str>::from(if rank == 0 { "–".to_string() } else { format!("#{rank}") }), 22.).color(ink(if rank <= 3 { 1. } else { 0.6 })).width(COL_RANK),
+                    bold(Rc::<str>::from(if rank == 0 { "–".to_string() } else { format!("#{rank}") }), 22.).color(ink(if rank <= 3 { 1. } else { 0.6 })).width(COL_RANK),
                     movement_mark(if rank == 0 { 0 } else { movement(id, rank) }),
                     avatar(user.avatar.as_deref().map(Rc::from), 13.),
                     flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: row; align-items: center; gap: 6px; }).children(name_row),

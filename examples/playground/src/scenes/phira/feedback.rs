@@ -9,7 +9,7 @@
 use super::data;
 use super::i18n::{self, d, t};
 use super::widgets::{Picker, caption, card, choice_chip, fade_scroll, icon, panel, primary, problem, segmented, split, steps, text_area};
-use super::{Page, bold, digits, ink, label, note, on_accent};
+use super::{Page, bold, ink, label, note, on_accent};
 use mue_components::*;
 use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
@@ -513,7 +513,7 @@ fn detail(id: i32) -> Node {
         .style(style! { gap: 10px; padding: 0px 0px 17px 0px; })
         .children((
             flexbox().style(style! { flex-direction: row; align-items: flex-start; width: 100%; gap: 8px; }).children((
-                digits(Rc::<str>::from(format!("#{id}")), 36.).color(ink(0.5)),
+                bold(Rc::<str>::from(format!("#{id}")), 36.).color(ink(0.5)),
                 bold(ticket.title.clone(), 36.).text_wrap(true).style(style! { flex: 1; min-width: 0px; }),
             )),
             flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((

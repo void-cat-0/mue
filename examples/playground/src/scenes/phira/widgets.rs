@@ -832,7 +832,7 @@ pub fn caption(text: impl Into<Prop<Rc<str>>>) -> mue_macroquad::node::TextBuild
 pub fn stat(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<str>>>, size: f32) -> Node {
     flexbox()
         .style(style! { flex-direction: column; min-width: 0px; gap: 2px; })
-        .children((caption(name), super::digits(value, size)))
+        .children((caption(name), super::bold(value, size)))
         .into_node()
 }
 

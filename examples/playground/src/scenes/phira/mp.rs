@@ -804,7 +804,7 @@ fn room_side() -> Node {
                 .children((
                     flexbox()
                         .style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 2px; })
-                        .children((label(d("mp-room-id"), 16.).color(ink(0.55)), digits(id, 31.).style(style! { text-overflow: ellipsis; }))),
+                        .children((label(d("mp-room-id"), 16.).color(ink(0.55)), bold(id, 31.).style(style! { text-overflow: ellipsis; }))),
                     icon_button("copy", 38., move || {
                         clipboard_set(&id.get_clone_untracked());
                         note(i18n::now("demo", "mp-copied"));
@@ -825,7 +825,7 @@ fn room_side() -> Node {
                 .style(style! { flex-direction: row; align-items: center; gap: 7px; padding: 0px 6px; })
                 .children((
                     label(t("multiplayer", "user-list"), 16.).color(ink(0.55)),
-                    digits(count.map(|n| Rc::<str>::from(format!("{n}/{ROOM_MAX_USERS}"))), 16.).color(ink(0.55)),
+                    bold(count.map(|n| Rc::<str>::from(format!("{n}/{ROOM_MAX_USERS}"))), 16.).color(ink(0.55)),
                 )),
             fade_scroll()
                 .style(style! { flex: 1; min-height: 0px; width: 100%; })
