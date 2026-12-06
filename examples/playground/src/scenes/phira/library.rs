@@ -762,7 +762,7 @@ fn row_face(chart: &Rc<Chart>, show: Show, mine: ReadSignal<Option<data::Record>
     };
     flexbox()
         .style(style! { position: absolute; inset: 0px; flex-direction: row; align-items: center; pointer-events: none; })
-        .style(style! { gap: 9px; padding: 11px 9px 5px 5px; })
+        .style(style! { gap: 9px; padding: 8px 9px 8px 5px; })
         .children((
             // The art behind the row, frosted: opening the song grows it
             // from what the row already shows.
