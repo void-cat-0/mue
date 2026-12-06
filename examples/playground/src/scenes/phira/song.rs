@@ -15,10 +15,10 @@
 //! screen opened from that profile over both: Back returns through each in
 //! turn, and each screen comes back as it was.
 //!
-//! Leaderboard, Info, Mods, Review, and Edit open as panels that slide in
-//! from the right. Review shows the chart's review state and its history
-//! (from the API); its votes, like Edit's Save on an online chart, are
-//! built but not sent. Closing fades the screen, shrinks the art back into
+//! Leaderboard, Info, Mods, and Board open as panels that slide in from
+//! the right. Board shows the chart's review state and the review board's
+//! votes (from the API); its votes are built but not sent. Reviewing and
+//! editing a chart are in Studio. Closing fades the screen, shrinks the art back into
 //! its card, and clears the page last.
 use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, difficulty_color, judgment_color};
 use super::i18n::{d, now as text_now, t};
@@ -90,11 +90,8 @@ enum Side {
     Leaderboard,
     Info,
     Mods,
-    /// The first review (审核), until the chart is published.
-    Review,
-    /// The review board (评议) on a published chart.
+    /// The review board (评议). Reviewing and editing are in Studio.
     Board,
-    Edit,
 }
 
 /// Mods that cannot both be on: Fade In/Fade Out, the two Instant Deaths.
@@ -997,11 +994,6 @@ fn mod_count(count: ReadSignal<usize>) -> Node {
         .into_node()
 }
 
-/// Whether the player may edit `chart`: a local chart, or their own.
-fn editable(chart: &Chart) -> bool {
-    chart.local() || data::store().me.get_clone_untracked().is_some_and(|me| Some(me.id) == chart.uploader)
-}
-
 fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
     let favorite = signal(chart.id.rem_euclid(3) == 0);
     let (alpha, lift) = rise(start, 0.);
@@ -1095,21 +1087,14 @@ fn info_block(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
             .children((icon(name, 15., paper(0.55)), label(value, 19.).style(style! { text-overflow: ellipsis; min-width: 0px; })))
     };
     let practice_chart = chart.clone();
-    let mut actions = vec![
+    let actions = vec![
         match chart.uploader {
             Some(id) => uploader(id, 18.),
             None => flexbox().into_node(),
         },
         pill_button("target", t("song", "exercise"), move || super::play::start_practice(practice_chart.clone())),
-        if chart.state == State::Unreviewed {
-            pill_button("check", d("review"), || toggle_side(Side::Review))
-        } else {
-            pill_button("users", d("board"), || toggle_side(Side::Board))
-        },
+        pill_button("users", d("board"), || toggle_side(Side::Board)),
     ];
-    if editable(&chart) {
-        actions.push(pill_button("pencil", t("chart_info", "edit-chart"), || toggle_side(Side::Edit)));
-    }
     flexbox()
         .style(style! { position: absolute; flex-direction: column; })
         .style(style! { left: 34px; bottom: 34px; gap: 8px; width: 672px; })
@@ -1393,7 +1378,7 @@ fn top_bar_left() -> Signal<f32> {
 
 /// The panels in the order of their buttons, so a switch slides the way
 /// the buttons lie.
-const SIDES: [Side; 6] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Review, Side::Board, Side::Edit];
+const SIDES: [Side; 4] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Board];
 
 /// The side panel: a wash over the screen and one panel that slides in
 /// from the right with whichever content is open. Switching to another
@@ -2192,35 +2177,6 @@ fn side_column(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
         .into_node()
 }
 
-/// Review (审核): the first review of a chart not yet published. A
-/// reviewer approves or denies it, with a note to the uploader.
-fn review_panel(chart: Rc<Chart>) -> Node {
-    let comment = signal(String::new());
-    let green = Color::from_rgba(0x6B, 0xD6, 0x8A, 255);
-    let red = Color::from_rgba(0xFF, 0x7A, 0x7A, 255);
-    side_column(
-        d("review"),
-        (
-            standing_steps(&chart),
-            info_card(
-                d("review-actions"),
-                vec![
-                    flexbox().style(style! { flex-direction: row; gap: 7px; }).children((
-                        vote_button("check", t("song", "review-approve"), green, || not_sent("review-approve")),
-                        vote_button("close", t("song", "review-deny"), red, || not_sent("review-deny")),
-                    )).into_node(),
-                    super::widgets::field_with(comment, d("review-note"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
-                        if !comment.get_clone_untracked().trim().is_empty() {
-                            comment.set(String::new());
-                            not_sent("review-note");
-                        }
-                    }))),
-                ],
-            ),
-        ),
-    )
-}
-
 /// Board (评议): the review board on a published chart. Its stable vote
 /// (request it, vote, comment) until decided, objections, and the history
 /// of the board's votes with their comments.
@@ -2464,199 +2420,6 @@ fn objection_card(chart: Rc<Chart>) -> Node {
     )
 }
 
-/// The edited chart as the song screen shows it: its art behind the
-/// level, state, and rating, the title and credits, and the tags; the
-/// description under it as Info shows it.
-fn chart_preview(chart: Rc<Chart>) -> Node {
-    let credit = |name: &'static str, value: Rc<str>| {
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; min-width: 0px; flex-shrink: 1; gap: 4px; })
-            .children((icon(name, 15., paper(0.55)), label(value, 19.).style(style! { text-overflow: ellipsis; min-width: 0px; })))
-    };
-    let tags = chart
-        .tags
-        .iter()
-        .map(|tag| {
-            flexbox()
-                .style(style! { border-radius: 999px; padding: 2px 9px; })
-                .background(Brush::Solid(Color::new(1., 1., 1., 0.12)))
-                .children(label(Rc::<str>::from(format!("#{tag}")), 16.))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    let mut parts = vec![
-        flexbox()
-            .style(style! { position: relative; flex-direction: column; flex-shrink: 0; overflow: hidden; border-radius: 7px; })
-            .children((
-                cover(&chart, false),
-                flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(linear_gradient(
-                    (0.5, 0.),
-                    (0.5, 1.),
-                    [ColorStop::new(0., Color::new(0., 0., 0., 0.2)), ColorStop::new(1., Color::new(0., 0., 0., 0.85))],
-                )),
-                flexbox()
-                    .style(style! { flex-direction: column; gap: 6px; padding: 101px 9px 13px 9px; })
-                    .children((
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; gap: 7px; })
-                            .children((level_pill(&chart, 17., true), state_badge(chart.state, 16.), rating(&chart, 17., true))),
-                        bold(chart.name.clone(), 40.).style(style! { text-overflow: ellipsis; max-width: 100%; }),
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; max-width: 100%; gap: 17px; })
-                            .children((credit("music", chart.composer.clone()), credit("pen-tool", chart.charter.clone()), credit("palette", chart.illustrator.clone()))),
-                        flexbox().style(style! { flex-direction: row; flex-wrap: wrap; gap: 4px; margin-top: 2px; }).children(tags),
-                    )),
-            ))
-            .into_node(),
-    ];
-    if !chart.description.is_empty() {
-        parts.push(info_card(t("song", "info-desc"), vec![super::md::markdown(&chart.description, 19.)]));
-    }
-    flexbox().style(style! { flex-direction: column; width: 100%; gap: 11px; }).children(parts).into_node()
-}
-
-/// A caption over an Edit field, in line with the heading and with the
-/// text inside the field.
-fn edit_caption(title: Prop<Rc<str>>) -> Node {
-    caption(title).style(style! { padding: 0px 9px; }).into_node()
-}
-
-/// Edit: the chart's info. Saving keeps it for the session (and does not
-/// upload an online chart).
-fn edit_panel(chart: Rc<Chart>) -> Node {
-    let name = signal(chart.name.to_string());
-    let composer = signal(chart.composer.to_string());
-    let charter = signal(chart.charter.to_string());
-    let illustrator = signal(chart.illustrator.to_string());
-    let level = signal(chart.level_text().to_string());
-    let difficulty = signal(format!("{:.1}", chart.difficulty));
-    // Phira keeps the division apart from the free tags: one of four.
-    const DIVISIONS: [&str; 4] = ["regular", "troll", "plain", "visual"];
-    let division = signal(chart.tags.iter().find_map(|tag| DIVISIONS.iter().position(|d| **tag == **d)).unwrap_or(0));
-    let tags = signal(chart.tags.iter().filter(|tag| !DIVISIONS.contains(&&***tag)).cloned().collect::<Vec<Rc<str>>>());
-    // Offer the tags other charts use, most common first.
-    let suggestions: Rc<[Rc<str>]> = {
-        let mut counts: Vec<(Rc<str>, usize)> = Vec::new();
-        for known in data::local_charts().iter() {
-            for tag in known.tags.iter().filter(|tag| !DIVISIONS.contains(&&***tag)) {
-                match counts.iter_mut().find(|(t, _)| t == tag) {
-                    Some(entry) => entry.1 += 1,
-                    None => counts.push((tag.clone(), 1)),
-                }
-            }
-        }
-        counts.sort_by_key(|entry| std::cmp::Reverse(entry.1));
-        counts.into_iter().take(12).map(|(tag, _)| tag).collect()
-    };
-    let description = signal(chart.description.to_string());
-    let row = |title: Prop<Rc<str>>, model: Signal<String>| {
-        flexbox()
-            .style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; })
-            // Enter or the keyboard's Next moves on to the next field.
-            .children((edit_caption(title), super::widgets::field_with(model, "", TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Next, None)))
-            .into_node()
-    };
-    // The chart as the fields make it. Tracked.
-    let edited = {
-        let chart = chart.clone();
-        Rc::new(move || {
-            let mut edited = (*chart).clone();
-            edited.name = name.get_clone().trim().into();
-            edited.composer = composer.get_clone().trim().into();
-            edited.charter = charter.get_clone().trim().into();
-            edited.illustrator = illustrator.get_clone().trim().into();
-            let level_text = level.get_clone();
-            let mut words = level_text.split_whitespace();
-            if let Some(first) = words.next() {
-                edited.class = first.into();
-                edited.level = words.collect::<Vec<_>>().join(" ").into();
-            }
-            if let Ok(value) = difficulty.get_clone().trim().parse::<f32>() {
-                edited.difficulty = value.clamp(0., 20.);
-            }
-            let mut all = tags.get_clone();
-            all.push(Rc::from(DIVISIONS[division.get()]));
-            edited.tags = all.into();
-            edited.description = description.get_clone().trim().into();
-            edited
-        })
-    };
-    let save = {
-        let edited = edited.clone();
-        move || {
-            data::edit(Rc::new(untracked(|| edited())));
-            super::note_done(text_now("song", "edit-saved"));
-            close();
-        }
-    };
-    // Write, or see the chart as the song screen will show it.
-    let preview = signal(0usize);
-    let previewed = computed(move |_| (preview.get() == 1).then(|| Rc::new(edited())));
-    let preview_view = flexbox()
-        .style(style! { flex-direction: column; width: 100%; })
-        .children(keyed(previewed, |chart| match chart {
-            Some(chart) => chart_preview(chart.clone()),
-            None => flexbox().into_node(),
-        }))
-        .into_node();
-    let local = chart.local();
-    fade_scroll()
-        .style(style! { flex: 1; min-height: 0px; width: 100%; })
-        .children(
-            flexbox()
-                .style(style! { flex-direction: column; width: 100%; })
-                .style(style! { gap: 11px; padding: 0px 0px 22px 0px; })
-                .children((
-                    heading(t("chart_info", "edit-chart"), segmented(vec![(d("write"), 0), (d("preview"), 1)], preview, 18.)),
-                    super::widgets::steps(preview, vec![flexbox()
-                .style(style! { flex-direction: column; width: 100%; gap: 11px; })
-                .children((
-                    row(t("chart_info", "chart-name"), name),
-                    flexbox().style(style! { flex-direction: row; gap: 9px; }).children((
-                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "composer"), composer)),
-                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "author"), charter)),
-                    )),
-                    flexbox().style(style! { flex-direction: row; gap: 9px; }).children((
-                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "illustrator"), illustrator)),
-                        flexbox().style(style! { flex: 1; flex-direction: column; }).children(row(t("chart_info", "level-displayed"), level)),
-                        flexbox().style(style! { flex-direction: column; width: 101px; }).children(row(t("chart_info", "diff"), difficulty)),
-                    )),
-                    flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; }).children((
-                        edit_caption(t("chart_info", "tags")),
-                        flexbox().style(style! { flex-direction: row; }).children(segmented(DIVISIONS.iter().enumerate().map(|(i, key)| (t("tags", key), i)).collect(), division, 18.)),
-                        super::widgets::tag_editor(tags, suggestions.clone(), 64),
-                    )),
-                    flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 4px; }).children((
-                        edit_caption(t("chart_info", "intro")),
-                        flexbox()
-                            // The shared text area's shape, in the song
-                            // screen's own dark tint over the art.
-                            .style(style! { border-radius: 7px; })
-                            .style(style! { padding: 11px 11px; })
-                            .background(dim(0.35))
-                            .outline(px(1.), paper(0.12), px(-1.))
-                            .children(
-                                textarea()
-                                    .model(description)
-                                    .rows(4)
-                                    .variant(InputVariant::Unstyled)
-                                    .style(style! { width: 100%; color: #ffffff; })
-                                    .style(style! { font-size: 16px; }),
-                            ),
-                    )),
-                ))
-                .into_node(), preview_view]),
-                    when(!local, || {
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; gap: 6px; padding: 0px 9px; })
-                            .children((icon("upload", 15., paper(0.55)), label(d("kept-here"), 16.).color(paper(0.6))))
-                    }),
-                    primary(t("song", "edit-save"), computed(|_| true), computed(|_| false), save),
-                )),
-        )
-        .into_node()
-}
-
 pub fn view() -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let open = state();
@@ -2715,7 +2478,7 @@ pub fn view() -> Node {
             transit(viewport),
             keyed(content, move |content| {
                 let Some((chart, _)) = content.clone() else { return flexbox().into_node() };
-                let (a, b, c, e, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone(), chart.clone());
+                let (a, b, c, f) = (chart.clone(), chart.clone(), chart.clone(), chart.clone());
                 // The board's order and circle outlive the panel; the row
                 // left open does not.
                 let purity = signal(false);
@@ -2747,12 +2510,7 @@ pub fn view() -> Node {
                             (Side::Leaderboard, Box::new(move || leaderboard_panel(a.clone(), purity, scope))),
                             (Side::Info, Box::new(move || info_panel(b.clone()))),
                             (Side::Mods, Box::new(mods_panel)),
-                            (Side::Review, Box::new({
-                                let c = c.clone();
-                                move || review_panel(c.clone())
-                            })),
                             (Side::Board, Box::new(move || board_panel(c.clone()))),
-                            (Side::Edit, Box::new(move || edit_panel(e.clone()))),
                         ]),
                         top_bar(f, appeared),
                         // The back arrow, above everything on this screen.

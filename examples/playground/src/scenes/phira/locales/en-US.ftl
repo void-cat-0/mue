@@ -23,7 +23,6 @@ delete = Delete
 info = Info
 board = Board
 board-vote = Stable vote
-review-note = Note to the uploader
 tips-again = Tips
 tips-again-button = Show again
 tips-again-done = Tips show again on each page
@@ -88,8 +87,6 @@ details = Details
 uploader = Uploader
 updated = Updated
 votes = Votes
-review = Review
-review-actions = Actions
 history = History
 kept-here = Saved on this device only
 not-sent = Not sent from the demo
@@ -200,9 +197,6 @@ deny-reason = Changes requested
 deny-in-inbox = The reason is in your inbox.
 coauthors = Co-authors
 loved = Loved
-ladder-uploaded = Uploaded
-ladder-community = Community
-ladder-stable = Stable vote
 days-left = { $n ->
     [one] 1 day left
    *[other] { $n } days left
