@@ -259,6 +259,11 @@ define_style! {
         on_tap: CallbackList<()>;
         on_long_press: CallbackList<()>;
         on_pan: CallbackList<PanEvent>;
+        /// A pan that starts sideways only (see
+        /// [`PanGesture::sideways`](crate::input::gesture::PanGesture::sideways)),
+        /// so a row in a vertical list can be swiped and the list still
+        /// scrolls.
+        on_pan_x: CallbackList<PanEvent>;
         /// A press held still, then dragged (see [`DragGesture`](crate::input::gesture::DragGesture)).
         on_drag: CallbackList<DragEvent>;
         on_swipe: CallbackList<SwipeEvent>;

@@ -909,6 +909,12 @@ fn append_hooks(node: &mut NodeInner, style: &mut Style) {
             insert(gesture);
         }
 
+        if !style.on_pan_x.is_empty() {
+            let mut gesture = Box::new(gesture::PanGesture::sideways(10.0));
+            gesture.on_pan = style.take_on_pan_x();
+            insert(gesture);
+        }
+
         if !style.on_drag.is_empty() {
             let mut gesture = Box::new(gesture::DragGesture::default());
             gesture.on_drag = Rc::new(RefCell::new(style.take_on_drag()));

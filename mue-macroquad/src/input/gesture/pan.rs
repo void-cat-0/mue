@@ -19,6 +19,9 @@ pub struct PanEvent {
 
 pub struct PanGesture {
     threshold: f32,
+    /// Claim the press only when it starts sideways (a row swiped inside
+    /// a vertical list), leaving other moves to the gestures around it.
+    sideways: bool,
     active: Option<(PointerId, Vector, Vector, bool)>,
     pub(crate) on_pan: CallbackList<PanEvent>,
 }
@@ -34,9 +37,17 @@ impl PanGesture {
         assert!(threshold.is_finite() && threshold >= 0.0);
         Self {
             threshold,
+            sideways: false,
             active: None,
             on_pan: CallbackList::default(),
         }
+    }
+
+    /// A pan that starts only when the press first moves more across than
+    /// down or up; a mostly vertical move is left to others (a scroll area
+    /// scrolls).
+    pub fn sideways(threshold: f32) -> Self {
+        Self { sideways: true, ..Self::new(threshold) }
     }
 
     fn emit(&mut self, phase: GesturePhase, position: Vector) {
@@ -77,7 +88,11 @@ impl Gesture for PanGesture {
                 if started {
                     self.emit(GesturePhase::Update, event.position());
                 } else if (event.position() - origin).length() > self.threshold {
-                    if token.claim() {
+                    let moved = event.position() - origin;
+                    if self.sideways && moved.x.abs() <= moved.y.abs() {
+                        self.active = None;
+                        token.dismiss();
+                    } else if token.claim() {
                         self.active.as_mut().unwrap().3 = true;
                         self.emit(GesturePhase::Start, event.position());
                     } else {
