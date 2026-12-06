@@ -2,12 +2,15 @@
 //! top right (osu!'s beatmap pages and phira-web's dashboards in one place):
 //!
 //! - **Mapper** (phira-web's My Charts): your charts with their review
-//!   state, plays, and rating, upload slots, and for the chosen one where it
-//!   stands on the status ladder (uploaded, Community, the stable vote,
-//!   Ranked or Loved), why a version was sent back, its history on a
-//!   timeline (versions and review votes with the reviewers' comments), and
-//!   its versions. Uploading a chart or a new version runs the whole flow
-//!   (slots, rules, file, fields) without sending anything ([`upload`]).
+//!   state, plays, and rating, and upload slots. The chosen one's card
+//!   carries what you can do (Edit, Stabilize, Hide); under it, why a
+//!   version was sent back, its history on a timeline (versions and review
+//!   votes with the reviewers' comments), and its versions. A chart
+//!   uploaded here starts as a Draft, kept on this device until it is
+//!   submitted for review; it does not join the library. Edit opens the
+//!   chart's page ([`edit`]); uploading runs the whole flow (slots, rules,
+//!   file, fields) without sending anything ([`upload`]). Swiping a row
+//!   left shows Delete; every delete asks first.
 //! - **Reviewer** (审核, phira-web's review queue and review card) for new
 //!   charts and edits, and **Board** (评议) for stable requests: see
 //!   [`review`]. The demo shows sample queues to everyone.
@@ -19,14 +22,17 @@
 //! `/chart/{id}/versions`, and `/chart/{id}/stabilize-status`); signed out,
 //! sample charts show the same screen. Slots, the stable vote's deadline,
 //! and co-authors are samples either way.
+mod edit;
 mod review;
 mod upload;
+
+pub use edit::view as edit_view;
 
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{Picker, action, action_when, card, cover, cover_glass, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
-use super::{Page, block, bold, cubic_out, ink, label, now, on_accent, paper, progress, shade};
+use super::widgets::{Picker, action_when, card, cover, cover_glass, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
+use super::{Page, block, bold, cubic_out, ink, label, now, paper, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
@@ -147,12 +153,8 @@ pub(super) fn pill_on(text: impl Into<Prop<Rc<str>>>, palette: Palette, on_art: 
         .into_node()
 }
 
-/// A [`pill`] led by an icon: a chart's state or division.
-pub(super) fn tag(name: &'static str, text: impl Into<Prop<Rc<str>>>, palette: Palette) -> Node {
-    tag_on(name, text, palette, false)
-}
-
-/// A [`tag`], tinted for art when `on_art`.
+/// A [`pill`] led by an icon: a chart's state or division, tinted for art
+/// when `on_art`.
 fn tag_on(name: &'static str, text: impl Into<Prop<Rc<str>>>, palette: Palette, on_art: bool) -> Node {
     let color = tint(palette, on_art);
     flexbox()
@@ -328,6 +330,8 @@ pub(super) struct Seed {
 #[derive(Clone)]
 pub(super) struct Entry {
     seed: Rc<Seed>,
+    /// The chart's info as edited here.
+    info: Signal<Rc<Chart>>,
     review: Signal<Rc<str>>,
     hidden: Signal<bool>,
     stable_request: Signal<bool>,
@@ -348,6 +352,7 @@ impl Entry {
             None => Load::Loading,
         };
         Self {
+            info: signal(data::edited(seed.chart.clone())),
             review: signal(seed.review.clone()),
             hidden: signal(seed.hidden),
             stable_request: signal(seed.stable_request),
@@ -382,7 +387,12 @@ impl Entry {
     /// Whether the chart waits for a decision (a first review, an edit, or
     /// co-authors), or was sent back. Tracked.
     fn in_review(&self) -> bool {
-        self.review.get_clone().as_ref() != "published"
+        !matches!(self.review.get_clone().as_ref(), "published" | "draft")
+    }
+
+    /// Whether the chart is a draft kept on this device. Tracked.
+    fn is_draft(&self) -> bool {
+        self.review.get_clone().as_ref() == "draft"
     }
 }
 
@@ -393,6 +403,7 @@ fn review_state(state: &str) -> (&'static str, Prop<Rc<str>>, Palette) {
         "awaiting_collaborators" => ("user-plus", d("state-coauthors"), Palette::Purple),
         "has_pending_edit" => ("pencil", d("state-edit-review"), Palette::Blue),
         "rejected_edit" => ("close", d("state-edit-rejected"), Palette::Red),
+        "draft" => ("file", d("state-draft"), Palette::Gray),
         _ => ("check", d("state-published"), Palette::Green),
     }
 }
@@ -558,105 +569,65 @@ fn stage(entry: &Entry) -> (usize, bool) {
     }
 }
 
-/// The ladder for the chosen chart, top to bottom, one line a step:
-/// uploaded, Community, the stable vote (with its tally while it runs),
-/// and Stable with the division it reached. `votes` is the tally from the
-/// server, for your own charts.
-fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
-    let e = entry.clone();
-    let stage = computed(move |_| stage(&e));
-    // A step: its dot on the rail down to the next, its name, and what
-    // follows the name on its line or under it.
-    let step = move |i: usize, name: &'static str, text: Prop<Rc<str>>, beside: Node, under: Node| {
-        let done = stage.map(move |(done, _)| i < done);
-        let going = stage.map(move |(done, going)| i == done && going);
-        let ring = computed(move |_| if going.get() { solid(amber(), 0.9) } else { ink(0.) });
-        let dot = flexbox()
-            .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; transition: 220ms ease-out; width: 22px; height: 22px; })
-            .background(done.map(|on| if on { ink(1.) } else { ink(0.1) }))
-            .outline(px(2.), ring, px(-2.))
-            .children(icon(name, 12., done.map(|on| if on { on_accent() } else { ink(0.5) })));
-        let rail = flexbox()
-            .style(style! { flex: 1; transition: 220ms ease-out; margin-top: 2px; width: 2px; min-height: 9px; })
-            .background(stage.map(move |(done, _)| if i + 1 >= 4 { ink(0.) } else if i + 1 < done { ink(0.6) } else { ink(0.14) }));
+fn row(entry: Entry, pick: Picker, actions: Actions) -> Node {
+    let id = entry.id();
+    let info = entry.info;
+    swipe_delete(
         flexbox()
-            .style(style! { flex-direction: row; flex-shrink: 0; gap: 9px; })
-            .children((
-                flexbox().style(style! { flex-direction: column; align-items: center; flex-shrink: 0; width: 22px; }).children((dot, rail)),
-                flexbox()
-                    .style(style! { flex-direction: column; flex: 1; min-width: 0px; })
-                    .style(style! { padding-bottom: {if i + 1 < 4 { 9. } else { 0. }}; })
-                    .children((
-                        flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; height: 22px; }).children((
-                            label(text, 19.).color(done.map(|on| if on { ink(0.95) } else { ink(0.55) })),
-                            beside,
-                        )),
-                        under,
-                    )),
-            ))
-            .into_node()
-    };
-    let none = || flexbox().into_node();
-    // The tally: approvals, denials, and the days left.
-    let e = entry.clone();
-    let voting = computed(move |_| e.stable_request.get() && !e.seed.stable);
-    let (sample_votes, days_left) = (entry.seed.stable_votes, entry.seed.days_left);
-    let sample = entry.seed.sample;
-    let tally = presence(voting, move || {
-        let counts = computed(move |_| if sample { Some(sample_votes) } else { votes.get() });
-        let dots = move |count: ReadSignal<u32>, color: Color| {
-            flexbox()
-                .style(style! { flex-direction: row; align-items: center; gap: 3px; })
-                .children(
-                    (0..3_u32)
-                        .map(|i| {
-                            flexbox()
-                                .style(style! { border-radius: 999px; transition: 200ms ease-out; width: 8px; height: 8px; })
-                                .background(count.map(move |n| if i < n { solid(color, 1.) } else { ink(0.14) }))
-                                .into_node()
-                        })
-                        .collect::<Vec<_>>(),
-                )
-                .into_node()
-        };
-        let approvals = counts.map(|c| c.map_or(0, |c| c.0));
-        let denials = counts.map(|c| c.map_or(0, |c| c.1));
-        let mut parts = vec![
-            flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((icon("check", 13., solid(green(), 1.)), dots(approvals, green()))).into_node(),
-            flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((icon("close", 13., solid(red(), 1.)), dots(denials, red()))).into_node(),
-        ];
-        if let Some(days) = days_left {
-            parts.push(icon_line("clock", tf1("days-left", "n", days), ink(0.65)));
-        }
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; })
-            .style(style! { column-gap: 17px; row-gap: 4px; padding-top: 4px; })
-            .children(parts)
-    })
-    .collapse(true)
-    .animation(PresenceAnimation::fade())
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24));
-    // Stable, and the division it reached.
-    let (name, text, palette) = division(entry.seed.ranked);
-    let reached = presence(stage.map(|(done, _)| done >= 4), move || tag(name, text.clone(), palette)).animation(PresenceAnimation::fade());
-    flexbox().style(style! { flex-direction: column; width: 100%; flex-shrink: 0; }).children((
-        step(0, "upload", d("ladder-uploaded"), none(), none()),
-        step(1, "user-check", d("ladder-community"), none(), none()),
-        step(2, "users", d("ladder-stable"), none(), tally.into_node()),
-        step(3, "star", d("kind-stable"), reached.into_node(), none()),
-    ))
-    .into_node()
+            .style(style! { flex-direction: column; flex-shrink: 0; width: 100%; })
+            .children(keyed(info, move |_| {
+                let entry = entry.clone();
+                super::on_art_chrome(move || row_body(entry, pick))
+            })),
+        move || actions.ask_delete(id),
+    )
 }
 
-/// A chart in the mapper's list, over its frosted cover: artwork in both
-/// themes, built under [`super::on_art_chrome`].
-fn row(entry: Entry, pick: Picker) -> Node {
-    super::on_art_chrome(move || row_body(entry, pick))
+/// `content` that slides left under a swipe to show Delete behind it,
+/// which `ask` then confirms. A short swipe springs back.
+fn swipe_delete(content: impl IntoNode + 'static, ask: impl Fn() + 'static) -> Node {
+    const REVEAL: f32 = 92.;
+    let offset = super::Anim::new(0.);
+    let from = Rc::new(Cell::new(0_f32));
+    let x = computed(move |_| offset.get());
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; width: 100%; overflow: hidden; border-radius: 7px; })
+        .children((
+            card()
+                .style(style! { position: absolute; right: 0px; top: 0px; bottom: 0px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 7px; })
+                .width(REVEAL)
+                .background(solid(red(), 0.9))
+                .opacity(x.map(|x| (-x / (REVEAL * 0.6)).clamp(0., 1.)))
+                .on_activate(move || {
+                    offset.go(0., 0.25);
+                    ask();
+                })
+                .children((icon("trash", 17., paper(1.)), label(d("delete"), 16.).color(paper(1.)))),
+            flexbox()
+                .style(style! { flex-direction: column; width: 100%; })
+                .transform_list(x.map(|x| Transform(vec![TransformOp::Translate(px(x), px(0.))])))
+                .on_pan_x(move |event: &mue_macroquad::input::gesture::PanEvent| {
+                    use mue_macroquad::input::gesture::GesturePhase;
+                    match event.phase {
+                        GesturePhase::Start => {
+                            from.set(offset.target());
+                            offset.go((from.get() + event.translation.x).clamp(-REVEAL * 1.25, 0.), 0.);
+                        }
+                        GesturePhase::Update => offset.go((from.get() + event.translation.x).clamp(-REVEAL * 1.25, 0.), 0.),
+                        GesturePhase::End | GesturePhase::Cancel => {
+                            let open = untracked(|| offset.get()) < -REVEAL * 0.5;
+                            offset.go(if open { -REVEAL } else { 0. }, 0.25);
+                        }
+                    }
+                })
+                .children(content),
+        ))
+        .into_node()
 }
 
 fn row_body(entry: Entry, pick: Picker) -> Node {
     let id = entry.id();
-    let chart = entry.seed.chart.clone();
+    let chart = entry.info.get_clone_untracked();
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
     pick.row(id, (
         // Frosted, as the library's rows are.
@@ -703,6 +674,15 @@ fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
                 };
                 let votes = |n: i64| tf2("tl-votes", ("n", n.into()), ("total", 3.into()));
                 let first_day: Rc<str> = seed.versions.as_ref().and_then(|v| v.first().map(|v| v.created.clone())).unwrap_or_else(|| "2026-09-02".into());
+                if seed.review.as_ref() == "draft" {
+                    let mut items = vec![timeline_item(d("tl-drafted")).description(seed.chart.updated.clone()).indicator(ico("file"))];
+                    if review.as_ref() != "draft" {
+                        items.push(uploaded(1, data::today().into()));
+                        items.push(timeline_item(d("tl-waiting")).description(votes(0)).indicator(ico("clock")).palette(Palette::Yellow));
+                    }
+                    items.reverse();
+                    return line(timeline()).items(items).into_node();
+                }
                 let mut items = vec![uploaded(1, first_day)];
                 match seed.review.as_ref() {
                     "awaiting_first_review" => items.push(
@@ -797,14 +777,16 @@ fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
 /// The versions of a chart, newest first, a line each; the current one
 /// lighter.
 fn versions(entry: &Entry) -> Node {
+    let reason = entry.seed.deny_reason.clone();
     flexbox()
         .style(style! { flex-direction: column; width: 100%; })
-        .children(keyed(entry.versions, |versions| match versions {
+        .children(keyed(entry.versions, move |versions| match versions {
             Load::Loading => flexbox()
                 .style(style! { flex-direction: column; gap: 4px; })
                 .children((skeleton(None, 37.), skeleton(None, 37.)))
                 .into_node(),
             Load::Failed(error) => notice("refresh", error.clone()),
+            Load::Ready(list) if list.is_empty() => notice("file", d("state-draft")),
             Load::Ready(list) => {
                 let rows = list
                     .iter()
@@ -812,16 +794,31 @@ fn versions(entry: &Entry) -> Node {
                     .rev()
                     .map(|(n, v)| {
                         let (state, palette) = version_state(&v.status);
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
-                            .style(style! { gap: 8px; padding: 0px 8px; height: 37px; })
-                            .background(ink(if v.current { 0.08 } else { 0.035 }))
+                        let line = flexbox()
+                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 8px; height: 37px; })
                             .children((
                                 icon(if v.current { "check" } else { "layers" }, 15., ink(if v.current { 0.9 } else { 0.55 })),
                                 bold(tf1("tl-version", "n", n as i64 + 1), 19.).style(style! { flex-shrink: 0; }),
                                 label(v.created.clone(), 16.).color(ink(0.5)).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
                                 pill(state, palette),
-                            ))
+                            ));
+                        // Why a version was sent back, under it.
+                        let why: Node = if v.status.as_ref() == "rejected" {
+                            let text = match &reason {
+                                Some(reason) => label(reason.clone(), 17.).color(solid(red(), 1.)),
+                                None => label(d("deny-in-inbox"), 17.).color(ink(0.6)),
+                            };
+                            flexbox()
+                                .style(style! { flex-direction: row; align-items: flex-start; gap: 6px; padding: 0px 0px 9px 23px; })
+                                .children((icon("alert", 13., solid(red(), 1.)), text.text_wrap(true).style(style! { flex: 1; min-width: 0px; })))
+                                .into_node()
+                        } else {
+                            flexbox().into_node()
+                        };
+                        flexbox()
+                            .style(style! { flex-direction: column; flex-shrink: 0; border-radius: 7px; padding: 0px 8px; })
+                            .background(ink(if v.current { 0.08 } else { 0.035 }))
+                            .children((line, why))
                             .into_node()
                     })
                     .collect::<Vec<_>>();
@@ -915,8 +912,8 @@ pub(super) fn chart_card(chart: &Rc<Chart>, top: Node, bottom: Node) -> Node {
             // Darkened as a library card is, so the song screen's art meets
             // it as dark as it is.
             flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(super::widgets::card_shade()),
-            flexbox().style(style! { position: relative; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; pointer-events: none; }).children(top),
-            flexbox().style(style! { position: relative; flex-direction: column; gap: 9px; pointer-events: none; }).children((
+            flexbox().style(style! { position: relative; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; pointer-events: box-none; }).children(top),
+            flexbox().style(style! { position: relative; flex-direction: column; gap: 9px; pointer-events: box-none; }).children((
                 bold(chart.name.clone(), 29.).color(paper(1.)).style(style! { text-overflow: ellipsis; }),
                 bottom,
             )),
@@ -926,74 +923,83 @@ pub(super) fn chart_card(chart: &Rc<Chart>, top: Node, bottom: Node) -> Node {
 
 fn detail(entry: Entry, actions: Actions) -> Node {
     entry.fetch_versions();
-    let chart = entry.seed.chart.clone();
     let seed = entry.seed.clone();
+    let id = entry.id();
     let votes: Signal<Load<Stability>> = if seed.sample {
         signal(Load::Ready(Stability::default()))
     } else {
-        net::fetch(&format!("/chart/{}/stabilize-status", chart.id))
+        net::fetch(&format!("/chart/{}/stabilize-status", id))
     };
-    let tally = computed(move |_| match votes.get_clone() {
-        Load::Ready(s) => Some((
-            s.history.iter().filter(|v| v.approve == Some(true)).count() as u32,
-            s.history.iter().filter(|v| v.approve == Some(false)).count() as u32,
-        )),
-        _ => None,
-    });
     let review = entry.review;
-    // The card, with the chart's numbers on it (they wrap on a narrow one).
-    let header = chart_card(
-        &chart,
-        flexbox()
-            .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; width: 100%; gap: 6px; })
-            .children((
-                tags(&entry, false),
-                level_pill(&chart, 16., true),
-                presence(entry.hidden, || pill_on(d("hidden-short"), Palette::Gray, true)).animation(PresenceAnimation::fade()),
-                flexbox().style(style! { flex: 1; }),
-                // When it last changed.
-                flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
-                    icon("clock", 13., paper(0.7)),
-                    label(chart.updated.clone(), 16.).color(paper(0.8)),
-                )),
-            ))
-            .into_node(),
-        flexbox()
-            .style(style! { flex-direction: row; flex-wrap: wrap; })
-            .style(style! { column-gap: 22px; row-gap: 7px; })
-            .children((
-                figure(d("plays"), data::compact(seed.plays)),
-                figure(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}")))),
-                figure(d("votes"), Rc::<str>::from(chart.votes.to_string())),
-            ))
-            .into_node(),
-    );
-    // Uploading needs the chart out of a first review; a stable vote, a
-    // Community chart that is not stable and not voting yet.
+    // A stable vote, for a Community chart that is not stable and not
+    // voting yet.
     let e = entry.clone();
-    let can_update = computed(move |_| !matches!(e.review.get_clone().as_ref(), "awaiting_first_review" | "awaiting_collaborators" | "has_pending_edit"));
-    let e = entry.clone();
-    let can_request = computed(move |_| stage(&e) == (2, false));
+    let can_request = computed(move |_| !e.is_draft() && stage(&e) == (2, false));
+    // What you can do, on the card: Edit leads.
     let buttons = {
-        let (update_entry, request_entry, hide_entry) = (entry.clone(), entry.clone(), entry.clone());
+        let (edit_entry, request_entry, hide_entry) = (entry.clone(), entry.clone(), entry.clone());
         let hidden = entry.hidden;
-        flexbox().style(style! { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; gap: 6px; }).children((
-            action_when("upload", d("upload-version"), can_update, move || actions.update(update_entry.clone())),
-            action_when("arrow-up", t("song", "stabilize"), can_request, move || {
-                request_entry.stable_request.set(true);
-                super::note(format!("{} · {}", super::i18n::now("song", "stabilize-requested"), super::i18n::now("demo", "not-sent")));
-            }),
-            state_action(
-                hidden.map(|hidden| if hidden { "eye" } else { "eye-off" }),
-                pick(vec![d("hide-from-library"), d("show-in-library")], move || usize::from(hidden.get())),
-                move || {
-                    hide_entry.hidden.update(|h| *h = !*h);
-                    let not_sent = super::i18n::now("demo", "not-sent");
-                    super::note(if hide_entry.hidden.get_untracked() { format!("{} · {not_sent}", super::i18n::now("demo", "hidden-short")) } else { not_sent.to_string() });
-                },
-            ),
-        ))
+        move || {
+            let (edit_entry, request_entry, hide_entry) = (edit_entry.clone(), request_entry.clone(), hide_entry.clone());
+            super::on_art_chrome(move || {
+                flexbox()
+                    .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; })
+                    .children((
+                        main_action("pencil", t("chart_info", "edit-chart"), true, move || actions.edit(edit_entry.clone())),
+                        action_when("arrow-up", t("song", "stabilize"), can_request, move || {
+                            request_entry.stable_request.set(true);
+                            super::note(format!("{} · {}", super::i18n::now("song", "stabilize-requested"), super::i18n::now("demo", "not-sent")));
+                        }),
+                        state_action(
+                            hidden.map(|hidden| if hidden { "eye" } else { "eye-off" }),
+                            pick(vec![d("hide-from-library"), d("show-in-library")], move || usize::from(hidden.get())),
+                            move || {
+                                hide_entry.hidden.update(|h| *h = !*h);
+                                let not_sent = super::i18n::now("demo", "not-sent");
+                                super::note(if hide_entry.hidden.get_untracked() { format!("{} · {not_sent}", super::i18n::now("demo", "hidden-short")) } else { not_sent.to_string() });
+                            },
+                        ),
+                    ))
+                    .into_node()
+            })
+        }
     };
+    // The card, with the chart's numbers and the actions on it; built
+    // again when the chart is edited.
+    let card_entry = entry.clone();
+    let header = keyed(entry.info, move |chart| {
+        let entry = card_entry.clone();
+        let seed = entry.seed.clone();
+        chart_card(
+            chart,
+            flexbox()
+                .style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; width: 100%; gap: 6px; })
+                .children((
+                    tags(&entry, false),
+                    level_pill(chart, 16., true),
+                    presence(entry.hidden, || pill_on(d("hidden-short"), Palette::Gray, true)).animation(PresenceAnimation::fade()),
+                    flexbox().style(style! { flex: 1; }),
+                    // When it last changed.
+                    flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
+                        icon("clock", 13., paper(0.7)),
+                        label(chart.updated.clone(), 16.).color(paper(0.8)),
+                    )),
+                ))
+                .into_node(),
+            flexbox()
+                .style(style! { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; pointer-events: box-none; })
+                .style(style! { column-gap: 22px; row-gap: 11px; })
+                .children((
+                    flexbox().style(style! { flex-direction: row; column-gap: 22px; pointer-events: none; }).children((
+                        figure(d("plays"), data::compact(seed.plays)),
+                        figure(t("song", "info-rating"), Rc::<str>::from(chart.rating.map_or("–".to_string(), |r| format!("{r:.2}")))),
+                        figure(d("votes"), Rc::<str>::from(chart.votes.to_string())),
+                    )),
+                    buttons(),
+                ))
+                .into_node(),
+        )
+    });
     // Why it was sent back, and who has not confirmed.
     let rejected = review.map(|r| r.as_ref() == "rejected_edit");
     let reason = seed.deny_reason.clone();
@@ -1030,19 +1036,27 @@ fn detail(entry: Entry, actions: Actions) -> Node {
     })
     .collapse(true)
     .animation(PresenceAnimation::fade());
-    // History or versions.
+    // History or versions, taking the height left.
     let tab = signal(0_usize);
     let pages = {
         let entry = entry.clone();
         slides(tab, 2, true, move |i| if i == 0 { history(&entry, votes) } else { versions(&entry) })
     };
-    // The card across the pane; what you can do on the left, what happened
-    // on the right, both in view.
-    columns(
-        header,
-        vec![buttons.into_node(), rejection.into_node(), coauthor_box.into_node(), ladder(&entry, tally)],
-        vec![section(tabs(tab, vec![d("history"), d("versions")]), pages)],
-    )
+    flexbox()
+        .style(style! { flex: 1; min-height: 0px; flex-direction: column; width: 100%; })
+        .style(style! { gap: {SECTION_GAP}; })
+        .children((
+            flexbox().style(style! { flex-direction: column; flex-shrink: 0; width: 100%; }).children(header),
+            rejection,
+            coauthor_box,
+            flexbox().style(style! { flex-direction: column; flex: 1; min-height: 0px; width: 100%; gap: 9px; }).children((
+                tabs(tab, vec![d("history"), d("versions")]),
+                fade_scroll()
+                    .style(style! { flex: 1; min-height: 0px; width: 100%; })
+                    .children(flexbox().style(style! { flex-direction: column; width: 100%; padding: 0px 0px 13px 0px; }).children(pages)),
+            )),
+        ))
+        .into_node()
 }
 
 /// What the Mapper side does to its list: open the upload flow for a new
@@ -1050,11 +1064,38 @@ fn detail(entry: Entry, actions: Actions) -> Node {
 #[derive(Clone, Copy)]
 struct Actions {
     upload: Signal<Option<upload::Target>>,
+    entries: Signal<Rc<[Entry]>>,
+    chosen: Signal<Option<i32>>,
+    /// The chart a delete is being asked about.
+    deleting: Signal<Option<i32>>,
 }
 
 impl Actions {
     fn update(self, entry: Entry) {
         self.upload.set(Some(upload::Target::Version(entry)));
+    }
+
+    /// Open the chart's page.
+    fn edit(self, entry: Entry) {
+        edit::open(entry, self);
+    }
+
+    /// Ask whether to delete chart `id`.
+    fn ask_delete(self, id: i32) {
+        self.deleting.set(Some(id));
+    }
+
+    /// Delete chart `id`: it leaves the list (and its page, if open).
+    fn delete(self, id: i32) {
+        self.entries.update(|list| *list = list.iter().filter(|e| e.id() != id).cloned().collect());
+        if self.chosen.get_untracked() == Some(id) {
+            self.chosen.set(self.entries.get_clone_untracked().first().map(|e| e.id()));
+        }
+        let s = super::shell();
+        if s.stack.get_clone_untracked().last() == Some(&Page::ChartEdit) {
+            s.pop();
+        }
+        super::note(format!("{} · {}", super::i18n::now("demo", "chart-deleted"), super::i18n::now("demo", "not-sent")));
     }
 }
 
@@ -1071,7 +1112,8 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
     let pick = Picker::new(seeds.first().map(|s| s.chart.id));
     let chosen = pick.chosen;
     let upload_target = signal(None::<upload::Target>);
-    let actions = Actions { upload: upload_target };
+    let deleting = signal(None::<i32>);
+    let actions = Actions { upload: upload_target, entries, chosen, deleting };
     let filter = signal(0_usize);
     let shown = computed(move |_| {
         let f = filter.get();
@@ -1079,14 +1121,15 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
             .get_clone()
             .iter()
             .filter(|e| match f {
-                1 => e.in_review(),
-                2 => !e.in_review(),
+                1 => e.is_draft(),
+                2 => e.in_review(),
+                3 => !e.in_review() && !e.is_draft(),
                 _ => true,
             })
             .cloned()
             .collect::<Rc<[Entry]>>()
     });
-    let list = transition_group(shown, |e: &Entry| e.id(), move |e| row(e.clone(), pick))
+    let list = transition_group(shown, |e: &Entry| e.id(), move |e| row(e.clone(), pick, actions))
         .animation(PresenceAnimation::fade().slide(0., 8.))
         .animate_height(true)
         .style(style! { flex-direction: column; width: 100%; gap: 3px; });
@@ -1102,12 +1145,13 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         let rating = if rated.is_empty() { None } else { Some(rated.iter().sum::<f32>() / rated.len() as f32) };
         (plays, rating, slots(&all))
     });
+    // The numbers, in line with the actions, at the end of their row.
     let overview = flexbox()
-        .style(style! { flex-direction: row; align-items: flex-start; flex-shrink: 0; gap: 22px; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 13px; margin-left: auto; })
         .children((
-            stat(d("plays"), totals.map(|t| data::compact(t.0)), 22.),
-            stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.1.map_or("–".to_string(), |r| format!("{r:.2}")))), 22.),
-            stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.2.0, t.2.1))), 22.),
+            stat(d("plays"), totals.map(|t| data::compact(t.0)), 19.),
+            stat(t("song", "info-rating"), totals.map(|t| Rc::<str>::from(t.1.map_or("–".to_string(), |r| format!("{r:.2}")))), 19.),
+            stat(d("studio-slots"), totals.map(|t| Rc::<str>::from(format!("{}/{}", t.2.0, t.2.1))), 19.),
         ))
         .into_node();
     let open_upload = move || upload_target.set(Some(upload::Target::New));
@@ -1115,16 +1159,17 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
     // and Login sits beside Upload.
     let mut buttons = vec![main_action("upload", d("upload-chart"), true, open_upload)];
     if !signed_in {
-        buttons.push(action("user-check", t("login", "login"), super::login::open));
+        buttons.push(super::widgets::icon_button("user-check", 36., super::login::open));
     }
-    let header = flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; }).children(buttons).into_node();
+    buttons.push(overview);
+    let header = flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; flex-shrink: 0; column-gap: 7px; row-gap: 9px; }).children(buttons).into_node();
     // A new chart joins the list on top; a new version waits for review.
     let uploaded = move |done: upload::Done| match done {
         upload::Done::New(seed) => {
             let id = seed.chart.id;
+            filter.set(0);
             let entry = Entry::new(seed);
             entries.update(|list| *list = std::iter::once(entry).chain(list.iter().cloned()).collect());
-            filter.set(0);
             chosen.set(Some(id));
         }
         upload::Done::Version(entry) => {
@@ -1144,7 +1189,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
             split(
                 Page::Studio,
                 1,
-                437.,
+                392.,
                 || role().get() == 0,
                 pick,
                 panel().style(style! { padding: 9px 11px; gap: 9px; }).children((
@@ -1152,7 +1197,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
                     flexbox()
                         .style(style! { flex-direction: column; flex-shrink: 0; })
                         .style(style! { gap: 11px; padding: 7px 0px; })
-                        .children((header, overview, tabs(filter, vec![d("filter-all"), d("state-in-review"), d("state-published")]))),
+                        .children((header, tabs(filter, vec![d("filter-all"), d("state-draft"), d("state-in-review"), d("state-published")]))),
                     fade_scroll()
                         .style(style! { flex: 1; min-height: 0px; width: 100%; })
                         .children(flexbox().style(style! { flex-direction: column; width: 100%; }).children(list)),
@@ -1160,6 +1205,17 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
                 panel().style(style! { padding: 13px 13px; }).children(detail_view),
             ),
             upload::dialog(upload_target, slot_state, uploaded),
+            super::widgets::confirm_delete(
+                deleting.map(|d| d.is_some()),
+                d("chart-delete-title"),
+                d("chart-delete-note"),
+                move || deleting.set(None),
+                move || {
+                    if let Some(id) = deleting.get_untracked() {
+                        actions.delete(id);
+                    }
+                },
+            ),
         ))
         .into_node()
 }

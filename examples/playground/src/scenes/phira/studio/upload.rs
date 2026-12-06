@@ -2,12 +2,13 @@
 //! slots it takes, Phira's rules, the chart file, and the info (or what
 //! changed). The file comes from the system's file picker (a sample one
 //! where there is none); nothing is sent: the chart joins the list waiting
-//! for its first review, or the version waits for review.
+//! as a draft on this device (it does not join the library), or the
+//! version waits for review.
 use super::super::data::{Chart, Cover, State, noise, today};
 use super::super::i18n::{d, now, t};
 use super::super::widgets::{caption, field, icon, modal, primary};
 use super::super::{Anim, animate_for, bold, cubic_out, ink, label, progress};
-use super::{Entry, Seed, VersionRow, amber, icon_line, solid, tf1};
+use super::{Entry, Seed, amber, icon_line, solid, tf1};
 use mue_components::*;
 use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
@@ -158,10 +159,9 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             match &which {
                 Target::New => {
                     let chart = new_chart(&name.get_clone_untracked(), &composer.get_clone_untracked(), &level.get_clone_untracked());
-                    let day: Rc<str> = today().into();
                     done(Done::New(Seed {
                         chart,
-                        review: "awaiting_first_review".into(),
+                        review: "draft".into(),
                         deny_reason: None,
                         plays: 0,
                         hidden: false,
@@ -169,7 +169,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                         ranked: false,
                         stable_request: false,
                         coauthors: Rc::from([]),
-                        versions: Some(Rc::from([VersionRow { id: 5200, created: day, status: "pending".into(), current: false }])),
+                        versions: Some(Rc::from([])),
                         days_left: None,
                         stable_votes: (0, 0),
                         sample: true,
@@ -177,7 +177,8 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
                 }
                 Target::Version(entry) => done(Done::Version(entry.clone())),
             }
-            super::super::note(format!("{} · {}", now("demo", "upload-sent"), now("demo", "not-sent")));
+            let sent = if matches!(which, Target::New) { now("demo", "draft-saved") } else { now("demo", "upload-sent") };
+            super::super::note(format!("{sent} · {}", now("demo", "not-sent")));
         });
     }
     // The file: from the system's picker, or a sample one where there is none.

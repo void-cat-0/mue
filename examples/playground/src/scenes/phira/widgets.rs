@@ -1449,6 +1449,39 @@ pub fn danger(name: &'static str, text: impl Into<Prop<Rc<str>>>, enabled: impl 
         .into_node()
 }
 
+/// Asks before deleting: `title` over what it takes away (`note`), and the
+/// red Delete. Over the whole window while `open`; `dismiss` closes it,
+/// Delete runs `confirm` and closes it.
+pub fn confirm_delete(
+    open: ReadSignal<bool>,
+    title: impl Into<Prop<Rc<str>>>,
+    note: impl Into<Prop<Rc<str>>>,
+    dismiss: impl Fn() + 'static,
+    confirm: impl Fn() + 'static,
+) -> Node {
+    let (title, note): (Prop<Rc<str>>, Prop<Rc<str>>) = (title.into(), note.into());
+    let dismiss = Rc::new(dismiss);
+    let confirm = Rc::new(confirm);
+    mue_macroquad::overlay::layer::teleport(mue_macroquad::overlay::layer::Layer::Modal, move || {
+        let (dismiss, confirm, note) = (dismiss.clone(), confirm.clone(), note.clone());
+        let close = dismiss.clone();
+        modal(open, 448., "trash", title.clone(), move || close(), move || {
+            let (dismiss, confirm) = (dismiss.clone(), confirm.clone());
+            flexbox()
+                .style(style! { flex-direction: column; gap: 13px; })
+                .children((
+                    label(note.clone(), 19.).color(ink(0.75)).text_wrap(true),
+                    danger("trash", super::i18n::d("delete"), true, move || {
+                        confirm();
+                        dismiss();
+                    }),
+                ))
+                .into_node()
+        })
+    })
+    .into_node()
+}
+
 /// The white pill of a sheet's main action; dim and inert while `enabled`
 /// is false, with a spinner while `busy`.
 pub fn primary(text: impl Into<Prop<Rc<str>>>, enabled: ReadSignal<bool>, busy: ReadSignal<bool>, action: impl Fn() + 'static) -> Node {

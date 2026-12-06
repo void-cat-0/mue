@@ -445,6 +445,8 @@ pub enum Page {
     Account,
     Feedback,
     Multiplayer,
+    /// One of your charts, opened from Studio.
+    ChartEdit,
 }
 
 impl Page {
@@ -477,6 +479,7 @@ impl Page {
             Self::Account => i18n::d("account-label"),
             Self::Feedback => i18n::d("feedback-label"),
             Self::Multiplayer => i18n::t("multiplayer", "multiplayer"),
+            Self::ChartEdit => i18n::d("chart-edit-label"),
         }
     }
 }
@@ -1200,6 +1203,7 @@ fn title_band() -> Node {
         Page::Account,
         Page::Feedback,
         Page::Multiplayer,
+        Page::ChartEdit,
     ]
     .map(|page| {
         let offset = computed(move |_| {
@@ -1418,6 +1422,7 @@ fn screens() -> Node {
                         page(Page::Account, 11, account::view),
                         page(Page::Feedback, 12, feedback::view),
                         page(Page::Multiplayer, 13, mp::view),
+                        page(Page::ChartEdit, 14, studio::edit_view),
                         themed(title_band),
                         themed(back_button),
                     ])
