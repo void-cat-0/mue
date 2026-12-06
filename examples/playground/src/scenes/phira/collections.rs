@@ -466,7 +466,9 @@ fn create_card(browse: Browse, open: Signal<bool>) -> Node {
     });
     let face = card()
         .style(style! { position: absolute; inset: 0px; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; })
-        .style(style! { top: {STACK_PEEK}; gap: 9px; })
+        // A hairline and a soft shadow keep its edge on a plain page (the
+        // covers' art does that for the other cards).
+        .style(style! { top: {STACK_PEEK}; gap: 9px; border-width: 1px; border-color: {ink(0.14)}; box-shadow: 0px 4px 14px rgba(0, 0, 0, 0.18); })
         .background(Brush::Solid(collection::stack_colors()[0]))
         .on_activate(move || open.set(true))
         .children((
