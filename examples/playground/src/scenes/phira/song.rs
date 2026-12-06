@@ -2662,8 +2662,10 @@ pub fn view() -> Node {
         let y = moved + side * 56. * (1. - cubic_out(progress(at, SWAP_TIME)));
         (y, (1. - moved.abs() / 240.).clamp(0., 1.))
     });
+    // Evenly, over the page still dimmed, so the bars and the title are
+    // seen to go rather than vanishing in the first frames.
     let fade = computed(move |_| match open.get_clone() {
-        Some(o) if o.closing => 1. - cubic_out(progress(o.start, TRANSIT * 0.6)),
+        Some(o) if o.closing => 1. - progress(o.start, TRANSIT * 0.6),
         _ => 1.,
     });
     let closing = open.map(|o| o.is_some_and(|o| o.closing));
