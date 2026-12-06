@@ -667,6 +667,12 @@ fn art_shade(live: ReadSignal<bool>, time: ReadSignal<f32>, strength: ReadSignal
 
 /// The growing (or shrinking) art. At rest it drifts and pans slowly, a
 /// soft light sweeps across it, and the edges darken.
+/// Whether the screen opens from a list's row (shorter than any card)
+/// rather than from a card.
+fn from_row(open: &Open) -> bool {
+    open.from.h < 90.
+}
+
 fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node {
     let open = state();
     let geometry = computed(move |_| {
@@ -688,7 +694,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     // screen opens (and out of it first as it closes into the row).
     let sharp = computed(move |_| {
         let Some(open) = open.get_clone() else { return 1. };
-        if open.from.w < open.from.h * 3. {
+        if !from_row(&open) {
             return 1.;
         }
         let smooth = |x: f32| {
@@ -821,7 +827,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                     flexbox()
                         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                         .opacity(computed(move |_| {
-                            let big = open.get_clone().is_some_and(|o| o.from.w >= 150. && o.from.w < o.from.h * 3.);
+                            let big = open.get_clone().is_some_and(|o| o.from.w >= 150. && !from_row(&o));
                             if big { 1. - geometry.get().map_or(1., |(_, p, _)| p) } else { 0. }
                         }))
                         .background(super::widgets::card_shade()),

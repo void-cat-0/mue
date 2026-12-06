@@ -888,9 +888,9 @@ pub(super) fn figure(name: impl Into<Prop<Rc<str>>>, value: impl Into<Prop<Rc<st
         .into_node()
 }
 
-/// A chart's card at the top of a detail pane: the cover, darkened, with
-/// `top` (its tags) at the top and the name over `bottom` at the bottom;
-/// it opens the chart's song screen, growing from it.
+/// A chart's card at the top of a detail pane: the cover, darkened toward
+/// the bottom, with `top` (its tags) at the top and the name over `bottom`
+/// at the bottom; it opens the chart's song screen, growing from it.
 pub(super) fn chart_card(chart: &Rc<Chart>, top: Node, bottom: Node) -> Node {
     let handle = mue_macroquad::node::NodeHandle::new();
     let open_chart = chart.clone();
@@ -905,7 +905,9 @@ pub(super) fn chart_card(chart: &Rc<Chart>, top: Node, bottom: Node) -> Node {
         })
         .children((
             cover(chart, true),
-            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(Brush::Solid(Color::new(0., 0., 0., 0.5))),
+            // Darkened as a library card is, so the song screen's art meets
+            // it as dark as it is.
+            flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).background(super::widgets::card_shade()),
             flexbox().style(style! { position: relative; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; pointer-events: none; }).children(top),
             flexbox().style(style! { position: relative; flex-direction: column; gap: 9px; pointer-events: none; }).children((
                 bold(chart.name.clone(), 29.).color(paper(1.)).style(style! { text-overflow: ellipsis; }),
