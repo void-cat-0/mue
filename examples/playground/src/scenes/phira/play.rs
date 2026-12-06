@@ -154,13 +154,20 @@ pub fn covering() -> ReadSignal<bool> {
     computed(move |_| leaving.get().is_none() && state.get_clone().is_some_and(|p| progress(p.at, 0.35) >= 1.))
 }
 
-/// Back: leave the play (or the results). False when nothing is open.
+/// Back: leave the play, or the results as Proceed does (shrinking into
+/// your best's card). False when nothing is open.
 pub fn back() -> bool {
-    if play().get_clone_untracked().is_none() {
-        return false;
+    match play().get_clone_untracked() {
+        None => false,
+        Some(p) if p.phase == Phase::Results => {
+            leave_results();
+            true
+        }
+        Some(_) => {
+            play().set(None);
+            true
+        }
     }
-    play().set(None);
-    true
 }
 
 fn me() -> (Prop<Rc<str>>, Option<Rc<str>>, Option<f32>) {
