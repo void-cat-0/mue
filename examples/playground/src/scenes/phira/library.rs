@@ -1,7 +1,6 @@
-//! The chart library: Phira's tab column, a toolbar (search, and filters
-//! with favorites), a row of quick filters with the count and the
-//! page, and a four-column grid of chart cards that rise in one after
-//! another.
+//! The chart library: Phira's tab column, a toolbar (search and filters),
+//! a row of quick filters (and on Local, Import), and a four-column grid
+//! of chart cards that rise in one after another.
 //!
 //! Every filter and the sort order live in one panel under the filter
 //! button; its Display section picks which quick filters the row shows and
@@ -17,10 +16,13 @@ use super::net::{self, Load};
 use super::widgets::{back_to_top, card, chip, chip_with, icon_chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch, cover_glass};
 use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
-use mue_core::prelude::*;
+use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
     math::Rect,
-    input::gesture::{DragEvent, GesturePhase},
+    input::{
+        files::{FileKind, FilePicker, has_file_picker, pick_files},
+        gesture::{DragEvent, GesturePhase},
+    },
     node::{NodeHandle, TextEditHandle, when},
     paint::{
         color::Color,
@@ -87,11 +89,9 @@ pub(super) struct Show {
     rating: Signal<bool>,
     charter: Signal<bool>,
     best: Signal<bool>,
-    /// Which filter chips show over the cards: levels, progress, and the
-    /// browser's own (Favorites in the library).
+    /// Which filter chips show over the cards: levels and progress.
     quick_levels: Signal<bool>,
     quick_progress: Signal<bool>,
-    quick_more: Signal<bool>,
 }
 
 impl Show {
@@ -107,7 +107,6 @@ impl Show {
             best: signal(false),
             quick_levels: signal(true),
             quick_progress: signal(true),
-            quick_more: signal(true),
         }
     }
 
@@ -208,8 +207,6 @@ struct Library {
     arranged: Signal<Vec<i32>>,
     /// Bumped by Try again.
     retry: Signal<u32>,
-    favorites_only: Signal<bool>,
-    favorites: Signal<Vec<i32>>,
     /// The page of each online tab (0-based), and how many there are.
     pages: [Signal<u64>; 5],
     totals: [Signal<u64>; 5],
@@ -296,13 +293,12 @@ impl Library {
 
     /// How many filters are on (besides the search). Tracked.
     fn active(self) -> usize {
-        self.browse.active() + usize::from(self.favorites_only.get())
+        self.browse.active()
     }
 
     fn clear_filters(self) {
         self.browse.clear();
         self.searched.set(String::new());
-        self.favorites_only.set(false);
     }
 
     /// Whether charts are being picked for a batch action. Tracked.
@@ -348,7 +344,7 @@ impl Library {
 
     /// Whether a chart passes the filters.
     fn passes(self, chart: &Chart) -> bool {
-        self.browse.passes(chart) && (!self.favorites_only.get() || self.favorites.get_clone().contains(&chart.id))
+        self.browse.passes(chart)
     }
 }
 
@@ -1009,22 +1005,46 @@ fn filter_row(library: Library, actions: Batch) -> Node {
         .opacity(to_bar.map(|m| 1. - m))
         .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
-        .children(quick_filters(library.browse, vec![favorites_chip(library)]));
+        .children(quick_filters(library.browse, import_button(library)));
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 56px; })
         .children((filters, batch_bar(library, picking, to_bar, actions)))
         .into_node()
 }
 
-/// Favorites only, as a chip beside the progress filters.
-fn favorites_chip(library: Library) -> Node {
-    icon_chip("heart", t("common", "favorites"), library.favorites_only)
+/// On Local, Import: add a chart file from this device, as Phira's
+/// button at the top left of its chart list does. It grows in and out as
+/// the tab changes.
+fn import_button(library: Library) -> Node {
+    let local = library.tab.map(|tab| tab == 0);
+    // Without a file picker (the demo on some platforms), a made-up file.
+    let import = move || {
+        if !has_file_picker() {
+            super::note_done(format!("{} · chart.zip", super::i18n::now("demo", "imported")));
+            return;
+        }
+        spawn(async move {
+            if let Some(file) = pick_files(FilePicker::new(FileKind::Any)).await.into_iter().next() {
+                super::note_done(format!("{} · {}", super::i18n::now("demo", "imported"), file.name));
+            }
+        })
+        .detach();
+    };
+    reveal_x(
+        local,
+        31.,
+        flexbox()
+            .style(style! { flex-direction: row; padding-right: 7px; })
+            .children(chip_with(computed(|_| false), import, |main, _| {
+                vec![icon("plus", 14., main.clone()), label(d("import"), 19.).color(main).into_node()]
+            }))
+            .into_node(),
+    )
 }
 
 /// The dialogs a batch action opens.
 #[derive(Clone, Copy)]
 struct Batch {
-    tags: Signal<bool>,
     collection: Signal<bool>,
     delete: Signal<bool>,
 }
@@ -1080,75 +1100,29 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
                 let all: Vec<i32> = untracked(|| local_list(library).get_clone()).iter().map(|c| c.id).collect();
                 library.picked.set(all);
             }))),
-            stagger(1, button("star", t("common", "favorites"), None, Box::new(move || {
-                let picked = library.picked.get_clone_untracked();
-                library.favorites.update(|favorites| {
-                    let all_in = picked.iter().all(|id| favorites.contains(id));
-                    favorites.retain(|id| !picked.contains(id));
-                    if !all_in {
-                        favorites.extend(picked.iter().copied());
-                    }
-                });
-                library.picked.set(Vec::new());
-            }))),
-            stagger(2, button("plus", d("pick-tags"), None, Box::new(move || actions.tags.set(true)))),
-            stagger(3, button("music", d("pick-collection"), None, Box::new(move || actions.collection.set(true)))),
-            stagger(4, button("upload", t("respack", "export"), None, Box::new(move || {
-                let n = library.picked.get_clone_untracked().len();
-                super::note_done(format!("{} · {n}", super::i18n::now("respack", "export")));
-                library.picked.set(Vec::new());
-            }))),
-            stagger(5, button("close", d("pick-delete-short"), Some(red), Box::new(move || actions.delete.set(true)))),
+            stagger(1, button("music", d("pick-collection"), None, Box::new(move || actions.collection.set(true)))),
+            stagger(2, button("close", d("pick-delete-short"), Some(red), Box::new(move || actions.delete.set(true)))),
         ))
         .into_node()
 }
 
-/// The batch dialogs: tags to add to every picked chart, a collection to
-/// add them to, and deleting them from this device.
+/// The batch dialogs: a collection to add the picked charts to, and
+/// deleting them from this device.
 fn batch_dialogs(library: Library, actions: Batch) -> Node {
-    let tags = signal(Vec::<Rc<str>>::new());
-    let tag_dialog = super::widgets::modal(*actions.tags, 504., "plus", d("pick-tags"), move || actions.tags.set(false), move || {
-        flexbox()
-            .style(style! { flex-direction: column; gap: 11px; })
-            .children((
-                tags_input(tags)
-                    .placeholder(t("tags", "edit"))
-                    .max(12)
-                    .size(mue_components::system::ControlSize::Lg)
-                    .style(style! { border-color: {ink(0.12)}; background: {super::shade(0.35)}; color: {ink(1.)}; border-radius: 7px; min-height: 48px; }),
-                super::widgets::primary(d("pick-tags-apply"), tags.map(|t| !t.is_empty()), computed(|_| false), move || {
-                    let added = tags.get_clone_untracked();
-                    let picked = library.picked.get_clone_untracked();
-                    for chart in local_charts().iter().filter(|c| picked.contains(&c.id)) {
-                        let mut edited = (**chart).clone();
-                        let mut all: Vec<Rc<str>> = edited.tags.to_vec();
-                        for tag in &added {
-                            if !all.contains(tag) {
-                                all.push(tag.clone());
-                            }
-                        }
-                        edited.tags = all.into();
-                        data::edit(Rc::new(edited));
-                    }
-                    super::note_done(super::i18n::now("song", "edit-saved"));
-                    tags.set(Vec::new());
-                    actions.tags.set(false);
-                    library.picked.set(Vec::new());
-                }),
-            ))
-            .into_node()
-    });
-    // Collections are mocked: Phira keeps them online.
-    const MINE: [(&str, u32); 3] = [("Late-night stream", 14), ("Ranked practice", 32), ("Sightread queue", 7)];
+    // Collections are mocked (Phira keeps them online): each led by its
+    // cover, a demo chart's.
+    const MINE: [(&str, u32, usize); 3] = [("Late-night stream", 14, 2), ("Ranked practice", 32, 0), ("Sightread queue", 7, 4)];
     let collection_dialog = super::widgets::modal(*actions.collection, 448., "music", d("pick-collection"), move || actions.collection.set(false), move || {
+        let charts = local_charts();
         flexbox()
-            .style(style! { flex-direction: column; gap: 4px; })
+            .style(style! { flex-direction: column; gap: 6px; })
             .children(
                 MINE.iter()
-                    .map(|&(name, n)| {
+                    .map(|&(name, n, art)| {
+                        let shown = charts.get(art % charts.len().max(1)).cloned();
                         card()
                             .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
-                            .style(style! { gap: 9px; padding-left: 11px; padding-right: 11px; height: 48px; })
+                            .style(style! { gap: 11px; padding: 6px 11px 6px 6px; })
                             .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
                             .on_activate(move || {
                                 let added = library.picked.get_clone_untracked().len();
@@ -1157,9 +1131,12 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                                 library.picked.set(Vec::new());
                             })
                             .children((
-                                icon("music", 16., ink(0.7)),
+                                flexbox()
+                                    .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 5px; width: 80px; height: 45px; })
+                                    .background(super::shade(0.4))
+                                    .children(shown.map_or_else(|| flexbox().into_node(), |chart| cover(&chart, false))),
                                 label(name, 22.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
-                                super::digits(Rc::<str>::from(n.to_string()), 18.).color(ink(0.5)),
+                                label(Rc::<str>::from(n.to_string()), 19.).color(ink(0.5)),
                             ))
                             .into_node()
                     })
@@ -1195,7 +1172,7 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
     });
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
-        .children((tag_dialog, collection_dialog, delete_dialog))
+        .children((collection_dialog, delete_dialog))
         .into_node()
 }
 
@@ -1387,7 +1364,7 @@ fn filter_panel(library: Library) -> Node {
                 .collect(),
         )
     });
-    filter_sections(library.browse, orders, Some(t("common", "favorites")), move || library.clear_filters())
+    filter_sections(library.browse, orders, move || library.clear_filters())
 }
 
 fn toolbar(library: Library) -> Node {
@@ -1409,7 +1386,7 @@ fn toolbar(library: Library) -> Node {
         })
         .children((
             search_field(library.browse.query, 61.),
-            // Sorting and filters (favorites among them) in one menu.
+            // Sorting and filters in one menu.
             filter_button(library.browse.panel_open, active, move || filter_panel(library)),
         ))
         .into_node()
@@ -1537,12 +1514,9 @@ fn toggle_row(text: Prop<Rc<str>>, on: Signal<bool>) -> Node {
 /// the cards (levels, progress, and `more`, the browser's own); what the
 /// cards show; and Clear filters (`clear`). The filters themselves are the
 /// chips over the cards, not repeated here.
-pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: Option<Prop<Rc<str>>>, clear: impl Fn() + 'static) -> Node {
+pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, clear: impl Fn() + 'static) -> Node {
     let show = browse.show;
-    let mut switches = vec![toggle_row(d("quick-levels"), show.quick_levels), toggle_row(d("quick-progress"), show.quick_progress)];
-    if let Some(text) = more {
-        switches.push(toggle_row(text, show.quick_more));
-    }
+    let switches = vec![toggle_row(d("quick-levels"), show.quick_levels), toggle_row(d("quick-progress"), show.quick_progress)];
     flexbox()
         .style(style! { flex-direction: column; padding: 13px 15px; gap: 12px; })
         .children((
@@ -1568,9 +1542,9 @@ pub(super) fn filter_sections(browse: Browse, orders: impl IntoChildren, more: O
 }
 
 /// The filter chips over the cards, as the filter panel's switches show
-/// them (`more`, the browser's own, last), sliding sideways when they do
+/// them (after `lead`, the browser's own), sliding sideways when they do
 /// not fit; the grid or rows switch at the end.
-pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
+pub(super) fn quick_filters(browse: Browse, lead: impl IntoChildren) -> Node {
     let show = browse.show;
     let levels = CLASSES
         .iter()
@@ -1585,9 +1559,9 @@ pub(super) fn quick_filters(browse: Browse, more: Vec<Node>) -> Node {
                 .options(ScrollOptions { axis: ScrollAxis::Horizontal, touch: true, scrollbars: false, fade_edges: 17., ..Default::default() })
                 .style(style! { flex: 1; min-width: 0px; height: 31px; })
                 .children(flexbox().style(style! { flex-direction: row; align-items: center; height: 31px; }).children((
+                    flexbox().style(style! { flex-direction: row; flex-shrink: 0; }).children(lead),
                     reveal_x(*show.quick_levels, 31., flexbox().style(style! { flex-direction: row; padding-right: 7px; gap: 4px; }).children(levels).into_node()),
                     reveal_x(*show.quick_progress, 31., flexbox().style(style! { flex-direction: row; padding-right: 4px; gap: 4px; }).children(progress).into_node()),
-                    reveal_x(*show.quick_more, 31., flexbox().style(style! { flex-direction: row; gap: 4px; }).children(more).into_node()),
                 ))),
             super::widgets::mode_switch(show.layout),
         ))
@@ -1615,8 +1589,6 @@ pub fn view() -> Node {
         reversed: [signal(false), signal(false)],
         arranged: signal(local_charts().iter().map(|c| c.id).collect()),
         retry: signal(0),
-        favorites_only: signal(false),
-        favorites: signal(local_charts().iter().filter(|c| c.id % 3 == 0).map(|c| c.id).collect()),
         pages: std::array::from_fn(|_| signal(0)),
         totals: std::array::from_fn(|_| signal(0)),
         shown: signal([now(); 5]),
@@ -1625,11 +1597,6 @@ pub fn view() -> Node {
         drag: signal(None),
     };
     let selected = library.tab;
-    watch(*library.browse.show.quick_more, move |on| {
-        if !on.get() {
-            library.favorites_only.set(false);
-        }
-    });
     watch(*selected, move |selected| library.restart(selected.get()));
     // Cards and rows trade places by rising in, not by snapping.
     watch(*library.browse.show.layout, move |_| library.restart(selected.get_untracked()));
@@ -1645,7 +1612,7 @@ pub fn view() -> Node {
     });
     // Picking ends when the tab or the page changes.
     watch(*selected, move |_| library.picked.set(Vec::new()));
-    let batch = Batch { tags: signal(false), collection: signal(false), delete: signal(false) };
+    let batch = Batch { collection: signal(false), delete: signal(false) };
     // Picking a room's chart, the column leaves out Local (a room plays
     // online charts only). Decided while the library is on top, so it does
     // not change under the page as it slides away.

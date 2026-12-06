@@ -891,7 +891,7 @@ fn filter_panel(view: View) -> Node {
             })
             .collect(),
     );
-    filter_sections(view.browse, orders, None, move || view.browse.clear())
+    filter_sections(view.browse, orders, move || view.browse.clear())
 }
 
 /// The search and the filter button at the top right, as the library's.
@@ -1217,7 +1217,7 @@ fn chart_header(view: View, id: i32, list: ReadSignal<Option<Rc<[Item]>>>) -> No
         .opacity(to_bar.map(|m| 1. - m))
         .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
-        .children(quick_filters(view.browse, Vec::new()));
+        .children(quick_filters(view.browse, ()));
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 56px; })
         .children((filters, batch_bar(view, id, list, picking, to_bar)))
