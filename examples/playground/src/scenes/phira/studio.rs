@@ -124,10 +124,11 @@ impl From<i64> for ArgValue {
     }
 }
 
-/// A pill's tint: light on the dark page and on art (in either theme),
-/// deep on the light page.
+/// A pill's tint: light on the dark page and on art or dark chrome (in
+/// either theme), deep on the light page.
 fn tint(palette: Palette, on_art: bool) -> Color {
-    palette.shade(if !on_art && super::theme::mode() == super::theme::Mode::Light { 700 } else { 300 })
+    let light_page = !on_art && !super::dark_chrome() && super::theme::mode() == super::theme::Mode::Light;
+    palette.shade(if light_page { 700 } else { 300 })
 }
 
 /// A small tinted label: a state, a kind, a tag.
@@ -647,7 +648,13 @@ fn ladder(entry: &Entry, votes: ReadSignal<Option<(u32, u32)>>) -> Node {
     .into_node()
 }
 
+/// A chart in the mapper's list, over its frosted cover: artwork in both
+/// themes, built under [`super::on_art_chrome`].
 fn row(entry: Entry, pick: Picker) -> Node {
+    super::on_art_chrome(move || row_body(entry, pick))
+}
+
+fn row_body(entry: Entry, pick: Picker) -> Node {
     let id = entry.id();
     let chart = entry.seed.chart.clone();
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());

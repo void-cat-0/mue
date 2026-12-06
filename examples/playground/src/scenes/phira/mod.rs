@@ -137,6 +137,12 @@ fn token(key: &'static str, alpha: f32) -> Brush {
 #[derive(Clone)]
 struct DarkChrome;
 
+/// Whether what is being built is under [`on_art_chrome`] (dark in both
+/// themes).
+pub fn dark_chrome() -> bool {
+    mue_core::scope::inject::<DarkChrome>().is_some()
+}
+
 /// [`on_art`] for a whole screen on artwork, with its own chrome (panels,
 /// pills, fields, lists): the theme's tokens read while building it are the
 /// dark theme's, so it looks the same in both themes. Read a token before a

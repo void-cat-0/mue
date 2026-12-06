@@ -549,7 +549,7 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
                 let s = 1. - 0.02 * f;
                 Transform(vec![TransformOp::Scale(s, s)])
             }))
-            .children(super::on_art(move || chart_tile_body(chart, library.browse.show, pick, Some(Rc::new(move |chart, rect| song::open_in(chart, rect, playlist(tab, list))))))),
+            .children(super::on_art_chrome(move || chart_tile_body(chart, library.browse.show, pick, Some(Rc::new(move |chart, rect| song::open_in(chart, rect, playlist(tab, list))))))),
         motion,
     )
 }
@@ -581,9 +581,10 @@ pub(super) type Opener = Rc<dyn Fn(Rc<Chart>, Rect)>;
 /// A chart card filling its parent: the cover, the clear strip, state and
 /// level at the top, and the name with its credits at the bottom, showing
 /// what `show` asks for. Tapping it grows it into the song screen, or
-/// does what `open` says (as paging through a list there).
+/// does what `open` says (as paging through a list there). It is artwork
+/// in both themes: its parts take the dark theme's colors.
 pub(super) fn chart_tile(chart: Rc<Chart>, show: Show, open: Option<Opener>) -> Node {
-    super::on_art(move || chart_tile_body(chart, show, None, open))
+    super::on_art_chrome(move || chart_tile_body(chart, show, None, open))
 }
 
 /// The card; with `pick`, holding it picks local charts and taps then
