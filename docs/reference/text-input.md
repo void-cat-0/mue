@@ -94,8 +94,10 @@ with `defineExpose`: bind it with `.handle(handle)`, then call `focus`,
   scroll areas and clipped cards do not cut them off, and pressing one keeps
   the field focused (the keyboard stays open). A drag that starts as a
   scroll does not move the caret.
-- **Display:** the selection, the composition underline, and a blinking
-  caret are drawn with the text. A single-line field scrolls horizontally to
+- **Display:** the selection, the composition underline, and the caret are
+  drawn with the text. The caret fades as it blinks and glides to where it
+  moves (about 80 ms); a selection on one line grows out of the caret and
+  shrinks back into it. A single-line field scrolls horizontally to
   keep the caret visible; a multiline field grows with its content and
   scroll areas keep the caret visible.
 

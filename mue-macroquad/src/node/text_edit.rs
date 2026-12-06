@@ -4,8 +4,10 @@
 //! ([`crate::input::text_input`]). It keeps its own [`TextEditingValue`], applies
 //! keyboard, pointer, clipboard, and input-method edits to it, runs input
 //! formatters, records undo history, and draws the text with its selection,
-//! composition underline, and caret. Layout and hit testing reuse
-//! cosmic-text's `Buffer` (line layout, `hit`, vertical and line motions).
+//! composition underline, and caret (which fades as it blinks and glides to
+//! where it moves, as a selection on one line does). Layout and hit testing
+//! reuse cosmic-text's `Buffer` (line layout, `hit`, vertical and line
+//! motions).
 //!
 //! ```
 //! use mue_core::prelude::*;
@@ -71,6 +73,11 @@ type ActionHandler = Rc<dyn Fn(TextInputAction)>;
 
 /// Seconds between caret blink phases.
 const BLINK: f64 = 0.53;
+/// Seconds the caret takes to fade out or in as it blinks.
+const BLINK_FADE: f64 = 0.15;
+/// How quickly the caret and a selection's ends glide to where they go:
+/// the rate of an exponential ease, per second (90% in about 80 ms).
+const GLIDE: f32 = 28.;
 /// Seconds within which presses count as double and triple clicks.
 const MULTI_CLICK: f32 = 0.45;
 /// Touch movement after which a press is a scroll, not a tap.
@@ -377,6 +384,52 @@ struct Press {
     /// The press focused a field that selects all on focus: it keeps that
     /// selection unless it turns into a drag.
     keeps_selection: bool,
+}
+
+/// Where the caret and a one-line selection are drawn while they glide to
+/// where they belong, in text coordinates (scrolling moves them at once).
+#[derive(Default)]
+struct Glide {
+    /// The caret: x, y, height.
+    caret: Option<(f32, f32, f32)>,
+    /// A selection on one line (or the caret it shrinks into): left,
+    /// right, top, height.
+    selection: Option<(f32, f32, f32, f32)>,
+    last: f64,
+    /// Something is still moving: keep frames coming.
+    busy: bool,
+}
+
+impl Glide {
+    /// Move `value` the share `k` of the way to `to`; true once there.
+    fn ease(value: &mut f32, to: f32, k: f32) -> bool {
+        *value += (to - *value) * k;
+        if (to - *value).abs() < 0.25 {
+            *value = to;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// The caret's opacity `t` seconds after it last moved: on for a phase,
+/// off for a phase, fading between them.
+fn blink_alpha(t: f64) -> f32 {
+    let local = t.rem_euclid(BLINK * 2.);
+    let fade = |x: f64| {
+        let x = x.clamp(0., 1.);
+        (x * x * (3. - 2. * x)) as f32
+    };
+    if local < BLINK - BLINK_FADE {
+        1.
+    } else if local < BLINK {
+        1. - fade((local - (BLINK - BLINK_FADE)) / BLINK_FADE)
+    } else if local < BLINK * 2. - BLINK_FADE {
+        0.
+    } else {
+        fade((local - (BLINK * 2. - BLINK_FADE)) / BLINK_FADE)
+    }
 }
 
 struct State {
@@ -1171,16 +1224,27 @@ impl BuildNode for TextEditBuilder {
                 Buffer::new(fonts.font_system(), metrics.get_untracked())
             })));
             let blink_tick = signal(0u64);
+            let glide = Rc::new(RefCell::new(Glide::default()));
             style.on_update.append({
                 let field = field.clone();
+                let glide = glide.clone();
                 move |_| {
-                    // Keep frames coming while the caret blinks.
-                    if field.state.borrow().focused {
-                        let phase = ((miniquad::date::now() - field.state.borrow().blink_epoch)
-                            / BLINK) as u64;
+                    // Keep frames coming while the caret blinks: each frame
+                    // while it fades or glides.
+                    let focused = field.state.borrow().focused;
+                    if focused || glide.borrow().busy {
+                        let t = miniquad::date::now() - field.state.borrow().blink_epoch;
+                        let alpha = blink_alpha(t);
+                        let phase = if glide.borrow().busy || (alpha > 0. && alpha < 1.) {
+                            blink_tick.get_untracked().wrapping_add(1)
+                        } else {
+                            (t / BLINK) as u64
+                        };
                         if blink_tick.get_untracked() != phase {
                             blink_tick.set(phase);
                         }
+                    }
+                    if focused {
                         long_press_tick(&field);
                     }
                 }
@@ -1189,6 +1253,7 @@ impl BuildNode for TextEditBuilder {
                 let field = field.clone();
                 move |_| {
                     let _ = blink_tick.get_untracked();
+                    let mut glide = glide.borrow_mut();
                     let outer = rect.get();
                     let content = outer.deflate(border.get()).deflate(padding.get());
                     field.content.set(content);
@@ -1345,9 +1410,46 @@ impl BuildNode for TextEditBuilder {
                             );
                             placeholder_buffer.shape_until_scroll(fs, false);
                         }
-                        let blink_on = (((miniquad::date::now() - field.state.borrow().blink_epoch)
-                            / BLINK) as u64)
-                            .is_multiple_of(2);
+                        let time = miniquad::date::now();
+                        let caret_alpha = blink_alpha(time - field.state.borrow().blink_epoch);
+                        // Glide the caret, and a selection on one line, to
+                        // where they are now; a field just focused shows
+                        // them in place.
+                        let k = 1. - (-GLIDE * (time - glide.last).clamp(0., 0.1) as f32).exp();
+                        glide.last = time;
+                        let mut settled = true;
+                        let shows = focused && field.editable();
+                        glide.caret = match (shows, glide.caret) {
+                            (true, Some((mut x, mut y, mut h))) => {
+                                settled &= Glide::ease(&mut x, caret.x, k);
+                                settled &= Glide::ease(&mut y, caret.y, k);
+                                settled &= Glide::ease(&mut h, caret.h, k);
+                                Some((x, y, h))
+                            }
+                            (true, None) => Some((caret.x, caret.y, caret.h)),
+                            (false, _) => None,
+                        };
+                        // The selection's ends when they lie on one line;
+                        // a collapsed selection is the caret, so a
+                        // selection grows out of it and shrinks back.
+                        let one_line = {
+                            let a = Field::caret_rect(&buffer, &display, value.selection.start(), line);
+                            let b = Field::caret_rect(&buffer, &display, value.selection.end(), line);
+                            ((a.y - b.y).abs() < 0.5).then(|| (a.x.min(b.x), a.x.max(b.x), a.y.min(b.y), a.h.max(b.h)))
+                        };
+                        glide.selection = match (focused, one_line, glide.selection) {
+                            (true, Some((l, r, top, h)), Some((mut gl, mut gr, gtop, _))) if (gtop - top).abs() < 0.5 => {
+                                settled &= Glide::ease(&mut gl, l, k);
+                                settled &= Glide::ease(&mut gr, r, k);
+                                Some((gl, gr, top, h))
+                            }
+                            (true, Some(target), _) => Some(target),
+                            _ => None,
+                        };
+                        glide.busy = !settled;
+                        let caret_at = glide.caret.unwrap_or((caret.x, caret.y, caret.h));
+                        let selection_at = glide.selection;
+                        drop(glide);
                         // Clip only text that can leave the box: a scrolled
                         // field, or text (plus the caret) wider or taller than
                         // the content. Short fields then batch with the frame.
@@ -1363,8 +1465,17 @@ impl BuildNode for TextEditBuilder {
                         };
                         crate::paint::with_clip_if(overflows, content, || {
                             paint.draw(|p| {
-                                // Selection.
-                                if focused && !value.selection.is_collapsed() {
+                                // Selection: on one line as it glides, over
+                                // more lines as it is.
+                                if let Some((l, r, top, h)) = selection_at.filter(|_| focused) {
+                                    if r - l > 0.5 {
+                                        p.fill(
+                                            &PathData::rect(Rect::new(origin.x + l, origin.y + top, r - l, h)),
+                                            FillRule::NonZero,
+                                            selection_brush.shader(content),
+                                        );
+                                    }
+                                } else if focused && !value.selection.is_collapsed() {
                                     let start =
                                         Field::cursor_for(&display, value.selection.start());
                                     let end = Field::cursor_for(&display, value.selection.end());
@@ -1465,17 +1576,18 @@ impl BuildNode for TextEditBuilder {
                                     }
                                 }
                                 // Caret.
-                                if focused && blink_on && field.editable() {
+                                if focused && caret_alpha > 0. && field.editable() {
                                     let width = (font_size.get_untracked() / 12.).max(1.5);
+                                    let (x, y, h) = caret_at;
                                     p.fill(
                                         &PathData::rect(Rect::new(
-                                            (origin.x + caret.x).round(),
-                                            origin.y + caret.y,
+                                            (origin.x + x).round(),
+                                            origin.y + y,
                                             width,
-                                            caret.h,
+                                            h,
                                         )),
                                         FillRule::NonZero,
-                                        caret_brush.shader(content),
+                                        caret_brush.clone().with_opacity(caret_alpha).shader(content),
                                     );
                                 }
                                 super::text::end_glyph_pass(fonts);
