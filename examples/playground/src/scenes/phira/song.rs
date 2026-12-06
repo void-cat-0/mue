@@ -483,7 +483,8 @@ const SWITCH_TIME: f32 = 0.36;
 /// The art's shade: a soft band of white light that crosses it every 12
 /// seconds (while `live`), and the darkening toward the bottom and the
 /// left (at `strength`, 0 to 1), as one shader pass instead of three
-/// translucent layers filled over the whole window.
+/// translucent layers filled over the whole window. It is drawn at the
+/// node's opacity, as other shapes are.
 const ART_SHADE: &str = r#"#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -491,6 +492,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying highp vec2 v_pos;
+varying lowp vec4 v_color;
 uniform vec4 u_rect;
 uniform vec3 u_sweep;
 uniform float u_strength;
@@ -506,7 +508,9 @@ void main() {
     float left = u_strength * 0.35 * clamp(1.0 - uv.x / 0.6, 0.0, 1.0);
     float keep = (1.0 - down) * (1.0 - left);
     float alpha = 1.0 - (1.0 - light) * keep;
-    gl_FragColor = vec4(vec3(light * keep / max(alpha, 0.0001)), alpha);
+    // The vertex color carries the node's opacity: the shade fades with
+    // the screen as a page goes over it.
+    gl_FragColor = vec4(vec3(light * keep / max(alpha, 0.0001)), alpha * v_color.a);
 }
 "#;
 
@@ -610,17 +614,18 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     // screen would still have the whole window laid out every frame.
     let time = use_time();
     let live = computed(move |_| geometry.get().is_some() && !hidden());
-    let drift = computed(move |_| {
+    // The drift grows in with the card (none at the card's size, so the
+    // art meets its card exactly) and, under a page pushed over the
+    // screen, holds where it was instead of snapping back.
+    let drift = computed(move |before: Option<&Transform>| {
         if !live.get() {
-            return Transform(vec![]);
+            return before.cloned().unwrap_or_else(|| Transform(vec![]));
         }
+        let k = geometry.get().map_or(0., |(_, p, _)| p);
         let a = time.get() * std::f32::consts::TAU / 30.;
-        let s = 1.06 + 0.03 * a.sin();
-        // It follows a swipe a little, behind the title that follows it.
-        let pulled = pulled() * 0.15;
+        let s = 1. + k * (0.06 + 0.03 * a.sin());
         Transform(vec![
-            TransformOp::Translate(percent(1.6 * a.cos()), percent(1.2 * (a * 0.7).sin())),
-            TransformOp::Translate(px(0.), px(pulled)),
+            TransformOp::Translate(percent(k * 1.6 * a.cos()), percent(k * 1.2 * (a * 0.7).sin())),
             TransformOp::Scale(s, s),
         ])
     });
