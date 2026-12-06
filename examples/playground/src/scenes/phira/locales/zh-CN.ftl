@@ -154,6 +154,7 @@ hidden-chart = 已隐藏
 shuffle = 随机
 difficulty-spread = 定数分布
 coll-played = 已游玩
+coll-clear = 通过
 coll-updated = 更新于 { $when }
 avg-difficulty = 平均定数
 rank-global = 全球

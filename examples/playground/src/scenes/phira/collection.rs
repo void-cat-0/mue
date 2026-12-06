@@ -901,9 +901,23 @@ fn summary_body(collection: Rc<Collection>) -> Node {
         let charts = charts.clone();
         computed(move |_| Rc::<str>::from(charts.iter().filter(|item| data::best(item.chart.id).is_some()).count().to_string()))
     };
-    let done = {
+    // How the charts stand: all perfect, full combo, cleared. Follows
+    // plays made meanwhile.
+    let clears = {
         let charts = charts.clone();
-        computed(move |_| charts.iter().filter(|item| data::best(item.chart.id).is_some()).count() as f32 / total.max(1) as f32)
+        computed(move |_| {
+            let mut counts = [0_usize; 3];
+            for item in charts.iter() {
+                if let Some(best) = data::best(item.chart.id) {
+                    counts[match data::Clear::of(&best) {
+                        data::Clear::AllPerfect => 0,
+                        data::Clear::FullCombo => 1,
+                        data::Clear::Played => 2,
+                    }] += 1;
+                }
+            }
+            counts
+        })
     };
     let average = charts.iter().map(|item| item.chart.difficulty).sum::<f32>() / total.max(1) as f32;
     let average: Rc<str> = if total == 0 { "-".into() } else { format!("{average:.1}").into() };
@@ -919,7 +933,7 @@ fn summary_body(collection: Rc<Collection>) -> Node {
                     )),
                     figure(d("avg-difficulty"), bold(average, 30.)),
                 )),
-                progress_bar(done),
+                completion(clears, total),
             )),
             flexbox()
                 .style(style! { flex: 1; min-height: 110px; flex-direction: column; gap: 8px; })
@@ -928,21 +942,65 @@ fn summary_body(collection: Rc<Collection>) -> Node {
         .into_node()
 }
 
-/// How much of the collection you have played: a thin bar, filling as
-/// plays come in.
-fn progress_bar(done: ReadSignal<f32>) -> Node {
-    let shown = super::Anim::new(0.);
-    shown.go(done.get_untracked(), 0.6);
-    watch(done, move |d| shown.go(d.get(), 0.4));
-    flexbox()
-        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 6px; border-radius: 999px; })
+/// How far you are through the collection: one bar in parts, all perfect,
+/// full combo, then cleared, growing in as it opens and as plays come in;
+/// under it each part's count by its color, then what is not played yet.
+fn completion(clears: ReadSignal<[usize; 3]>, total: usize) -> Node {
+    let colors = [
+        Brush::Solid(data::Clear::AllPerfect.color()),
+        Brush::Solid(data::Clear::FullCombo.color()),
+        ink(0.5),
+    ];
+    // Each part's share, eased: from nothing on opening.
+    let shares: [super::Anim; 3] = std::array::from_fn(|_| super::Anim::new(0.));
+    let share = move |counts: [usize; 3], i: usize| counts[i] as f32 / total.max(1) as f32;
+    for (i, anim) in shares.iter().enumerate() {
+        anim.go(share(clears.get_untracked(), i), 0.6);
+    }
+    watch(clears, move |counts| {
+        let counts = counts.get();
+        for (i, anim) in shares.iter().enumerate() {
+            anim.go(share(counts, i), 0.4);
+        }
+    });
+    let bar = flexbox()
+        .style(style! { flex-direction: row; flex-shrink: 0; overflow: hidden; width: 100%; height: 8px; border-radius: 999px; gap: 2px; })
         .background(ink(0.08))
         .children(
-            flexbox()
-                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; border-radius: 999px; })
-                .width(computed(move |_| percent(100. * shown.get())))
-                .background(linear_gradient((0., 0.5), (1., 0.5), [ColorStop::new(0., Color::from_rgba(0x5C, 0x7C, 0xFA, 255)), ColorStop::new(1., Color::from_rgba(0x9B, 0x6C, 0xFF, 255))])),
-        )
+            (0..3)
+                .map(|i| {
+                    let anim = shares[i];
+                    flexbox()
+                        .style(style! { flex-shrink: 0; height: 100%; })
+                        .width(computed(move |_| percent(100. * anim.get())))
+                        .background(colors[i].clone())
+                        .into_node()
+                })
+                .collect::<Vec<_>>(),
+        );
+    let key = |dot: Brush, name: Prop<Rc<str>>, count: ReadSignal<Rc<str>>| {
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 5px; })
+            .children((
+                flexbox().style(style! { border-radius: 999px; flex-shrink: 0; width: 8px; height: 8px; }).background(dot),
+                label(name, 17.).color(ink(0.6)),
+                label(count, 19.),
+            ))
+            .into_node()
+    };
+    let count = move |i: usize| clears.map(move |c| Rc::<str>::from(c[i].to_string()));
+    let unplayed = clears.map(move |c| Rc::<str>::from(total.saturating_sub(c.iter().sum()).to_string()));
+    flexbox()
+        .style(style! { flex-direction: column; flex-shrink: 0; width: 100%; gap: 9px; })
+        .children((
+            bar,
+            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 13px; row-gap: 4px; }).children((
+                key(colors[0].clone(), Rc::<str>::from("AP").into(), count(0)),
+                key(colors[1].clone(), Rc::<str>::from("FC").into(), count(1)),
+                key(colors[2].clone(), d("coll-clear"), count(2)),
+                key(ink(0.25), d("not-played"), unplayed),
+            )),
+        ))
         .into_node()
 }
 
