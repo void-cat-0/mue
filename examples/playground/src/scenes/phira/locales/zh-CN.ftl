@@ -157,6 +157,7 @@ hidden-chart = 已隐藏
 shuffle = 随机
 difficulty-spread = 定数分布
 coll-played = 已游玩
+coll-updated = { $when }更新
 avg-difficulty = 平均定数
 rank-global = 全球
 rank-following = 关注

@@ -433,13 +433,21 @@ impl View {
             grid: {
                 let viewport = mue_macroquad::app::viewport::use_viewport();
                 let fit = Fit::now();
+                let open = side_progress();
                 computed(move |_| {
                     let v = viewport.get();
-                    // The panel's margins and the list's padding.
-                    let inner = v.width - fit.get().charts_left() - 34. - 8.;
+                    let fit = fit.get();
+                    // The panel's margins and the list's padding. The
+                    // columns are the toggle's outcome at once; the width
+                    // follows the panel as it slides, so the cards grow or
+                    // shrink with it.
+                    let target = v.width - fit.charts_left() - 34. - 8.;
+                    let inner = v.width - (34. + (SIDE_W + 17.) * open.get()) - 34. - 8.;
                     // Two abreast at least, as the library's grid, so a
-                    // phone's cards are not one huge column.
-                    (inner, (inner / CELL_W).floor().max(2.) as usize)
+                    // phone's cards are not one huge column; beside the
+                    // summary panel, smaller, so more of them show.
+                    let cell = if fit.side { CELL_W * 0.8 } else { CELL_W };
+                    (inner, (target / cell).floor().max(2.) as usize)
                 })
             },
         }
@@ -447,6 +455,20 @@ impl View {
 
     fn descending(self) -> bool {
         self.order.get().falls() != self.reversed.get()
+    }
+
+    /// Back to how a first visit opens: nothing picked or filtered, in the
+    /// collection's order, as cards, the summary panel open.
+    fn reset(self) {
+        self.picked.set(Vec::new());
+        self.drag.set(None);
+        self.browse.clear();
+        self.browse.query.set(String::new());
+        self.browse.panel_open.set(false);
+        self.browse.show.layout().set(0);
+        self.order.set(Order::Collection);
+        self.reversed.set(false);
+        side_open().set(true);
     }
 
     fn passes(self, item: &Item) -> bool {
@@ -547,7 +569,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
             .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 4px; })
             .children((icon(name, 13., paper(0.6)), label(text, 19.).color(paper(0.75))))
     };
-    let mut meta: Vec<Node> = vec![owner_row.into_node(), fact("clock", Prop::Static(data::day(&info.updated))).into_node()];
+    let mut meta: Vec<Node> = vec![owner_row.into_node(), fact("clock", updated(&info)).into_node()];
     if !info.public {
         meta.push(fact("lock", d("private")).into_node());
     }
@@ -566,11 +588,10 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     if let Some(text) = info.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         lines.push(super::widgets::text_line(info.name.as_str().into(), "library-big", text.into()));
     }
-    // A slim banner leaves out the owner and date.
+    // Who keeps it, and when it last changed.
     lines.push(
         flexbox()
-            .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; })
-            .style(style! { display: {slim.map(|s| if s { Display::None } else { Display::Flex })}; })
+            .style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; })
             .style(style! { column-gap: 13px; row-gap: 4px; })
             .children(meta)
             .into_node(),
@@ -646,7 +667,7 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
     // one row, Play last; on a narrow one, that row under the rest, Shuffle
     // and Play at its end.
     let actions = flexbox()
-        .style(style! { align-items: {stack.map(|s| Some(if s { AlignItems::Center } else { AlignItems::FlexEnd }))}; flex-shrink: 0; })
+        .style(style! { align-items: {small.map(|s| Some(if s { AlignItems::Center } else { AlignItems::FlexEnd }))}; flex-shrink: 0; })
         .style(style! { justify-content: space-between; })
         .style(style! { flex-direction: {small.map(|s| if s { FlexDirection::RowReverse } else { FlexDirection::Column })}; gap: 9px; })
         .children((
@@ -693,12 +714,22 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
                                 .radius(7.)
                                 .children(art(&info, collection)),
                         )),
-                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: 6px; }).children(lines),
+                    flexbox().style(style! { flex: 1; min-width: 0px; flex-direction: column; gap: {slim.map(|s| px(if s { 4. } else { 6. }))}; }).children(lines),
                     )),
                     actions,
                 )),
         ))
         .into_node()
+}
+
+/// "Updated 3 days ago".
+fn updated(info: &Summary) -> Prop<Rc<str>> {
+    let when = data::ago(&info.updated).to_string();
+    super::i18n::tf("demo", "coll-updated", move || {
+        let mut args = mue_i18n::FluentArgs::new();
+        args.set("when", when.clone());
+        args
+    })
 }
 
 /// How long the song screen takes to grow or shrink (`song.rs` keeps it
@@ -725,15 +756,13 @@ struct Fit {
 impl Fit {
     fn now() -> ReadSignal<Fit> {
         let viewport = mue_macroquad::app::viewport::use_viewport();
-        viewport.map(|v| {
-            let slim = v.height < 560.;
-            Fit { slim, side: v.width >= 1000., stack: !slim && v.width < 820. }
-        })
+        let open = side_open();
+        computed(move |_| Fit { slim: true, side: viewport.get().width >= 1000. && open.get(), stack: false })
     }
 
     fn banner_h(self) -> f32 {
         if self.slim {
-            88.
+            104.
         } else if self.stack {
             236.
         } else {
@@ -744,7 +773,7 @@ impl Fit {
     /// The cover's side.
     fn cover(self) -> f32 {
         if self.slim {
-            64.
+            78.
         } else if self.stack {
             88.
         } else {
@@ -763,12 +792,27 @@ impl Fit {
     }
 }
 
-/// A section of the side panel: a caption over its content.
-fn section(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
-    flexbox()
-        .style(style! { flex-direction: column; flex-shrink: 0; gap: 8px; })
-        .children((caption(title), flexbox().style(style! { flex-direction: column; gap: 6px; }).children(content)))
-        .into_node()
+mue::core::local! {
+    /// Whether the summary panel shows beside the charts (when the window
+    /// has room for it); the toggle at the charts' top left flips it.
+    static SIDE_OPEN: Signal<bool> = Scope::null().run(|| signal(true));
+}
+
+fn side_open() -> Signal<bool> {
+    SIDE_OPEN.with(|s| *s)
+}
+
+/// Whether the window has room for the summary panel beside the charts.
+fn has_side() -> ReadSignal<bool> {
+    mue_macroquad::app::viewport::use_viewport().map(|v| v.width >= 1000.)
+}
+
+/// How far the summary panel is open, easing as it is toggled.
+fn side_progress() -> ReadSignal<f32> {
+    let fit = Fit::now();
+    let open = super::Anim::new(if fit.get_untracked().side { 1. } else { 0. });
+    watch(fit, move |fit| open.go(if fit.get().side { 1. } else { 0. }, 0.3));
+    computed(move |_| open.get())
 }
 
 /// The difficulty histogram: one bar per whole difficulty, on its color.
@@ -781,7 +825,7 @@ fn histogram(charts: &[Item]) -> Node {
     // Every whole difficulty gets a bar; labels thin out on a wide range.
     let every = (counts.len() as i32 + 9) / 10;
     flexbox()
-        .style(style! { flex-direction: row; align-items: flex-end; width: 100%; gap: 2px; height: 73px; })
+        .style(style! { flex-direction: row; align-items: flex-end; width: 100%; gap: 2px; flex: 1; min-height: 73px; max-height: 260px; })
         .children(
             (lo..=hi)
                 .zip(counts)
@@ -830,10 +874,13 @@ fn summary_panel(collection: Signal<Load<Rc<Collection>>>, id: i32) -> Node {
             .into_node(),
         Load::Ready(collection) => summary_body(collection.clone()),
     });
+    let open = side_progress();
     panel()
         .style(style! { position: absolute; overflow: hidden; })
         .style(style! { left: 34px; width: {SIDE_W}; top: {fit.map(|f| px(f.panels_top()))}; bottom: 17px; })
-        .style(style! { display: {fit.map(|f| if f.side { Display::Flex } else { Display::None })}; })
+        .style(style! { display: {computed(move |_| if open.get() > 0. && has_side().get() { Display::Flex } else { Display::None })}; })
+        .opacity(open)
+        .transform_list(open.map(|e| Transform(vec![TransformOp::Translate(px(-24. * (1. - e)), px(0.))])))
         .children(body)
         .into_node()
 }
@@ -854,23 +901,47 @@ fn summary_body(collection: Rc<Collection>) -> Node {
         let charts = charts.clone();
         computed(move |_| Rc::<str>::from(charts.iter().filter(|item| data::best(item.chart.id).is_some()).count().to_string()))
     };
+    let done = {
+        let charts = charts.clone();
+        computed(move |_| charts.iter().filter(|item| data::best(item.chart.id).is_some()).count() as f32 / total.max(1) as f32)
+    };
     let average = charts.iter().map(|item| item.chart.difficulty).sum::<f32>() / total.max(1) as f32;
     let average: Rc<str> = if total == 0 { "-".into() } else { format!("{average:.1}").into() };
-    fade_scroll()
-        .style(style! { position: absolute; inset: 0px; })
+    // The spread takes the height left, so a tall panel is not half empty.
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; flex-direction: column; padding: 17px 17px 19px 17px; gap: 19px; })
+        .children((
+            flexbox().style(style! { flex-direction: column; flex-shrink: 0; gap: 9px; }).children((
+                flexbox().style(style! { flex-direction: row; gap: 13px; }).children((
+                    figure(d("coll-played"), (
+                        bold(played, 30.),
+                        bold(Rc::<str>::from(format!("/{total}")), 19.).color(ink(0.5)).style(style! { margin-bottom: 3px; }),
+                    )),
+                    figure(d("avg-difficulty"), bold(average, 30.)),
+                )),
+                progress_bar(done),
+            )),
+            flexbox()
+                .style(style! { flex: 1; min-height: 110px; flex-direction: column; gap: 8px; })
+                .children((caption(d("difficulty-spread")), flexbox().style(style! { flex: 1; min-height: 0px; flex-direction: column; justify-content: flex-end; }).children(histogram(&charts)))),
+        ))
+        .into_node()
+}
+
+/// How much of the collection you have played: a thin bar, filling as
+/// plays come in.
+fn progress_bar(done: ReadSignal<f32>) -> Node {
+    let shown = super::Anim::new(0.);
+    shown.go(done.get_untracked(), 0.6);
+    watch(done, move |d| shown.go(d.get(), 0.4));
+    flexbox()
+        .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 6px; border-radius: 999px; })
+        .background(ink(0.08))
         .children(
             flexbox()
-                .style(style! { flex-direction: column; width: 100%; padding: 17px 17px 22px 17px; gap: 19px; })
-                .children((
-                    flexbox().style(style! { flex-direction: row; flex-shrink: 0; gap: 13px; }).children((
-                        figure(d("coll-played"), (
-                            bold(played, 30.),
-                            bold(Rc::<str>::from(format!("/{total}")), 19.).color(ink(0.5)).style(style! { margin-bottom: 3px; }),
-                        )),
-                        figure(d("avg-difficulty"), bold(average, 30.)),
-                    )),
-                    section(d("difficulty-spread"), histogram(&charts)),
-                )),
+                .style(style! { position: absolute; left: 0px; top: 0px; bottom: 0px; border-radius: 999px; })
+                .width(computed(move |_| percent(100. * shown.get())))
+                .background(linear_gradient((0., 0.5), (1., 0.5), [ColorStop::new(0., Color::from_rgba(0x5C, 0x7C, 0xFA, 255)), ColorStop::new(1., Color::from_rgba(0x9B, 0x6C, 0xFF, 255))])),
         )
         .into_node()
 }
@@ -1214,10 +1285,28 @@ fn chart_header(view: View, id: i32, list: ReadSignal<Option<Rc<[Item]>>>) -> No
         .opacity(to_bar.map(|m| 1. - m))
         .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
-        .children(quick_filters(view.browse, ()));
+        .children(quick_filters(view.browse, side_toggle()));
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 56px; })
         .children((filters, batch_bar(view, id, list, picking, to_bar)))
+        .into_node()
+}
+
+/// Shows or hides the summary panel, where the window has room for it.
+fn side_toggle() -> Node {
+    let open = side_open();
+    flexbox()
+        .style(style! { flex-direction: row; padding-right: 7px; })
+        .style(style! { display: {has_side().map(|h| if h { Display::Flex } else { Display::None })}; })
+        .children(
+            card()
+                .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 31px; height: 31px; })
+                .background(computed(move |_| if open.get() { ink(0.14) } else { ink(0.06) }))
+                .on_activate(move || open.update(|o| *o = !*o))
+                .children(keyed(open.map(|o| o.then_some(())), |shown| {
+                    icon(if shown.is_some() { "panel-left-close" } else { "panel-left-open" }, 16., ink(0.9))
+                })),
+        )
         .into_node()
 }
 
@@ -1362,9 +1451,10 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
     };
     let loading = collection.map(|c| matches!(c, Load::Loading));
     let is_empty = computed(move |_| list.get_clone().is_some_and(|l| l.is_empty()));
+    let open = side_progress();
     panel()
         .style(style! { position: absolute; overflow: hidden; })
-        .style(style! { left: {fit.map(|f| px(f.charts_left()))}; right: 34px; top: {fit.map(|f| px(f.panels_top()))}; bottom: 17px; })
+        .style(style! { left: {open.map(|e| px(34. + (SIDE_W + 17.) * e))}; right: 34px; top: {fit.map(|f| px(f.panels_top()))}; bottom: 17px; })
         .children((
             chart_header(view, id, list),
             flexbox().style(style! { flex: 1; min-height: 0px; width: 100%; position: relative; }).children((
@@ -1433,6 +1523,15 @@ fn body(id: i32) -> Node {
         _ => summary(id).is_some_and(|s| edit::owns(&s)),
     });
     let view = View::new(owned);
+    // Leaving the page drops what was picked, filtered and toggled: the
+    // next visit starts as the first did.
+    let s = shell();
+    let on_stack = computed(move |_| s.stack.get_clone().contains(&Page::Collection));
+    watch(on_stack, move |on| {
+        if !on.get() {
+            view.reset();
+        }
+    });
     let list = computed(move |_| collection.get_clone().ready().map(|c| listed(view, &c.charts)));
     // Built again when the collection is edited here.
     let header = keyed(info, move |info| match info {

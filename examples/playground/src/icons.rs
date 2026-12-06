@@ -24,6 +24,8 @@ const STROKED: &[(&str, &str)] = &[
     ("flag", include_str!("../assets/icons/flag.svg")),
     ("log-out", include_str!("../assets/icons/log-out.svg")),
     ("clock", include_str!("../assets/icons/clock.svg")),
+    ("panel-left-close", include_str!("../assets/icons/panel-left-close.svg")),
+    ("panel-left-open", include_str!("../assets/icons/panel-left-open.svg")),
     ("user-plus", include_str!("../assets/icons/user-plus.svg")),
     ("user-check", include_str!("../assets/icons/user-check.svg")),
     ("users", include_str!("../assets/icons/users.svg")),

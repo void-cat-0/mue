@@ -163,6 +163,7 @@ hidden-chart = Hidden
 shuffle = Shuffle
 difficulty-spread = Difficulty
 coll-played = Played
+coll-updated = Updated { $when }
 avg-difficulty = Avg difficulty
 rank-global = Global
 rank-following = Following
