@@ -756,42 +756,42 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
-    // A swipe moves the art with the finger, the neighbor's art following
-    // edge to edge from the side it comes in from, like a vertical pager;
-    // let go past the point of changing (or an arrow key, or the wheel), it
-    // slides the rest of the way and the neighbor takes the open chart's
-    // place.
+    // A swipe slides the neighbor's whole art in from its side with the
+    // finger, as the Play card's art changes: the open chart's art keeps the
+    // rest, centered in it and cropped. Let go past the point of changing
+    // (or an arrow key, or the wheel), it slides the rest of the way.
     let moved = computed(|_| offset());
     let shift = moved.map(|(y, _)| y);
     let incoming = moved.map(|(_, incoming)| incoming.map(|(chart, _)| chart));
     let way = moved.map(|(_, incoming)| incoming.map_or(1., |(_, way)| way));
-    // Moving, the two arts part like the home cards: each shrinks a little
-    // and rounds its corners around a gap, most halfway, none at rest.
-    let apart = shift.map(|y| (std::f32::consts::PI * (y.abs() / HEIGHT.get()).min(1.)).sin());
-    let strip = move |new: bool| {
-        let shown: ReadSignal<Option<Rc<Chart>>> = if new { incoming } else { chart };
-        let place = computed(move |_| {
-            let (y, a) = (shift.get(), apart.get());
-            let mut ops = vec![TransformOp::Translate(px(0.), px(y))];
-            if new {
-                ops.push(TransformOp::Translate(px(0.), percent(100. * way.get())));
-                ops.push(TransformOp::Translate(px(0.), px(18. * a * way.get())));
-            }
-            ops.push(TransformOp::Scale(1. - 0.06 * a, 1. - 0.06 * a));
-            Transform(ops)
-        });
+    let art = |shown: ReadSignal<Option<Rc<Chart>>>| {
+        keyed(shown, |chart| match chart {
+            Some(chart) => cover(chart, true),
+            None => flexbox().into_node(),
+        })
+    };
+    let outgoing = {
+        // The share the open chart keeps, at the side away from the
+        // incoming one (the top while the next one comes up from below).
+        let kept = shift.map(|y| percent(100. * (1. - (y.abs() / HEIGHT.get()).min(1.))));
+        let at_top = way.map(|w| w > 0.);
         flexbox()
             .style(style! {
-                position: absolute; inset: 0px; overflow: hidden;
-                display: {shown.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
-                border-radius: {apart.map(|a| px(14. * a))};
+                position: absolute; left: 0px; width: 100%; overflow: hidden;
+                top: {at_top.map(|top| if top { px(0.) } else { mue_macroquad::style::Size::Auto })};
+                bottom: {at_top.map(|top| if top { mue_macroquad::style::Size::Auto } else { px(0.) })};
+                display: {chart.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
             })
-            .transform_list(place)
-            .children(keyed(shown, |chart| match chart {
-                Some(chart) => cover(chart, true),
-                None => flexbox().into_node(),
-            }))
+            .height(kept)
+            .children(art(chart))
     };
+    let arriving = flexbox()
+        .style(style! {
+            position: absolute; inset: 0px; overflow: hidden;
+            display: {incoming.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
+        })
+        .transform_list(computed(move |_| Transform(vec![TransformOp::Translate(px(0.), px(shift.get())), TransformOp::Translate(px(0.), percent(100. * way.get()))])))
+        .children(art(incoming));
     // A slow drift and pan of the art (a 30 s loop), as on a cover.
     // Only while the screen shows: a transform changing under a hidden
     // screen would still have the whole window laid out every frame.
@@ -869,7 +869,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                         .style(style! { position: absolute; inset: 0px; })
                         .opacity(sharp)
                         .transform_list(drift)
-                        .children((strip(false), strip(true))),
+                        .children((outgoing, arriving)),
                     // A grid card's own darkening toward its title, at the
                     // card's size, giving way to the screen's shade as the
                     // art grows: the art meets the card as dark as the card
