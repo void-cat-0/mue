@@ -221,7 +221,7 @@ fn tier(rks: f32) -> Brush {
 
 /// RKS on its tier, on a pill of one width for every value, so a column
 /// of them lines up.
-fn rks_pill(rks: f32, size: f32) -> Node {
+pub fn rks_pill(rks: f32, size: f32) -> Node {
     flexbox()
         .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
         .width(size * 3.6)

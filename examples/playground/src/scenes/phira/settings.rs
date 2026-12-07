@@ -143,6 +143,7 @@ fn general() -> Node {
         row(d("theme"), None, theme_choice()),
         row(s("item-prefer-reduced-motion"), Some(s("item-prefer-reduced-motion-sub")), toggle(false)),
         row(s("item-lowq"), Some(s("item-lowq-sub")), low_quality()),
+        row(d("my-background"), Some(d("my-background-sub")), switch(super::looks::mine().everywhere)),
         heading(d("network")),
         row(s("item-offline"), Some(s("item-offline-sub")), toggle(false)),
         row(s("item-mp"), Some(s("item-mp-sub")), toggle(true)),

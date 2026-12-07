@@ -33,6 +33,7 @@ mod home;
 mod i18n;
 mod library;
 mod login;
+mod looks;
 mod mail;
 mod md;
 mod mp;
@@ -515,6 +516,8 @@ impl Shell {
             return;
         }
         self.stack.update(|stack| stack.push(page));
+        // A page popped earlier is gone: it must not leave a second time.
+        self.leaving.set(None);
         self.transition.set((now(), false));
         animate_for(PAGE_TIME + 0.4);
     }
@@ -558,34 +561,62 @@ pub fn shell() -> Shell {
     SHELL.with(|shell| *shell)
 }
 
-/// How a page is placed during the current transition: its vertical
-/// offset in px and its opacity, for the block at `index`.
-fn page_motion(page: Page, index: usize) -> (f32, f32) {
-    let s = shell();
-    let (start, back) = s.transition.get();
-    let stack = s.stack.get_clone();
-    let top = *stack.last().unwrap();
-    let below = stack.len().checked_sub(2).map(|i| stack[i]);
+/// Where a page stands in the current push or pop. Each profile on the
+/// stack has its own (one page shows them all).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Role {
+    Top,
+    /// Under the page being pushed: it sinks away.
+    Below,
+    /// Popped: it rises away.
+    Leaving,
+    Hidden,
+}
+
+impl Role {
+    /// The role of what sits at `position` on a stack `len` long, or is
+    /// the page popped last (`leaving`). Tracked.
+    pub fn at(position: Option<usize>, len: usize, leaving: bool) -> Role {
+        let (_, back) = shell().transition.get();
+        if back && leaving {
+            Role::Leaving
+        } else if position == Some(len - 1) {
+            Role::Top
+        } else if !back && position.is_some() && position == len.checked_sub(2) {
+            Role::Below
+        } else {
+            Role::Hidden
+        }
+    }
+}
+
+/// How a page in `role` is placed during the current transition: its
+/// vertical offset in px and its opacity, for the block at `index`.
+pub fn role_motion(role: Role, index: usize) -> (f32, f32) {
+    let (start, back) = shell().transition.get();
     let p = progress(start + index as f32 * STAGGER, PAGE_TIME);
     let e = cubic_out(p);
     let q = (1. - p).powi(3);
-    if !back {
-        if page == top {
-            (RISE * q, e)
-        } else if Some(page) == below {
-            (SINK * e, 1. - e)
-        } else {
-            (0., 0.)
-        }
-    } else if Some(page) == s.leaving.get() && (page != top || p < 1.) {
-        // A profile popped off another profile is the same page: it
-        // leaves, then stays as the one under it.
-        (RISE * e, 1. - e)
-    } else if page == top {
-        (SINK * q, 1. - q)
-    } else {
-        (0., 0.)
+    match (back, role) {
+        (false, Role::Top) => (RISE * q, e),
+        (false, Role::Below) => (SINK * e, 1. - e),
+        (true, Role::Leaving) => (RISE * e, 1. - e),
+        (true, Role::Top) => (SINK * q, 1. - q),
+        _ => (0., 0.),
     }
+}
+
+/// [`Role`] of `page`, by its last place on the stack. Tracked.
+fn page_role(page: Page) -> Role {
+    let s = shell();
+    let stack = s.stack.get_clone();
+    let position = stack.iter().rposition(|&p| p == page);
+    let leaving = s.leaving.get() == Some(page) && stack.last() != Some(&page);
+    Role::at(position, stack.len(), leaving)
+}
+
+fn page_motion(page: Page, index: usize) -> (f32, f32) {
+    role_motion(page_role(page), index)
 }
 
 /// One block of a page that enters and leaves with the page, `index`
@@ -612,15 +643,15 @@ fn block_motion(page: Page, index: usize) -> ReadSignal<(f32, f32)> {
     })
 }
 
-/// A block's offset; none at rest.
-fn block_shift(dy: f32) -> Transform {
-    if dy == 0. { Transform(vec![]) } else { Transform(vec![TransformOp::Translate(px(0.), px(dy))]) }
-}
-
-/// [`block`] in its parent's flow, for a page whose blocks scroll
-/// together; style it as a flex item of that parent.
-pub fn flow(page: Page, index: usize, child: impl IntoNode + 'static) -> FlexboxBuilder {
-    let motion = block_motion(page, index);
+/// A block in its parent's flow, entering and leaving as a page in `role`
+/// does, `index` blocks after its first. Each profile on the stack has its
+/// own role; style it as a flex item of its parent.
+pub fn flow_as(role: ReadSignal<Role>, index: usize, child: impl IntoNode + 'static) -> FlexboxBuilder {
+    let still = theme::low_quality();
+    let motion = computed(move |_| {
+        let (dy, alpha) = role_motion(role.get(), index);
+        (if still { 0. } else { dy }, alpha)
+    });
     flexbox()
         .style(style! {
             flex-direction: column; flex-shrink: 0;
@@ -628,6 +659,11 @@ pub fn flow(page: Page, index: usize, child: impl IntoNode + 'static) -> Flexbox
             transform: {motion.map(|(dy, _)| block_shift(dy))};
         })
         .children(child.into_node())
+}
+
+/// A block's offset; none at rest.
+fn block_shift(dy: f32) -> Transform {
+    if dy == 0. { Transform(vec![]) } else { Transform(vec![TransformOp::Translate(px(0.), px(dy))]) }
 }
 
 /// Whether `page` takes part in the frame: on the stack top, or in a
@@ -997,6 +1033,7 @@ impl PhiraScene {
         login::close();
         report::close();
         profile::reset();
+        looks::reset();
         collection::reset();
         ranking::reset();
         account::reset();
@@ -1413,6 +1450,7 @@ fn screens() -> Node {
                     .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
                     .children(vec![
                         themed(background),
+                        looks::layer(),
                         page(Page::Home, 0, home::view),
                         page(Page::Library, 1, library::view),
                         page(Page::Settings, 2, settings::view),

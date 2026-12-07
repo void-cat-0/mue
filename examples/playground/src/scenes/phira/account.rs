@@ -298,20 +298,35 @@ fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
 }
 
 /// A save button that grows in under a group while it has changes.
+/// The save button under a form: always there, pressable once something
+/// changed and all of it is valid.
 fn save_bar(changed: ReadSignal<bool>, valid: ReadSignal<bool>, text: Prop<Rc<str>>, save: impl Fn() + 'static) -> Node {
-    let save = Rc::new(save);
-    presence(changed, move || {
-        let save = save.clone();
+    let ready = computed(move |_| changed.get() && valid.get());
+    flexbox()
+        .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; flex-shrink: 0; })
+        .style(style! { padding: {(px(PAD), px(17.), px(6.), px(PAD))}; })
+        .children(flexbox().style(style! { flex-direction: column; width: 224px; }).children(primary(text, ready, computed(|_| false), save)))
+        .into_node()
+}
+
+/// A cover row of the profile: a small preview of `chosen` and a button
+/// that opens its sheet.
+fn cover_row(title: Prop<Rc<str>>, chosen: Signal<Option<Rc<data::Chart>>>, sheet_of: impl FnOnce(Signal<bool>) -> Node) -> Node {
+    let open = signal(false);
+    let preview = flexbox()
+        .style(style! { position: relative; overflow: hidden; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 5px; width: 96px; height: 54px; })
+        .background(ink(0.06))
+        .children(keyed(chosen, |chart| match chart {
+            Some(chart) => cover(chart, false),
+            None => label(d("cover-default"), 15.).color(ink(0.55)).into_node(),
+        }));
+    row(
+        title,
+        None,
         flexbox()
-            .style(style! { flex-direction: row; justify-content: flex-end; width: 100%; })
-            .style(style! { padding: {(px(PAD), px(17.), px(6.), px(PAD))}; })
-            .children(flexbox().style(style! { flex-direction: column; width: 224px; }).children(primary(text.clone(), valid, computed(|_| false), move || save())))
-    })
-    .collapse(true)
-    .animation(PresenceAnimation::fade().slide(0., -6.))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
-    .style(style! { width: 100%; flex-shrink: 0; })
-    .into_node()
+            .style(style! { flex-direction: row; align-items: center; gap: 11px; })
+            .children((preview, action("image", d("cover-change"), move || open.set(true)), sheet_of(open))),
+    )
 }
 
 fn kept(what: Rc<str>) {
@@ -578,6 +593,14 @@ fn profile_tab(user: Rc<User>) -> Node {
             .children(problem(name_issue, 0.)),
         row(t("settings", "item-lang"), None, language_choice(language)),
         row(d("character"), None, character_choice(character)),
+        cover_row(d("cover-banner"), super::looks::mine().banner, {
+            let id = user.id;
+            move |open| super::looks::banner_sheet(open, id)
+        }),
+        cover_row(d("cover-backdrop"), super::looks::mine().backdrop, {
+            let id = user.id;
+            move |open| super::looks::backdrop_sheet(open, id)
+        }),
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; })
             .style(style! { padding: {(px(PAD), px(14.), px(6.), px(PAD))}; gap: 12px; })
