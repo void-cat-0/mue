@@ -1041,7 +1041,9 @@ pub fn overlay_panel() -> FlexboxBuilder {
 
 /// `trigger` with a panel that drops down from it into the overlay layer
 /// (above every list and clip), `width` px wide. Pressing the trigger
-/// toggles `open`; pressing outside the panel, or Back, closes it.
+/// toggles `open`; pressing outside the panel, or Back, closes it. The
+/// panel opens upward when it fits better there, and scrolls when taller
+/// than the room on its side.
 pub fn dropdown(
     trigger: impl IntoNode,
     open: Signal<bool>,
@@ -1067,11 +1069,20 @@ pub fn dropdown(
     let mut content = Some(content);
     let layer = teleport(Layer::Dropdown, move || {
         presence(open, move || {
-            let content = content.take().map_or_else(|| flexbox().into_node(), |content| content());
-            anchored(anchor)
-                .placement(Placement::BottomEnd)
-                .offset(7.)
-                .children(overlay_panel().node_handle(panel).width(width).on_tap(|_| {}).children(content))
+            let content = content.take();
+            anchored(anchor).placement(Placement::BottomEnd).offset(7.).children(mue_macroquad::node::ChildrenPlan::new(move || {
+                let content = content.map_or_else(|| flexbox().into_node(), |content| content());
+                // Flipped up when the room below is short, and capped to the
+                // room on its side, so a long list scrolls inside the screen.
+                let room = use_anchor().map(|a| a.available);
+                overlay_panel()
+                    .node_handle(panel)
+                    .width(width)
+                    .style(style! { max-height: {computed(move |_| px(room.map_or(f32::INFINITY, |r| r.get())))}; })
+                    .on_tap(|_| {})
+                    .children(fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; }).children(content))
+                    .into_children()
+            }))
         })
         .keep_mounted(true)
         .animation(PresenceAnimation::fade().slide(0., -8.))

@@ -189,6 +189,11 @@ pub struct AnchorState {
     pub arrow: ReadSignal<f32>,
     /// The anchor rectangle used for the last placement.
     pub anchor: ReadSignal<Rect>,
+    /// The room between the anchor and the boundary on the placed side,
+    /// across that side (height for top and bottom, width for left and
+    /// right), after the offset. Cap the content with it (a `max-height`
+    /// and a scroll area) so content taller than both sides stays reachable.
+    pub available: ReadSignal<f32>,
 }
 
 /// The nearest [`anchored`] ancestor's placement state.
@@ -345,6 +350,17 @@ fn place(anchor: Rect, size: Vector, placement: Placement, offset: f32) -> Vecto
     }
 }
 
+/// The room beside `anchor` on `placement`'s side, inside `bounds`.
+fn room(anchor: Rect, placement: Placement, offset: f32, bounds: Rect) -> f32 {
+    let room = match placement.parts().0 {
+        Side::Top => anchor.y - offset - bounds.y,
+        Side::Bottom => bounds.bottom() - anchor.bottom() - offset,
+        Side::Left => anchor.x - offset - bounds.x,
+        Side::Right => bounds.right() - anchor.right() - offset,
+    };
+    room.max(0.)
+}
+
 fn overflow(position: Vector, size: Vector, bounds: Rect) -> f32 {
     let left = (bounds.x - position.x).max(0.);
     let top = (bounds.y - position.y).max(0.);
@@ -408,10 +424,12 @@ impl BuildNode for AnchoredBuilder {
         let actual: Signal<Placement> = signal(placement.get_untracked());
         let arrow: Signal<f32> = signal(0.);
         let anchor_rect: Signal<Rect> = signal(Rect::default());
+        let available: Signal<f32> = signal(f32::INFINITY);
         provide(AnchorState {
             placement: *actual,
             arrow: *arrow,
             anchor: *anchor_rect,
+            available: *available,
         });
         ctx.push_style(style);
         let mut defaults = Style::new()
@@ -481,6 +499,10 @@ impl BuildNode for AnchoredBuilder {
                 }
                 if anchor_rect.get_untracked() != anchor {
                     anchor_rect.set(anchor);
+                }
+                let room = room(anchor, resolved, offset, bounds);
+                if (available.get_untracked() - room).abs() > 0.01 {
+                    available.set(room);
                 }
             });
         })
