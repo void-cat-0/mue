@@ -1100,7 +1100,7 @@ pub fn dropdown(
                 overlay_panel()
                     .node_handle(panel)
                     .width(width)
-                    .style(style! { max-height: {computed(move |_| px(room.map_or(f32::INFINITY, |r| r.get())))}; })
+                    .style(style! { max-height: {computed(move |_| room.map(|r| r.get()).filter(|r| r.is_finite()).map_or(mue_macroquad::style::Size::Auto, px))}; })
                     .on_tap(|_| {})
                     .children(fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; }).children(content))
                     .into_children()

@@ -191,8 +191,9 @@ pub struct AnchorState {
     pub anchor: ReadSignal<Rect>,
     /// The room between the anchor and the boundary on the placed side,
     /// across that side (height for top and bottom, width for left and
-    /// right), after the offset. Cap the content with it (a `max-height`
-    /// and a scroll area) so content taller than both sides stays reachable.
+    /// right), after the offset; infinite until the first placement. Cap
+    /// the content with it (a `max-height`, `auto` while infinite, and a
+    /// scroll area) so content taller than both sides stays reachable.
     pub available: ReadSignal<f32>,
 }
 
