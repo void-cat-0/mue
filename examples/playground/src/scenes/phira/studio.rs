@@ -395,6 +395,10 @@ impl Entry {
     fn is_draft(&self) -> bool {
         self.review.get_clone().as_ref() == "draft"
     }
+
+    fn is_draft_untracked(&self) -> bool {
+        self.review.get_clone_untracked().as_ref() == "draft"
+    }
 }
 
 /// A review state's icon, name, and color.
@@ -491,6 +495,31 @@ fn samples() -> Vec<Seed> {
             sample: true,
         })
         .collect()
+}
+
+/// A local chart sent to the drafts: kept on this device, never reviewed.
+fn draft_seed(chart: Rc<Chart>) -> Seed {
+    Seed {
+        chart,
+        review: "draft".into(),
+        deny_reason: None,
+        plays: 0,
+        hidden: false,
+        stable: false,
+        ranked: false,
+        stable_request: false,
+        coauthors: Rc::from([]),
+        versions: Some(Rc::from([])),
+        days_left: None,
+        stable_votes: (0, 0),
+        sample: true,
+    }
+}
+
+/// The local charts sent to the drafts, newest first. Tracked.
+fn drafted_seeds() -> Vec<Seed> {
+    let local = local_charts();
+    data::drafted().get_clone().iter().rev().filter_map(|id| local.iter().find(|c| c.id == *id).cloned()).map(draft_seed).collect()
 }
 
 /// Your charts, with their illustrations from a multi-get.
@@ -914,6 +943,12 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                             request_entry.stable_request.set(true);
                             super::note(format!("{} · {}", super::i18n::now("song", "stabilize-requested"), super::i18n::now("demo", "not-sent")));
                         }),
+                        mue_macroquad::node::when(computed(move |_| data::drafted().get_clone().contains(&id)), move || {
+                            super::widgets::action("download", d("send-to-local"), move || {
+                                data::drafted().update(|list| list.retain(|d| *d != id));
+                                super::note_done(super::i18n::now("demo", "sent-to-local").to_string());
+                            })
+                        }),
                         state_action(
                             hidden.map(|hidden| if hidden { "eye" } else { "eye-off" }),
                             pick(vec![d("hide-from-library"), d("show-in-library")], move || usize::from(hidden.get())),
@@ -1072,7 +1107,19 @@ fn slots(entries: &[Entry]) -> (usize, usize) {
 }
 
 fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
-    let entries = signal(seeds.iter().cloned().map(Entry::new).collect::<Rc<[Entry]>>());
+    let initial = untracked(drafted_seeds);
+    let entries = signal(initial.into_iter().chain(seeds.iter().cloned()).map(Entry::new).collect::<Rc<[Entry]>>());
+    // Local charts come and go from the drafts while Studio is built.
+    watch(computed(|_| data::drafted().get_clone()), move |_| {
+        let drafted = untracked(drafted_seeds);
+        let ids: Vec<i32> = drafted.iter().map(|s| s.chart.id).collect();
+        entries.update(|list| {
+            let kept = list.iter().filter(|e| !(e.seed.sample && e.is_draft_untracked()) || ids.contains(&e.id()));
+            let known: Vec<i32> = list.iter().map(Entry::id).collect();
+            let added = drafted.into_iter().filter(|s| !known.contains(&s.chart.id)).map(Entry::new);
+            *list = added.chain(kept.cloned()).collect();
+        });
+    });
     let pick = Picker::new(seeds.first().map(|s| s.chart.id));
     let chosen = pick.chosen;
     let upload_target = signal(None::<upload::Target>);

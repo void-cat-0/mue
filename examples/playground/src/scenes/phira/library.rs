@@ -352,9 +352,10 @@ impl Library {
 fn local_list(library: Library) -> ReadSignal<Rc<[Rc<Chart>]>> {
     computed(move |_| {
         let removed = library.removed.get_clone();
+        let (away, drafted) = (data::away().get_clone(), data::drafted().get_clone());
         let mut list: Vec<Rc<Chart>> = local_charts()
             .iter()
-            .filter(|chart| !removed.contains(&chart.id))
+            .filter(|chart| !removed.contains(&chart.id) && !away.contains(&chart.id) && !drafted.contains(&chart.id))
             .filter(|chart| library.browse.finds(chart) && library.passes(chart))
             .cloned()
             .collect();
@@ -1141,28 +1142,23 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
 
 /// The batch dialogs: a collection to add the picked charts to, and
 /// deleting them from this device.
-fn batch_dialogs(library: Library, actions: Batch) -> Node {
-    // Collections are mocked (Phira keeps them online): each led by its
-    // cover, a demo chart's.
+/// Your collections to add charts to, each led by its cover; `pick` gets
+/// the one pressed. Collections are mocked (Phira keeps them online).
+pub(super) fn collection_choices(pick: impl Fn(&'static str) + Clone + 'static) -> Node {
     const MINE: [(&str, u32, usize); 3] = [("Late-night stream", 14, 2), ("Ranked practice", 32, 0), ("Sightread queue", 7, 4)];
-    let collection_dialog = super::widgets::modal(*actions.collection, 448., "music", d("pick-collection"), move || actions.collection.set(false), move || {
-        let charts = local_charts();
-        flexbox()
+    let charts = local_charts();
+    flexbox()
             .style(style! { flex-direction: column; gap: 6px; })
             .children(
                 MINE.iter()
                     .map(|&(name, n, art)| {
                         let shown = charts.get(art % charts.len().max(1)).cloned();
+                        let pick = pick.clone();
                         card()
                             .style(style! { flex-direction: row; align-items: center; border-radius: 7px; })
                             .style(style! { gap: 11px; padding: 6px 11px 6px 6px; })
                             .background(Brush::Solid(Color::new(1., 1., 1., 0.05)))
-                            .on_activate(move || {
-                                let added = library.picked.get_clone_untracked().len();
-                                super::note_done(format!("{name} · +{added}"));
-                                actions.collection.set(false);
-                                library.picked.set(Vec::new());
-                            })
+                            .on_activate(move || pick(name))
                             .children((
                                 flexbox()
                                     .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 5px; width: 80px; height: 45px; })
@@ -1176,6 +1172,16 @@ fn batch_dialogs(library: Library, actions: Batch) -> Node {
                     .collect::<Vec<_>>(),
             )
             .into_node()
+}
+
+fn batch_dialogs(library: Library, actions: Batch) -> Node {
+    let collection_dialog = super::widgets::modal(*actions.collection, 448., "music", d("pick-collection"), move || actions.collection.set(false), move || {
+        collection_choices(move |name| {
+            let added = library.picked.get_clone_untracked().len();
+            super::note_done(format!("{name} · +{added}"));
+            actions.collection.set(false);
+            library.picked.set(Vec::new());
+        })
     });
     let count = computed(move |_| library.picked.get_clone().len() as i64);
     let delete_dialog = super::widgets::modal(*actions.delete, 448., "alert", d("pick-delete-title"), move || actions.delete.set(false), move || {

@@ -888,9 +888,26 @@ pub fn store() -> Store {
     STORE.with(|store| *store)
 }
 
+mue::core::local! {
+    static AWAY: Signal<Vec<i32>> = Scope::null().run(|| signal(Vec::new()));
+    static DRAFTED: Signal<Vec<i32>> = Scope::null().run(|| signal(Vec::new()));
+}
+
+/// Local charts deleted from this device in this visit.
+pub fn away() -> Signal<Vec<i32>> {
+    AWAY.with(|a| *a)
+}
+
+/// Local charts sent to Studio's drafts: Studio lists them, Local does not.
+pub fn drafted() -> Signal<Vec<i32>> {
+    DRAFTED.with(|d| *d)
+}
+
 /// Start a session: the demo bests, no player.
 pub fn reset() {
     let s = store();
+    away().set(Vec::new());
+    drafted().set(Vec::new());
     s.me.set(None);
     s.following.set(Rc::new(HashMap::new()));
     let charts = local_charts();

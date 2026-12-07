@@ -983,6 +983,63 @@ pub fn dropdown(
         .into_node()
 }
 
+/// One entry of a [`menu`]: an icon and its text, in red for an action
+/// that cannot be undone.
+pub struct MenuItem {
+    pub icon: &'static str,
+    pub text: Prop<Rc<str>>,
+    pub danger: bool,
+    pub run: Rc<dyn Fn()>,
+}
+
+impl MenuItem {
+    pub fn new(icon: &'static str, text: impl Into<Prop<Rc<str>>>, run: impl Fn() + 'static) -> Self {
+        Self { icon, text: text.into(), danger: false, run: Rc::new(run) }
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+}
+
+/// A round "more" button that drops down `items`; pressing one closes the
+/// menu and runs it. A divider sets the dangerous items apart.
+pub fn menu(side: f32, items: Vec<MenuItem>) -> Node {
+    let open = signal(false);
+    let trigger = card()
+        .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
+        .width(side)
+        .height(side)
+        .background(Brush::Solid(Color::new(0., 0., 0., 0.45)))
+        .children(icon("menu", side * 0.46, super::paper(1.)));
+    dropdown(trigger, open, 252., move || {
+        let red = Brush::Solid(Color::from_rgba(0xFF, 0x8A, 0x8A, 255));
+        let mut rows: Vec<Node> = Vec::new();
+        let mut last_danger = false;
+        for (i, item) in items.into_iter().enumerate() {
+            if item.danger && !last_danger && i > 0 {
+                rows.push(flexbox().style(style! { flex-shrink: 0; height: 1px; margin: 4px 6px; }).background(ink(0.1)).into_node());
+            }
+            last_danger = item.danger;
+            let tint = if item.danger { red.clone() } else { ink(0.9) };
+            let run = item.run.clone();
+            rows.push(
+                card()
+                    .style(style! { flex-direction: row; align-items: center; border-radius: 7px; flex-shrink: 0; })
+                    .style(style! { gap: 10px; padding: 0px 10px; height: 41px; })
+                    .on_activate(move || {
+                        open.set(false);
+                        run();
+                    })
+                    .children((icon(item.icon, 16., tint.clone()), label(item.text, 19.).color(tint)))
+                    .into_node(),
+            );
+        }
+        flexbox().style(style! { flex-direction: column; padding: 6px; }).children(rows).into_node()
+    })
+}
+
 /// A field that drops down a choice of `options`, `width` px wide: the
 /// chosen one in it, as a text field shows its text.
 pub fn select_field(chosen: Signal<usize>, options: Vec<Prop<Rc<str>>>, width: f32) -> Node {

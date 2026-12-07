@@ -1004,21 +1004,45 @@ fn mod_count(count: ReadSignal<usize>) -> Node {
 }
 
 fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
-    let favorite = signal(chart.id.rem_euclid(3) == 0);
     let (alpha, lift) = rise(start, 0.);
-    let report_chart = chart.clone();
-    let pills = vec![
-        panel_tabs(),
-        // Calibration is a tool for the player, not for this chart: it
-        // sits with the screen's other tools instead of the chart's actions.
-        card()
-            .style(style! { flex-direction: row; align-items: center; border-radius: 999px; background: {dim(0.45)}; })
-            .style(style! { gap: 6px; padding: 0px 12px; height: 39px; })
-            .on_activate(super::calibrate)
-            .children((icon("clock", 17., paper(1.)), label(t("song", "offset"), 22.)))
-            .into_node(),
-    ];
     let bar = NodeHandle::new();
+    let collection_open = signal(false);
+    let deleting = signal(false);
+    let local = data::local_charts().iter().any(|c| c.id == chart.id);
+    let (report_chart, web_id, draft_id, delete_id) = (chart.clone(), chart.id, chart.id, chart.id);
+    let mut items = vec![
+        super::widgets::MenuItem::new("clock", t("song", "offset"), super::calibrate),
+        super::widgets::MenuItem::new("library-big", d("add-to-collection"), move || collection_open.set(true)),
+        super::widgets::MenuItem::new("flag", d("report"), move || super::report::open(super::report::Target::Chart(report_chart.clone()))),
+        super::widgets::MenuItem::new("globe", d("view-on-web"), move || super::note(format!("phira.moe/chart/{web_id}"))),
+    ];
+    if local {
+        items.push(super::widgets::MenuItem::new("send", d("send-to-draft"), move || {
+            data::drafted().update(|list| list.push(draft_id));
+            close();
+            super::note_done(text_now("demo", "sent-to-draft").to_string());
+        }));
+    }
+    items.push(super::widgets::MenuItem::new("trash", d("delete"), move || deleting.set(true)).danger());
+    let collection_sheet = super::widgets::sheet(collection_open, 448., "library-big", d("add-to-collection"), move || {
+        super::library::collection_choices(move |name| {
+            collection_open.set(false);
+            super::note_done(format!("{name} · +1"));
+        })
+    });
+    let confirm = super::widgets::confirm_delete(
+        *deleting,
+        d("chart-delete-title"),
+        d("chart-delete-note"),
+        move || deleting.set(false),
+        move || {
+            if local {
+                data::away().update(|list| list.push(delete_id));
+            }
+            close();
+            super::note_done(text_now("demo", "chart-deleted").to_string());
+        },
+    );
     flexbox()
         .node_handle(bar)
         .opacity(alpha)
@@ -1033,25 +1057,7 @@ fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
                 top_bar_left().set(rect.x);
             }
         })
-        .children((
-            flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; }).children(pills),
-            icon_button("flag", 39., move || super::report::open(super::report::Target::Chart(report_chart.clone()))),
-            card()
-                .style(style! { align-items: center; justify-content: center; border-radius: 999px; background: {dim(0.45)}; width: 39px; height: 39px; })
-                .on_activate(move || {
-                    favorite.toggle();
-                    if favorite.get_untracked() {
-                        super::note_done(text_now("song", "fav-added"));
-                    }
-                })
-                .children(keyed(favorite, |&on| {
-                    if on {
-                        glyph(&icons().star, 22., Brush::Solid(Color::from_rgba(255, 193, 7, 255)))
-                    } else {
-                        glyph(&icons().star_outline, 22., paper(1.))
-                    }
-                })),
-        ))
+        .children((panel_tabs(), super::widgets::menu(39., items), collection_sheet, confirm))
         .into_node()
 }
 
