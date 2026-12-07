@@ -407,9 +407,9 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = class_color(&chart.class);
     let height = size * 0.9375;
-    // The fade's middle sits as far from the class's text as from the
-    // number's, so the class half takes the fade's width on its right.
-    let fade = height * 0.5;
+    // Little wider than its lean (1.9 down for 0.4 across), or a fade this
+    // steep reads as upright. Its middle sits as far from either text.
+    let fade = height * 0.4 / 1.9 * 1.6;
     let pad = size * 0.4;
     let segment = |text: Rc<str>, fill: Color, ink: Brush, left: f32, right: f32, slanted: bool| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
@@ -429,7 +429,9 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let mut parts = vec![segment(chart.level_text(), class, class_ink, ends, class_right, false)];
     if with_difficulty {
         let scale = difficulty_color(chart.difficulty);
-        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, on(scale), pad, ends, true));
+                // Past the scale's end, on SP's black, the number takes SP's ink.
+        let ink = if chart.difficulty >= data::SCALE_END { class_brush("SP") } else { on(scale) };
+        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, ink, pad, ends, true));
     }
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })

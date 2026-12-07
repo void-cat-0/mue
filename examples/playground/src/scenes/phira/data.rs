@@ -426,7 +426,7 @@ pub fn difficulty_color(difficulty: f32) -> Color {
         (16.9, [0xB0, 0x3A, 0x9E]),
         (17.4, [0x7A, 0x3F, 0xC0]),
         (17.8, [0x3E, 0x2A, 0x8A]),
-        (18.2, [0x14, 0x14, 0x18]),
+        (SCALE_END, [0x14, 0x14, 0x18]),
     ];
     let rgb = |c: [u8; 3]| Color::from_rgba(c[0], c[1], c[2], 255);
     if difficulty.is_nan() || difficulty <= STOPS[0].0 {
@@ -440,6 +440,10 @@ pub fn difficulty_color(difficulty: f32) -> Color {
     }
     rgb(STOPS[STOPS.len() - 1].1)
 }
+
+/// Where [`difficulty_color`] reaches SP's black; harder charts stay
+/// there.
+pub const SCALE_END: f32 = 18.2;
 
 /// The typical constant of an EZ, HD, IN, and AT chart, where
 /// [`difficulty_color`] meets [`class_color`].

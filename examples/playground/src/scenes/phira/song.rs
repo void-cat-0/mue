@@ -1910,8 +1910,7 @@ fn info_panel(chart: Rc<Chart>) -> Node {
     let difficulty_bar = flexbox()
         .style(style! { position: relative; flex-direction: row; overflow: visible; flex-shrink: 0; margin: 6px 9px 0px 9px; height: 7px; })
         .children((
-            // Outlined: its near-black end would vanish on the dark panel.
-            flexbox().style(style! { width: 100%; height: 100%; border-radius: 999px; }).background(scale).outline(px(1.), paper(0.3), px(0.)),
+            flexbox().style(style! { width: 100%; height: 100%; border-radius: 999px; }).background(scale),
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; background: #ffffff; })
                 .style(style! { left: {percent(marker)}; top: -4px; margin-left: -2px; width: 4px; height: 16px; }),
