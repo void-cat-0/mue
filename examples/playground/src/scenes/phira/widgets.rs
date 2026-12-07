@@ -3,7 +3,7 @@
 //! rippling cards, skeletons, edge-fading lists, and a screen's list and
 //! page panels. Lengths are in px;
 //! text sizes are the height of the line, in px.
-use super::data::{self, Chart, Clear, Cover, Grade, State, class_brush, class_color, difficulty_color};
+use super::data::{self, Chart, Clear, Cover, Grade, State, class_color, difficulty_color};
 use super::net::Load;
 use super::{Anim, Page, block, bold, chosen_text, dim, glyph, icons, ink, label, net, on_accent, paper, shade, shell};
 use super::super::super::icons::ico;
@@ -20,11 +20,6 @@ use mue_macroquad::{
 };
 use std::rc::Rc;
 
-/// Black or white text, whichever reads on `background`.
-fn on(background: Color) -> Brush {
-    let luma = 0.299 * background.r + 0.587 * background.g + 0.114 * background.b;
-    if luma > 0.55 { Brush::Solid(Color::new(0.08, 0.08, 0.1, 1.)) } else { paper(1.) }
-}
 
 /// The demo charts' covers: art made for the playground, one per chart
 /// (`assets/phira/covers`), as JPEG.
@@ -403,33 +398,39 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 
 /// "IN Lv.14" on its class color, optionally followed by the difficulty
 /// ("14.6") on the difficulty scale's color, the two blending across a
-/// slanted band.
+/// slanted band; white text on both, the fills deepened where they are too
+/// light for it.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
-    let class = class_color(&chart.class);
+    let class = data::deepen(class_color(&chart.class), PILL_LIGHTNESS);
     let height = size * 0.9375;
     let band = SlantBand::new(height);
     let gap = size * 0.3;
-    let segment = |text: Rc<str>, fill: Color, ink: Brush, left: f32, right: f32, blend: Option<Node>| {
+    let segment = |text: Rc<str>, fill: Option<Color>, ink: Brush, left: f32, right: f32, blend: Option<Node>| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
         // differ, so either face is centered on the pill's own line height.
         let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
         flexbox()
             .style(style! { flex-direction: row; align-items: center; justify-content: center; })
             .style(style! { position: relative; padding-left: {px(left)}; padding-right: {px(right)}; })
-            .background(Brush::Solid(fill))
+            .background(fill.map_or(Brush::Solid(Color::new(0., 0., 0., 0.)), Brush::Solid))
             .children(blend.into_iter().chain([words.color(ink).line_height(height).into_node()]).collect::<Vec<_>>())
             .into_node()
     };
-    // SP's name is the rainbow on its black; the others ink for contrast.
-    let class_ink = if chart.class.as_ref() == "SP" { class_brush("SP") } else { on(class) };
+    let white = paper(1.);
     let ends = size * 0.5;
-    let inner = band.width * 0.5 + gap;
-    let mut parts = vec![segment(chart.level_text(), class, class_ink, ends, if with_difficulty { inner } else { ends }, None)];
-    if with_difficulty {
-        let scale = difficulty_color(chart.difficulty);
-        let ink = on(scale);
-        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, ink, inner, ends, Some(band.node(class, scale))));
-    }
+    let inner = band.lean * 0.5 + gap;
+    let level = chart.level_text();
+    let parts = if with_difficulty {
+        // The band, drawn under the level's text, runs on under the
+        // difficulty's to the pill's end, so it may be wider than the gap.
+        let scale = data::deepen(difficulty_color(chart.difficulty), PILL_LIGHTNESS);
+        vec![
+            segment(level, Some(class), white.clone(), ends, inner, Some(band.node(class, scale))),
+            segment(Rc::from(format!("{:.1}", chart.difficulty)), None, white, inner, ends, None),
+        ]
+    } else {
+        vec![segment(level, Some(class), white, ends, ends, None)]
+    };
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
         .height(height)
@@ -480,41 +481,51 @@ fn bar_difficulty(position: f32) -> f32 {
 /// Where the color scale ends along the bar; the rest is the tail.
 const BAR_TAIL: f32 = 0.94;
 
+/// The most OKLCH lightness a level pill's fill keeps, so white text reads
+/// on yellow and lime.
+const PILL_LIGHTNESS: f32 = 0.7;
+
 /// The band where a level pill's two colors meet: a soft blend along a
 /// line leaning [`SlantBand::ANGLE`] from upright, centered on the edge
 /// between the two segments.
 struct SlantBand {
     height: f32,
-    /// The box's width: the line's lean plus the blend's width across a row.
+    /// How far the line leans across the pill's height.
+    lean: f32,
+    /// The band's width: the lean plus the blend's width across a row.
     width: f32,
 }
 
 impl SlantBand {
     const ANGLE: f32 = 30f32.to_radians();
     /// The blend's width across the line, in pill heights.
-    const SOFTNESS: f32 = 0.85;
+    const SOFTNESS: f32 = 2.4;
+    /// How far the fill runs on past the band, beyond any difficulty's text;
+    /// the pill clips the rest.
+    const RUN_ON: f32 = 240.;
 
     fn new(height: f32) -> Self {
         let lean = height * Self::ANGLE.tan();
-        Self { height, width: lean + height * Self::SOFTNESS / Self::ANGLE.cos() }
+        Self { height, lean, width: lean + height * Self::SOFTNESS / Self::ANGLE.cos() }
     }
 
-    /// An opaque box over the edge, `from` left of the line and `to` right
-    /// of it, so neither segment's own edge shows through.
+    /// A box at the right edge of the segment it is in: `from` left of the
+    /// line, then `to` to the box's far end, past the next segment.
     fn node(&self, from: Color, to: Color) -> Node {
         use mue_macroquad::paint::shader::{ColorStop, linear_gradient};
         let (across, down) = (Self::ANGLE.cos(), Self::ANGLE.sin());
         let half = self.height * Self::SOFTNESS * 0.5;
         // The gradient runs across the line through the box's middle; its
         // ends are fractions of the box, its direction is in pixels.
-        let at = |sign: f32| ((self.width * 0.5 + sign * across * half) / self.width, (self.height * 0.5 + sign * down * half) / self.height);
+        let full = self.width + Self::RUN_ON;
+        let at = |sign: f32| ((self.width * 0.5 + sign * across * half) / full, (self.height * 0.5 + sign * down * half) / self.height);
         let stops = (0..=6).map(|k| {
             let t = k as f32 / 6.;
             ColorStop::new(t, data::mix_oklch(from, to, t * t * (3. - 2. * t)))
         });
         flexbox()
-            .style(style! { position: absolute; top: 0px; left: {px(-self.width * 0.5)}; pointer-events: none; })
-            .width(self.width)
+            .style(style! { position: absolute; top: 0px; right: {px(self.width * 0.5 - full)}; pointer-events: none; })
+            .width(full)
             .height(self.height)
             .background(linear_gradient(at(-1.), at(1.), stops.collect::<Vec<_>>()))
             .into_node()

@@ -469,6 +469,19 @@ pub fn mix_oklch(a: Color, b: Color, t: f32) -> Color {
     color
 }
 
+/// `color` with its OKLCH lightness at most `lightness` (0 to 1), hue and
+/// chroma kept: a fill light enough to need dark text, deepened to carry
+/// white.
+pub fn deepen(color: Color, lightness: f32) -> Color {
+    let lab = oklab(color);
+    if lab[0] <= lightness {
+        return color;
+    }
+    let mut deep = from_oklab([lightness, lab[1], lab[2]]);
+    deep.a = color.a;
+    deep
+}
+
 fn oklab(c: Color) -> [f32; 3] {
     let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
     let (r, g, b) = (linear(c.r), linear(c.g), linear(c.b));

@@ -837,7 +837,12 @@ fn results(p: &Play) -> Node {
                 .background(dim(0.35))
                 .into_node(),
             at(slope(name_y, -297., 672.), name_y + 7., false, label(chart.name.clone(), 25.).color(paper(0.75))),
-            at(wide - 17., name_y + 7., true, label(chart.level_text(), 25.).color(paper(0.75))),
+            at(
+                wide - 17.,
+                name_y,
+                true,
+                flexbox().style(style! { flex-direction: row; align-items: center; height: 39px; }).children(level_pill(&chart, 24., true)),
+            ),
             // The score, digit by digit.
             at(lf, digits_y, false, rolling_score(record.score, start, 67.)),
             // Accuracy and error.
