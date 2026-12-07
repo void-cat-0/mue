@@ -2,7 +2,8 @@
 //! pushes a rebuild of Phira's interface on top of it (see [`phira`]); from
 //! Phira, the input-offset calibration screen (custom drawing and raw input)
 //! pushes a third Scene and returns its result. The component lab is
-//! Phira's Scene showing its parts on a grid instead of its pages.
+//! Phira's Scene with a canvas of its parts, for mockups, instead of its
+//! pages.
 //!
 //! UI callbacks have no `SceneContext`. They queue stack requests with
 //! [`request`]; the top Scene applies them in its next `update`. Toasts are
@@ -292,7 +293,7 @@ pub fn page() -> Node {
                 "Phira: Play, set the sliders, Finish: the results reveal the art and count up",
                 "Phira: Report builds the request and does not send it",
                 "Phira: Studio shows the review history on a timeline",
-                "Component lab: parts drag and snap to the grid; edited text updates them",
+                "Component lab: parts drag, box-select, resize, and turn; Ctrl+Z undoes; Try it lets the tabs switch",
             ],
         ),
     ))

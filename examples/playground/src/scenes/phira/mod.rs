@@ -1014,6 +1014,8 @@ pub fn tabs_view_with_header(
 pub struct PhiraScene {
     root: Node,
     time: f32,
+    /// Whether this is the component lab, which takes the keyboard.
+    lab: bool,
 }
 
 impl PhiraScene {
@@ -1046,6 +1048,7 @@ impl PhiraScene {
         Self {
             root: themed_root(view),
             time: now(),
+            lab: false,
         }
     }
 
@@ -1056,6 +1059,7 @@ impl PhiraScene {
         Self {
             root: themed_root(lab::view),
             time: now(),
+            lab: true,
         }
     }
 }
@@ -1117,6 +1121,9 @@ impl Scene for PhiraScene {
             } else if is_key_pressed(KeyCode::Up) {
                 song::step(-1);
             }
+        }
+        if self.lab {
+            lab::keys();
         }
         apply_requests(ctx);
         Ok(())
