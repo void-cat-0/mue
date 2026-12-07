@@ -983,6 +983,50 @@ pub fn dropdown(
         .into_node()
 }
 
+/// A vote's two sides, counted in dots: on the left `left`'s votes (one
+/// filled dot each, in its color), on the right `right`'s, each padded with
+/// hollow dots up to `need` (the votes that decide it; 0 for none), and its
+/// count under its name.
+pub fn tally(left: (Prop<Rc<str>>, ReadSignal<Vec<Color>>), right: (Prop<Rc<str>>, ReadSignal<Vec<Color>>), need: usize) -> Node {
+    let side = move |(name, votes): (Prop<Rc<str>>, ReadSignal<Vec<Color>>), end: bool| {
+        let dots = keyed(votes, move |votes| {
+            let shown = votes.len().max(need);
+            let dots = (0..shown).map(|i| {
+                let dot = flexbox().style(style! { border-radius: 999px; flex-shrink: 0; width: 10px; height: 10px; });
+                match votes.get(i) {
+                    Some(&color) => dot.background(Brush::Solid(color)),
+                    None => dot.outline(px(1.5), ink(0.3), px(-1.5)),
+                }
+                .into_node()
+            });
+            let mut dots: Vec<Node> = dots.collect();
+            if end {
+                dots.reverse();
+            }
+            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }).children(dots).into_node()
+        });
+        let count = votes.map(move |v| Rc::<str>::from(if need > 0 { format!("{}/{need}", v.len()) } else { v.len().to_string() }));
+        flexbox()
+            .style(style! { flex-direction: column; flex: 1; min-width: 0px; gap: 5px; })
+            .style(style! { align-items: {Some(if end { taffy::AlignItems::FlexEnd } else { taffy::AlignItems::FlexStart })}; })
+            .children((
+                flexbox()
+                    .style(style! { flex-direction: row; align-items: center; gap: 6px; })
+                    .children(if end {
+                        vec![super::digits(count, 18.).into_node(), label(name, 17.).color(ink(0.6)).into_node()]
+                    } else {
+                        vec![label(name, 17.).color(ink(0.6)).into_node(), super::digits(count, 18.).into_node()]
+                    }),
+                dots,
+            ))
+            .into_node()
+    };
+    flexbox()
+        .style(style! { flex-direction: row; align-items: flex-start; width: 100%; gap: 17px; })
+        .children((side(left, false), side(right, true)))
+        .into_node()
+}
+
 /// One entry of a [`menu`]: an icon and its text, in red for an action
 /// that cannot be undone.
 pub struct MenuItem {

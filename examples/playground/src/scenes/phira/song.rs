@@ -2157,41 +2157,139 @@ fn not_sent(action: &str) {
     super::note(format!("{action} · {}", text_now("demo", "not-sent")));
 }
 
-/// Where the chart stands: reviewed, then Special, then Ranked.
-fn standing_steps(chart: &Chart) -> Node {
-    let steps = [
-        (t("song", "reviewed"), !matches!(chart.state, State::Unreviewed)),
-        (t("common", "chart-special"), matches!(chart.state, State::Special | State::Ranked)),
-        (t("common", "chart-ranked"), chart.state == State::Ranked),
+/// Votes that decide a stable vote, either way.
+const STABLE_NEED: usize = 3;
+
+fn vote_green() -> Color {
+    Color::from_rgba(0x6B, 0xD6, 0x8A, 255)
+}
+
+fn vote_pink() -> Color {
+    Color::from_rgba(0xF4, 0x8F, 0xC4, 255)
+}
+
+fn vote_red() -> Color {
+    Color::from_rgba(0xFF, 0x7A, 0x7A, 255)
+}
+
+/// Where the chart stands: reviewed, the stable vote, then Stable, which
+/// names the outcome (Ranked or Special) once decided. The step under way
+/// is ringed; the vote's count is in its own card, not here.
+fn standing_steps(chart: &Chart, voting: ReadSignal<bool>) -> Node {
+    let state = chart.state;
+    let decided = matches!(state, State::Ranked | State::Special);
+    let (last_icon, last_name) = match state {
+        State::Ranked => ("medal", t("common", "chart-ranked")),
+        State::Special => ("heart", t("common", "chart-special")),
+        _ => ("award", d("stable")),
+    };
+    // Each step: icon, name, done, and whether it is under way.
+    let steps: [(&'static str, Prop<Rc<str>>, bool, ReadSignal<bool>); 3] = [
+        ("check", t("song", "reviewed"), state != State::Unreviewed, computed(|_| false)),
+        ("users", d("board-vote"), decided, voting),
+        (last_icon, last_name, decided, computed(|_| false)),
     ];
+    let mut nodes = Vec::new();
+    for (i, (name, text, done, current)) in steps.into_iter().enumerate() {
+        if i > 0 {
+            nodes.push(flexbox().style(style! { flex: 1; min-width: 12px; height: 2px; }).background(paper(if done { 0.6 } else { 0.15 })).into_node());
+        }
+        let ring = current.map(move |on| px(if on && !done { 1.5 } else { 0. }));
+        nodes.push(
+            flexbox()
+                .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 5px; })
+                .children((
+                    flexbox()
+                        .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 24px; height: 24px; })
+                        .background(if done { paper(1.) } else { paper(0.1) })
+                        .outline(ring, paper(0.85), px(-1.5))
+                        .children(icon(name, 12., if done { chosen_text() } else { paper(0.6) })),
+                    label(text, 19.).color(current.map(move |on| paper(if done || on { 0.95 } else { 0.5 }))),
+                ))
+                .into_node(),
+        );
+    }
     flexbox()
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; padding-left: 9px; padding-right: 9px; gap: 7px; })
-        .children(
-            steps
-                .into_iter()
-                .enumerate()
-                .flat_map(|(i, (name, done))| {
-                    let mut nodes = Vec::new();
-                    if i > 0 {
-                        nodes.push(flexbox().style(style! { flex: 1; height: 2px; }).background(paper(if done { 0.6 } else { 0.15 })).into_node());
-                    }
-                    nodes.push(
-                        flexbox()
-                            .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 4px; })
-                            .children((
-                                flexbox()
-                                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; width: 22px; height: 22px; })
-                                    .background(if done { paper(1.) } else { paper(0.12) })
-                                    .children(icon("check", 12., if done { chosen_text() } else { paper(0.4) })),
-                                label(name, 19.).color(paper(if done { 0.95 } else { 0.5 })),
-                            ))
-                            .into_node(),
-                    );
-                    nodes
-                })
-                .collect::<Vec<_>>(),
-        )
+        .children(nodes)
         .into_node()
+}
+
+/// The stable vote while it runs: Stable and Special against Reject,
+/// counted in dots up to the votes that decide it, your vote, and a
+/// comment. Before it runs, a way to ask for it.
+fn stable_vote_card(history: ReadSignal<Load<Stability>>, voting: Signal<bool>) -> Node {
+    // The board's votes so far, as colors: approvals green, denials red.
+    let cast = history.map(|h| match h {
+        Load::Ready(status) => (
+            status.history.iter().filter(|v| v.approve == Some(true)).map(|_| vote_green()).collect::<Vec<_>>(),
+            status.history.iter().filter(|v| v.approve == Some(false)).map(|_| vote_red()).collect::<Vec<_>>(),
+        ),
+        _ => (Vec::new(), Vec::new()),
+    });
+    // Yours: 0 Stable, 1 Special, 2 Reject.
+    let mine = signal(None::<usize>);
+    let approvals = computed(move |_| {
+        let mut votes = cast.get_clone().0;
+        match mine.get() {
+            Some(0) => votes.push(vote_green()),
+            Some(1) => votes.push(vote_pink()),
+            _ => {}
+        }
+        votes
+    });
+    let denials = computed(move |_| {
+        let mut votes = cast.get_clone().1;
+        if mine.get() == Some(2) {
+            votes.push(vote_red());
+        }
+        votes
+    });
+    let comment = signal(String::new());
+    let choice = move |k: usize, name: &'static str, text: Prop<Rc<str>>, tint: Color| {
+        let on = mine.map(move |m| m == Some(k));
+        card()
+            .style(style! { flex-direction: row; align-items: center; justify-content: center; border-radius: 999px; flex: 1; transition: 160ms ease-out; })
+            .style(style! { gap: 6px; padding: 0px 9px; height: 39px; })
+            .background(on.map(move |on| Brush::Solid(Color { a: if on { 0.42 } else { 0.14 }, ..tint })))
+            .outline(px(1.), Brush::Solid(Color { a: 0.6, ..tint }), px(-1.))
+            .on_activate(move || {
+                mine.set(if mine.get_untracked() == Some(k) { None } else { Some(k) });
+                not_sent("stabilize-approve");
+            })
+            .children((icon(name, 15., Brush::Solid(tint)), label(text, 19.)))
+            .into_node()
+    };
+    let running = flexbox()
+        .style(style! { flex-direction: column; gap: 10px; })
+        .children((
+            super::widgets::tally((d("vote-for"), approvals), (d("vote-reject"), denials), STABLE_NEED),
+            flexbox().style(style! { flex-direction: row; gap: 7px; }).children((
+                choice(0, "medal", d("stable"), vote_green()),
+                choice(1, "heart", t("common", "chart-special"), vote_pink()),
+                choice(2, "close", d("vote-reject"), vote_red()),
+            )),
+            super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
+                if !comment.get_clone_untracked().trim().is_empty() {
+                    comment.set(String::new());
+                    not_sent("stabilize-comment");
+                }
+            }))),
+        ))
+        .into_node();
+    let blue = Color::from_rgba(0x7C, 0xB8, 0xFF, 255);
+    let ask = vote_button("arrow-up", t("song", "stabilize"), blue, move || {
+        voting.set(true);
+        not_sent("stabilize");
+    });
+    let (mut running, mut ask) = (Some(running), Some(ask));
+    info_card(
+        d("board-vote"),
+        vec![
+            presence(voting, move || running.take().unwrap_or_else(|| flexbox().into_node())).collapse(true).keep_mounted(true).into_node(),
+            presence(voting.map(|v| !v), move || ask.take().unwrap_or_else(|| flexbox().into_node())).collapse(true).keep_mounted(true).into_node(),
+        ],
+    )
 }
 
 /// A side panel's scrolling column under its heading.
@@ -2216,7 +2314,15 @@ fn board_panel(chart: Rc<Chart>) -> Node {
     } else {
         net::fetch(&format!("/chart/{}/stabilize-status", chart.id))
     };
-    let comment = signal(String::new());
+    // A demo vote runs on some local charts.
+    let demo_vote = chart.local() && chart.id.rem_euclid(4) == 1;
+    let voting = signal(demo_vote);
+    watch(*status, move |status| {
+        let status: Load<Stability> = status.get_clone();
+        if let Load::Ready(status) = status {
+            voting.set(status.stable_request || demo_vote);
+        }
+    });
     let history = keyed(status, |status| match status {
         Load::Loading => flexbox()
             .style(style! { flex-direction: column; gap: 9px; })
@@ -2262,28 +2368,11 @@ fn board_panel(chart: Rc<Chart>) -> Node {
                 .into_node()
         }
     });
-    let blue = Color::from_rgba(0x7C, 0xB8, 0xFF, 255);
     side_column(
         d("board"),
         (
-            standing_steps(&chart),
-            when(chart.state == State::Unstable, move || {
-                info_card(
-                    d("board-vote"),
-                    vec![
-                        flexbox().style(style! { flex-direction: row; gap: 7px; }).children((
-                            vote_button("star", t("song", "stabilize-approve"), blue, || not_sent("stabilize-approve")),
-                            vote_button("arrow-up", t("song", "stabilize"), blue, || not_sent("stabilize")),
-                        )).into_node(),
-                        super::widgets::field_with(comment, t("song", "stabilize-comment"), TextInputKind::Text, mue_macroquad::input::text_input::TextInputAction::Send, Some(Rc::new(move || {
-                            if !comment.get_clone_untracked().trim().is_empty() {
-                                comment.set(String::new());
-                                not_sent("stabilize-comment");
-                            }
-                        }))),
-                    ],
-                )
-            }),
+            standing_steps(&chart, *voting),
+            when(chart.state == State::Unstable, move || stable_vote_card(*status, voting)),
             objection_card(chart.clone()),
             caption(d("history")).style(style! { padding-left: 9px; }).into_node(),
             flexbox().style(style! { flex-direction: column; padding-left: 9px; padding-right: 9px; }).children(history).into_node(),
@@ -2446,45 +2535,22 @@ fn objection_card(chart: Rc<Chart>) -> Node {
         mine.set(Some(true));
         not_sent("objection");
     };
-    // The tally: objection on the left in red, none on the right in green,
-    // and the line two votes past even where a final review starts.
+    // Objection on the left in red, none on the right in green, a dot a
+    // vote; two votes past even, a final review starts.
     let bar = {
-        let share = computed(move |_| {
-            let (yes, no) = tally.get();
-            let total = (yes + no).max(1) as f32;
-            yes as f32 / total
-        });
         let lead = computed(move |_| {
             let (yes, no) = tally.get();
             yes as i32 - no as i32
         });
-        let shown = Anim::new(share.get_untracked());
-        watch(share, move |s| shown.go(s.get(), 0.3));
+        let dots = move |n: u32, color: Color| (0..n).map(|_| color).collect::<Vec<_>>();
         flexbox()
-            .style(style! { flex-direction: column; gap: 4px; })
+            .style(style! { flex-direction: column; gap: 6px; })
             .children((
-                flexbox()
-                    .style(style! { flex-direction: row; align-items: center; })
-                    .children((
-                        label(tally.map(|(yes, _)| Rc::<str>::from(yes.to_string())), 19.).color(Brush::Solid(red)),
-                        flexbox().style(style! { flex: 1; }),
-                        label(
-                            lead.map(|l| Rc::<str>::from(if l >= 2 { "≥ +2".to_string() } else { format!("{:+}", l) })),
-                            16.,
-                        )
-                        .color(paper(0.55)),
-                        flexbox().style(style! { flex: 1; }),
-                        label(tally.map(|(_, no)| Rc::<str>::from(no.to_string())), 19.).color(Brush::Solid(green)),
-                    )),
-                flexbox()
-                    .style(style! { flex-direction: row; overflow: hidden; border-radius: 999px; height: 6px; })
-                    .background(Brush::Solid(Color { a: 0.5, ..green }))
-                    .children(
-                        flexbox()
-                            .style(style! { height: 100%; })
-                            .width(computed(move |_| percent(shown.get() * 100.)))
-                            .background(Brush::Solid(red)),
-                    ),
+                super::widgets::tally(
+                    (d("objection-object"), tally.map(move |(yes, _)| dots(yes, red))),
+                    (d("objection-none"), tally.map(move |(_, no)| dots(no, green))),
+                    0,
+                ),
                 presence(lead.map(|l| l >= 2), move || {
                     flexbox()
                         .style(style! { flex-direction: row; align-items: center; gap: 4px; })
