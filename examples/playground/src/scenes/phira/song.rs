@@ -1888,20 +1888,15 @@ fn info_card(title: Prop<Rc<str>>, content: Vec<Node>) -> Node {
 /// Info: the rating and its votes, difficulty on the color scale and the
 /// notes, credits, state and dates, tags, and the description last.
 fn info_panel(chart: Rc<Chart>) -> Node {
-    // The difficulty bar: the scale from 1 to 17, with a marker.
-    let stops = (0..=16)
-        .map(|k| {
-            flexbox()
-                .style(style! { flex: 1; height: 100%; })
-                .background(Brush::Solid(difficulty_color(1. + k as f32)))
-                .into_node()
-        })
-        .collect::<Vec<_>>();
-    let marker = ((chart.difficulty - 1.) / 16.).clamp(0., 1.) * 100.;
+    // The difficulty bar: the scale from 1 to 18, sampled finely enough for
+    // its crowded top, with a marker.
+    let stops: Vec<_> = (0..=68).map(|k| mue_macroquad::paint::shader::ColorStop::new(k as f32 / 68., difficulty_color(1. + k as f32 * 0.25))).collect();
+    let scale = mue_macroquad::paint::shader::linear_gradient((0., 0.5), (1., 0.5), stops);
+    let marker = ((chart.difficulty - 1.) / 17.).clamp(0., 1.) * 100.;
     let difficulty_bar = flexbox()
         .style(style! { position: relative; flex-direction: row; overflow: visible; flex-shrink: 0; margin: 6px 9px 0px 9px; height: 7px; })
         .children((
-            flexbox().style(style! { flex-direction: row; width: 100%; height: 100%; overflow: hidden; border-radius: 999px; }).children(stops),
+            flexbox().style(style! { width: 100%; height: 100%; border-radius: 999px; }).background(scale),
             flexbox()
                 .style(style! { position: absolute; border-radius: 999px; background: #ffffff; })
                 .style(style! { left: {percent(marker)}; top: -4px; margin-left: -2px; width: 4px; height: 16px; }),

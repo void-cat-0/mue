@@ -375,8 +375,6 @@ pub fn compact(count: u64) -> Rc<str> {
     })
 }
 
-// Colors.
-
 /// A level class's color, in rainbow order from easy to hard: EZ blue, HD
 /// yellow-green, IN amber, AT red. SP is black (its marks carry
 /// [`class_brush`]'s rainbow); a class that is none of these is gray.
@@ -392,8 +390,8 @@ pub fn class_color(class: &str) -> Color {
 }
 
 /// What a level class's marks (its name on a pill, a filter's dot) are
-/// drawn with: the rainbow for SP, which sits on black, as CHUNITHM's
-/// hardest does; [`class_color`] otherwise.
+/// drawn with: the rainbow for SP, which sits on black; [`class_color`]
+/// otherwise.
 pub fn class_brush(class: &str) -> Brush {
     if class == "SP" {
         let stop = |at: f32, rgb: [u8; 3]| ColorStop::new(at, Color::from_rgba(rgb[0], rgb[1], rgb[2], 255));
@@ -407,20 +405,28 @@ pub fn class_brush(class: &str) -> Brush {
     }
 }
 
-/// The difficulty scale: cyan through green, yellow, red, and purple to
-/// near black, like osu!'s star spectrum over Phira's range.
+/// The color of a chart constant. It passes through each level class's
+/// color at that class's typical constant ([`CLASS_AVERAGES`]), so a chart
+/// reads as harder or easier than its class, and spends most of its stops
+/// on 10–18, where charts crowd, before ending in SP's black.
 pub fn difficulty_color(difficulty: f32) -> Color {
-    const STOPS: [(f32, [u8; 3]); 10] = [
-        (1.0, [0x4F, 0xC0, 0xFF]),
-        (4.0, [0x4F, 0xFF, 0xD5]),
-        (7.0, [0x7C, 0xFF, 0x4F]),
-        (10.0, [0xF6, 0xF0, 0x5C]),
-        (12.0, [0xFF, 0x80, 0x68]),
-        (13.5, [0xFF, 0x4E, 0x6F]),
-        (14.5, [0xC6, 0x45, 0xB8]),
-        (15.5, [0x65, 0x63, 0xDE]),
-        (16.5, [0x2A, 0x26, 0x90]),
-        (17.0, [0x10, 0x10, 0x10]),
+    const STOPS: [(f32, [u8; 3]); 16] = [
+        (1.0, [0x8F, 0xD3, 0xFF]),
+        (CLASS_AVERAGES[0], [0x3D, 0x9B, 0xF0]),
+        (6.5, [0x2E, 0xC4, 0xC4]),
+        (8.0, [0x4F, 0xD6, 0x7A]),
+        (CLASS_AVERAGES[1], [0x9B, 0xCF, 0x3A]),
+        (11.0, [0xD9, 0xD2, 0x3A]),
+        (12.3, [0xF7, 0xC2, 0x2E]),
+        (CLASS_AVERAGES[2], [0xF4, 0xA2, 0x24]),
+        (14.3, [0xF5, 0x7A, 0x2E]),
+        (15.0, [0xF2, 0x56, 0x3A]),
+        (CLASS_AVERAGES[3], [0xF0, 0x3A, 0x47]),
+        (16.4, [0xD6, 0x30, 0x6E]),
+        (16.9, [0xB0, 0x3A, 0x9E]),
+        (17.4, [0x7A, 0x3F, 0xC0]),
+        (17.8, [0x3E, 0x2A, 0x8A]),
+        (18.2, [0x14, 0x14, 0x18]),
     ];
     let rgb = |c: [u8; 3]| Color::from_rgba(c[0], c[1], c[2], 255);
     if difficulty.is_nan() || difficulty <= STOPS[0].0 {
@@ -432,8 +438,12 @@ pub fn difficulty_color(difficulty: f32) -> Color {
             return rgb(ca).lerp(rgb(cb), (difficulty - a) / (b - a));
         }
     }
-    rgb(STOPS[9].1)
+    rgb(STOPS[STOPS.len() - 1].1)
 }
+
+/// The typical constant of an EZ, HD, IN, and AT chart, where
+/// [`difficulty_color`] meets [`class_color`].
+pub const CLASS_AVERAGES: [f32; 4] = [4.5, 9.5, 13.5, 15.8];
 
 /// A grade from a score (Phira's thresholds).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

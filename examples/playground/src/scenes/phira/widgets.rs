@@ -402,33 +402,43 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 }
 
 /// "IN Lv.14" on its class color, optionally followed by the difficulty
-/// ("14.6") on the difficulty scale's color.
+/// ("14.6") on the difficulty scale's color, the two meeting in a slanted
+/// blend.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = class_color(&chart.class);
     let height = size * 0.9375;
-    let segment = |text: Rc<str>, color: Color, ink: Brush| {
+    // `overlap` pulls a segment that far over the one before it, with as
+    // much more room before its text, for its slanted fill to blend across.
+    let segment = |text: Rc<str>, fill: Brush, ink: Brush, overlap: f32| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
         // differ, so either face is centered on the pill's own line height.
         let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
         flexbox()
             .style(style! { flex-direction: row; align-items: center; justify-content: center; })
-            .style(style! { padding: {(px(size * 0.5), px(0.))}; })
-            .background(Brush::Solid(color))
+            .style(style! { padding: {(px(size * 0.5), px(0.))}; padding-left: {px(size * 0.5 + overlap)}; margin-left: {px(-overlap)}; })
+            .background(fill)
             .children(words.color(ink).line_height(height))
             .into_node()
     };
     // SP's name is the rainbow on its black; the others ink for contrast.
     let class_ink = if chart.class.as_ref() == "SP" { class_brush("SP") } else { on(class) };
-    let mut parts = vec![segment(chart.level_text(), class, class_ink)];
+    let mut parts = vec![segment(chart.level_text(), Brush::Solid(class), class_ink, 0.)];
     if with_difficulty {
         let scale = difficulty_color(chart.difficulty);
-        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, on(scale)));
+        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), slanted_fill(scale), on(scale), size * 0.5));
     }
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
         .height(height)
         .children(parts)
         .into_node()
+}
+
+/// `color` fading in along a slant from the bottom left, so a segment laid
+/// over its neighbor blends into it on a diagonal.
+fn slanted_fill(color: Color) -> Brush {
+    use mue_macroquad::paint::shader::{ColorStop, linear_gradient};
+    linear_gradient((0., 0.85), (0.42, 0.15), [ColorStop::new(0., Color { a: 0., ..color }), ColorStop::new(0.55, color), ColorStop::new(1., color)])
 }
 
 /// A chart's review state: Ranked in the chosen style, the others outlined.
