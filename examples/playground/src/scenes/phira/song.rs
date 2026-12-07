@@ -1966,7 +1966,21 @@ fn info_panel(chart: Rc<Chart>) -> Node {
     let mut details = vec![fact(d("updated"), label(chart.updated.clone(), 19.))];
     if let Some(id) = chart.uploader {
         details.insert(0, fact(d("uploader"), uploader(id, 18.)));
-        details.push(fact(Prop::Static("ID".into()), label(Rc::<str>::from(chart.id.to_string()), 19.)));
+        let id_text: Rc<str> = chart.id.to_string().into();
+        let copied = id_text.clone();
+        details.push(fact(
+            Prop::Static("ID".into()),
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
+                label(id_text, 19.),
+                card()
+                    .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; width: 28px; height: 28px; })
+                    .on_activate(move || {
+                        macroquad::miniquad::window::clipboard_set(&copied);
+                        super::note_done(text_now("demo", "id-copied").to_string());
+                    })
+                    .children(icon("copy", 14., paper(0.7))),
+            )),
+        ));
     }
     sections.push(info_card(d("details"), details));
     if !chart.tags.is_empty() {

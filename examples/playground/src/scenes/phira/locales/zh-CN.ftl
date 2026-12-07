@@ -445,6 +445,7 @@ chart-delete-note = 它的所有版本、游玩记录和评论会一并删除。
 chart-deleted = 谱面已删除
 add-to-collection = 加入收藏夹
 view-on-web = 在网页中查看
+id-copied = 已复制 ID
 send-to-draft = 移到草稿
 send-to-local = 移回本地
 sent-to-draft = 已移到工作室的草稿

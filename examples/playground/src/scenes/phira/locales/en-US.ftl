@@ -460,6 +460,7 @@ chart-delete-note = Its versions, plays and comments go with it.
 chart-deleted = Chart deleted
 add-to-collection = Add to collection
 view-on-web = View on the web
+id-copied = ID copied
 send-to-draft = Send to Draft
 send-to-local = Send to Local
 sent-to-draft = Sent to Studio's drafts
