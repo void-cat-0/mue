@@ -1,5 +1,5 @@
-//! The chart library: Phira's tab column, a toolbar (search and filters),
-//! a row of quick filters (and on Local, Import), and a four-column grid
+//! The chart library: Phira's tab column, a toolbar (on Local an import
+//! button, then search and filters), a row of quick filters, and a grid
 //! of chart cards that rise in one after another.
 //!
 //! Every filter and the sort order live in one panel under the filter
@@ -1041,18 +1041,19 @@ fn filter_row(library: Library, actions: Batch) -> Node {
         .opacity(to_bar.map(|m| 1. - m))
         .transform_list(to_bar.map(|m| Transform(vec![TransformOp::Translate(px(0.), px(-17. * m))])))
         .style(style! { pointer-events: {picking.map(|p| if p { mue_macroquad::input::hit_test::PointerEvents::None } else { mue_macroquad::input::hit_test::PointerEvents::BoxNone })}; })
-        .children(quick_filters(library.browse, import_button(library)));
+        .children(quick_filters(library.browse, ()));
     flexbox()
         .style(style! { position: relative; flex-shrink: 0; overflow: hidden; width: 100%; height: 56px; })
         .children((filters, batch_bar(library, picking, to_bar, actions)))
         .into_node()
 }
 
-/// On Local, Import: add a chart file from this device, as Phira's
-/// button at the top left of its chart list does. It grows in and out as
-/// the tab changes.
+/// On Local, a plus left of the search that imports a chart file from
+/// this device, as Phira's does. It grows in and out as the tab changes,
+/// and steps aside while the search covers the title on a narrow window.
 fn import_button(library: Library) -> Node {
-    let local = library.tab.map(|tab| tab == 0);
+    let s = super::shell();
+    let shown = computed(move |_| library.tab.get() == 0 && !s.title_covered.get());
     // Without a file picker (the demo on some platforms), a made-up file.
     let import = move || {
         if !has_file_picker() {
@@ -1066,16 +1067,12 @@ fn import_button(library: Library) -> Node {
         })
         .detach();
     };
-    reveal_x(
-        local,
-        31.,
-        flexbox()
-            .style(style! { flex-direction: row; padding-right: 7px; })
-            .children(chip_with(computed(|_| false), import, |main, _| {
-                vec![icon("plus", 14., main.clone()), label(d("import"), 19.).color(main).into_node()]
-            }))
-            .into_node(),
-    )
+    let plus = card()
+        .style(style! { align-items: center; justify-content: center; flex-shrink: 0; border-radius: 4px; width: 50px; height: 50px; })
+        .background(shade(0.4))
+        .on_activate(import)
+        .children(icon("plus", 30., ink(1.)));
+    reveal_x(shown, 50., flexbox().style(style! { flex-direction: row; padding-right: 11px; }).children(plus).into_node())
 }
 
 /// The dialogs a batch action opens.
@@ -1411,7 +1408,7 @@ fn toolbar(library: Library) -> Node {
     flexbox()
         .node_handle(super::tour::spot("library.tools"))
         .style(style! { position: absolute; flex-direction: row; })
-        .style(style! { right: 17px; top: 20px; gap: 11px; })
+        .style(style! { right: 17px; top: 20px; })
         .on_update(move |_: &f32| {
             let typed = library.browse.query.get_clone_untracked();
             if typed != library.searched.get_clone_untracked() && now() - library.typed_at.get_untracked() > 0.5 {
@@ -1422,9 +1419,12 @@ fn toolbar(library: Library) -> Node {
             }
         })
         .children((
+            import_button(library),
             search_field(library.browse.query, 61.),
             // Sorting and filters in one menu.
-            filter_button(library.browse.panel_open, active, move || filter_panel(library)),
+            flexbox()
+                .style(style! { margin-left: 11px; })
+                .children(filter_button(library.browse.panel_open, active, move || filter_panel(library))),
         ))
         .into_node()
 }

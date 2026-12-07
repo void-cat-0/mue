@@ -460,7 +460,8 @@ impl Page {
         match self {
             Page::Home => 235.,
             Page::Studio => 250.,
-            Page::Library | Page::Collection => 145.,
+            Page::Library => 206.,
+            Page::Collection => 145.,
             Page::Mail => 135.,
             Page::Collections => 85.,
             _ => 20.,
