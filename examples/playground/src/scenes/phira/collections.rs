@@ -306,7 +306,8 @@ fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usiz
 fn cell(browse: Browse) -> FlexboxBuilder {
     flexbox()
         .style(style! { padding: 8px; flex-shrink: 0; })
-        .width(browse.columns.map(|n| percent(100. / n as f32)))
+        // A hair narrower, or the f32 sum of a row can overflow and wrap.
+        .width(browse.columns.map(|n| percent(100. / n as f32 - 0.001)))
         .aspect_ratio(Some(CARD_ASPECT))
 }
 

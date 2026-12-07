@@ -950,7 +950,9 @@ const GRID_PAD: f32 = 6.;
 /// not squeezed four abreast.
 fn card_width() -> ReadSignal<Size> {
     let inner = grid_width();
-    inner.map(|inner| px(inner / (inner / 231.).round().max(2.)))
+    // A hair narrower: the widths summed in f32 often come out just over
+    // the row, and the last card of each row would wrap.
+    inner.map(|inner| px(inner / (inner / 231.).round().max(2.) - 0.01))
 }
 
 /// The grid's inner width: the panel spans the window but its margins

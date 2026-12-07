@@ -1276,7 +1276,8 @@ fn row_box(view: View) -> FlexboxBuilder {
 fn cell_box(view: View) -> FlexboxBuilder {
     flexbox()
         .style(style! { padding: 7px; flex-shrink: 0; })
-        .width(view.grid.map(|(inner, n)| px(inner / n as f32)))
+        // A hair narrower, or the f32 sum of a row can overflow and wrap.
+        .width(view.grid.map(|(inner, n)| px(inner / n as f32 - 0.01)))
         .height(view.grid.map(|(inner, n)| px(inner / n as f32 * 162. / CELL_W)))
 }
 
