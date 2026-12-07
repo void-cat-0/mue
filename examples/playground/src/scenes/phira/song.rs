@@ -23,7 +23,7 @@
 //! or delete (see [`super::replay`]). Reviewing and
 //! editing a chart are in Studio. Closing fades the screen, shrinks the art back into
 //! its card, and clears the page last.
-use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, difficulty_color, judgment_color};
+use super::data::{self, Chart, Clear, JUDGMENTS, Record, State, Stability, judgment_color};
 use super::i18n::{d, now as text_now, t};
 use super::net::{self, Load};
 use super::replay;
@@ -1919,37 +1919,10 @@ fn info_card(title: Prop<Rc<str>>, content: Vec<Node>) -> Node {
         .into_node()
 }
 
-/// Where the Info panel's difficulty bar puts `difficulty`, from 0 to 1:
-/// 1 to 10 share the first [`BAR_KNEE`] of it, 10 to 18 the rest.
-fn bar_position(difficulty: f32) -> f32 {
-    let d = difficulty.clamp(1., 18.);
-    if d <= 10. { (d - 1.) / 9. * BAR_KNEE } else { BAR_KNEE + (d - 10.) / 8. * (1. - BAR_KNEE) }
-}
-
-/// The difficulty at `position` along the bar; the inverse of [`bar_position`].
-fn bar_difficulty(position: f32) -> f32 {
-    if position <= BAR_KNEE { 1. + position / BAR_KNEE * 9. } else { 10. + (position - BAR_KNEE) / (1. - BAR_KNEE) * 8. }
-}
-
-const BAR_KNEE: f32 = 0.3;
-
 /// Info: the rating and its votes, difficulty on the color scale and the
 /// notes, credits, state and dates, tags, and the description last.
 fn info_panel(chart: Rc<Chart>) -> Node {
-    // The difficulty bar: 1 to 18, with 10 to 18, where charts crowd, over
-    // most of its width; sampled finely, with a marker.
-    let stops: Vec<_> = (0..=68).map(|k| mue_macroquad::paint::shader::ColorStop::new(k as f32 / 68., difficulty_color(bar_difficulty(k as f32 / 68.)))).collect();
-    let scale = mue_macroquad::paint::shader::linear_gradient((0., 0.5), (1., 0.5), stops);
-    let marker = bar_position(chart.difficulty) * 100.;
-    let difficulty_bar = flexbox()
-        .style(style! { position: relative; flex-direction: row; overflow: visible; flex-shrink: 0; margin: 6px 9px 0px 9px; height: 7px; })
-        .children((
-            flexbox().style(style! { width: 100%; height: 100%; border-radius: 999px; }).background(scale),
-            flexbox()
-                .style(style! { position: absolute; border-radius: 999px; background: #ffffff; })
-                .style(style! { left: {percent(marker)}; top: -4px; margin-left: -2px; width: 4px; height: 16px; }),
-        ))
-        .into_node();
+    let difficulty_bar = super::widgets::difficulty_bar(chart.difficulty).style(style! { margin: 6px 9px 0px 9px; }).into_node();
     let notes = notes(&chart);
     let summary = flexbox()
         .style(style! { flex-direction: row; flex-shrink: 0; gap: 28px; padding: 0px 9px; })

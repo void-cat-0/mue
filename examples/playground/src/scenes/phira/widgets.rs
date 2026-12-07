@@ -402,16 +402,14 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 }
 
 /// "IN Lv.14" on its class color, optionally followed by the difficulty
-/// ("14.6") on the difficulty scale's color, the two meeting on the
-/// results screen's slant.
+/// ("14.6") on the difficulty scale's color, the two blending across a
+/// slanted band.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = class_color(&chart.class);
     let height = size * 0.9375;
-    // Little wider than its lean (1.9 down for 0.4 across), or a fade this
-    // steep reads as upright. Its middle sits as far from either text.
-    let fade = height * 0.4 / 1.9 * 1.6;
-    let pad = size * 0.4;
-    let segment = |text: Rc<str>, fill: Color, ink: Brush, left: f32, right: f32, slanted: bool| {
+    let band = SlantBand::new(height);
+    let gap = size * 0.3;
+    let segment = |text: Rc<str>, fill: Color, ink: Brush, left: f32, right: f32, blend: Option<Node>| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
         // differ, so either face is centered on the pill's own line height.
         let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
@@ -419,19 +417,18 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
             .style(style! { flex-direction: row; align-items: center; justify-content: center; })
             .style(style! { position: relative; padding-left: {px(left)}; padding-right: {px(right)}; })
             .background(Brush::Solid(fill))
-            .children(slanted.then(|| slant(fill, height, fade)).into_iter().chain([words.color(ink).line_height(height).into_node()]).collect::<Vec<_>>())
+            .children(blend.into_iter().chain([words.color(ink).line_height(height).into_node()]).collect::<Vec<_>>())
             .into_node()
     };
     // SP's name is the rainbow on its black; the others ink for contrast.
     let class_ink = if chart.class.as_ref() == "SP" { class_brush("SP") } else { on(class) };
     let ends = size * 0.5;
-    let class_right = if with_difficulty { pad + fade } else { ends };
-    let mut parts = vec![segment(chart.level_text(), class, class_ink, ends, class_right, false)];
+    let inner = band.width * 0.5 + gap;
+    let mut parts = vec![segment(chart.level_text(), class, class_ink, ends, if with_difficulty { inner } else { ends }, None)];
     if with_difficulty {
         let scale = difficulty_color(chart.difficulty);
-                // Past the scale's end, on SP's black, the number takes SP's ink.
-        let ink = if chart.difficulty >= data::SCALE_END { class_brush("SP") } else { on(scale) };
-        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, ink, pad, ends, true));
+        let ink = on(scale);
+        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, ink, inner, ends, Some(band.node(class, scale))));
     }
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
@@ -440,24 +437,88 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
         .into_node()
 }
 
-/// `color` fading in over the last `fade` px of the `height`-tall segment
-/// before it, along lines that lean as the results screen's rows do (1.9
-/// down for 0.4 across). It is opaque from 1 px inside its own segment, so
-/// no seam shows.
-fn slant(color: Color, height: f32, fade: f32) -> Node {
+/// The difficulty scale as a 7 px bar with a marker at `difficulty`, laid
+/// out as the color scale is; past its end the marker creeps along a short
+/// black tail, so even absurd constants stay on it.
+pub fn difficulty_bar(difficulty: f32) -> FlexboxBuilder {
     use mue_macroquad::paint::shader::{ColorStop, linear_gradient};
-    let width = fade + 1.;
-    // The gradient runs across the lines, from the top-left corner to the
-    // line through the top of the segment's edge; both in this box's pixels.
-    let reach = 1.9 * fade / (1.9 * 1.9 + 0.4 * 0.4);
-    let end = (1.9 * reach / width, 0.4 * reach / height);
-    let stop = |at: f32, alpha: f32| ColorStop::new(at, Color { a: color.a * alpha, ..color });
-    flexbox()
-        .style(style! { position: absolute; top: 0px; left: {px(-fade)}; pointer-events: none; })
-        .width(width)
-        .height(height)
-        .background(linear_gradient((0., 0.), end, [stop(0., 0.), stop(0.25, 0.16), stop(0.5, 0.5), stop(0.75, 0.84), stop(1., 1.)]))
-        .into_node()
+    let stops = (0..=72).map(|k| {
+        let at = k as f32 / 72.;
+        ColorStop::new(at, difficulty_color(bar_difficulty(at)))
+    });
+    let marker = bar_position(difficulty);
+    flexbox().style(style! { position: relative; flex-direction: row; flex-shrink: 0; height: 7px; }).children((
+        flexbox().style(style! { width: 100%; height: 100%; border-radius: 999px; }).background(linear_gradient((0., 0.5), (1., 0.5), stops.collect::<Vec<_>>())),
+        // Shifted back by its own width as it goes, so it never hangs past either end.
+        flexbox()
+            .style(style! { position: absolute; border-radius: 999px; background: #ffffff; })
+            .style(style! { left: {percent(marker * 100.)}; top: -4px; width: 4px; height: 15px; })
+            .transform_list(Transform(vec![TransformOp::Translate(percent(-100. * marker), px(0.))])),
+    ))
+}
+
+/// Where along [`difficulty_bar`] `difficulty` sits, from 0 to 1: the
+/// color scale up to [`BAR_TAIL`], then the tail.
+fn bar_position(difficulty: f32) -> f32 {
+    if difficulty <= data::SCALE_END {
+        data::scale_position(difficulty) * BAR_TAIL
+    } else {
+        BAR_TAIL + (1. - BAR_TAIL) * (difficulty - data::SCALE_END) / (difficulty - data::SCALE_END + 8.)
+    }
+}
+
+/// The difficulty at `position` along the bar; the inverse of [`bar_position`].
+fn bar_difficulty(position: f32) -> f32 {
+    if position <= BAR_TAIL {
+        data::scale_difficulty(position / BAR_TAIL)
+    } else {
+        let u = ((position - BAR_TAIL) / (1. - BAR_TAIL)).min(0.99);
+        data::SCALE_END + 8. * u / (1. - u)
+    }
+}
+
+/// Where the color scale ends along the bar; the rest is the tail.
+const BAR_TAIL: f32 = 0.94;
+
+/// The band where a level pill's two colors meet: a soft blend along a
+/// line leaning [`SlantBand::ANGLE`] from upright, centered on the edge
+/// between the two segments.
+struct SlantBand {
+    height: f32,
+    /// The box's width: the line's lean plus the blend's width across a row.
+    width: f32,
+}
+
+impl SlantBand {
+    const ANGLE: f32 = 30f32.to_radians();
+    /// The blend's width across the line, in pill heights.
+    const SOFTNESS: f32 = 0.85;
+
+    fn new(height: f32) -> Self {
+        let lean = height * Self::ANGLE.tan();
+        Self { height, width: lean + height * Self::SOFTNESS / Self::ANGLE.cos() }
+    }
+
+    /// An opaque box over the edge, `from` left of the line and `to` right
+    /// of it, so neither segment's own edge shows through.
+    fn node(&self, from: Color, to: Color) -> Node {
+        use mue_macroquad::paint::shader::{ColorStop, linear_gradient};
+        let (across, down) = (Self::ANGLE.cos(), Self::ANGLE.sin());
+        let half = self.height * Self::SOFTNESS * 0.5;
+        // The gradient runs across the line through the box's middle; its
+        // ends are fractions of the box, its direction is in pixels.
+        let at = |sign: f32| ((self.width * 0.5 + sign * across * half) / self.width, (self.height * 0.5 + sign * down * half) / self.height);
+        let stops = (0..=6).map(|k| {
+            let t = k as f32 / 6.;
+            ColorStop::new(t, data::mix_oklch(from, to, t * t * (3. - 2. * t)))
+        });
+        flexbox()
+            .style(style! { position: absolute; top: 0px; left: {px(-self.width * 0.5)}; pointer-events: none; })
+            .width(self.width)
+            .height(self.height)
+            .background(linear_gradient(at(-1.), at(1.), stops.collect::<Vec<_>>()))
+            .into_node()
+    }
 }
 
 /// A chart's review state: Ranked in the chosen style, the others outlined.

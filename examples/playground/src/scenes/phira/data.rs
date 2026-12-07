@@ -405,49 +405,99 @@ pub fn class_brush(class: &str) -> Brush {
     }
 }
 
-/// The color of a chart constant. It passes through each level class's
-/// color at that class's typical constant ([`CLASS_AVERAGES`]), so a chart
-/// reads as harder or easier than its class, and spends most of its stops
-/// on 10–18, where charts crowd, before ending in SP's black.
+/// The color of a chart constant: a sweep from blue through green,
+/// yellow, orange, red, and purple to SP's black, its hues spaced evenly
+/// along [`scale_position`], so 10–18, where charts crowd, get most of them.
 pub fn difficulty_color(difficulty: f32) -> Color {
-    const STOPS: [(f32, [u8; 3]); 16] = [
-        (1.0, [0x62, 0xB6, 0xF6]),
-        (CLASS_AVERAGES[0], [0x3D, 0x9B, 0xF0]),
-        (6.5, [0x2E, 0xC4, 0xC4]),
-        (8.0, [0x4F, 0xD6, 0x7A]),
-        (CLASS_AVERAGES[1], [0x9B, 0xCF, 0x3A]),
-        (11.0, [0xD9, 0xD2, 0x3A]),
-        (12.3, [0xF7, 0xC2, 0x2E]),
-        (CLASS_AVERAGES[2], [0xF4, 0xA2, 0x24]),
-        (14.3, [0xF5, 0x7A, 0x2E]),
-        (15.0, [0xF2, 0x56, 0x3A]),
-        (CLASS_AVERAGES[3], [0xF0, 0x3A, 0x47]),
-        (16.4, [0xD6, 0x30, 0x6E]),
-        (16.9, [0xB0, 0x3A, 0x9E]),
-        (17.4, [0x7A, 0x3F, 0xC0]),
-        (17.8, [0x3E, 0x2A, 0x8A]),
-        (SCALE_END, [0x14, 0x14, 0x18]),
+    const STOPS: [[u8; 3]; 9] = [
+        [0x4A, 0x9E, 0xF5],
+        [0x2E, 0xC4, 0xD0],
+        [0x4F, 0xD6, 0x7A],
+        [0xA6, 0xD6, 0x3A],
+        [0xF2, 0xCC, 0x33],
+        [0xF5, 0x89, 0x2E],
+        [0xF0, 0x3E, 0x47],
+        [0x7E, 0x40, 0xC8],
+        [0x14, 0x14, 0x18],
     ];
     let rgb = |c: [u8; 3]| Color::from_rgba(c[0], c[1], c[2], 255);
-    if difficulty.is_nan() || difficulty <= STOPS[0].0 {
-        return rgb(STOPS[0].1);
-    }
-    for pair in STOPS.windows(2) {
-        let ((a, ca), (b, cb)) = (pair[0], pair[1]);
-        if difficulty <= b {
-            return rgb(ca).lerp(rgb(cb), (difficulty - a) / (b - a));
-        }
-    }
-    rgb(STOPS[STOPS.len() - 1].1)
+    let at = scale_position(difficulty) * (STOPS.len() - 1) as f32;
+    let k = (at.floor() as usize).min(STOPS.len() - 2);
+    mix_oklch(rgb(STOPS[k]), rgb(STOPS[k + 1]), (at - k as f32).clamp(0., 1.))
 }
+
+/// Where `difficulty` sits along the color scale, from 0 (1) to 1
+/// ([`SCALE_END`] and past): 1 to 10 share the first [`SCALE_KNEE`] of it.
+pub fn scale_position(difficulty: f32) -> f32 {
+    let d = if difficulty.is_nan() { 1. } else { difficulty.clamp(1., SCALE_END) };
+    if d <= 10. { (d - 1.) / 9. * SCALE_KNEE } else { SCALE_KNEE + (d - 10.) / (SCALE_END - 10.) * (1. - SCALE_KNEE) }
+}
+
+/// The difficulty at `position` along the color scale; the inverse of
+/// [`scale_position`].
+pub fn scale_difficulty(position: f32) -> f32 {
+    let p = position.clamp(0., 1.);
+    if p <= SCALE_KNEE { 1. + p / SCALE_KNEE * 9. } else { 10. + (p - SCALE_KNEE) / (1. - SCALE_KNEE) * (SCALE_END - 10.) }
+}
+
+/// How much of the color scale 1 to 10 take.
+const SCALE_KNEE: f32 = 0.3;
 
 /// Where [`difficulty_color`] reaches SP's black; harder charts stay
 /// there.
 pub const SCALE_END: f32 = 18.2;
 
-/// The typical constant of an EZ, HD, IN, and AT chart, where
-/// [`difficulty_color`] meets [`class_color`].
-pub const CLASS_AVERAGES: [f32; 4] = [4.5, 9.5, 13.5, 15.8];
+/// The color `t` of the way from `a` to `b` in OKLCH: lightness, chroma,
+/// and hue (the short way round) each move evenly, so a blend stays as
+/// vivid as its ends instead of going muddy halfway, as it does in RGB.
+pub fn mix_oklch(a: Color, b: Color, t: f32) -> Color {
+    let (la, lb) = (oklab(a), oklab(b));
+    let (ca, cb) = (la[1].hypot(la[2]), lb[1].hypot(lb[2]));
+    let (mut ha, mut hb) = (la[2].atan2(la[1]), lb[2].atan2(lb[1]));
+    // A gray end has no hue of its own: it takes the other end's.
+    if ca < 0.02 {
+        ha = hb;
+    }
+    if cb < 0.02 {
+        hb = ha;
+    }
+    let turn = std::f32::consts::TAU;
+    let dh = (hb - ha + turn * 1.5).rem_euclid(turn) - turn * 0.5;
+    let (l, c, h) = (la[0] + (lb[0] - la[0]) * t, ca + (cb - ca) * t, ha + dh * t);
+    let mut color = from_oklab([l, c * h.cos(), c * h.sin()]);
+    color.a = a.a + (b.a - a.a) * t;
+    color
+}
+
+fn oklab(c: Color) -> [f32; 3] {
+    let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = (linear(c.r), linear(c.g), linear(c.b));
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+fn from_oklab([l, a, b]: [f32; 3]) -> Color {
+    let l_ = (l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let m_ = (l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let s_ = (l - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let encode = |v: f32| {
+        let v = v.clamp(0., 1.);
+        if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1. / 2.4) - 0.055 }
+    };
+    Color::new(
+        encode(4.076_741_7 * l_ - 3.307_711_6 * m_ + 0.230_969_94 * s_),
+        encode(-1.268_438 * l_ + 2.609_757_4 * m_ - 0.341_319_38 * s_),
+        encode(-0.004_196_086_3 * l_ - 0.703_418_6 * m_ + 1.707_614_7 * s_),
+        1.,
+    )
+}
+
 
 /// A grade from a score (Phira's thresholds).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
