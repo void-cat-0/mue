@@ -194,6 +194,8 @@ pub struct AnchorState {
     /// right), after the offset; infinite until the first placement. Cap
     /// the content with it (a `max-height`, `auto` while infinite, and a
     /// scroll area) so content taller than both sides stays reachable.
+    /// Flipping compares the capped size: to pick a side from the whole
+    /// content, measure it and pass the placement with `flip(false)`.
     pub available: ReadSignal<f32>,
 }
 

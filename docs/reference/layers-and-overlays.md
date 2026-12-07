@@ -87,10 +87,12 @@ window logical pixels. Placement runs in a layout hook and converges within
 the same layout preparation, so the content never draws at a stale position.
 Children read the result with `use_anchor()`: the final `placement` after
 flipping, the `arrow` offset of the anchor's center along the content's edge,
-the `anchor` rectangle, and the `available` room on the placed side. Cap a
-long menu's `max-height` with `available` and put its items in a scroll area:
-when neither side fits it whole, it then flips to the roomier side, stays on
-screen, and scrolls.
+the `anchor` rectangle, and the `available` room on the placed side (infinite
+until the first placement). Cap a long menu's `max-height` with it and put the
+items in a scroll area, so the menu stays on screen and scrolls. Flipping
+compares the content's laid-out size, which the cap shrinks: to choose a side
+from the menu's whole height, measure its items and pass the placement
+yourself with `flip(false)`.
 Pass children that read it as builders or a `ChildrenPlan`, not as built
 nodes: a node built before `anchored` cannot see its state.
 

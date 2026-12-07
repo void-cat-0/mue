@@ -1064,8 +1064,8 @@ pub fn overlay_panel() -> FlexboxBuilder {
 /// `trigger` with a panel that drops down from it into the overlay layer
 /// (above every list and clip), `width` px wide. Pressing the trigger
 /// toggles `open`; pressing outside the panel, or Back, closes it. The
-/// panel opens upward when it fits better there, and scrolls when taller
-/// than the room on its side.
+/// panel opens downward when it fits there, else upward when it fits
+/// there, else downward, scrolling what the room does not hold.
 pub fn dropdown(
     trigger: impl IntoNode,
     open: Signal<bool>,
@@ -1075,6 +1075,11 @@ pub fn dropdown(
     use mue_macroquad::{input::{back::use_back_handler, pointer::use_pointer_down_observer}, overlay::layer::{Layer, teleport}};
     let anchor = NodeHandle::new();
     let panel = NodeHandle::new();
+    let list = NodeHandle::new();
+    // Where the panel opens and how tall it may be, from the list's whole
+    // height (the panel's own is capped by the last choice).
+    let fit = signal((true, f32::INFINITY));
+    let viewport = mue_macroquad::app::viewport::use_viewport();
     use_back_handler(open, move || open.set(false));
     // The panel is in the overlay layer, not under the page: it closes when
     // the page changes or a song screen opens.
@@ -1092,19 +1097,21 @@ pub fn dropdown(
     let layer = teleport(Layer::Dropdown, move || {
         presence(open, move || {
             let content = content.take();
-            anchored(anchor).placement(Placement::BottomEnd).offset(7.).children(mue_macroquad::node::ChildrenPlan::new(move || {
-                let content = content.map_or_else(|| flexbox().into_node(), |content| content());
-                // Flipped up when the room below is short, and capped to the
-                // room on its side, so a long list scrolls inside the screen.
-                let room = use_anchor().map(|a| a.available);
+            let placement = fit.map(|(down, _)| if down { Placement::BottomEnd } else { Placement::TopEnd });
+            let room = fit.map(|(_, room)| if room.is_finite() { px(room) } else { mue_macroquad::style::Size::Auto });
+            let content = content.map_or_else(|| flexbox().into_node(), |content| content());
+            anchored(anchor).placement(placement).flip(false).offset(DROP_GAP).children(
                 overlay_panel()
                     .node_handle(panel)
                     .width(width)
-                    .style(style! { max-height: {computed(move |_| room.map(|r| r.get()).filter(|r| r.is_finite()).map_or(mue_macroquad::style::Size::Auto, px))}; })
+                    .style(style! { max-height: {room}; })
                     .on_tap(|_| {})
-                    .children(fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; }).children(content))
-                    .into_children()
-            }))
+                    .children(
+                        fade_scroll()
+                            .style(style! { flex-shrink: 1; min-height: 0px; })
+                            .children(flexbox().node_handle(list).style(style! { flex-direction: column; flex-shrink: 0; }).children(content)),
+                    ),
+            )
         })
         .keep_mounted(true)
         .animation(PresenceAnimation::fade().slide(0., -8.))
@@ -1113,9 +1120,29 @@ pub fn dropdown(
     flexbox()
         .node_handle(anchor)
         .style(style! { flex-direction: row; flex-shrink: 0; })
+        .on_update(move |_: &f32| {
+            let (Some(at), Some(whole)) = (anchor.rect(), list.rect()) else {
+                return;
+            };
+            let edge = DROP_GAP + DROP_MARGIN;
+            let below = viewport.get_untracked().height - at.bottom() - edge;
+            let above = at.y - edge;
+            // Down when it fits, else up when it fits there, else down,
+            // scrolling.
+            let down = whole.h <= below || whole.h > above;
+            let next = (down, if down { below } else { above }.max(0.));
+            if fit.get_untracked() != next {
+                fit.set(next);
+            }
+        })
         .children((trigger.into_node(), layer))
         .into_node()
 }
+
+/// The gap between a dropdown's trigger and its panel.
+const DROP_GAP: f32 = 7.;
+/// The least room a dropdown's panel leaves to the window's edge.
+const DROP_MARGIN: f32 = 8.;
 
 /// A vote's two sides, counted in dots: on the left `left`'s votes (one
 /// filled dot each, in its color), on the right `right`'s, each padded with
