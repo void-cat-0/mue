@@ -7,9 +7,10 @@
 //! Opened from a list (the library's tabs, a collection's Play and
 //! Shuffle), a swipe up or down on the art changes to the next or previous
 //! chart in it, like a playlist: the art follows the finger with the next
-//! chart's art edge to edge, and Play stays where it is. The arrow keys and
-//! the mouse wheel page the same way. Closing then shrinks into that
-//! chart's card.
+//! chart's art, the two parting like cards while they move, and Play stays
+//! where it is. The arrow keys and the mouse wheel page the same way, and
+//! a step or a swipe during a change goes on from where the art is, so
+//! steps in a row scroll on. Closing then shrinks into that chart's card.
 //!
 //! A player's profile opened from the screen goes over it, and a song
 //! screen opened from that profile over both: Back returns through each in
@@ -87,6 +88,8 @@ const SWAP_TIME: f32 = 0.34;
 /// How long the art takes to slide the rest of the way to the next chart
 /// (a let-go swipe, an arrow key, or the wheel).
 const SLIDE_TIME: f32 = 0.42;
+/// The shortest time between two charts paged by the wheel, in seconds.
+const WHEEL_GAP: f32 = 0.12;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
@@ -410,11 +413,15 @@ fn swipe(event: &mue_macroquad::input::gesture::PanEvent) {
     thread_local! {
         /// The last two positions and times, for the release speed.
         static TRACK: std::cell::Cell<(f32, f32, f32, f32)> = const { std::cell::Cell::new((0., 0., 0., 0.)) };
+        /// Where the art was when the finger caught it, in px: mid-slide,
+        /// the incoming chart's offset.
+        static BASE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
     }
-    let busy = side().get_untracked().is_some()
-        || slide().get_clone_untracked().is_some()
-        || state().get_clone_untracked().is_none_or(|open| open.closing);
-    let y = event.translation.y;
+    let busy = side().get_untracked().is_some() || state().get_clone_untracked().is_none_or(|open| open.closing);
+    if event.phase == GesturePhase::Start && !busy {
+        BASE.set(catch_slide().unwrap_or_else(|| untracked(pulled)));
+    }
+    let y = BASE.get() + event.translation.y;
     // Past either end the screen gives, but less and less.
     let toward = if y < 0. { 1 } else { -1 };
     let room = neighbor(toward).is_some();
@@ -461,22 +468,38 @@ fn slide_to(chart: Rc<Chart>, way: f32, from: f32) {
 
 /// Change to the next (`by` 1) or previous (-1) chart in the playlist, as
 /// a swipe would: the arrow keys and the mouse wheel.
+///
+/// A change under way is not waited for: its chart takes over where it is
+/// and the next slide goes on from there, so steps in a row scroll on.
 pub fn step(by: isize) {
     let busy = side().get_untracked().is_some()
-        || slide().get_clone_untracked().is_some()
         || pull().get_untracked().1 < 0. && pull().get_untracked().0 != 0.
         || state().get_clone_untracked().is_none_or(|open| open.closing)
         || untracked(hidden);
     if busy {
         return;
     }
+    let from = catch_slide().unwrap_or(0.);
     if let Some(next) = neighbor(by) {
-        slide_to(next, by as f32, 0.);
+        slide_to(next, by as f32, from);
+    } else if from != 0. {
+        pull().set((from, now()));
+        animate_for(0.3);
     } else {
         // Nothing that way: the art gives a little and settles.
         pull().set((-(by as f32) * 36., now()));
         animate_for(0.3);
     }
+}
+
+/// Stop a change of chart where it is: the incoming chart becomes the open
+/// one, and its offset now (px) comes back for whatever moves it next.
+fn catch_slide() -> Option<f32> {
+    let (chart, from, start, way) = slide().get_clone_untracked()?;
+    let height = HEIGHT.get();
+    let y = from + (-way * height - from) * cubic_out(progress(start, SLIDE_TIME));
+    change_to(chart, way);
+    Some(y + way * height)
 }
 
 /// Show `chart` in place of the open one once its art has slid in: the
@@ -742,20 +765,26 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     let shift = moved.map(|(y, _)| y);
     let incoming = moved.map(|(_, incoming)| incoming.map(|(chart, _)| chart));
     let way = moved.map(|(_, incoming)| incoming.map_or(1., |(_, way)| way));
+    // Moving, the two arts part like the home cards: each shrinks a little
+    // and rounds its corners around a gap, most halfway, none at rest.
+    let apart = shift.map(|y| (std::f32::consts::PI * (y.abs() / HEIGHT.get()).min(1.)).sin());
     let strip = move |new: bool| {
         let shown: ReadSignal<Option<Rc<Chart>>> = if new { incoming } else { chart };
         let place = computed(move |_| {
-            let y = shift.get();
+            let (y, a) = (shift.get(), apart.get());
             let mut ops = vec![TransformOp::Translate(px(0.), px(y))];
             if new {
                 ops.push(TransformOp::Translate(px(0.), percent(100. * way.get())));
+                ops.push(TransformOp::Translate(px(0.), px(18. * a * way.get())));
             }
+            ops.push(TransformOp::Scale(1. - 0.06 * a, 1. - 0.06 * a));
             Transform(ops)
         });
         flexbox()
             .style(style! {
                 position: absolute; inset: 0px; overflow: hidden;
                 display: {shown.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
+                border-radius: {apart.map(|a| px(14. * a))};
             })
             .transform_list(place)
             .children(keyed(shown, |chart| match chart {
@@ -807,11 +836,16 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                 change_to(chart, way);
             }
         })
-        // The wheel pages too, one chart a notch.
+        // The wheel pages too, one chart a notch; a spun wheel or a
+        // touchpad's stream of events at most one chart per WHEEL_GAP.
         .on_wheel_event(|event: &mue_macroquad::input::wheel::WheelEvent| {
+            thread_local!(static LAST: std::cell::Cell<f32> = const { std::cell::Cell::new(-10.) });
             let dy = event.remaining_delta().y;
             if dy != 0. {
-                step(if dy < 0. { 1 } else { -1 });
+                if now() - LAST.get() >= WHEEL_GAP {
+                    LAST.set(now());
+                    step(if dy < 0. { 1 } else { -1 });
+                }
                 event.consume_delta(event.remaining_delta());
             }
         })
