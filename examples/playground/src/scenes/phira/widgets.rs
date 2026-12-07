@@ -402,30 +402,34 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 }
 
 /// "IN Lv.14" on its class color, optionally followed by the difficulty
-/// ("14.6") on the difficulty scale's color, the two meeting in a slanted
-/// blend.
+/// ("14.6") on the difficulty scale's color, the two meeting on the
+/// results screen's slant.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = class_color(&chart.class);
     let height = size * 0.9375;
-    // `overlap` pulls a segment that far over the one before it, with as
-    // much more room before its text, for its slanted fill to blend across.
-    let segment = |text: Rc<str>, fill: Brush, ink: Brush, overlap: f32| {
+    // The fade's middle sits as far from the class's text as from the
+    // number's, so the class half takes the fade's width on its right.
+    let fade = height * 0.5;
+    let pad = size * 0.4;
+    let segment = |text: Rc<str>, fill: Color, ink: Brush, left: f32, right: f32, slanted: bool| {
         // Onest has no CJK: such levels use the CJK face, whose metrics
         // differ, so either face is centered on the pill's own line height.
         let words = if text.is_ascii() { bold(text, size) } else { label(text, size * 0.92).font_weight(cosmic_text::Weight::BOLD) };
         flexbox()
             .style(style! { flex-direction: row; align-items: center; justify-content: center; })
-            .style(style! { padding: {(px(size * 0.5), px(0.))}; padding-left: {px(size * 0.5 + overlap)}; margin-left: {px(-overlap)}; })
-            .background(fill)
-            .children(words.color(ink).line_height(height))
+            .style(style! { position: relative; padding-left: {px(left)}; padding-right: {px(right)}; })
+            .background(Brush::Solid(fill))
+            .children(slanted.then(|| slant(fill, height, fade)).into_iter().chain([words.color(ink).line_height(height).into_node()]).collect::<Vec<_>>())
             .into_node()
     };
     // SP's name is the rainbow on its black; the others ink for contrast.
     let class_ink = if chart.class.as_ref() == "SP" { class_brush("SP") } else { on(class) };
-    let mut parts = vec![segment(chart.level_text(), Brush::Solid(class), class_ink, 0.)];
+    let ends = size * 0.5;
+    let class_right = if with_difficulty { pad + fade } else { ends };
+    let mut parts = vec![segment(chart.level_text(), class, class_ink, ends, class_right, false)];
     if with_difficulty {
         let scale = difficulty_color(chart.difficulty);
-        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), slanted_fill(scale), on(scale), size * 0.5));
+        parts.push(segment(Rc::from(format!("{:.1}", chart.difficulty)), scale, on(scale), pad, ends, true));
     }
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
@@ -434,11 +438,24 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
         .into_node()
 }
 
-/// `color` fading in along a slant from the bottom left, so a segment laid
-/// over its neighbor blends into it on a diagonal.
-fn slanted_fill(color: Color) -> Brush {
+/// `color` fading in over the last `fade` px of the `height`-tall segment
+/// before it, along lines that lean as the results screen's rows do (1.9
+/// down for 0.4 across). It is opaque from 1 px inside its own segment, so
+/// no seam shows.
+fn slant(color: Color, height: f32, fade: f32) -> Node {
     use mue_macroquad::paint::shader::{ColorStop, linear_gradient};
-    linear_gradient((0., 0.85), (0.42, 0.15), [ColorStop::new(0., Color { a: 0., ..color }), ColorStop::new(0.55, color), ColorStop::new(1., color)])
+    let width = fade + 1.;
+    // The gradient runs across the lines, from the top-left corner to the
+    // line through the top of the segment's edge; both in this box's pixels.
+    let reach = 1.9 * fade / (1.9 * 1.9 + 0.4 * 0.4);
+    let end = (1.9 * reach / width, 0.4 * reach / height);
+    let stop = |at: f32, alpha: f32| ColorStop::new(at, Color { a: color.a * alpha, ..color });
+    flexbox()
+        .style(style! { position: absolute; top: 0px; left: {px(-fade)}; pointer-events: none; })
+        .width(width)
+        .height(height)
+        .background(linear_gradient((0., 0.), end, [stop(0., 0.), stop(0.25, 0.16), stop(0.5, 0.5), stop(0.75, 0.84), stop(1., 1.)]))
+        .into_node()
 }
 
 /// A chart's review state: Ranked in the chosen style, the others outlined.

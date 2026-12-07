@@ -411,7 +411,7 @@ pub fn class_brush(class: &str) -> Brush {
 /// on 10–18, where charts crowd, before ending in SP's black.
 pub fn difficulty_color(difficulty: f32) -> Color {
     const STOPS: [(f32, [u8; 3]); 16] = [
-        (1.0, [0x8F, 0xD3, 0xFF]),
+        (1.0, [0x62, 0xB6, 0xF6]),
         (CLASS_AVERAGES[0], [0x3D, 0x9B, 0xF0]),
         (6.5, [0x2E, 0xC4, 0xC4]),
         (8.0, [0x4F, 0xD6, 0x7A]),
