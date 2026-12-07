@@ -538,9 +538,13 @@ fn prefetch_avatar(id: i32) {
 
 /// Close the song screen (or its side panel first).
 pub fn close() {
-    if let Some((which, _, false)) = side().get_untracked() {
-        side().set(Some((which, now(), true)));
-        animate_for(SIDE_TIME);
+    if let Some((which, _, closing)) = side().get_untracked() {
+        // A second tap while the panel slides away (a double tap) must not
+        // close the screen behind it.
+        if !closing {
+            side().set(Some((which, now(), true)));
+            animate_for(SIDE_TIME);
+        }
         return;
     }
     if slide().get_clone_untracked().is_some() {
