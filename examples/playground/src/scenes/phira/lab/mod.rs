@@ -127,6 +127,8 @@ struct Lab {
     grid: Signal<bool>,
     /// Which of [`BACKDROPS`] the canvas sits on.
     backdrop: Signal<usize>,
+    /// The panels hidden, leaving the canvas bare.
+    bare: Signal<bool>,
     /// Trying the mockup out: controls take presses and parts stay put.
     trying: Signal<bool>,
     /// Where the canvas's origin sits on the screen.
@@ -445,6 +447,7 @@ pub fn keys() {
         _ if pressed(KeyCode::R) => lab.turn(if shift { -15. } else { 15. }),
         _ if pressed(KeyCode::G) => lab.grid.toggle(),
         _ if pressed(KeyCode::T) => lab.trying.toggle(),
+        _ if pressed(KeyCode::H) => lab.bare.toggle(),
         _ => {}
     }
 }
@@ -501,6 +504,7 @@ pub fn view() -> Node {
         selected: signal(Rc::from([])),
         grid: signal(true),
         backdrop: signal(0),
+        bare: signal(false),
         trying: signal(false),
         pan: signal(Vector::ZERO),
         zoom: signal(1.),

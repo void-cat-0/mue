@@ -1,5 +1,6 @@
 //! The panels over the canvas: the palette of parts, the inspector for the
-//! selection, and the toolbar for the view and the history.
+//! selection, the toolbar for the view and the history, and the eye button
+//! that hides them.
 
 use super::kinds::{GROUPS, ICONS, Kind};
 use super::{Lab, Part};
@@ -8,7 +9,8 @@ use super::super::{ink, label, paper, text_button};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    input::text_input::TextInputKind,
+    input::{hit_test::PointerEvents, text_input::TextInputKind},
+    math::Vector,
     style::{Styleable, StyleableExt, px},
 };
 use std::rc::Rc;
@@ -202,7 +204,7 @@ const SHORTCUTS: [(&str, &str); 14] = [
     ("[ and ]", "Send back, bring to front"),
     ("R, Shift + R", "Turn 15°"),
     ("Shift on the turn knob", "Turn in 15° steps"),
-    ("G, T", "Grid, try it out"),
+    ("G, T, H", "Grid, try it out, hide the panels"),
     ("Ctrl + 0, Ctrl + = and −", "Reset view, zoom"),
 ];
 
@@ -222,8 +224,10 @@ fn shortcuts(shown: Signal<bool>) -> Node {
 }
 
 /// A pill with the canvas's backdrop that drops down the others.
-fn backdrop_picker(chosen: Signal<usize>) -> Node {
-    let open = signal(false);
+fn backdrop_picker(lab: Lab) -> Node {
+    let (chosen, open) = (lab.backdrop, signal(false));
+    // Its panel is in the overlay layer, which hiding the panels misses.
+    watch(*lab.bare, move |_| open.set(false));
     let trigger = card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; gap: 7px; padding: 0px 12px; height: 36px; })
         .children((
@@ -251,9 +255,8 @@ fn toolbar(lab: Lab, help: Signal<bool>) -> Node {
     let percent = lab.zoom.map(|z| Rc::<str>::from(format!("{:.0}%", z * 100.)));
     let divider = || flexbox().style(style! { width: 1px; height: 22px; }).background(ink(0.15)).into_node();
     dark_acrylic()
-        .style(style! { position: absolute; bottom: 17px; left: 50%; flex-direction: row; align-items: center; border-radius: 999px; })
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; })
         .style(style! { gap: 9px; padding: 6px 13px 6px 6px; })
-        .style(style! { transform: translate(-50%, 0px); })
         .children((
             icon_button("arrow-left", 36., move || lab.undo()),
             icon_button("arrow-right", 36., move || lab.redo()),
@@ -265,10 +268,37 @@ fn toolbar(lab: Lab, help: Signal<bool>) -> Node {
             toggle("Grid", lab.grid),
             toggle("Try it", lab.trying),
             divider(),
-            backdrop_picker(lab.backdrop),
+            backdrop_picker(lab),
             divider(),
             icon_button("help", 36., move || help.toggle()),
         ))
+        .into_node()
+}
+
+/// How long the mouse rests before the bare canvas's eye button fades.
+const IDLE: f32 = 1.5;
+
+/// The button that hides the panels and shows them again. While they are
+/// hidden it fades too once the mouse rests, and comes back as it moves.
+fn bare_toggle(lab: Lab) -> Node {
+    let awake = signal(true);
+    let mut last = (Vector::ZERO, 0_f32);
+    let shown = computed(move |_| !lab.bare.get() || awake.get());
+    flexbox()
+        .style(style! { position: absolute; right: 17px; top: 22px; transition: 260ms ease-out; })
+        .opacity(shown.map(|on| if on { 1. } else { 0. }))
+        .on_update(move |_: &f32| {
+            let (x, y) = macroquad::input::mouse_position();
+            let (at, now) = (Vector::new(x, y), super::super::now());
+            if at != last.0 {
+                last = (at, now);
+            }
+            let moving = now - last.1 < IDLE;
+            if moving != awake.get_untracked() {
+                awake.set(moving);
+            }
+        })
+        .children(keyed(lab.bare, move |&bare| icon_button(if bare { "eye" } else { "eye-off" }, 45., move || lab.bare.toggle())))
         .into_node()
 }
 
@@ -276,11 +306,26 @@ pub fn view(lab: Lab) -> Node {
     let help = signal(false);
     flexbox()
         .style(style! { position: absolute; inset: 0px; pointer-events: box-none; })
+        .children((panels(lab, help), bare_toggle(lab)))
+        .into_node()
+}
+
+/// Everything over the canvas but the eye button, faded out (and letting
+/// presses through) while the canvas is bare.
+fn panels(lab: Lab, help: Signal<bool>) -> Node {
+    flexbox()
+        .style(style! { position: absolute; inset: 0px; transition: 220ms ease-out; })
+        .style(style! { pointer-events: {lab.bare.map(|bare| if bare { PointerEvents::None } else { PointerEvents::BoxNone })}; })
+        .opacity(lab.bare.map(|bare| if bare { 0. } else { 1. }))
         .children((
             palette(lab),
             inspector(lab),
             shortcuts(help),
-            toolbar(lab, help),
+            // Centered by a row, not a transform: the backdrop's dropdown
+            // is placed by the layout box, which a transform does not move.
+            flexbox()
+                .style(style! { position: absolute; left: 0px; right: 0px; bottom: 17px; flex-direction: row; justify-content: center; pointer-events: box-none; })
+                .children(toolbar(lab, help)),
             flexbox()
                 .style(style! { position: absolute; left: 17px; top: 22px; width: 45px; height: 45px; })
                 .on_activate(|| super::super::super::request(|ctx| super::super::super::pop(ctx, None)))
@@ -291,3 +336,4 @@ pub fn view(lab: Lab) -> Node {
         ))
         .into_node()
 }
+
