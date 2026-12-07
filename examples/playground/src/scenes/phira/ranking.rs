@@ -170,6 +170,14 @@ fn pool() -> Signal<Load<Rc<[Rc<User>]>>> {
     slot
 }
 
+/// Where `user` stands on the global ranking, once its players are read.
+/// Tracked.
+pub fn global_rank(user: &User) -> ReadSignal<Option<usize>> {
+    let (id, rks) = (user.id, user.rks);
+    let players = pool();
+    computed(move |_| players.get_clone().ready().map(|list| 1 + list.iter().filter(|p| p.id != id && p.rks > rks).count()))
+}
+
 /// The players you follow, with follows changed here, and yourself.
 fn following() -> Signal<Load<Rc<[Rc<User>]>>> {
     let slot = signal(Load::Loading);
@@ -210,7 +218,7 @@ fn stats(id: i32) -> Signal<Load<UserStats>> {
 
 /// RKS on its colour tier, from green through blue, purple, orange, and
 /// red to gold.
-fn tier(rks: f32) -> Brush {
+pub fn tier(rks: f32) -> Brush {
     let rgb = |r, g, b| Brush::Solid(Color::from_rgba(r, g, b, 255));
     match rks {
         x if x >= 16. => linear_gradient((0., 0.), (1., 1.), [ColorStop::new(0., Color::from_rgba(0xFF, 0xD8, 0x6B, 255)), ColorStop::new(1., Color::from_rgba(0xE0, 0x8A, 0x2E, 255))]),

@@ -222,8 +222,8 @@ fn bio_source(user: &User, mine: bool) -> Option<Rc<str>> {
     }
 }
 
-/// The banner over its chosen cover: the avatar, name, badges, RKS, and
-/// bio, and the actions. It is artwork in both themes: its parts take the
+/// The banner over its chosen cover: the avatar, name, badges, and bio,
+/// and the actions. It is artwork in both themes: its parts take the
 /// dark theme's colors.
 fn banner(user: Rc<User>, look: ReadSignal<Look>) -> Node {
     super::on_art_chrome(move || banner_body(user, look))
@@ -272,10 +272,7 @@ fn banner_body(user: Rc<User>, look: ReadSignal<Look>) -> Node {
     } else {
         Prop::Static(user.name.as_str().into())
     };
-    let mut head = vec![
-        bold(name, 43.).style(style! { text-overflow: ellipsis; max-width: 100%; }).into_node(),
-        flexbox().node_handle(super::tour::spot("profile.rks")).children(super::ranking::rks_pill(user.rks, 21.)).into_node(),
-    ];
+    let mut head = vec![bold(name, 43.).style(style! { text-overflow: ellipsis; max-width: 100%; }).into_node()];
     head.extend(badges);
     let mut lines: Vec<Node> = vec![
         flexbox().style(style! { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 9px; }).children(head).into_node(),
@@ -337,48 +334,42 @@ fn banner_body(user: Rc<User>, look: ReadSignal<Look>) -> Node {
         .into_node()
 }
 
-/// One of the player's figures: an icon, its name, and its value.
-fn figure(icon_name: &'static str, name: Prop<Rc<str>>, value: impl Into<Prop<Rc<str>>>) -> Node {
+/// One of the player's figures: an icon and its name over its value.
+fn figure(icon_name: &'static str, name: Prop<Rc<str>>, value: impl IntoNode) -> Node {
     flexbox()
-        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 9px; height: 30px; })
+        .style(style! { flex-direction: column; flex-grow: 1; flex-basis: 0px; min-width: 0px; gap: 2px; })
         .children((
-            icon(icon_name, 15., ink(0.5)),
-            label(name, 18.).color(ink(0.6)).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
-            digits(value, 19.),
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 7px; height: 24px; }).children((
+                icon(icon_name, 15., ink(0.5)),
+                label(name, 17.).color(ink(0.6)).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+            )),
+            value.into_node(),
         ))
         .into_node()
 }
 
-/// The player's figures: plays, accuracy, follows, charts, and dates. It
-/// takes the room the RKS chart leaves on a tall window, where actions
-/// toward the player can join it.
-fn stats_panel(user: Rc<User>, stats: Signal<Load<UserStats>>, uploaded: ReadSignal<Load<Rc<[Rc<Chart>]>>>) -> Node {
+/// The player's figures: RKS and their place on the global ranking first,
+/// then plays, accuracy, and when they joined. It takes the room the RKS
+/// chart leaves on a tall window.
+fn stats_panel(user: Rc<User>, stats: Signal<Load<UserStats>>) -> Node {
     let plays = stats.map(|s| Rc::<str>::from(s.ready().map_or("-".into(), |s| s.num_records.to_string())));
     let accuracy = stats.map(|s| Rc::<str>::from(s.ready().and_then(|s| s.accuracy()).map_or("-".into(), |a| format!("{:.2}%", a * 100.))));
-    let base = user.follower_count as i64 - i64::from(user.following);
-    let followers = computed({
-        let user = user.clone();
-        move |_| Rc::<str>::from((base + i64::from(data::follows(&user))).to_string())
-    });
-    let charts = uploaded.map(|u| Rc::<str>::from(u.ready().map_or("-".into(), |c| c.len().to_string())));
-    let seen: Rc<str> = data::ago(&user.last_login);
+    let rank = super::ranking::global_rank(&user).map(|r| Rc::<str>::from(r.map_or("-".into(), |r| format!("#{r}"))));
+    let rks = digits(Rc::<str>::from(format!("{:.2}", user.rks)), 34.).color(super::ranking::tier(user.rks));
+    let row = |cells: Vec<Node>| flexbox().style(style! { flex-direction: row; width: 100%; gap: 22px; }).children(cells).into_node();
     panel()
-        .style(style! { width: 100%; padding: 9px 14px; column-gap: 22px; })
-        .style(style! { flex-direction: row; flex-wrap: wrap; align-content: flex-start; })
-        .children(
-            [
-                figure("play", d("plays"), plays),
-                figure("target", d("avg-accuracy"), accuracy),
-                figure("users", d("followers"), followers),
-                figure("user-plus", d("following-count"), Rc::<str>::from(user.following_count.to_string())),
-                figure("upload", d("uploaded-charts"), charts),
-                figure("clock", d("joined"), data::day(&user.joined)),
-                figure("eye", d("last-seen"), seen),
-            ]
-            .into_iter()
-            .map(|f| flexbox().style(style! { flex-direction: column; flex-grow: 1; flex-basis: 40%; min-width: 0px; }).children(f).into_node())
-            .collect::<Vec<_>>(),
-        )
+        .style(style! { width: 100%; padding: 11px 16px 13px 16px; flex-direction: column; gap: 10px; })
+        .children((
+            row(vec![
+                flexbox().node_handle(super::tour::spot("profile.rks")).style(style! { flex-grow: 1; flex-basis: 0px; min-width: 0px; }).children(figure("award", d("rks"), rks)).into_node(),
+                figure("podium", d("global-rank"), digits(rank, 34.)),
+            ]),
+            row(vec![
+                figure("play", d("plays"), digits(plays, 22.)),
+                figure("target", d("avg-accuracy"), digits(accuracy, 22.)),
+                figure("clock", d("joined"), digits(data::day(&user.joined), 22.)),
+            ]),
+        ))
         .into_node()
 }
 
@@ -852,7 +843,7 @@ fn body(id: i32, role: ReadSignal<Role>) -> Node {
             .into_node(),
     });
     let stats_block = keyed(user, move |user| match user {
-        Load::Ready(user) => stats_panel(user.clone(), stats, *uploaded),
+        Load::Ready(user) => stats_panel(user.clone(), stats),
         _ => panel().style(style! { width: 100%; height: 132px; }).into_node(),
     });
     let fit = Fit::now();
