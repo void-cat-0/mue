@@ -1,7 +1,8 @@
 //! Scenes: the playground itself is one Scene of an App, and the Scenes page
 //! pushes a rebuild of Phira's interface on top of it (see [`phira`]); from
 //! Phira, the input-offset calibration screen (custom drawing and raw input)
-//! pushes a third Scene and returns its result.
+//! pushes a third Scene and returns its result. The component lab is
+//! Phira's Scene showing its parts on a grid instead of its pages.
 //!
 //! UI callbacks have no `SceneContext`. They queue stack requests with
 //! [`request`]; the top Scene applies them in its next `update`. Toasts are
@@ -228,12 +229,20 @@ pub fn page() -> Node {
                         effect(),
                     ),
                 ),
-                row((button("Open Phira")
-                    .primary(true)
-                    .on_activate(|| {
-                        phira::turn_landscape();
-                        request(|ctx| push(ctx, phira::PhiraScene::new()));
-                    }),)),
+                row((
+                    button("Open Phira")
+                        .primary(true)
+                        .on_activate(|| {
+                            phira::turn_landscape();
+                            request(|ctx| push(ctx, phira::PhiraScene::new()));
+                        }),
+                    button("Component lab")
+                        .variant(ButtonVariant::Outline)
+                        .on_activate(|| {
+                            phira::turn_landscape();
+                            request(|ctx| push(ctx, phira::PhiraScene::lab()));
+                        }),
+                )),
                 mono(rstr!("offset {offset:+.0} ms")),
                 hint(
                     "Slide and Crossfade blend complete pictures of both Scenes (composite);                      Wipe draws over the live Scenes and switches while they are covered                      (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
@@ -283,6 +292,7 @@ pub fn page() -> Node {
                 "Phira: Play, set the sliders, Finish: the results reveal the art and count up",
                 "Phira: Report builds the request and does not send it",
                 "Phira: Studio shows the review history on a timeline",
+                "Component lab: parts drag and snap to the grid; edited text updates them",
             ],
         ),
     ))

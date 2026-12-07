@@ -33,6 +33,7 @@ mod home;
 mod i18n;
 mod library;
 mod login;
+mod lab;
 mod looks;
 mod mail;
 mod md;
@@ -1044,6 +1045,16 @@ impl PhiraScene {
         fit_zoom();
         Self {
             root: themed_root(view),
+            time: now(),
+        }
+    }
+
+    /// The component lab ([`lab`]) in place of Phira's pages.
+    pub fn lab() -> Self {
+        turn_landscape();
+        fit_zoom();
+        Self {
+            root: themed_root(lab::view),
             time: now(),
         }
     }
