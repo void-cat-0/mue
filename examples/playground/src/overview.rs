@@ -10,6 +10,8 @@ const PAGE: &str = "Overview";
 fn platform() -> String {
     let os = if cfg!(target_os = "android") {
         "Android"
+    } else if cfg!(target_env = "ohos") {
+        "OpenHarmony"
     } else if cfg!(target_os = "ios") {
         "iOS"
     } else if cfg!(target_os = "macos") {

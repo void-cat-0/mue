@@ -109,6 +109,13 @@ doc = false
 test = false
 
 [[example]]
+name = "playground-ohos"
+path = "playground/src/lib.rs"
+crate-type = ["cdylib"]
+doc = false
+test = false
+
+[[example]]
 name = "portal-android"
 path = "portal/src/lib.rs"
 crate-type = ["cdylib"]

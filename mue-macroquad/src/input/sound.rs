@@ -31,7 +31,9 @@ mue_core::local! {
 fn open() -> Option<Player> {
     #[cfg(target_os = "android")]
     let backend = sasa::backend::oboe::OboeBackend::new(Default::default());
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_env = "ohos")]
+    let backend = sasa::backend::ohos::OhosBackend::new(Default::default());
+    #[cfg(not(any(target_os = "android", target_env = "ohos")))]
     let backend = sasa::backend::cpal::CpalBackend::new(Default::default());
     match AudioManager::new(backend) {
         Ok(manager) => Some(Player {

@@ -184,7 +184,7 @@ fn destination(index: usize, header: ReadSignal<f32>) -> Node {
         .into_node()
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn quad_main() {
     macroquad::Window::from_config(
