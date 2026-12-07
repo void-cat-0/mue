@@ -123,11 +123,16 @@ exit animations play. `keep_mounted(true)` builds the view once and keeps it
 (hidden with `display: none`) to preserve its state.
 `collapse(true)` also grows the wrapper's height from 0 on enter and shrinks
 it back on exit (clipping the content meanwhile), so the content below moves
-smoothly instead of jumping when the view appears or goes.
+smoothly instead of jumping when the view appears or goes. In a column with
+a gap, `collapse_gap(gap)` collapses that gap along with the view. While
+collapsing, the hidden part does not count as overflow, so a scroll area
+around it neither scrolls into it nor fades at its edge.
 
 `auto_height(content)` is the same idea for content whose size changes while
 shown: the container eases its height to the content's new height (0.25 s by
-default, `.transition(..)`), clipped while it moves and `auto` at rest.
+default, `.transition(..)`), clipped while it moves and `auto` at rest. When
+the content animates its own height (a `collapse` view inside it), the
+container follows it frame by frame instead of easing after it.
 
 `PresenceAnimation` applies wrapper effects from progress: `fade()`,
 `.scale(from)`, `.slide(dx, dy)` in pixels, `.slide_by(dx, dy)` in any

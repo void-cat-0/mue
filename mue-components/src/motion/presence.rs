@@ -137,6 +137,7 @@ pub struct PresenceBuilder<F> {
     transition: Prop<Transition>,
     keep_mounted: bool,
     collapse: bool,
+    collapse_gap: f32,
     style: Style,
 }
 
@@ -157,6 +158,7 @@ where
         transition: Prop::Static(Transition::ease_out(0.2)),
         keep_mounted: false,
         collapse: false,
+        collapse_gap: 0.,
         style: Style::new(),
     }
 }
@@ -185,6 +187,15 @@ impl<F> PresenceBuilder<F> {
         self.collapse = collapse;
         self
     }
+
+    /// [`collapse`](Self::collapse), and also the `gap` px its parent puts
+    /// before it: a column with a gap does not jump by that gap when the
+    /// content is mounted or unmounted. Not for the parent's first child.
+    pub fn collapse_gap(mut self, gap: f32) -> Self {
+        self.collapse = true;
+        self.collapse_gap = gap;
+        self
+    }
 }
 
 impl<F> Styleable for PresenceBuilder<F> {
@@ -208,6 +219,7 @@ where
             transition,
             keep_mounted,
             collapse,
+            collapse_gap,
             style,
         } = self;
         let target = present.map(|present| if present { 1_f32 } else { 0. });
@@ -250,13 +262,28 @@ where
             collapse && !(present_signal.get() && progress.get() >= 1. - SETTLED)
         });
         if collapse {
-            defaults = defaults.height(computed(move |_| {
-                if collapsing.get() {
-                    Size::Px(natural.get() * progress.get().clamp(0., 1.))
-                } else {
-                    Size::Auto
-                }
-            }));
+            defaults = defaults
+                .height(computed(move |_| {
+                    if collapsing.get() {
+                        Size::Px(natural.get() * progress.get().clamp(0., 1.))
+                    } else {
+                        Size::Auto
+                    }
+                }))
+                // The clipped part must not count as overflow, or a scroll
+                // area around it scrolls (and fades) into it.
+                .overflow_y(computed(move |_| {
+                    if collapsing.get() {
+                        taffy::Overflow::Clip
+                    } else {
+                        taffy::Overflow::Visible
+                    }
+                }));
+            if collapse_gap != 0. {
+                defaults = defaults.margin_top(computed(move |_| {
+                    Size::Px(-collapse_gap * (1. - progress.get().clamp(0., 1.)))
+                }));
+            }
         }
         if animation.fade {
             defaults = defaults.opacity(computed(move |_| progress.get().clamp(0., 1.)));

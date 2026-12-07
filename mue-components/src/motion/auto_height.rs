@@ -67,7 +67,16 @@ struct Motion {
     from: f32,
     to: f32,
     elapsed: f32,
+    /// The content animates its own height (a part collapsing in): follow
+    /// it exactly instead of easing after it.
+    follow: bool,
 }
+
+/// Changes smaller than this, coming frame after frame, are the content's
+/// own animation.
+const FOLLOW_STEP: f32 = 12.;
+/// How long a followed animation may pause before following ends.
+const FOLLOW_REST: f32 = 0.05;
 
 impl BuildNode for AutoHeightBuilder {
     fn build(self, mut ctx: NodeContext) -> Node {
@@ -105,12 +114,28 @@ impl BuildNode for AutoHeightBuilder {
                 if (previous - measured).abs() < 0.5 || transition.duration() <= 0. {
                     return;
                 }
+                // Small steps on consecutive frames: the content is moving
+                // by itself, and easing after it would clip its end.
+                let small = |m: &Motion| (m.to - m.from).abs() < FOLLOW_STEP || m.follow;
+                if (previous - measured).abs() < FOLLOW_STEP
+                    && motion.get().is_some_and(|m| m.elapsed < FOLLOW_REST && small(&m))
+                {
+                    motion.set(Some(Motion {
+                        from: measured,
+                        to: measured,
+                        elapsed: 0.,
+                        follow: true,
+                    }));
+                    height.set(Some(measured));
+                    return;
+                }
                 // Start (or redirect) from the height shown now.
                 let from = height.get_untracked().unwrap_or(previous);
                 motion.set(Some(Motion {
                     from,
                     to: measured,
                     elapsed: 0.,
+                    follow: false,
                 }));
                 height.set(Some(from));
             }
@@ -120,7 +145,16 @@ impl BuildNode for AutoHeightBuilder {
         let defaults = Style::new()
             .display(Display::Flex)
             .flex_column()
-            .height(height.map(|height| height.map_or(Size::Auto, Size::Px)));
+            .height(height.map(|height| height.map_or(Size::Auto, Size::Px)))
+            // While moving, the hidden part must not count as overflow, or a
+            // scroll area around the container scrolls (and fades) into it.
+            .overflow_y(height.map(|height| {
+                if height.is_some() {
+                    taffy::Overflow::Clip
+                } else {
+                    taffy::Overflow::Visible
+                }
+            }));
         ctx.finish(defaults, move |style| {
             mue_macroquad::node::set_children(wrapper.into_children());
             use_container(style);
@@ -139,6 +173,17 @@ impl BuildNode for AutoHeightBuilder {
                 };
                 if let Some(to) = natural.get() {
                     current.to = to;
+                }
+                if current.follow {
+                    current.elapsed += dt;
+                    if current.elapsed >= FOLLOW_REST {
+                        motion.set(None);
+                        height.set(None);
+                    } else {
+                        motion.set(Some(current));
+                        height.set(Some(current.to));
+                    }
+                    return;
                 }
                 let duration = transition.duration().max(0.001);
                 current.elapsed = (current.elapsed + dt).min(duration);
