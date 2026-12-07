@@ -1032,11 +1032,14 @@ pub fn user(id: i32) -> Signal<Load<Rc<User>>> {
     }
     let slot = Scope::null().run(|| signal(Load::Loading));
     USERS.with_borrow_mut(|users| users.insert(id, slot));
-    net::get(&format!("/user/{id}"), move |result: Result<User, String>| {
-        slot.set(match result {
-            Ok(user) => Load::Ready(Rc::new(user)),
-            Err(error) => Load::Failed(error.into()),
-        });
+    // The slot outlives the page that asked first, and so must its request.
+    net::for_scope(Scope::null(), || {
+        net::get(&format!("/user/{id}"), move |result: Result<User, String>| {
+            slot.set(match result {
+                Ok(user) => Load::Ready(Rc::new(user)),
+                Err(error) => Load::Failed(error.into()),
+            });
+        })
     });
     slot
 }

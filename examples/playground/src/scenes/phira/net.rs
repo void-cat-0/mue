@@ -49,7 +49,8 @@ pub fn token() -> Option<Rc<str>> {
 #[cfg(not(target_arch = "wasm32"))]
 mod worker {
     use super::Reply;
-    use std::sync::{Arc, Mutex, OnceLock, mpsc};
+    use std::collections::VecDeque;
+    use std::sync::{Condvar, Mutex, OnceLock, mpsc};
 
     pub enum Kind {
         Get,
@@ -68,9 +69,29 @@ mod worker {
     }
 
     struct Pool {
-        jobs: mpsc::Sender<Job>,
+        queue: Mutex<Queue>,
+        ready: Condvar,
         replies: Mutex<mpsc::Receiver<(u64, SendReply)>>,
     }
+
+    /// Jobs waiting for a worker. Requests for data go before images: a page
+    /// full of covers would otherwise hold back the text the next page needs.
+    #[derive(Default)]
+    struct Queue {
+        data: VecDeque<Job>,
+        images: VecDeque<Job>,
+    }
+
+    impl Queue {
+        fn take(&mut self, images_too: bool) -> Option<Job> {
+            self.data.pop_front().or_else(|| if images_too { self.images.pop_front() } else { None })
+        }
+    }
+
+    const WORKERS: usize = 6;
+    /// Workers that never download images, so a request for data waits at
+    /// most for another one.
+    const DATA_ONLY: usize = 2;
 
     /// `Reply` without the main-thread parts.
     pub enum SendReply {
@@ -81,19 +102,17 @@ mod worker {
     fn pool() -> &'static Pool {
         static POOL: OnceLock<Pool> = OnceLock::new();
         POOL.get_or_init(|| {
-            let (jobs, queue) = mpsc::channel::<Job>();
             let (done, replies) = mpsc::channel();
-            let queue = Arc::new(Mutex::new(queue));
             let agent = ureq::AgentBuilder::new()
                 .timeout(std::time::Duration::from_secs(20))
                 .user_agent("mue-playground")
                 .build();
-            for _ in 0..6 {
-                let (queue, done, agent) = (queue.clone(), done.clone(), agent.clone());
+            for worker in 0..WORKERS {
+                let (done, agent) = (done.clone(), agent.clone());
                 std::thread::spawn(move || {
+                    let images_too = worker >= DATA_ONLY;
                     loop {
-                        let job = { queue.lock().unwrap().recv() };
-                        let Ok(job) = job else { break };
+                        let job = next(images_too);
                         let reply = run(&agent, &job);
                         if done.send((job.id, reply)).is_err() {
                             break;
@@ -101,8 +120,20 @@ mod worker {
                     }
                 });
             }
-            Pool { jobs, replies: Mutex::new(replies) }
+            Pool { queue: Mutex::default(), ready: Condvar::new(), replies: Mutex::new(replies) }
         })
+    }
+
+    /// Wait for the next job this worker takes.
+    fn next(images_too: bool) -> Job {
+        let pool = pool();
+        let mut queue = pool.queue.lock().unwrap();
+        loop {
+            if let Some(job) = queue.take(images_too) {
+                return job;
+            }
+            queue = pool.ready.wait(queue).unwrap();
+        }
     }
 
     fn error(error: ureq::Error) -> String {
@@ -183,7 +214,14 @@ mod worker {
     }
 
     pub fn send(job: Job) {
-        let _ = pool().jobs.send(job);
+        let pool = pool();
+        let mut queue = pool.queue.lock().unwrap();
+        match job.kind {
+            Kind::Image(_) | Kind::Blurred(_) => queue.images.push_back(job),
+            Kind::Get | Kind::Post(_) => queue.data.push_back(job),
+        }
+        // Wake every worker: one that only takes data may not take this job.
+        pool.ready.notify_all();
     }
 
     pub fn drain() -> Vec<(u64, Reply)> {
@@ -249,7 +287,8 @@ pub fn pump() {
             continue;
         };
         if owner.is_null() || owner.is_alive() {
-            callback(reply);
+            // Requests a reply makes belong to the same owner.
+            for_scope(owner, || callback(reply));
         }
     }
 }

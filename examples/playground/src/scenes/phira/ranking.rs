@@ -139,30 +139,34 @@ fn pool() -> Signal<Load<Rc<[Rc<User>]>>> {
         }
     };
     let gather = Rc::new(RefCell::new(Some(gather)));
-    for path in [
-        "/chart?type=0&order=-difficulty&division=regular&page=1&pageNum=8",
-        "/chart/popular?page=1&pageNum=6",
-    ] {
-        let (charts, lists, gather) = (charts.clone(), lists.clone(), gather.clone());
-        net::get(path, move |page: Result<ApiPage<ChartId>, String>| {
-            match page {
-                Ok(page) => charts.borrow_mut().extend(page.results.iter().map(|c| c.id)),
-                Err(error) if lists.get() == 1 && charts.borrow().is_empty() => {
-                    slot.set(Load::Failed(error.into()));
-                    gather.borrow_mut().take();
+    // The slot outlives the page that asked first, and so must its requests
+    // (and those their replies make).
+    net::for_scope(Scope::null(), || {
+        for path in [
+            "/chart?type=0&order=-difficulty&division=regular&page=1&pageNum=8",
+            "/chart/popular?page=1&pageNum=6",
+        ] {
+            let (charts, lists, gather) = (charts.clone(), lists.clone(), gather.clone());
+            net::get(path, move |page: Result<ApiPage<ChartId>, String>| {
+                match page {
+                    Ok(page) => charts.borrow_mut().extend(page.results.iter().map(|c| c.id)),
+                    Err(error) if lists.get() == 1 && charts.borrow().is_empty() => {
+                        slot.set(Load::Failed(error.into()));
+                        gather.borrow_mut().take();
+                    }
+                    Err(_) => {}
                 }
-                Err(_) => {}
-            }
-            lists.set(lists.get() - 1);
-            if lists.get() == 0
-                && let Some(gather) = gather.borrow_mut().take()
-            {
-                let mut ids = std::mem::take(&mut *charts.borrow_mut());
-                ids.dedup();
-                gather(ids);
-            }
-        });
-    }
+                lists.set(lists.get() - 1);
+                if lists.get() == 0
+                    && let Some(gather) = gather.borrow_mut().take()
+                {
+                    let mut ids = std::mem::take(&mut *charts.borrow_mut());
+                    ids.dedup();
+                    gather(ids);
+                }
+            });
+        }
+    });
     slot
 }
 
@@ -199,7 +203,7 @@ fn stats(id: i32) -> Signal<Load<UserStats>> {
     if let Some(found) = STATS.with_borrow(|s| s.get(&id).copied()) {
         return found;
     }
-    let slot = Scope::null().run(|| net::fetch::<UserStats>(&format!("/user/{id}/stats")));
+    let slot = net::for_scope(Scope::null(), || Scope::null().run(|| net::fetch::<UserStats>(&format!("/user/{id}/stats"))));
     STATS.with_borrow_mut(|s| s.insert(id, slot));
     slot
 }

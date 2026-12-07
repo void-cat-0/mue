@@ -140,22 +140,25 @@ pub fn detail(id: i32) -> Signal<Load<Rc<Collection>>> {
     }
     let slot = Scope::null().run(|| signal(Load::Loading));
     DETAILS.with_borrow_mut(|details| details.insert(id, slot));
-    net::get(&format!("/collection/{id}"), move |result: Result<Detail, String>| {
-        slot.set(match result {
-            Ok(detail) => {
-                let info = Rc::new(detail.summary);
-                remember(info.clone());
-                let charts: Rc<[Item]> = detail
-                    .charts
-                    .iter()
-                    .enumerate()
-                    .map(|(place, entry)| Item { chart: Rc::new(Chart::from_api(&entry.chart)), hidden: entry.hidden, place })
-                    .collect();
-                data::remember(charts.iter().map(|item| item.chart.clone()));
-                Load::Ready(Rc::new(Collection { info, charts }))
-            }
-            Err(error) => Load::Failed(error.into()),
-        });
+    // The slot outlives the page that asked first, and so must its request.
+    net::for_scope(Scope::null(), || {
+        net::get(&format!("/collection/{id}"), move |result: Result<Detail, String>| {
+            slot.set(match result {
+                Ok(detail) => {
+                    let info = Rc::new(detail.summary);
+                    remember(info.clone());
+                    let charts: Rc<[Item]> = detail
+                        .charts
+                        .iter()
+                        .enumerate()
+                        .map(|(place, entry)| Item { chart: Rc::new(Chart::from_api(&entry.chart)), hidden: entry.hidden, place })
+                        .collect();
+                    data::remember(charts.iter().map(|item| item.chart.clone()));
+                    Load::Ready(Rc::new(Collection { info, charts }))
+                }
+                Err(error) => Load::Failed(error.into()),
+            });
+        })
     });
     slot
 }

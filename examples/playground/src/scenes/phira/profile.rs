@@ -119,9 +119,15 @@ pub fn open(id: i32) {
 /// under it (if any) comes back.
 pub fn popped() {
     let mut top = None;
-    profiles().update(|list| top = list.pop());
+    // One update: between the two writes the layer would be disposed and
+    // then rebuilt for its exit, refetching everything it shows.
+    mue_core::batch(|| {
+        profiles().update(|list| top = list.pop());
+        if top.is_some() {
+            leaving().set(top);
+        }
+    });
     let Some(top) = top else { return };
-    leaving().set(Some(top));
     mue_macroquad::app::runtime::set_timeout(super::PAGE_TIME + 6. * super::STAGGER + 0.05, move || {
         let gone = LEAVING.with(|l| *l);
         if gone.try_get_untracked() == Some(Some(top)) {
