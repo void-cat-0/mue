@@ -28,6 +28,21 @@ thread_local! {
     static PANNING: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Whether a press pans the view wherever it lands: the middle or right
+/// button, or any button with Space held.
+fn pans(event: &mue_macroquad::input::pointer::PointerEvent) -> bool {
+    macroquad::input::is_key_down(macroquad::input::KeyCode::Space) || event.button_state().intersects(ButtonState::SECONDARY | ButtonState::TERTIARY)
+}
+
+/// Pan the view by a drag's `event`, from where it was when the drag
+/// began (kept in `from`).
+fn drag_view(lab: Lab, from: &Cell<Vector>, event: &PanEvent) {
+    match event.phase {
+        GesturePhase::Start => from.set(lab.pan.get_untracked()),
+        _ => lab.pan.set(from.get() + event.translation),
+    }
+}
+
 fn shift_down() -> bool {
     use macroquad::input::{KeyCode, is_key_down};
     is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift)
@@ -39,7 +54,8 @@ fn rotate(v: Vector, degrees: f32) -> Vector {
 }
 
 /// A part where it sits on the canvas: a press selects it (with Shift, adds
-/// or removes it), a drag moves the selection.
+/// or removes it), a drag moves the selection. A panning press on it pans
+/// the view instead, as it would on empty space.
 fn placed(part: Part, lab: Lab) -> Node {
     let chosen = computed(move |_| lab.selected.get_clone().contains(&part.id));
     let look = computed(move |_| Look {
@@ -51,6 +67,7 @@ fn placed(part: Part, lab: Lab) -> Node {
         height: part.h.get().round(),
     });
     let starts: Rc<std::cell::RefCell<Vec<(Part, f32, f32)>>> = Rc::default();
+    let pan_from = Rc::new(Cell::new(Vector::ZERO));
     let resize = part.kind.resize();
     let mut wrapper = flexbox().node_handle(part.node).style(style! { position: absolute; }).inset_left(part.x).inset_top(part.y);
     if resize != Resize::Scale {
@@ -75,6 +92,10 @@ fn placed(part: Part, lab: Lab) -> Node {
             }
             PART_PRESS.set(event.time());
             mue_macroquad::input::focus::blur();
+            PANNING.set(pans(event));
+            if PANNING.get() {
+                return;
+            }
             if shift_down() {
                 lab.toggle(part.id);
             } else if !chosen.get_untracked() {
@@ -83,6 +104,10 @@ fn placed(part: Part, lab: Lab) -> Node {
         })
         .on_pan(move |event: &PanEvent| {
             if lab.trying.get_untracked() {
+                return;
+            }
+            if PANNING.get() {
+                drag_view(lab, &pan_from, event);
                 return;
             }
             match event.phase {
@@ -284,8 +309,7 @@ fn select_in(lab: Lab, a: Vector, b: Vector) {
 }
 
 /// The viewport: a press on empty space lets go of the selection; a drag
-/// there selects with a box, or pans with the middle or right button or
-/// Space held; the wheel pans, and with Ctrl, or a pinch, zooms.
+/// there selects with a box, or pans (see [`pans`]); the wheel pans, and with Ctrl, or a pinch, zooms.
 fn viewport(lab: Lab) -> Node {
     let pan_from = Rc::new(Cell::new(Vector::ZERO));
     let pinch_from = Rc::new(Cell::new(1_f32));
@@ -300,10 +324,8 @@ fn viewport(lab: Lab) -> Node {
                 return;
             }
             mue_macroquad::input::focus::blur();
-            let space = macroquad::input::is_key_down(macroquad::input::KeyCode::Space);
-            let pan = space || event.button_state().intersects(ButtonState::SECONDARY | ButtonState::TERTIARY);
-            PANNING.set(pan);
-            if !pan && !shift_down() {
+            PANNING.set(pans(event));
+            if !PANNING.get() && !shift_down() {
                 lab.selected.set(Rc::from([]));
             }
         })
@@ -313,10 +335,7 @@ fn viewport(lab: Lab) -> Node {
                 return;
             }
             if PANNING.get() {
-                match event.phase {
-                    GesturePhase::Start => pan_from.set(lab.pan.get_untracked()),
-                    _ => lab.pan.set(pan_from.get() + event.translation),
-                }
+                drag_view(lab, &pan_from, event);
                 return;
             }
             let from = event.position - event.translation;
@@ -383,13 +402,26 @@ fn marquee(lab: Lab) -> Node {
         .into_node()
 }
 
+/// What the canvas sits on: Phira's background, or one of the solid
+/// [`super::BACKDROPS`] (`choice` 1 and up).
+fn backdrop(choice: Signal<usize>) -> Node {
+    let fill = keyed(choice, |&choice| match super::BACKDROPS.get(choice) {
+        Some(&(_, Some(gray))) => flexbox()
+            .style(style! { position: absolute; inset: 0px; })
+            .background(Brush::Solid(Color::new(gray, gray, gray + 0.012, 1.)))
+            .into_node(),
+        _ => super::super::background(),
+    });
+    flexbox().style(style! { position: absolute; inset: 0px; }).children(fill).into_node()
+}
+
 pub fn view(lab: Lab) -> Node {
     flexbox()
         .style(style! { width: 100%; height: 100%; })
         .children(mue_macroquad::inherit::provide_foreground(computed(|_| ink(1.)), move || {
             flexbox()
                 .style(style! { position: absolute; inset: 0px; overflow: hidden; })
-                .children((super::super::background(), viewport(lab), marquee(lab), super::panels::view(lab)))
+                .children((backdrop(lab.backdrop), viewport(lab), marquee(lab), super::panels::view(lab)))
                 .into_node()
         }).into_node())
         .into_node()

@@ -3,7 +3,7 @@
 
 use super::kinds::{GROUPS, ICONS, Kind};
 use super::{Lab, Part};
-use super::super::widgets::{action, caption, danger_action, dark_acrylic, fade_scroll, field, icon, icon_button, select_field, switch};
+use super::super::widgets::{action, caption, card, danger_action, dark_acrylic, dropdown, fade_scroll, field, icon, icon_button, select_field, switch};
 use super::super::{ink, label, paper, text_button};
 use mue_components::*;
 use mue_core::prelude::*;
@@ -191,7 +191,7 @@ fn toggle(name: &'static str, on: Signal<bool>) -> Node {
 
 const SHORTCUTS: [(&str, &str); 14] = [
     ("Drag on empty space", "Select with a box; Shift adds"),
-    ("Space or right drag, wheel", "Pan"),
+    ("Middle, right, or Space drag; wheel", "Pan"),
     ("Ctrl + wheel, pinch", "Zoom"),
     ("Ctrl + Z, Ctrl + Y", "Undo, redo"),
     ("Ctrl + C, X, V", "Copy, cut, paste"),
@@ -221,6 +221,32 @@ fn shortcuts(shown: Signal<bool>) -> Node {
         .into_node()
 }
 
+/// A pill with the canvas's backdrop that drops down the others.
+fn backdrop_picker(chosen: Signal<usize>) -> Node {
+    let open = signal(false);
+    let trigger = card()
+        .style(style! { flex-direction: row; align-items: center; border-radius: 999px; gap: 7px; padding: 0px 12px; height: 36px; })
+        .children((
+            icon("image", 15., ink(0.9)),
+            label(chosen.map(|c| super::BACKDROPS[c].0), 17.),
+            icon("chevron-down", 13., ink(0.6)),
+        ));
+    dropdown(trigger, open, 180., move || {
+        let rows = super::BACKDROPS.iter().enumerate().map(|(i, &(name, _))| {
+            let on = chosen.map(move |c| c == i);
+            card()
+                .style(style! { flex-direction: row; align-items: center; border-radius: 4px; flex-shrink: 0; padding: 0px 9px; gap: 6px; height: 39px; })
+                .on_activate(move || {
+                    chosen.set(i);
+                    open.set(false);
+                })
+                .children((label(name, 19.).style(style! { flex: 1; }), icon("check", 14., on.map(|on| if on { ink(1.) } else { ink(0.) }))))
+                .into_node()
+        });
+        flexbox().style(style! { flex-direction: column; padding: 6px; }).children(rows.collect::<Vec<_>>()).into_node()
+    })
+}
+
 fn toolbar(lab: Lab, help: Signal<bool>) -> Node {
     let percent = lab.zoom.map(|z| Rc::<str>::from(format!("{:.0}%", z * 100.)));
     let divider = || flexbox().style(style! { width: 1px; height: 22px; }).background(ink(0.15)).into_node();
@@ -238,6 +264,8 @@ fn toolbar(lab: Lab, help: Signal<bool>) -> Node {
             divider(),
             toggle("Grid", lab.grid),
             toggle("Try it", lab.trying),
+            divider(),
+            backdrop_picker(lab.backdrop),
             divider(),
             icon_button("help", 36., move || help.toggle()),
         ))

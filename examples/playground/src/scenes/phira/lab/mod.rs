@@ -1,8 +1,8 @@
 //! The component lab: Phira's parts on an endless canvas over Phira's
-//! background, for building mockups of whole pages. The palette adds a
-//! part; a drag moves it (snapped to the grid), its box resizes, scales,
-//! and turns it, and the inspector edits its text, value, icon, and
-//! variant. A drag on empty space selects the parts it covers; the toolbar
+//! background (or a solid gray), for building mockups of whole pages. The
+//! palette adds a part; a drag moves it (snapped to the grid), its box
+//! resizes, scales, and turns it, and the inspector edits its text, value,
+//! icon, and variant. A drag on empty space selects the parts it covers; the toolbar
 //! and the keyboard work on the whole selection. Trying it out lets the
 //! controls take presses.
 
@@ -21,6 +21,10 @@ use std::{
 
 /// Grid spacing in logical pixels; parts snap to it.
 const GRID: f32 = 20.;
+
+/// What the canvas can sit on: Phira's background, or a solid gray of
+/// that lightness.
+const BACKDROPS: [(&str, Option<f32>); 4] = [("Phira", None), ("Black", Some(0.03)), ("Graphite", Some(0.12)), ("Gray", Some(0.26))];
 
 /// A part on the canvas. Its position is its layout box's top-left corner;
 /// it turns and scales about the box's center.
@@ -121,6 +125,8 @@ struct Lab {
     parts: Signal<Rc<[Part]>>,
     selected: Signal<Rc<[u32]>>,
     grid: Signal<bool>,
+    /// Which of [`BACKDROPS`] the canvas sits on.
+    backdrop: Signal<usize>,
     /// Trying the mockup out: controls take presses and parts stay put.
     trying: Signal<bool>,
     /// Where the canvas's origin sits on the screen.
@@ -494,6 +500,7 @@ pub fn view() -> Node {
         parts: signal(Rc::from([])),
         selected: signal(Rc::from([])),
         grid: signal(true),
+        backdrop: signal(0),
         trying: signal(false),
         pan: signal(Vector::ZERO),
         zoom: signal(1.),
