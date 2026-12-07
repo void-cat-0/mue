@@ -398,8 +398,8 @@ pub fn player_name(id: i32, size: f32) -> mue_macroquad::node::TextBuilder {
 
 /// "IN Lv.14" on its class color, optionally followed by the difficulty
 /// ("14.6") on the difficulty scale's color, the two blending across a
-/// slanted band; white text on both, the fills deepened where they are too
-/// light for it.
+/// slanted band; white text on both (SP's name in the rainbow), the fills
+/// deepened where they are too light for it.
 pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let class = data::deepen(class_color(&chart.class), PILL_LIGHTNESS);
     let height = size * 0.9375;
@@ -420,16 +420,18 @@ pub fn level_pill(chart: &Chart, size: f32, with_difficulty: bool) -> Node {
     let ends = size * 0.5;
     let inner = band.lean * 0.5 + gap;
     let level = chart.level_text();
+    // SP's name is the rainbow on its black.
+    let level_ink = if chart.class.as_ref() == "SP" { data::class_brush("SP") } else { white.clone() };
     let parts = if with_difficulty {
         // The band, drawn under the level's text, runs on under the
         // difficulty's to the pill's end, so it may be wider than the gap.
         let scale = data::deepen(difficulty_color(chart.difficulty), PILL_LIGHTNESS);
         vec![
-            segment(level, Some(class), white.clone(), ends, inner, Some(band.node(class, scale))),
+            segment(level, Some(class), level_ink, ends, inner, Some(band.node(class, scale))),
             segment(Rc::from(format!("{:.1}", chart.difficulty)), None, white, inner, ends, None),
         ]
     } else {
-        vec![segment(level, Some(class), white, ends, ends, None)]
+        vec![segment(level, Some(class), level_ink, ends, ends, None)]
     };
     flexbox()
         .style(style! { flex-direction: row; overflow: hidden; flex-shrink: 0; border-radius: 999px; })
