@@ -58,6 +58,14 @@ impl Shader for BrushShader {
             None
         }
     }
+    fn bands(&self) -> Option<(Vector, Vector, Vec<f32>)> {
+        let Brush::LinearGradient(gradient) = &self.brush else {
+            return None;
+        };
+        let bounds = self.bounds;
+        let at = |p: Vector| Vector::new(bounds.x + p.x * bounds.w, bounds.y + p.y * bounds.h);
+        Some((at(gradient.start), at(gradient.end), gradient.stops.iter().map(|stop| stop.offset).collect()))
+    }
     fn new_vertex(&self, mat: &Matrix, p: &Vector, alpha: f32) -> Vertex {
         self.brush
             .color_at(*p, self.bounds)
@@ -115,6 +123,15 @@ pub trait Shader {
     /// from 0 to 1: columns, then rows. Overrides [`Self::subdivisions`]
     /// when the shader knows where its color changes slope.
     fn grid(&self, _rect: Rect) -> Option<(Vec<f32>, Vec<f32>)> {
+        None
+    }
+
+    /// For a fill whose color changes along one direction only, as a
+    /// slanted linear gradient's does: the gradient's start and end, in the
+    /// fill's coordinates, and the positions between them (0 at the start,
+    /// 1 at the end) where the color changes slope. A rectangular fill is
+    /// then cut along those lines, which draws it exactly at any angle.
+    fn bands(&self) -> Option<(Vector, Vector, Vec<f32>)> {
         None
     }
 

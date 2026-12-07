@@ -1058,6 +1058,15 @@ impl ShapesBuilder<'_> {
         uv: Option<Rect>,
         shader: impl Shader,
     ) {
+        if radii.is_zero()
+            && uv.is_none()
+            && shader.grid(rect).is_none()
+            && let Some((start, end, cuts)) = shader.bands()
+            && (end - start).length_squared() > 0.
+        {
+            self.fill_bands(rect, texture, &shader, (start, end), &cuts);
+            return;
+        }
         let uniform = |count: usize| -> Vec<f32> {
             let count = count.max(1);
             (0..=count).map(|i| i as f32 / count as f32).collect()
@@ -1145,6 +1154,70 @@ impl ShapesBuilder<'_> {
                         shape.buffers.indices.extend([a, b, c, a, c, d]);
                     }
                 }
+            }
+        }
+    }
+
+    /// Fill `rect` cut into strips along the lines where the shader's color
+    /// changes slope (see [`Shader::bands`]), so each strip is linear and
+    /// its vertex colors draw it exactly.
+    fn fill_bands(&mut self, rect: Rect, texture: Option<SharedTexture>, shader: &impl Shader, (start, end): (Vector, Vector), cuts: &[f32]) {
+        let direction = end - start;
+        let along = |p: Vector| (p - start).dot(direction) / direction.length_squared();
+        // Splits a convex polygon into its parts before and after the line `along == cut`.
+        let split = |polygon: &[Vector], cut: f32| {
+            let (mut before, mut after) = (Vec::new(), Vec::new());
+            for (i, &a) in polygon.iter().enumerate() {
+                let b = polygon[(i + 1) % polygon.len()];
+                let (ta, tb) = (along(a) - cut, along(b) - cut);
+                if ta <= 0. {
+                    before.push(a);
+                }
+                if ta >= 0. {
+                    after.push(a);
+                }
+                if (ta < 0. && tb > 0.) || (ta > 0. && tb < 0.) {
+                    let p = a + (b - a) * (ta / (ta - tb));
+                    before.push(p);
+                    after.push(p);
+                }
+            }
+            (before, after)
+        };
+        let mut rest = vec![
+            vec2(rect.x, rect.y),
+            vec2(rect.x + rect.w, rect.y),
+            vec2(rect.x + rect.w, rect.y + rect.h),
+            vec2(rect.x, rect.y + rect.h),
+        ];
+        let mut pieces = Vec::new();
+        for &cut in cuts {
+            let (before, after) = split(&rest, cut);
+            if before.len() >= 3 {
+                pieces.push(before);
+            }
+            rest = after;
+            if rest.len() < 3 {
+                break;
+            }
+        }
+        if rest.len() >= 3 {
+            pieces.push(rest);
+        }
+        for piece in pieces {
+            let shape = self.shapes.shape_for_texture(texture.clone());
+            if shape.buffers.vertices.len() + piece.len() > MAX_SHAPE_VERTICES
+                || shape.buffers.indices.len() + (piece.len() - 2) * 3 > MAX_SHAPE_INDICES
+            {
+                self.shapes.shapes.push(Shape { texture: texture.clone(), ..Default::default() });
+            }
+            let shape = self.shapes.shape_for_texture(texture.clone());
+            let offset = shape.buffers.vertices.len() as u16;
+            for point in &piece {
+                shape.buffers.vertices.push(shader.new_vertex(&self.inner.transform, point, self.inner.alpha));
+            }
+            for i in 1..piece.len() as u16 - 1 {
+                shape.buffers.indices.extend([offset, offset + i, offset + i + 1]);
             }
         }
     }
