@@ -330,7 +330,11 @@ impl NodeRef {
             // hooks next, against the rects just published.
             drain(Some(pass.id));
             if !layout_is_clean(&roots) {
-                // Measure again first; visited nodes are still marked dirty.
+                // Measure again first. Publishing unmarked their ancestors, so
+                // mark them again, or the next pass stops above them.
+                for &node in &pass.visited {
+                    mark(node, None);
+                }
                 continue;
             }
             let mut ran = 0;
