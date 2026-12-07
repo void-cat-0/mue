@@ -29,7 +29,7 @@ use super::net::{self, Load};
 use super::replay;
 use super::widgets::{
     avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, player_avatar,
-    player_name, primary, rank_badge, rating, segmented, skeleton, skeleton_circle, state_badge,
+    player_name, primary, rank_badge, rating, segmented_icons, skeleton, skeleton_circle, state_badge,
 };
 use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell};
 use mue_components::{system::Palette, *};
@@ -1871,8 +1871,9 @@ fn leaderboard_panel(chart: Rc<Chart>, purity: Signal<bool>, scope: Signal<Circl
             heading(
                 t("song", "ldb"),
                 (
-                    segmented(vec![(d("ldb-global"), Circle::Global), (d("ldb-following"), Circle::Following)], scope, 18.),
-                    segmented(vec![(t("song", "ldb-score"), false), (t("song", "ldb-std"), true)], purity, 18.),
+                    // Icons: words left the slim panel's heading ragged.
+                    segmented_icons(vec![("globe", Circle::Global), ("users", Circle::Following)], scope, 18.),
+                    segmented_icons(vec![("award", false), ("target", true)], purity, 18.),
                 ),
             ),
             fade_scroll()

@@ -83,8 +83,6 @@ pick-delete = Delete { $count ->
     [one] 1 chart
    *[other] { $count } charts
 }
-ldb-global = Global
-ldb-following = Following
 credits = Credits
 details = Details
 uploader = Uploader

@@ -781,6 +781,22 @@ pub fn coverage((px, pw): (f32, f32), hx: f32, hw: f32) -> f32 {
 /// it in a row so it is not stretched), the white highlight sliding to the
 /// chosen one and each label darkening as the highlight covers it.
 pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>, value: Signal<T>, size: f32) -> Node {
+    segmented_with(options.into_iter().map(|(name, v)| (Face::Text(name), v)).collect(), value, size)
+}
+
+/// A [`segmented`] choice shown as icons (by name), `size` px, for a
+/// narrow row where words would not fit.
+pub fn segmented_icons<T: Copy + PartialEq + 'static>(options: Vec<(&'static str, T)>, value: Signal<T>, size: f32) -> Node {
+    segmented_with(options.into_iter().map(|(name, v)| (Face::Icon(name), v)).collect(), value, size)
+}
+
+/// What a segment shows.
+enum Face {
+    Text(Prop<Rc<str>>),
+    Icon(&'static str),
+}
+
+fn segmented_with<T: Copy + PartialEq + 'static>(options: Vec<(Face, T)>, value: Signal<T>, size: f32) -> Node {
     let row = NodeHandle::new();
     let handles: Rc<[NodeHandle]> = options.iter().map(|_| NodeHandle::new()).collect();
     let values: Rc<[T]> = options.iter().map(|(_, v)| *v).collect();
@@ -792,7 +808,7 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
     let cells = options
         .into_iter()
         .enumerate()
-        .map(|(k, (name, option))| {
+        .map(|(k, (face, option))| {
             let place = place.clone();
             let covered = computed(move |_| {
                 let (hx, hw) = (x.get(), w.get());
@@ -806,13 +822,17 @@ pub fn segmented<T: Copy + PartialEq + 'static>(options: Vec<(Prop<Rc<str>>, T)>
                 }
                 (a, b) => if c > 0.5 { a } else { b },
             });
+            let (pad, content) = match face {
+                Face::Text(name) => (size * 0.5625, label(name, size).color(tint).into_node()),
+                Face::Icon(name) => (size * 0.5, icon(name, size, tint)),
+            };
             card()
                 .node_handle(handles[k])
                 .style(style! { align-items: center; justify-content: center; border-radius: 999px; flex-shrink: 0; })
-                .style(style! { padding: {(px(size * 0.5625), px(0.))}; })
+                .style(style! { padding: {(px(pad), px(0.))}; })
                 .height(size * 1.375)
                 .on_activate(move || value.set(option))
-                .children(label(name, size).color(tint))
+                .children(content)
                 .into_node()
         })
         .collect::<Vec<_>>();
