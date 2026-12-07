@@ -120,7 +120,7 @@ mue::core::local! {
 
 type Task = Box<dyn FnOnce()>;
 
-thread_local! {
+mue::core::local! {
     /// What the made-up players do next, and when (seconds of
     /// `get_time`).
     static QUEUE: RefCell<Vec<(f64, Task)>> = const { RefCell::new(Vec::new()) };

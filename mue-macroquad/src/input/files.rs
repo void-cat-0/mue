@@ -102,7 +102,7 @@ struct Waiting {
     waker: Option<Waker>,
 }
 
-thread_local! {
+mue_core::local! {
     static WAITING: RefCell<Option<Rc<RefCell<Waiting>>>> = const { RefCell::new(None) };
 }
 

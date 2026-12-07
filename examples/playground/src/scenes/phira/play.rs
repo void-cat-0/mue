@@ -112,7 +112,7 @@ fn enter(phase: Phase) {
     animate_for(3.2);
 }
 
-thread_local! {
+mue::core::local! {
     /// The room's chart card, where a room game's results close into.
     static ROOM_CARD: std::cell::Cell<Option<mue_macroquad::node::NodeHandle>> = const { std::cell::Cell::new(None) };
 }
