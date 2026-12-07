@@ -1140,7 +1140,7 @@ pub fn modal(
                             .background(ink(0.07))
                             .outline(px(1.), ink(0.08), px(-1.))
                             .children(icon(icon_name, 18., ink(0.95))),
-                        bold(title.clone(), 32.).style(style! { flex: 1; min-width: 0px; text-overflow: ellipsis; }),
+                        rolling_title(title.clone(), 32.),
                         icon_button("close", 36., move || close()),
                     )),
                 // The body scrolls when the dialog would not fit (a short
@@ -1177,6 +1177,41 @@ pub fn modal(
                     ])
                 }))
                 .children(body),
+        ))
+        .into_node()
+}
+
+/// A one-line title that rolls to its new text when `title` changes: the
+/// old text leaves upward through a clipped band while the new one rises
+/// into place (a dialog whose title names its current step).
+pub fn rolling_title(title: Prop<Rc<str>>, size: f32) -> Node {
+    let current = computed(move |_| title.get_clone());
+    let first = current.get_clone_untracked();
+    // The text shown before the change, and when the change started.
+    let rolled = signal((first, -10_f32));
+    let previous = Rc::new(std::cell::RefCell::new(current.get_clone_untracked()));
+    watch(current, move |text| {
+        let text = text.get_clone();
+        let old = previous.replace(text.clone());
+        if old != text {
+            rolled.set((old, super::now()));
+            super::animate_for(0.5);
+        }
+    });
+    let p = computed(move |_| super::cubic_out(super::progress(rolled.get_clone().1, 0.42)));
+    let line = move |text: Prop<Rc<str>>, offset: ReadSignal<f32>, alpha: ReadSignal<f32>| {
+        bold(text, size)
+            .style(style! { position: absolute; left: 0px; top: 0px; right: 0px; text-overflow: ellipsis; })
+            .opacity(alpha)
+            .transform_list(offset.map(|dy| mue_macroquad::style::Transform(vec![mue_macroquad::style::TransformOp::Translate(px(0.), px(dy))])))
+    };
+    let old_text = rolled.map(|(text, _)| text.clone());
+    flexbox()
+        .style(style! { position: relative; flex: 1; min-width: 0px; overflow: hidden; })
+        .height(size)
+        .children((
+            line(old_text.into(), p.map(move |p| -size * p), p.map(|p| if p < 1. { 1. - p } else { 0. })),
+            line(current.into(), p.map(move |p| size * (1. - p)), p.map(|p| p)),
         ))
         .into_node()
 }
@@ -1267,15 +1302,18 @@ pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
                 .into_node()
         })
         .collect::<Vec<_>>();
-    auto_height(flexbox().style(style! { position: relative; flex-direction: column; width: 100%; }).children(layers))
-        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
+    // Clipped vertically: a taller panel leaving must not overflow into the
+    // scroll area around the steps, which would fade at its edge.
+    auto_height(flexbox().style(style! { position: relative; flex-direction: column; width: 100%; overflow-y: clip; }).children(layers))
+        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.38))
         .style(style! { width: 100%; flex-shrink: 0; })
         .into_node()
 }
 
 /// A warning line that grows in under a form while `message` holds one,
-/// and shrinks away (still showing the last one) when it clears.
-pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
+/// and shrinks away (still showing the last one) when it clears. `gap` is
+/// the form's gap above it, which grows and shrinks with it.
+pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>, gap: f32) -> Node {
     let message: Prop<Option<Rc<str>>> = message.into();
     let last = signal(Rc::<str>::from(""));
     let current = computed(move |_| message.get_clone());
@@ -1294,7 +1332,7 @@ pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>) -> Node {
                 label(last, 19.).text_wrap(true).color(warn.clone()).style(style! { flex: 1; min-width: 0px; }),
             ))
     })
-    .collapse(true)
+    .collapse_gap(gap)
     .animation(PresenceAnimation::fade().slide(0., -4.))
     .transition(mue_macroquad::motion::transition::Transition::ease_out(0.22))
     .style(style! { width: 100%; flex-shrink: 0; })

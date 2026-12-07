@@ -34,22 +34,29 @@ pub const RESEND_AFTER: u32 = 60;
 
 mue::core::local! {
     static OPEN: Signal<bool> = Scope::null().run(|| signal(false));
+    static STEP: Signal<usize> = Scope::null().run(|| signal(SIGN_IN));
 }
 
 fn open_state() -> Signal<bool> {
     OPEN.with(|o| *o)
 }
 
+fn step_state() -> Signal<usize> {
+    STEP.with(|s| *s)
+}
+
+/// Open the sheet on its sign-in step.
 pub fn open() {
+    step_state().set(SIGN_IN);
     open_state().set(true);
 }
 
-/// Close the sheet; false when it was not open.
 /// Whether the sign-in sheet is open. Untracked.
 pub fn is_open() -> bool {
     open_state().get_untracked()
 }
 
+/// Close the sheet; false when it was not open.
 pub fn close() -> bool {
     let open = open_state();
     if !open.get_untracked() {
@@ -190,7 +197,7 @@ pub fn check_email(sent_to: Signal<String>, line: &'static str, left: Signal<u32
 }
 
 fn sheet() -> Node {
-    let step = signal(SIGN_IN);
+    let step = step_state();
     let email = signal(String::new());
     let password = signal(String::new());
     let busy = signal(false);
@@ -221,7 +228,7 @@ fn sheet() -> Node {
             label(t("login", "login-sub"), 19.).text_wrap(true).color(ink(0.6)),
             next(email, t("login", "email"), TextInputKind::Email),
             last(password, t("login", "password"), TextInputKind::Password, ready, submit),
-            problem(error),
+            problem(error, 11.),
             primary(t("login", "login"), ready, *busy, submit),
             flexbox().style(style! { flex-direction: row; justify-content: space-between; align-items: center; }).children((
                 text_link(t("login", "forget-password"), move || {
@@ -252,9 +259,8 @@ fn sheet() -> Node {
     let forgot = flexbox()
         .style(style! { flex-direction: column; gap: 11px; })
         .children((
-            bold(d("reset-password"), 27.),
             last(email, t("login", "email"), TextInputKind::Email, email_ok, send_reset),
-            problem(email_problem),
+            problem(email_problem, 11.),
             primary(d("send-reset"), email_ok, computed(|_| false), send_reset),
             flexbox().style(style! { flex-direction: row; }).children(text_link(t("login", "back-login"), move || step.set(SIGN_IN))),
         ))
@@ -295,12 +301,11 @@ fn sheet() -> Node {
     let register = flexbox()
         .style(style! { flex-direction: column; gap: 11px; })
         .children((
-            bold(t("login", "register"), 27.),
             next(email, t("login", "email"), TextInputKind::Email),
             next(name, t("login", "username"), TextInputKind::Text),
             next(new_password, t("login", "password"), TextInputKind::Password),
             last(again, d("confirm-password"), TextInputKind::Password, register_ready, register_now),
-            problem(register_problem),
+            problem(register_problem, 11.),
             primary(t("login", "register"), register_ready, computed(|_| false), register_now),
             flexbox().style(style! { flex-direction: row; }).children(text_link(t("login", "back-login"), move || step.set(SIGN_IN))),
         ))
@@ -311,7 +316,18 @@ fn sheet() -> Node {
 }
 
 pub fn view() -> Node {
-    modal(*open_state(), 448., "user-check", d("phira-account"), || {
+    // The title names the step, rolling to the next one.
+    let titles = [t("login", "login"), d("reset-password"), t("login", "register")];
+    let step = step_state();
+    let title = computed(move |_| {
+        let index = match step.get() {
+            SIGN_IN => 0,
+            FORGOT | RESET_SENT => 1,
+            _ => 2,
+        };
+        titles[index].get_clone()
+    });
+    modal(*open_state(), 448., "user-check", title, || {
         close();
     }, sheet)
 }

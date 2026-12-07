@@ -689,7 +689,7 @@ fn lobby() -> Node {
                 flexbox().style(style! { width: 100%; height: 1px; margin: 4px 0px; }).background(ink(0.1)),
                 field_row(create_id, d("mp-room-id"), main_action("plus", t("multiplayer", "create-room"), true, do_create), Rc::new(do_create)),
                 field_row(join_id, d("mp-room-id"), action("arrow-right", t("multiplayer", "join-room"), do_join), Rc::new(do_join)),
-                problem(problem_text),
+                problem(problem_text, 11.),
             )),
     )
 }

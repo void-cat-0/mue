@@ -575,7 +575,7 @@ fn profile_tab(user: Rc<User>) -> Node {
         }))),
         flexbox()
             .style(style! { flex-shrink: 0; padding: {(px(PAD), px(0.))}; })
-            .children(problem(name_issue)),
+            .children(problem(name_issue, 0.)),
         row(t("settings", "item-lang"), None, language_choice(language)),
         row(d("character"), None, character_choice(character)),
         flexbox()
@@ -630,7 +630,7 @@ fn email_sheet(open: Signal<bool>, title: &'static str, with_password: bool, lin
         } else {
             form.push(last(email, t("login", "email"), TextInputKind::Email, ready, enter));
         }
-        form.push(problem(issue));
+        form.push(problem(issue, 11.));
         form.push(primary(d("send-confirmation"), ready, computed(|_| false), move || send()));
         let form = flexbox().style(style! { flex-direction: column; width: 100%; gap: 11px; }).children(form).into_node();
         let sent = check_email(sent_to, line, left, move || open.set(false));
@@ -699,7 +699,7 @@ fn security_tab(user: Rc<User>) -> Node {
                 next(old, d("current-password"), TextInputKind::Password),
                 next(new, d("new-password"), TextInputKind::Password),
                 last(again, d("confirm-password"), TextInputKind::Password, ready, change),
-                problem(issue),
+                problem(issue, 9.),
                 // A pill, as the security tab's other actions.
                 flexbox().style(style! { flex-direction: row; justify-content: flex-end; }).children(main_action("check", d("change-password"), ready, change)),
             )),

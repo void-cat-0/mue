@@ -106,7 +106,7 @@ fn mp_address() -> Node {
     });
     flexbox()
         .style(style! { flex-direction: column; flex-shrink: 0; width: 336px; gap: 4px; })
-        .children((limited_field(address, super::mp::SERVER, 64), problem(invalid)))
+        .children((limited_field(address, super::mp::SERVER, 64), problem(invalid, 4.)))
         .into_node()
 }
 

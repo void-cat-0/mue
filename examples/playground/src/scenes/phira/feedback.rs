@@ -799,7 +799,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
                     }
                 }
             })))),
-            problem(issue),
+            problem(issue, 15.),
             primary(d("submit-ticket"), ready, computed(|_| false), move || submit()),
         ))
         .into_node();
