@@ -309,6 +309,10 @@ fn row(item: Item, pick: Picker) -> Node {
 /// so far and the wait. Tapping it grows it into the chart's song screen,
 /// where the vote is cast.
 fn board_row(item: Item) -> Node {
+    super::super::on_art_chrome(move || board_row_body(item))
+}
+
+fn board_row_body(item: Item) -> Node {
     let chart = item.chart.clone();
     let handle = mue_macroquad::node::NodeHandle::new();
     let open_chart = chart.clone();
@@ -316,14 +320,15 @@ fn board_row(item: Item) -> Node {
     card()
         .node_handle(handle)
         .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; border-radius: 7px; })
-        .style(style! { gap: 9px; padding: 0px 11px 0px 5px; height: {super::super::library::ROW_H}; })
-        .background(ink(0.05))
+        .style(style! { position: relative; overflow: hidden; gap: 9px; padding: 0px 11px 0px 5px; height: {super::super::library::ROW_H}; })
         .on_activate(move || {
             if let Some(rect) = handle.rect() {
                 super::super::song::open(open_chart.clone(), rect);
             }
         })
         .children((
+            // Frosted, as the library's rows are.
+            super::super::widgets::cover_glass(&chart),
             flexbox()
                 .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 71px; height: 40px; })
                 .children(cover(&chart, false)),
@@ -335,12 +340,47 @@ fn board_row(item: Item) -> Node {
                     credit(Rc::from(format!("by {}", item.uploader))),
                 )),
             )),
-            vote_dots(&item),
+            split_votes(&item),
             flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 3px; width: 50px; justify-content: flex-end; }).children((
                 icon("clock", 13., ink(0.5)),
                 label(waited(item.waited), 16.).color(ink(0.65)),
             )),
         ))
+        .into_node()
+}
+
+/// A stable vote's two sides in a row: approvals in green on the left,
+/// denials in red on the right, each padded with hollow dots up to the
+/// votes that decide it, and its count; yours joins its side once cast.
+fn split_votes(item: &Item) -> Node {
+    const NEED: usize = 3;
+    let fixed = item.votes.clone();
+    let mine = item.mine;
+    let side = move |approve: bool| {
+        let fixed = fixed.clone();
+        let count = computed(move |_| fixed.iter().filter(|v| v.approve == approve).count() + usize::from(mine.get_clone().is_some_and(|m| m.0 == approve)));
+        let color = if approve { green() } else { red() };
+        let dots = keyed(count, move |&n| {
+            let mut dots: Vec<Node> = (0..n.max(NEED))
+                .map(|i| {
+                    let dot = flexbox().style(style! { border-radius: 999px; flex-shrink: 0; width: 8px; height: 8px; });
+                    if i < n { dot.background(solid(color, 1.)) } else { dot.outline(px(1.3), ink(0.35), px(-1.3)) }.into_node()
+                })
+                .collect();
+            if !approve {
+                dots.reverse();
+            }
+            flexbox().style(style! { flex-direction: row; align-items: center; gap: 3px; }).children(dots).into_node()
+        });
+        let number = super::super::digits(count.map(|n| Rc::<str>::from(n.to_string())), 16.).color(solid(color, 1.)).into_node();
+        flexbox()
+            .style(style! { flex-direction: row; align-items: center; gap: 5px; })
+            .children(if approve { vec![number, flexbox().children(dots).into_node()] } else { vec![flexbox().children(dots).into_node(), number] })
+            .into_node()
+    };
+    flexbox()
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 8px; })
+        .children((side(true), flexbox().style(style! { width: 1px; height: 14px; }).background(ink(0.2)), side(false)))
         .into_node()
 }
 

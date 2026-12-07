@@ -32,7 +32,7 @@ pub(super) use edit::{save_note, save_pill, unsaved_guard};
 use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Version, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
-use super::widgets::{Picker, action_when, card, cover, cover_glass, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
+use super::widgets::{Picker, action_when, card, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
 use super::{Page, block, bold, cubic_out, ink, label, now, paper, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
@@ -605,10 +605,7 @@ fn row(entry: Entry, pick: Picker, actions: Actions) -> Node {
     swipe_delete(
         flexbox()
             .style(style! { flex-direction: column; flex-shrink: 0; width: 100%; })
-            .children(keyed(info, move |_| {
-                let entry = entry.clone();
-                super::on_art_chrome(move || row_body(entry, pick))
-            })),
+            .children(keyed(info, move |_| row_body(entry.clone(), pick))),
         move || actions.ask_delete(id),
     )
 }
@@ -659,9 +656,8 @@ fn row_body(entry: Entry, pick: Picker) -> Node {
     let id = entry.id();
     let chart = entry.info.get_clone_untracked();
     let rating: Rc<str> = chart.rating.map_or("–".into(), |r| format!("{r:.1}").into());
+    // Plain, as the reviewer's rows: the covers alone tell the charts apart.
     pick.row(id, (
-        // Frosted, as the library's rows are.
-        cover_glass(&chart),
         flexbox()
             .style(style! { position: relative; overflow: hidden; flex-shrink: 0; border-radius: 4px; width: 73px; height: 41px; })
             .children(cover(&chart, false)),
@@ -682,6 +678,7 @@ fn row_body(entry: Entry, pick: Picker) -> Node {
         tags(&entry, true),
     ))
     .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
+    .background(ink(0.03))
     .style(style! { gap: 9px; padding: 7px 7px; })
     .into_node()
 }
