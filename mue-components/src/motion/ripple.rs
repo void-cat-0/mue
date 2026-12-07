@@ -4,7 +4,9 @@
 //! Buttons and icon buttons ripple by default (`.ripple(false)` turns it
 //! off). [`ripple_surface`] is a container that ripples, for cards, list
 //! rows, and other custom pressable surfaces; [`use_ripple`] adds ripples
-//! to a component's own node while it is built.
+//! to a component's own node while it is built. A press ripples only
+//! the innermost rippling surface under it, so a button inside a card
+//! leaves the card still.
 //!
 //! ```
 //! use mue_components::prelude::*;
@@ -18,11 +20,14 @@
 //! # });
 //! ```
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use mue_core::prelude::*;
 use mue_macroquad::{
-    input::pointer::PointerAction,
+    input::pointer::{PointerAction, PointerId},
     math::{Rect, Vector},
     node::{BuildNode, Node, NodeContext, flexbox::use_container, use_rect},
     paint::{
@@ -43,6 +48,12 @@ const FADE: f32 = 0.3;
 const MIN_HOLD: f32 = 0.12;
 /// Peak opacity of a wave over the content color.
 const STRENGTH: f32 = 0.18;
+
+thread_local! {
+    /// The press that already started a wave. Its event reaches the
+    /// deepest node first, so the surfaces around that one skip it.
+    static TAKEN: Cell<Option<(PointerId, f32)>> = const { Cell::new(None) };
+}
 
 struct Wave {
     /// Where it started, relative to the surface's top-left corner.
@@ -96,9 +107,11 @@ pub fn use_ripple_with_radii(
         let waves = waves.clone();
         move |event| match event.action() {
             PointerAction::Down => {
-                if !enabled.get_untracked() {
+                let press = Some((event.pointer_id(), event.time()));
+                if !enabled.get_untracked() || TAKEN.get() == press {
                     return;
                 }
+                TAKEN.set(press);
                 let rect = rect.get_untracked();
                 waves.borrow_mut().push(Wave {
                     origin: event.position() - rect.min(),

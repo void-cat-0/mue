@@ -200,7 +200,8 @@ clipped to the button's corners (`.ripple(false)` turns it off; link buttons
 never ripple). `ripple_surface()` is a container that ripples the same way,
 for list rows, cards, and other pressable surfaces; a component of your own
 calls `use_ripple(style, color, enabled)` in its `finish` closure, after its
-layout is set up.
+layout is set up. A press ripples only the innermost rippling surface under
+it: a button inside a ripple card leaves the card still.
 
 `glow(color, strength)` is a colored halo (a tight and a wide layer of
 `box-shadow`); `pulsing_glow(color, period)` breathes in and out.
