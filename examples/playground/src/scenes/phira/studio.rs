@@ -1167,7 +1167,7 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
     // and Login sits beside Upload.
     let mut buttons = vec![main_action("upload", d("upload-chart"), true, open_upload)];
     if !signed_in {
-        buttons.push(super::widgets::icon_button("user-check", 36., super::login::open));
+        buttons.push(super::widgets::action("user-check", t("login", "login"), super::login::open));
     }
     buttons.push(overview);
     let header = flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; flex-shrink: 0; column-gap: 7px; row-gap: 9px; }).children(buttons).into_node();

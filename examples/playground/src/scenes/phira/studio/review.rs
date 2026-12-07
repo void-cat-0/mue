@@ -609,12 +609,12 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
     let open = signal(false);
     let trigger = card()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
-        .style(style! { gap: 4px; padding: 0px 9px; height: 28px; })
-        .background(ink(0.08))
+        .style(style! { gap: 6px; padding: 0px 12px; height: 36px; })
+        .background(ink(0.1))
         .children((
-            icon("sort", 12., ink(0.8)),
-            label(pick(Sort::ALL.iter().map(|s| s.name()).collect(), move || Sort::ALL.iter().position(|s| *s == sort.get()).unwrap_or(0)), 17.).color(ink(0.9)),
-            icon("chevron-down", 12., ink(0.6)),
+            icon("sort", 15., ink(0.9)),
+            label(pick(Sort::ALL.iter().map(|s| s.name()).collect(), move || Sort::ALL.iter().position(|s| *s == sort.get()).unwrap_or(0)), 19.).color(ink(0.9)),
+            icon("chevron-down", 13., ink(0.6)),
         ));
     dropdown(trigger, open, 224., move || {
         flexbox()
@@ -687,19 +687,18 @@ pub fn view(board: bool) -> Node {
         (cast, wait, approved as f32 / cast as f32)
     });
     let stats = flexbox()
-        .style(style! { flex-direction: row; flex-shrink: 0; gap: 25px; })
+        .style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 13px; margin-left: auto; })
         .children((
-            stat(d("my-votes"), numbers.map(|n| Rc::<str>::from(n.0.to_string())), 22.),
-            stat(d("avg-wait"), tf_live("days-short", "n", move || numbers.get().1.round() as i64), 22.),
-            stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.2 * 100.))), 22.),
+            stat(d("my-votes"), numbers.map(|n| Rc::<str>::from(n.0.to_string())), 19.),
+            stat(d("avg-wait"), tf_live("days-short", "n", move || numbers.get().1.round() as i64), 19.),
+            stat(d("approval-rate"), numbers.map(|n| Rc::<str>::from(format!("{:.0}%", n.2 * 100.))), 19.),
         ))
         .into_node();
     let list_panel = panel().style(style! { padding: 9px 11px; gap: 9px; }).children((
         // Aligned with the rows' content below.
         flexbox().style(style! { flex-direction: column; flex-shrink: 0; }).style(style! { gap: 11px; padding: 7px 0px; }).children((
-            // The panel's actions lead it.
-            flexbox().style(style! { flex-direction: row; align-items: center; flex-shrink: 0; gap: 7px; }).children(sort_menu(sort)),
-            stats,
+            // The panel's actions lead it and its numbers end it, as in Mapper.
+            flexbox().style(style! { flex-direction: row; flex-wrap: wrap; align-items: center; flex-shrink: 0; column-gap: 7px; row-gap: 9px; }).children((sort_menu(sort), stats)),
             if board { flexbox().into_node() } else { tabs(filter, vec![d("filter-all"), d("kind-new"), d("kind-edit")]) },
         )),
         fade_scroll()
