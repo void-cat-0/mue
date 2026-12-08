@@ -253,7 +253,7 @@ fn page_text(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::nod
     label(content, size).font_size(FontSize::Vw(0.08 * size / 1.362 * 50.)).line_height(pu(0.08 * size))
 }
 
-thread_local! {
+mue::core::local! {
     /// What brings the event page back as the song screen over it closes.
     static ON_SONG_CLOSED: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }

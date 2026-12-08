@@ -128,8 +128,9 @@ pub fn set_back_fallback(fallback: impl FnMut() + 'static) {
     FALLBACK.with(|current| *current.borrow_mut() = Some(Rc::new(RefCell::new(fallback))));
 }
 
+/// todo: ohos back key
 fn default_fallback() {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_env = "ohos"))]
     miniquad::window::order_quit();
 }
 

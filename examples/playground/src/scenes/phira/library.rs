@@ -238,7 +238,7 @@ struct Drag {
 /// others take to move (the grid's move transition).
 const SETTLE: f32 = 0.32;
 
-thread_local! {
+mue::core::local! {
     /// Each card's cell by tab and chart: where a drag drops, and the card
     /// a song screen closes into after a swipe.
     static CELLS: std::cell::RefCell<Vec<(usize, i32, NodeHandle)>> = const { std::cell::RefCell::new(Vec::new()) };

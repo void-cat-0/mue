@@ -1,12 +1,12 @@
-//! Thread-local values that fit Android's limit on thread-local keys.
+//! Thread-local values that fit Android and OpenHarmony's limit on thread-local keys.
 //!
-//! Rust on Android has no native thread-local storage: every
-//! `std::thread_local!` static takes one POSIX key, and Android gives a
+//! Rust on Android and OpenHarmony has no native thread-local storage: every
+//! `std::thread_local!` static takes one POSIX key, and both platforms give a
 //! process about 128 of them, some already used by the system. An app that
 //! declares more crashes the first time it touches one past the limit.
 //!
 //! [`local!`](crate::local!) takes the same syntax as `std::thread_local!`.
-//! On Android its values share a single key; elsewhere it is
+//! On Android and OpenHarmony its values share a single key; elsewhere it is
 //! `std::thread_local!` itself. Statics declared with it have the methods of
 //! [`LocalKey`](std::thread::LocalKey) that mue uses: `with`, `try_with`,
 //! and, for a `Cell` or a `RefCell`, `get`, `set`, `take`, `replace`,
@@ -26,19 +26,19 @@
 //! assert_eq!(NAMES.with_borrow(|names| names.len()), 1);
 //! ```
 
-#[cfg(not(any(target_os = "android", mue_shared_tls)))]
+#[cfg(not(any(target_os = "android", target_env = "ohos", mue_shared_tls)))]
 mod imp {
     pub use std::thread::{AccessError, LocalKey as Key};
 
-    /// Declares thread-local statics. On Android they share one key; see
-    /// [the module](crate::local).
+    /// Declares thread-local statics. On Android and OpenHarmony they share one
+    /// key; see [the module](crate::local).
     #[macro_export]
     macro_rules! local {
         ($($tt:tt)*) => { ::std::thread_local! { $($tt)* } };
     }
 }
 
-#[cfg(any(target_os = "android", mue_shared_tls))]
+#[cfg(any(target_os = "android", target_env = "ohos", mue_shared_tls))]
 mod imp {
     use std::{
         any::Any,
@@ -48,8 +48,8 @@ mod imp {
         sync::atomic::{AtomicUsize, Ordering},
     };
 
-    /// Declares thread-local statics. On Android they share one key; see
-    /// [the module](crate::local).
+    /// Declares thread-local statics. On Android and OpenHarmony they share one
+    /// key; see [the module](crate::local).
     #[macro_export]
     macro_rules! local {
         () => {};

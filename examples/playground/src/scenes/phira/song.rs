@@ -410,7 +410,7 @@ fn neighbor(by: isize) -> Option<Rc<Chart>> {
 /// toward a neighbor, change to it.
 fn swipe(event: &mue_macroquad::input::gesture::PanEvent) {
     use mue_macroquad::input::gesture::GesturePhase;
-    thread_local! {
+    mue::core::local! {
         /// The last two positions and times, for the release speed.
         static TRACK: std::cell::Cell<(f32, f32, f32, f32)> = const { std::cell::Cell::new((0., 0., 0., 0.)) };
         /// Where the art was when the finger caught it, in px: mid-slide,

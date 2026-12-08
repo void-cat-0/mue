@@ -1118,7 +1118,6 @@ dependencies = [
 [[package]]
 name = "miniquad"
 version = "0.4.10"
-source = "git+https://github.com/void-cat-0/miniquad?branch=text-input#18f23bb0051100cadeab85d3c48490a1ee91ce40"
 dependencies = [
  "hms-opengtx-binding",
  "jni",
@@ -1131,14 +1130,17 @@ dependencies = [
  "ndk-sys 0.2.2",
  "objc-rs",
  "ohos-bundle-binding",
+ "ohos-display-binding",
  "ohos-hilog-binding",
  "ohos-ime-binding",
  "ohos-init-binding",
  "ohos-input-sys",
  "ohos-native-buffer-sys 0.0.1",
- "ohos-native-window-sys",
+ "ohos-native-window-sys 0.0.1",
+ "ohos-pasteboard-binding",
  "ohos-qos-binding",
  "ohos-sys-opaque-types",
+ "ohos-udmf-binding",
  "ohos-xcomponent-binding",
  "ohos-xcomponent-sys",
  "ohos_enum_macro 0.0.2",
@@ -1573,10 +1575,16 @@ checksum = "6eec1dc201dc1351f7876200dffd66b380a235589b2a03b7df2bae1481a44681"
 dependencies = [
  "napi-sys-ohos",
  "ohos-arkui-input-sys",
- "ohos-image-native-sys",
+ "ohos-image-native-sys 0.0.5 (registry+https://github.com/rust-lang/crates.io-index)",
  "ohos-native-drawing-sys",
- "ohos-udmf-sys",
+ "ohos-udmf-sys 0.0.5 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
+
+[[package]]
+name = "ohos-audio-sys"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "892313a2851bbb13c11ba075768ef0d0a9a6a8ae53e54641c9c56eda726dc87f"
 
 [[package]]
 name = "ohos-bundle-binding"
@@ -1592,6 +1600,20 @@ name = "ohos-bundle-sys"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef3bc785910afdb1ecb87726827353f50bb814e805b27cc398de2e766622bd03"
+
+[[package]]
+name = "ohos-display-binding"
+version = "0.2.1"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-display-sys",
+ "ohos-enum-derive 0.1.3 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+]
+
+[[package]]
+name = "ohos-display-sys"
+version = "0.1.4"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
 
 [[package]]
 name = "ohos-drawing-sys"
@@ -1642,14 +1664,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed07615005d0f8d7bcf901f89c8ff4870666a9bdb00382f588af383f40c160b7"
 
 [[package]]
+name = "ohos-image-native-binding"
+version = "0.0.10"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "libc",
+ "napi-sys-ohos",
+ "ohos-enum-derive 0.1.3 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-image-native-sys 0.0.5 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-native-buffer-binding",
+ "ohos-native-buffer-sys 0.1.4 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-resource-manager-sys 0.3.4 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+]
+
+[[package]]
 name = "ohos-image-native-sys"
 version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ec4c6bbd3d73f0240554856df008ae23e36329dc8c3b01679ca6a01590fd56c"
 dependencies = [
  "napi-sys-ohos",
- "ohos-native-buffer-sys 0.1.4",
- "ohos-resource-manager-sys",
+ "ohos-native-buffer-sys 0.1.4 (registry+https://github.com/rust-lang/crates.io-index)",
+ "ohos-resource-manager-sys 0.3.4 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "ohos-image-native-sys"
+version = "0.0.5"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "napi-sys-ohos",
+ "ohos-native-buffer-sys 0.1.4 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-resource-manager-sys 0.3.4 (git+https://github.com/ohos-rs/ohos-native-bindings)",
 ]
 
 [[package]]
@@ -1659,7 +1705,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfb45fb8ec3a946a0910b0dc73fc334d99499e0682fa6562f38a2ec0b32201bf"
 dependencies = [
  "napi-sys-ohos",
- "ohos-resource-manager-sys",
+ "ohos-resource-manager-sys 0.3.4 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1703,6 +1749,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ohos-native-buffer-binding"
+version = "0.2.8"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-native-buffer-sys 0.1.4 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-native-window-sys 0.1.4",
+]
+
+[[package]]
 name = "ohos-native-buffer-sys"
 version = "0.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1715,13 +1770,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6ba945cd0cf39746f6f364709ac5a9f6850e59b6d226d7a0d970d65e5ebd2d5"
 
 [[package]]
+name = "ohos-native-buffer-sys"
+version = "0.1.4"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+
+[[package]]
 name = "ohos-native-drawing-sys"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dabfdf9c2eb222f087a8148c5e0fbbfa232e32d261ad3f6dd0edaa32168f11ca"
 dependencies = [
- "ohos-image-native-sys",
+ "ohos-image-native-sys 0.0.5 (registry+https://github.com/rust-lang/crates.io-index)",
  "ohos-image-sys",
+]
+
+[[package]]
+name = "ohos-native-pasteboard-sys"
+version = "0.1.5"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-udmf-sys 0.0.5 (git+https://github.com/ohos-rs/ohos-native-bindings)",
 ]
 
 [[package]]
@@ -1731,6 +1799,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2d9bb634cefb5329235c90aac4c7b7f7ab4dd62b6c0d876bed7fe844d4c3fdbb"
 dependencies = [
  "ohos-native-buffer-sys 0.0.1",
+]
+
+[[package]]
+name = "ohos-native-window-sys"
+version = "0.1.4"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-native-buffer-sys 0.1.4 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+]
+
+[[package]]
+name = "ohos-pasteboard-binding"
+version = "0.1.2"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-enum-derive 0.1.3 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-native-pasteboard-sys",
+ "ohos-udmf-binding",
 ]
 
 [[package]]
@@ -1759,10 +1845,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ohos-resource-manager-sys"
+version = "0.3.4"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "napi-sys-ohos",
+]
+
+[[package]]
 name = "ohos-sys-opaque-types"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9bcb2b286419c28f51401c39807cd035999472e8fd07b23878209eebd990851"
+
+[[package]]
+name = "ohos-udmf-binding"
+version = "0.1.2"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-enum-derive 0.1.3 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+ "ohos-image-native-binding",
+ "ohos-udmf-sys 0.0.5 (git+https://github.com/ohos-rs/ohos-native-bindings)",
+]
 
 [[package]]
 name = "ohos-udmf-sys"
@@ -1770,7 +1874,15 @@ version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb0fbdf76430b57da06eee20dd9e8197acce4c561006ddc1f438979b67b04a66"
 dependencies = [
- "ohos-image-native-sys",
+ "ohos-image-native-sys 0.0.5 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "ohos-udmf-sys"
+version = "0.0.5"
+source = "git+https://github.com/ohos-rs/ohos-native-bindings#3781596df9e297649da208af5dfb43f58675b763"
+dependencies = [
+ "ohos-image-native-sys 0.0.5 (git+https://github.com/ohos-rs/ohos-native-bindings)",
 ]
 
 [[package]]
@@ -2192,6 +2304,7 @@ dependencies = [
  "anyhow",
  "cpal",
  "oboe",
+ "ohos-audio-sys",
  "parking_lot",
  "ringbuf",
  "symphonia",

@@ -123,7 +123,7 @@ pub fn color(key: &str) -> Prop<Color> {
 /// `key` in the dark theme, whichever theme is in use: chrome on artwork
 /// (the song screen) keeps it (see `on_art_chrome` in the parent module).
 pub fn dark(key: &str) -> Color {
-    thread_local! {
+    mue::core::local! {
         static DARK: TokenSet<Color> = tokens(Mode::Dark);
     }
     DARK.with(|set| set.get(key).copied().unwrap_or(Color::TRANSPARENT))

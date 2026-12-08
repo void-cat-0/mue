@@ -30,12 +30,15 @@ taffy = { workspace = true }
 unicode-segmentation = "1.12"
 thiserror.workspace = true
 
-# UI sounds (feature "sound"): cpal on desktop and iOS, oboe on Android.
-[target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
+# UI sounds (feature "sound"): cpal on desktop and iOS, oboe on Android, ohos on OpenHarmony.
+[target.'cfg(not(any(target_os = "android", target_env = "ohos", target_arch = "wasm32")))'.dependencies]
 sasa = { git = "https://github.com/Mivik/sasa", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 sasa = { git = "https://github.com/Mivik/sasa", optional = true, default-features = false, features = ["oboe"] }
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+sasa = { git = "https://github.com/Mivik/sasa", optional = true, default-features = false, features = ["ohos"] }
 
 [features]
 default = []
