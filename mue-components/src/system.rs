@@ -158,8 +158,8 @@ pub fn black_alpha(alpha: f32) -> Color {
 mue_core::local! {
     static IS_DARK: ReadSignal<bool> = mue_core::scope::Scope::null()
         .run(|| use_color_mode().scheme.map(|scheme| scheme == ColorScheme::Dark));
-    /// One shared brush per light/dark pair: every button, field, and card
-    /// asks for the same few colors.
+    /// One shared brush per light/dark pair, up to `MODE_BRUSH_LIMIT`: every
+    /// button, field, and card asks for the same few colors.
     static MODE_BRUSHES: std::cell::RefCell<std::collections::HashMap<[u32; 8], ReadSignal<Brush>>> =
         std::cell::RefCell::default();
 }
@@ -169,17 +169,28 @@ pub fn is_dark() -> ReadSignal<bool> {
     IS_DARK.with(|dark| *dark)
 }
 
+const MODE_BRUSH_LIMIT: usize = 256;
+
 /// A color that is `light` in the light mode and `dark` in the dark mode.
+///
+/// The first 256 pairs share one brush each for the rest of the thread; later
+/// pairs (animated or computed colors) get a brush owned by the current scope.
 pub fn mode(light: Color, dark: Color) -> Prop<Brush> {
     let bits = |c: Color| [c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits()];
     let [l, d] = [bits(light), bits(dark)];
     let key = [l[0], l[1], l[2], l[3], d[0], d[1], d[2], d[3]];
+    let dark_mode = is_dark();
+    let make = move || computed(move |_| Brush::Solid(if dark_mode.get() { dark } else { light }));
     let brush = MODE_BRUSHES.with_borrow_mut(|brushes| {
-        *brushes.entry(key).or_insert_with(|| {
-            let dark_mode = is_dark();
-            mue_core::scope::Scope::null()
-                .run(|| computed(move |_| Brush::Solid(if dark_mode.get() { dark } else { light })))
-        })
+        if let Some(&brush) = brushes.get(&key) {
+            return brush;
+        }
+        if brushes.len() >= MODE_BRUSH_LIMIT {
+            return make();
+        }
+        let brush = mue_core::scope::Scope::null().run(make);
+        brushes.insert(key, brush);
+        brush
     });
     brush.into()
 }
