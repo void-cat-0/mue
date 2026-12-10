@@ -197,7 +197,8 @@ impl Prop<bool> {
     /// ```
     /// use mue_core::prelude::*;
     ///
-    /// let _ = Scope::null().run(|| {
+    /// let owner = OwnedScope::new();
+    /// owner.run(|| {
     ///     let on = signal(false);
     ///     let flag: Prop<bool> = on.into();
     ///     let width = flag.select(10_f32, 4_f32);
@@ -226,7 +227,8 @@ impl Prop<bool> {
     /// ```
     /// use mue_core::prelude::*;
     ///
-    /// let _ = Scope::null().run(|| {
+    /// let owner = OwnedScope::new();
+    /// owner.run(|| {
     ///     let selected = signal(false);
     ///     let accent = signal(1_f32);
     ///     let panel = signal(2_f32);
