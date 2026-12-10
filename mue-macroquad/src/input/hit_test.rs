@@ -107,9 +107,8 @@ pub enum PointerEvents {
     /// Neither the node nor its children are ever hit: pointers reach what
     /// lies below.
     None,
-    /// Only the children are hit (React Native's `box-none`): an overlay
-    /// layer that covers the window lets pointers through except on its
-    /// content.
+    /// Only the children are hit: an overlay layer that covers the window
+    /// lets pointers through except on its content.
     BoxNone,
 }
 

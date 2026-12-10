@@ -1,5 +1,5 @@
 //! Input formatters: rules applied to every proposed edit, whether it came
-//! from typing, paste, or an input method (Flutter's `TextInputFormatter`).
+//! from typing, paste, or an input method.
 
 use std::rc::Rc;
 

@@ -34,9 +34,7 @@ const MAX_EMPTY_GLYPHS: usize = 4096;
 type Key = CacheKey;
 
 /// Counters for atlas pressure, read through crate::font::glyph_atlas_stats.
-///
-/// Rejections used to be reported by a one-shot warning with no way to tell
-/// how often they happened; every counter here is cumulative.
+/// Every counter is cumulative.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GlyphAtlasStats {
     /// Glyphs rasterized into a page since startup.

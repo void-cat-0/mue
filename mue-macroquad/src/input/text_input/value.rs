@@ -46,7 +46,7 @@ impl TextSelection {
 }
 
 /// Text, selection, and the range an input method is still composing
-/// (preedit). Mirrors Flutter's `TextEditingValue` and Android's `Editable`.
+/// (preedit), as platform input methods see a field.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TextEditingValue {
     pub text: String,

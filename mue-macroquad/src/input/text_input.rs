@@ -1,8 +1,7 @@
 //! Text editing: the editing model, undo, formatters, and the bridge to
 //! platform input methods (IME, soft keyboards).
 //!
-//! The design follows Flutter's text input protocol. A focused field is the
-//! *client* of a platform *connection*:
+//! A focused field is the *client* of a platform *connection*:
 //!
 //! - the field owns a [`TextEditingValue`] (text, selection, composing range);
 //! - on desktop the platform sends composition (preedit) and commit events,

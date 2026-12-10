@@ -769,8 +769,6 @@ impl Field {
         }
     }
 
-    // ---- layout helpers -------------------------------------------------
-
     /// Offset into the display text → cosmic-text cursor.
     fn cursor_for(display: &DisplayText, offset: usize) -> Cursor {
         let offset = display.to_display(offset);
