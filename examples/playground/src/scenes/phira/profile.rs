@@ -493,9 +493,8 @@ fn play_row_body(index: usize, play: Play) -> Node {
     let chart = play.chart.clone();
     let record = play.record.clone();
     let shown = super::song::card_opacity(chart.id);
-    // Too narrow for every column (a portrait window), the row leaves out
-    // the cover and the accuracy, and the RKS takes the accuracy's place
-    // under the score, so the level never runs into the grade.
+    // Too narrow for every column (a portrait window), the row drops the cover
+    // and accuracy, RKS under the score, so the level never runs into the grade.
     let compact = Fit::now().map(|f| f.compact_rows());
     // Shown only in compact rows, or only in full ones.
     let only = move |in_compact: bool| compact.map(move |c| if c == in_compact { Display::Flex } else { Display::None });
@@ -808,9 +807,8 @@ fn body(id: i32, role: ReadSignal<Role>) -> Node {
     let me = data::store().me;
     let mine = computed(move |_| me.get_clone().is_some_and(|me| me.id == id));
     let looks = super::looks::mine();
-    // Your own covers as you chose them; anyone's banner falls back to
-    // their first chart or best play, and the page behind another player
-    // shows their own first chart.
+    // Your own covers as you chose them; anyone's banner falls back to their
+    // first chart or best play, and another player's page to their first chart.
     let look = computed(move |_| {
         let options = choices.get_clone();
         let own_first = uploaded.get_clone().ready().and_then(|charts| charts.first().cloned());

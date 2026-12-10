@@ -510,7 +510,6 @@ fn table(board: Board, players: ReadSignal<Load<Rc<[Rc<User>]>>>, filter: impl F
         .style(style! { position: absolute; inset: 0px; flex-direction: column; })
         .children((
             body.into_node(),
-            // Your row, pinned.
             keyed(my_row, |row| match row {
                 Some((rank, me)) => flexbox()
                     .style(style! { flex-shrink: 0; width: 100%; padding: 4px 7px; })

@@ -227,7 +227,6 @@ fn loading(p: &Play) -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .children((
             blurred_cover(&chart, 0.5),
-            // The chart's card, rising in.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: flex-end; })
                 .style(style! { left: 56px; right: 56px; bottom: 78px; gap: 22px; })
@@ -351,7 +350,6 @@ fn playing(p: &Play) -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .children((
             blurred_cover(&chart, 0.62),
-            // The chart, top left, and Quit.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
                 .style(style! { left: 34px; top: 28px; gap: 11px; })
@@ -364,7 +362,6 @@ fn playing(p: &Play) -> Node {
                         level_pill(&chart, 17., true),
                     )),
                 )),
-            // The sliders.
             panel()
                 .style(style! { position: absolute; })
                 .style(style! { left: 34px; top: 123px; width: 560px; gap: 10px; padding: 15px 17px; })
@@ -384,7 +381,6 @@ fn playing(p: &Play) -> Node {
                     row(t("ending", "max-combo"), None, combo, combo_min.into(), combo_max.into()),
                     row(t("ending", "error"), None, error, Prop::Static(4.), Prop::Static(80.)),
                 )),
-            // The live result.
             flexbox()
                 .style(style! { position: absolute; flex-direction: column; align-items: flex-end; })
                 .style(style! { right: 45px; top: 123px; gap: 7px; })
@@ -399,7 +395,6 @@ fn playing(p: &Play) -> Node {
                         ))
                         .into_node()
                 })),
-            // Finish.
             card()
                 .style(style! {
                     position: absolute; flex-direction: row; align-items: center; justify-content: center;
@@ -535,12 +530,10 @@ fn watching(p: &Play, replay: Replay) -> Node {
             flexbox()
                 .style(style! { position: absolute; inset: 0px; })
                 .on_activate(move || set_playing(paused.get_untracked())),
-            // The progress line.
             flexbox()
                 .style(style! { position: absolute; left: 0px; top: 0px; height: 3px; })
                 .width(position.map(move |s| percent(s / length * 100.)))
                 .background(paper(0.85)),
-            // The chart, top left, and Quit.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; })
                 .style(style! { left: 34px; top: 28px; gap: 11px; })
@@ -553,7 +546,6 @@ fn watching(p: &Play, replay: Replay) -> Node {
                         level_pill(&chart, 17., true),
                     )),
                 )),
-            // Whose replay, top right.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; border-radius: 999px; })
                 .style(style! { right: 34px; top: 34px; gap: 6px; padding: 0px 14px 0px 11px; })
@@ -678,10 +670,8 @@ fn results(p: &Play) -> Node {
     let chart = p.chart.clone();
     let start = p.at;
     let viewport = mue_macroquad::app::viewport::use_viewport();
-    // The screen is laid out for a 1120 by 700 px window and scaled to fit
-    // the window, as Phira's is; the band and the corners still reach the
-    // window's edges. Half the window's width and height in layout px,
-    // and the scale.
+    // Half the window's size in layout px, and the scale: laid out for 1120 by
+    // 700 px and scaled to fit, as Phira's is (the band and corners still reach the edges).
     let frame = viewport.map(|v| {
         let s = (v.width / 1120.).min(v.height / 700.);
         (v.width / 2. / s, v.height / 2. / s, s)
@@ -711,10 +701,8 @@ fn results(p: &Play) -> Node {
         ((frame.get().1 - edge) / 70.).clamp(0., 1.)
     });
     let mods = super::song::mods().get_untracked();
-    // Leaving, the screen shrinks into your best's card on the song screen
-    // as a chart's art shrinks into its card: the results fade to the art
-    // while the window closes in, the art then fades into the card, and a
-    // new best is celebrated there.
+    // Leaving shrinks the screen into your best's card on the song screen:
+    // the results fade to the art as the window closes in, then the art fades.
     let leave = {
         let leaving = leaving();
         computed(move |_| leaving.get().map_or(0., |at| progress(at, LEAVE_TIME)))
@@ -801,7 +789,6 @@ fn results(p: &Play) -> Node {
                 ))
                 .box_shadow(mue_macroquad::BoxShadows::elevation(18.))
                 .into_node(),
-            // A hairline along its bottom edge.
             flexbox()
                 .style(style! { position: absolute; })
                 .inset_left(-wide)
@@ -843,9 +830,7 @@ fn results(p: &Play) -> Node {
                 true,
                 flexbox().style(style! { flex-direction: row; align-items: center; height: 39px; }).children(level_pill(&chart, 24., true)),
             ),
-            // The score, digit by digit.
             at(lf, digits_y, false, rolling_score(record.score, start, 67.)),
-            // Accuracy and error.
             at(
                 lf - 10.,
                 digits_y + 78.,
@@ -878,7 +863,6 @@ fn results(p: &Play) -> Node {
                     )),
             ));
         }
-        // The judgments, down the slope.
         let mut y = -half + 224. + half * 0.3;
         let x0 = slope(y, -146., 672.);
         let jy = y;
@@ -897,8 +881,7 @@ fn results(p: &Play) -> Node {
             y += dy;
             x -= dy / 1.9 * 0.4;
         }
-        // Max combo: a slanted bar filling in; then the RKS change.
-        // Phira puts the title's end 235 px right of the judgments; our
+        // Phira ends the max combo title 235 px right of the judgments; our
         // bold face sets wider, so leave room for a four-digit count.
         let mx = x0 + 291.;
         let bar_w = 224.;
@@ -945,12 +928,10 @@ fn results(p: &Play) -> Node {
         .style(style! { position: absolute; inset: 0px; })
         .background(Brush::Solid(Color::new(0.05, 0.06, 0.09, 1.)))
         .children((
-            // The soft art behind everything.
             blurred_cover(&chart, 0.66),
             flexbox().style(style! { position: absolute; inset: 0px; }).opacity(uncovered).children(rows),
-            // The illustration in its turning sectors: the full sweep, then
-            // a narrower one trailing it with the art zoomed out past the
-            // window, so the two edges slide apart.
+            // A narrower sector trails the full sweep with the art zoomed out
+            // past the window, so the two edges slide apart.
             flexbox()
                 .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                 .clip_sector(sector(|p| p, center_angle))
@@ -963,9 +944,8 @@ fn results(p: &Play) -> Node {
                         .style(style! { position: absolute; left: -84px; right: -84px; top: -84px; bottom: -84px; })
                         .children(cover(&chart, true)),
                 ),
-            // The grade, stamped in: it falls from 1.5x as it fades in,
-            // squashes a little on landing, and the landing sends out two
-            // thinning rings and a soft flash.
+            // The grade falls from 1.5x as it fades in, squashes a little on
+            // landing, and sends out two thinning rings and a soft flash.
             keyed(frame, move |&(_, half, s): &(f32, f32, f32)| {
                 let cy = -half + 67. + 95.;
                 let side = 146.;
@@ -1071,9 +1051,8 @@ fn results(p: &Play) -> Node {
         .width(window_part(|r| r.w))
         .height(window_part(|r| r.h))
         .style(style! { border-radius: {window.map(|(_, x)| px(6. * x.min(1.) * 1.5))}; })
-        // The art fades into the card as the window closes in on it, so
-        // the card shows through as it lands instead of being covered by
-        // a patch of art.
+        // The art fades as the window closes in, so the card shows through
+        // as it lands instead of a patch of art covering it.
         .opacity(window.map(|(_, x)| 1. - ((x - 0.3) / 0.4).clamp(0., 1.)))
         .children(
             flexbox()

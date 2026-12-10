@@ -233,8 +233,6 @@ fn random_id() -> String {
     format!("room-{n}")
 }
 
-// The session.
-
 fn connect() {
     if data::store().me.get_clone_untracked().is_none() {
         note_error(i18n::now("multiplayer", "connect-must-login"));
@@ -323,8 +321,6 @@ fn chat(text: &str) {
         after(1.8, move || peer_says(who, said % CHATTER.len()));
     }
 }
-
-// The made-up players.
 
 fn peer_joins(k: usize) {
     let Some(r) = current() else { return };
@@ -520,8 +516,6 @@ fn peer_leaves(name: &str) {
     }
 }
 
-// What you do in a room.
-
 fn request_start() {
     let Some(r) = current() else { return };
     if r.chart.is_none() {
@@ -597,8 +591,6 @@ fn close_into_room(frames: u32) {
         None => super::song::close(),
     }
 }
-
-// The page.
 
 /// Fills its parent, centered.
 fn centered(content: impl IntoChildren) -> Node {

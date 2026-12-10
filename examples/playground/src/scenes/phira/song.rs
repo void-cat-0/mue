@@ -96,7 +96,7 @@ enum Side {
     Leaderboard,
     Info,
     Mods,
-    /// The review board (评议). Reviewing and editing are in Studio.
+    /// The review board. Reviewing and editing are in Studio.
     Board,
     /// Your replays of the chart, and ones you imported.
     Replays,
@@ -742,10 +742,8 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         let r = Rect::new(lerp(open.from.x, to.x), lerp(open.from.y, to.y), lerp(open.from.w, to.w), lerp(open.from.h, to.h));
         Some((r, p, art_share(&open)))
     });
-    // From a list's row, far wider than any cover, the art would show as a
-    // thin crop of itself: there the row's place turns into the art's
-    // black acrylic first, and the art itself fades in over it as the
-    // screen opens (and out of it first as it closes into the row).
+    // From a list's row, far wider than any cover, the art would be a thin
+    // crop: the row turns to black acrylic first and the art fades over it.
     let sharp = computed(move |_| {
         let Some(open) = open.get_clone() else { return 1. };
         if !from_row(&open) {
@@ -771,10 +769,8 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
-    // A swipe slides the neighbor's whole art in from its side with the
-    // finger, as the Play card's art changes: the open chart's art keeps the
-    // rest, centered in it and cropped. Let go past the point of changing
-    // (or an arrow key, or the wheel), it slides the rest of the way.
+    // A swipe slides the neighbor's whole art in with the finger, the open art
+    // cropped to the rest; past the threshold (or by key or wheel) it finishes.
     let moved = computed(|_| offset());
     let shift = moved.map(|(y, _)| y);
     let incoming = moved.map(|(_, incoming)| incoming.map(|(chart, _)| chart));
@@ -807,14 +803,12 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         })
         .transform_list(computed(move |_| Transform(vec![TransformOp::Translate(px(0.), px(shift.get())), TransformOp::Translate(px(0.), percent(100. * way.get()))])))
         .children(art(incoming));
-    // A slow drift and pan of the art (a 30 s loop), as on a cover.
-    // Only while the screen shows: a transform changing under a hidden
-    // screen would still have the whole window laid out every frame.
+    // A slow 30 s drift of the art, only while the screen shows: a changing
+    // transform under a hidden screen would lay the window out every frame.
     let time = use_time();
     let live = computed(move |_| geometry.get().is_some() && !hidden());
-    // The drift grows in with the card (none at the card's size, so the
-    // art meets its card exactly) and, under a page pushed over the
-    // screen, holds where it was instead of snapping back.
+    // None at the card's size, so the art meets its card exactly; under a
+    // page pushed over the screen, it holds instead of snapping back.
     let drift = computed(move |before: Option<&Transform>| {
         if !live.get() {
             return before.cloned().unwrap_or_else(|| Transform(vec![]));
@@ -873,9 +867,8 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                     flexbox()
                         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                         .opacity(sharp.map(|s| if s < 1. { 1. } else { 0. }))
-                        // As dark as the row's own frosted art (see
-                        // `cover_glass`), so the row does not darken on
-                        // its way to the screen.
+                        // As dark as the row's frosted art (`cover_glass`),
+                        // so the row does not darken on its way to the screen.
                         .children(keyed(chart, |chart| match chart {
                             Some(chart) => super::widgets::blurred_cover(chart, 0.6),
                             None => flexbox().into_node(),
@@ -885,10 +878,8 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                         .opacity(sharp)
                         .transform_list(drift)
                         .children((outgoing, arriving)),
-                    // A grid card's own darkening toward its title, at the
-                    // card's size, giving way to the screen's shade as the
-                    // art grows: the art meets the card as dark as the card
-                    // is, instead of flashing brighter.
+                    // A grid card's own shade, giving way to the screen's as the
+                    // art grows, so the art meets the card without flashing brighter.
                     flexbox()
                         .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                         .opacity(computed(move |_| {
@@ -897,8 +888,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
                         }))
                         .background(super::widgets::card_shade()),
                 )),
-            // The light sweeping across and the darkening at the bottom and
-            // left, where the text sits, in one pass over the art. Outside
+            // The light sweep and the shade under the text in one pass, outside
             // the rounded clip, which a custom material is not drawn under.
             art_shade(live, time, strength),
         ))
@@ -1232,7 +1222,10 @@ fn track_landing(handle: NodeHandle, active: impl Fn() -> bool + 'static) -> imp
     }
 }
 
-/// Your best and the Play pill.
+/// Your best and the Play pill. A new best counts up from the old score
+/// while the badge follows, popping at each grade it passes, and lands
+/// harder the higher the grade (a flash from V, a band of light from S);
+/// then the clear and the date come in, and "+N" shows for a while.
 fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f32>, leaving: ReadSignal<f32>) -> Node {
     let (alpha, lift) = rise(appeared, 0.16);
     let best_p = computed(move |_| cubic_out(progress(entered.get() + 0.16, 0.45)));
@@ -1243,12 +1236,6 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
         Some(best) => {
             let best = best.clone();
             let handle = NodeHandle::new();
-            // A new best counts up from the old score in COUNT seconds, and
-            // the badge follows the counting score, popping at each grade it
-            // passes. When the count lands the badge lands too, harder the
-            // higher the grade (from V a flash behind it, from S a band of
-            // light across the card), and then the clear and the date come
-            // in. "+N" shows for a while.
             const COUNT: f32 = 1.;
             let party = computed(move |_| CELEBRATE.with(|c| c.get()).filter(|(chart, _, _)| *chart == id));
             let start = computed(move |_| party.get().map(|(_, _, at)| at + 0.1));
@@ -1306,7 +1293,6 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
                 .style(style! { flex-direction: row; align-items: center; overflow: hidden; })
                 .style(style! { gap: 12px; padding: 10px 12px; margin-bottom: 9px; })
                 .children((
-                    // The band of light.
                     flexbox()
                         .style(style! { position: absolute; top: -20%; bottom: -20%; width: 35%; pointer-events: none; })
                         .opacity(sweep.map(|x| if (0. ..1.).contains(&x) { 1. } else { 0. }))
@@ -1368,9 +1354,8 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
     let unranked = active.map(|m| UNRANKED.iter().any(|&k| m[k]));
     let play_chart = chart.clone();
     let amber = Color::from_rgba(0xFF, 0xB0, 0x70, 255);
-    // Unrated, the pill takes an amber ring and an UNRATED tag that grows
-    // in beside its label: all the warning there is, so the block keeps
-    // its height and never pushes up under the top bar.
+    // Unrated, the pill only takes an amber ring and a growing UNRATED tag,
+    // so the block keeps its height and never pushes up under the top bar.
     let tagged = Anim::new(if unranked.get_untracked() { 1. } else { 0. });
     watch(unranked, move |on| tagged.go(if on.get() { 1. } else { 0. }, 0.28));
     let tag_p = computed(move |_| tagged.get());
@@ -1479,9 +1464,8 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -
                     Some(from) if order(to) < order(from) => -1.,
                     _ => 1.,
                 };
-                // The old content clears out in the first 40 % while the
-                // new one comes in over the rest, so the two never read
-                // through each other.
+                // The old content clears out in the first 40 % and the new
+                // one comes in over the rest, so the two never read through each other.
                 if from.is_some() && e < 1. {
                     if which == to {
                         let a = ((e - 0.25) / 0.75).clamp(0., 1.);
@@ -1511,9 +1495,8 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -
                 .into_node()
         })
         .collect::<Vec<_>>();
-    // The panel reaches from the right edge to just left of the top bar's
-    // buttons, so its edge lines up with them and follows when they widen
-    // (the mod count growing into Mods).
+    // The panel's edge lines up with the top bar's buttons and follows when
+    // they widen (the mod count growing into Mods).
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let width = computed(move |_| {
         let v = viewport.get();
@@ -1538,10 +1521,8 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -
                 .width(width)
                 .outline(px(1.), paper(0.06), px(-1.))
                 .children((
-                    // The glass: the chart's art blurred once on a worker
-                    // (as the results show it), kept where the art lies on
-                    // screen while the panel slides, under the black tint.
-                    // It reads as a backdrop blur at the cost of one quad.
+                    // The art blurred once on a worker, kept where the art lies
+                    // as the panel slides: a backdrop blur for the cost of one quad.
                     flexbox()
                         .style(style! { position: absolute; top: 0px; pointer-events: none; })
                         .inset_left(computed(move |_| px(-(viewport.get().width - width.get()) - (1. - p.get()) * (width.get() + 20.))))
@@ -2337,7 +2318,7 @@ fn side_column(title: Prop<Rc<str>>, content: impl IntoChildren) -> Node {
         .into_node()
 }
 
-/// Board (评议): the review board on a published chart. Its stable vote
+/// Board: the review board on a published chart. Its stable vote
 /// (request it, vote, comment) until decided, objections, and the history
 /// of the board's votes with their comments.
 fn board_panel(chart: Rc<Chart>) -> Node {
@@ -2374,7 +2355,6 @@ fn board_panel(chart: Rc<Chart>) -> Node {
                         None => ("stabilize-commented", "pencil", Palette::Gray),
                     };
                     let mut item = timeline_item(t("song", key)).description(data::day(&vote.time)).indicator(super::super::super::icons::ico(name)).palette(palette);
-                    // Who voted, and what they said.
                     let comment = vote.comment.clone().filter(|c| !c.trim().is_empty());
                     let reviewer = vote.reviewer;
                     let name = vote.reviewer_name.clone();
@@ -2653,9 +2633,8 @@ fn objection_card(chart: Rc<Chart>) -> Node {
 pub fn view() -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let open = state();
-    // The screen rises in once the art has grown; when closing it fades and
-    // sinks (0.24 s) as the art shrinks, gone before the art leaves the page
-    // around it.
+    // The screen rises in once the art has grown; closing, it fades and sinks
+    // (0.24 s), gone before the art leaves the page around it.
     let content = computed(move |_| open.get_clone().map(|o| (o.chart, o.opened.to_bits())));
     let appeared = computed(move |_| open.get_clone().map_or(0., |o| o.opened + TRANSIT * 0.7));
     let entered = computed(move |_| open.get_clone().map_or(0., |o| o.entered));

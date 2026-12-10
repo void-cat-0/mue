@@ -71,8 +71,6 @@ use mue_macroquad::{
 };
 use std::{cell::Cell, rc::Rc};
 
-// Text.
-
 /// Text in the regular face whose line is `size` px tall, as Phira sizes
 /// its text by the line.
 pub fn label(content: impl Into<Prop<Rc<str>>>, size: f32) -> mue_macroquad::node::TextBuilder {
@@ -223,8 +221,6 @@ pub fn chosen_text() -> Brush {
     Brush::Solid(Color::new(0.3, 0.3, 0.3, 1.))
 }
 
-// Icons.
-
 /// Phira's icons and rank badges, decoded once.
 pub struct Icons {
     pub back: SharedTexture,
@@ -330,8 +326,6 @@ pub fn glyph(texture: &SharedTexture, side: f32, tint: impl Into<Prop<Brush>>) -
         .into_node()
 }
 
-// Animation.
-
 mue::core::local! {
     /// Seconds since the scene opened, written only while an animation runs.
     static CLOCK: Signal<f32> = Scope::null().run(|| signal(0.));
@@ -426,8 +420,6 @@ impl Anim {
         now() - self.start.get_untracked() >= self.duration.get_untracked()
     }
 }
-
-// Pages.
 
 /// The pages of the shell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -679,8 +671,6 @@ fn page_shown(page: Page) -> ReadSignal<bool> {
     })
 }
 
-// Chart data lives in `data`.
-
 /// A color from hue (degrees), saturation, and lightness.
 pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
     let h = hue.rem_euclid(360.) / 60.;
@@ -697,8 +687,6 @@ pub fn hsl(hue: f32, saturation: f32, lightness: f32, alpha: f32) -> Color {
     let m = lightness - c / 2.;
     Color::new(r + m, g + m, b + m, alpha)
 }
-
-// Shared parts.
 
 /// What a toast says about what happened: its icon and color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -803,7 +791,6 @@ fn toast_with(tone: Tone, message: impl Into<Rc<str>>) {
                                 flung.set(Some((0., 500.)));
                                 close.close();
                             } else {
-                                // Spring back.
                                 back.go(0., 0.25);
                             }
                         }
@@ -1009,8 +996,6 @@ pub fn tabs_view_with_header(
         .into_node()
 }
 
-// The scene.
-
 pub struct PhiraScene {
     root: Node,
     time: f32,
@@ -1040,9 +1025,8 @@ impl PhiraScene {
         ranking::reset();
         account::reset();
         feedback::reset();
-        // The clock runs on from the last visit rather than starting at 0
-        // again: every stored start time (a page's transition, a panel's
-        // slide) stays in the past.
+        // The clock runs on from the last visit rather than restarting at 0,
+        // so every stored start time (a page's transition, a panel's slide) stays past.
         turn_landscape();
         fit_zoom();
         Self {
@@ -1286,9 +1270,8 @@ fn title_band() -> Node {
             }
         });
         let x = if page == Page::Home { 28. } else { 73. };
-        // Per-letter tracking, as Phira draws the title glyph by glyph. A
-        // Chinese or Japanese title is set solid, and lifted: its glyphs come
-        // from the fallback face and would sit low against the back arrow.
+        // Per-letter tracking, as Phira draws the title glyph by glyph. A CJK
+        // title is set solid and lifted: the fallback face sits low by the arrow.
         let title = page.title();
         let latin = title.map(|t| t.is_ascii());
         let mut row = vec![
@@ -1398,10 +1381,8 @@ fn screens() -> Node {
             request(|ctx| pop(ctx, None));
         }
     });
-    // A theme (or quality) change builds again only the pages that show; the others
-    // follow a few frames apart (`warmed` counts the frames since the
-    // change), and at once if one is shown first. Building all of them in
-    // one frame was a visible hitch.
+    // A theme or quality change rebuilds the shown pages at once and the rest a
+    // few frames apart (`warmed` counts them): all in one frame was a visible hitch.
     let warmed = signal((untracked(theme::look), WARM_DONE));
     let warm = move |_: &f32| {
         let mode = untracked(theme::look);
@@ -1428,10 +1409,8 @@ fn screens() -> Node {
                 _ => mode,
             }
         });
-        // Every page is built once and keeps its state; hidden pages take
-        // no space, input, or drawing.
-        // Only the page on top takes input: a page sliding away under the
-        // next one cannot be pressed.
+        // Every page is built once and keeps its state; hidden pages take no
+        // space, input, or drawing, and a page sliding away cannot be pressed.
         let on_top = computed(move |_| shell().stack.get_clone().last() == Some(&which));
         flexbox()
             .style(style! {

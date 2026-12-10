@@ -503,9 +503,8 @@ fn online_page(library: Library, tab: usize) -> (Signal<ChartPage>, Signal<bool>
 /// One chart card in a grid cell that rises in after the cards before it.
 /// A card of `list` on `tab`; opened, the song screen pages through `list`.
 fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, chart: Rc<Chart>, order: usize) -> Node {
-    // Rises 0.06 units and fades in, 40 ms after the card before it, in
-    // the list's order when it is shown (not the order the card was made
-    // in: your order may have changed since).
+    // Rises 0.06 units and fades in 40 ms after the card before it, in the
+    // list's order when shown (your order may have changed since it was made).
     let id = chart.id;
     let motion = computed(move |_| {
         let shown = library.shown.get()[tab];
@@ -528,10 +527,8 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
         cells.retain(|(t, other, _)| (*t, *other) != (tab, id));
         cells.push((tab, id, cell));
     });
-    // A lifted card leaves a faint place behind; the drag layer draws it
-    // under the finger.
-    // Once dropped, the place fills in under the settling card, so the
-    // card is whole when the drag layer lets it go.
+    // A lifted card (drawn by the drag layer) leaves a faint place, which fills
+    // in once dropped so the card is whole when the drag layer lets it go.
     let lifted = computed(move |_| library.drag.get_clone().is_some_and(|drag| drag.dropped.is_none() && drag.ids.contains(&id)));
     let lift = super::Anim::new(0.);
     watch(lifted, move |on| lift.go(if on.get() { 1. } else { 0. }, 0.2));
@@ -606,9 +603,8 @@ fn chart_tile_body(chart: Rc<Chart>, show: Show, pick: Option<Library>, open: Op
     // A row keeps its corners.
     let radius = computed(move |_| px(if rows.get() { 7. } else { 4. + 6. * round.get() }));
     let face_chart = chart.clone();
-    // The opacity is on a plain wrapper, not on the card: the card's press
-    // transition would make it trail the song screen's art, leaving a frame
-    // with neither.
+    // Opacity on a plain wrapper: on the card, its press transition would
+    // make it trail the song screen's art, leaving a frame with neither.
     flexbox()
         .style(style! { width: 100%; height: 100%; })
         .opacity(opened)
@@ -709,7 +705,6 @@ fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: Rea
             flexbox()
                 .style(style! { position: absolute; inset: 0px; pointer-events: none; })
                 .background(super::widgets::card_shade()),
-            // Top row: state and level.
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: center; pointer-events: none; })
                 .style(style! { left: 10px; right: 7px; top: 7px; })
@@ -721,9 +716,8 @@ fn card_face(chart: &Rc<Chart>, show: Show, picking: ReadSignal<bool>, mine: Rea
                     flexbox().style(style! { flex: 1; }),
                     level_pill(chart, 16., false),
                 )),
-            // Bottom: composer, name, and the meta row (rating, charter,
-            // your best). With rating and charter off, the meta row goes
-            // and the name sits at the bottom, your best beside it.
+            // With rating and charter off, the meta row goes and the name
+            // sits at the bottom, your best beside it.
             flexbox()
                 .style(style! { position: absolute; flex-direction: column; gap: 1px; pointer-events: none; })
                 .style(style! { left: 10px; right: 7px; bottom: 6px; })
@@ -1429,7 +1423,6 @@ fn toolbar(library: Library) -> Node {
         .children((
             import_button(library),
             search_field(library.browse.query, 61.),
-            // Sorting and filters in one menu.
             flexbox()
                 .style(style! { margin-left: 11px; })
                 .children(filter_button(library.browse.panel_open, active, move || filter_panel(library))),
@@ -1658,9 +1651,8 @@ pub fn view() -> Node {
     // Picking ends when the tab or the page changes.
     watch(*selected, move |_| library.picked.set(Vec::new()));
     let batch = Batch { collection: signal(false), delete: signal(false) };
-    // Picking a room's chart, the column leaves out Local (a room plays
-    // online charts only). Decided while the library is on top, so it does
-    // not change under the page as it slides away.
+    // A room plays online charts only, so picking for one leaves out Local;
+    // decided while the library is on top, so it holds as the page slides away.
     let room = computed(move |before: Option<&bool>| match before {
         Some(&before) if s.stack.get_clone().last() != Some(&Page::Library) => before,
         _ => for_room_tracked(),

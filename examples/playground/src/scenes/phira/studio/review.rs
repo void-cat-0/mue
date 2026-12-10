@@ -1,6 +1,6 @@
 //! The Reviewer and Board sides: phira-web's review queue and review card
-//! in one screen. Reviewers (审核) get new charts and edits, filtered by
-//! kind; the review board (评议) gets the stable requests, as a list across
+//! in one screen. Reviewers get new charts and edits, filtered by
+//! kind; the review board gets the stable requests, as a list across
 //! the page in the library's row style, each opening its chart's song
 //! screen (where the stable vote is cast). The queue is
 //! sorted by wait or votes, with how long each has waited, the
@@ -525,9 +525,8 @@ fn detail(item: Item, cast_count: Signal<(u32, u32)>) -> Node {
             ))
             .into_node(),
     );
-    // The card across the pane, the checks on the left and the decision on
-    // the right filling what is left: nothing to scroll.
-    // The checks' pills want two to a line; the decision takes the rest.
+    // The card spans the pane, so nothing scrolls: the checks on the left
+    // (their pills two to a line), the decision filling the rest.
     let column = |grow: f32, head: Node, body: Node| -> Node {
         flexbox()
             .style(style! { flex-direction: column; flex-basis: 0px; flex-grow: {grow}; min-width: 0px; gap: 9px; })
@@ -644,8 +643,8 @@ fn sort_menu(sort: Signal<Sort>) -> Node {
     })
 }
 
-/// The review queue (审核: new charts and edits) or, with `board`, the
-/// review board's (评议: stable requests).
+/// The review queue (new charts and edits) or, with `board`, the
+/// review board's (stable requests).
 pub fn view(board: bool) -> Node {
     let items: Rc<[Item]> = queue().iter().filter(|i| (i.kind == Kind::Stable) == board).cloned().collect();
     // The one waiting longest first.

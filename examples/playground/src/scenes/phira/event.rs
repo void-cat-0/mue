@@ -234,8 +234,6 @@ pub fn view() -> Node {
         .into_node()
 }
 
-// An event's page.
-
 /// A length on an event page, in Phira units of a page always 2 wide:
 /// Phira lays event pages out by the window's width, even on a short
 /// window where [`u`] takes its units from the height.
@@ -440,9 +438,8 @@ fn element(k: usize, doc: &Doc, frame: ReadSignal<Rc<Frame>>, measured: Signal<V
             let multiline = uml::bool_of(config, "ml").unwrap_or(false);
             let limited = placed.get_untracked().max_width.is_some();
             let size = placed.map(|p| if p.size > 0. { p.size } else { 1. });
-            // Phira wraps multiline text at its maximum width and cuts a
-            // single line there with an ellipsis; without one, only line
-            // breaks break lines.
+            // Phira wraps multiline text at its maximum width and ellipsizes
+            // a single line there; without one, only line breaks break lines.
             let words = label(text.clone(), 45.)
                 .node_handle(handle)
                 .font_size(size.map(|s| FontSize::Vw(0.08 * s / 1.362 * 50.)))
@@ -576,8 +573,6 @@ pub fn page_view() -> Node {
             open.set(None);
         }
     });
-    // Under the song screen once it covers the window, the page is not
-    // drawn and its clock stands still.
     // What lies over the art rises in once it has grown, and fades out
     // quickly as it shrinks.
     let content = computed(move |_| match open.get_clone() {
@@ -585,6 +580,8 @@ pub fn page_view() -> Node {
         Some(o) if o.motion == Motion::Shrink => 1. - cubic_out(progress(o.start, TRANSIT * 0.5)),
         _ => 1.,
     });
+    // Under the song screen once it covers the window, the page is not
+    // drawn and its clock stands still.
     let covered = song::covering();
     let live = computed(move |_| open.get_clone().is_some_and(|o| o.motion != Motion::Leave || !covered.get()));
     let interactive = open.map(|o| o.is_some_and(|o| matches!(o.motion, Motion::Grow | Motion::Return)));

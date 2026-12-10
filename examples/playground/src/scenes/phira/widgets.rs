@@ -1343,10 +1343,8 @@ pub fn modal(
         started.set(super::now());
         super::animate_for(0.45);
     });
-    // Opening, the scrim leads and the panel follows, rising and growing
-    // into place; its title and then its body settle in a block's stagger
-    // later, as a page's blocks do. Closing is quicker and accelerates:
-    // the panel goes first, the scrim trails it.
+    // Opening, the scrim leads, the panel rises in, and its title and body
+    // follow a block's stagger apart; closing is quicker, the panel first.
     let scrim = computed(move |_| {
         let start = started.get();
         if shown.get() {
@@ -1406,8 +1404,7 @@ pub fn modal(
                         icon_button("close", 36., move || close()),
                     )),
                 // The body scrolls when the dialog would not fit (a short
-                // screen, the keyboard open): the buttons at its end stay
-                // reachable.
+                // window, the keyboard open), so the buttons stay reachable.
                 part(rest)
                     .style(style! { flex-direction: column; flex-shrink: 1; min-height: 0px; width: 100%; })
                     .children(fade_scroll().style(style! { flex-shrink: 1; min-height: 0px; width: 100%; }).children(content())),

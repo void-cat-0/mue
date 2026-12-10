@@ -34,8 +34,6 @@ use serde::Deserialize;
 use taffy::{AlignItems, FlexDirection};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-// Data.
-
 /// A collection as `/collection` lists it.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Summary {
@@ -199,8 +197,6 @@ pub fn open(id: i32) {
     }
 }
 
-// Shared parts.
-
 /// The owner's name: "You" for a collection made here signed out.
 pub fn owner_name(owner: i32, size: f32) -> mue_macroquad::node::TextBuilder {
     if owner <= 0 { label(d("you"), size) } else { super::widgets::player_name(owner, size) }
@@ -336,8 +332,6 @@ pub fn like_button(info: Rc<Summary>, height: f32) -> Node {
         .into_node()
 }
 
-// The page.
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Order {
     Collection,
@@ -443,15 +437,12 @@ impl View {
                 computed(move |_| {
                     let v = viewport.get();
                     let fit = fit.get();
-                    // The panel's margins and the list's padding. The
-                    // columns are the toggle's outcome at once; the width
-                    // follows the panel as it slides, so the cards grow or
-                    // shrink with it.
+                    // Margins and padding. The columns follow the toggle at
+                    // once; the width follows the sliding panel, and the cards with it.
                     let target = v.width - fit.charts_left() - 34. - 8.;
                     let inner = v.width - (34. + (SIDE_W + 17.) * open.get()) - 34. - 8.;
-                    // Two abreast at least, as the library's grid, so a
-                    // phone's cards are not one huge column; beside the
-                    // summary panel, smaller, so more of them show.
+                    // Two abreast at least, so a phone shows no huge single
+                    // column; beside the summary panel, smaller, so more show.
                     let cell = if fit.side { CELL_W * 0.8 } else { CELL_W };
                     (inner, (target / cell).floor().max(2.) as usize)
                 })
@@ -602,10 +593,8 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
             .children(meta)
             .into_node(),
     );
-    // Play and Shuffle grow the song screen out of their own button, which
-    // then gives way to it: hidden once the screen has faded in over it,
-    // and easing back once the screen has shrunk away, so the screen's
-    // square corners never show over the round button.
+    // Play and Shuffle grow the song screen out of their button, which hides
+    // while the screen covers it, so its square corners never show over it.
     let play_handle = NodeHandle::new();
     let shuffle_handle = NodeHandle::new();
     // Which button opened the screen (Shuffle or not), and when.
@@ -669,9 +658,8 @@ fn banner_body(info: Rc<Summary>, collection: Signal<Load<Rc<Collection>>>, list
         }),
     ];
     buttons.extend(edit::banner_actions(info.clone()));
-    // Shuffle and Play over the smaller buttons; on a slim banner, all in
-    // one row, Play last; on a narrow one, that row under the rest, Shuffle
-    // and Play at its end.
+    // Shuffle and Play over the smaller buttons; a slim banner puts all in one
+    // row, Play last; a narrow one puts that row under the rest.
     let actions = flexbox()
         .style(style! { align-items: {small.map(|s| Some(if s { AlignItems::Center } else { AlignItems::FlexEnd }))}; flex-shrink: 0; })
         .style(style! { justify-content: space-between; })

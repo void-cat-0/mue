@@ -1,4 +1,4 @@
-//! Feedback, as phira-web's tickets (问题反馈): your tickets with their
+//! Feedback, as phira-web's tickets: your tickets with their
 //! status on the left, and on the right a ticket with its replies, or a new
 //! one: what it is about (feedback, a feature request, or a report with
 //! its category and target), a title, a description in Markdown with a
@@ -245,8 +245,6 @@ fn now_iso() -> Rc<str> {
     Rc::from(format!("{}T00:00:00Z", data::today()))
 }
 
-// Parts.
-
 fn pill(text: Prop<Rc<str>>, color: Color) -> Node {
     flexbox()
         .style(style! { flex-direction: row; align-items: center; border-radius: 999px; flex-shrink: 0; })
@@ -433,8 +431,6 @@ fn entry(model: Signal<String>, placeholder: Prop<Rc<str>>, kind: TextInputKind,
         .into_node()
 }
 
-// A ticket.
-
 fn record_card(record: &Record) -> Node {
     let mine = record.staff.is_none();
     let who: Prop<Rc<str>> = match &record.staff {
@@ -588,8 +584,6 @@ fn this_device() -> Rc<[(Rc<str>, Rc<str>)]> {
     .map(|(k, v)| (Rc::from(k), Rc::from(v)))
     .into()
 }
-
-// A new ticket.
 
 fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
     let intent = signal(0usize);

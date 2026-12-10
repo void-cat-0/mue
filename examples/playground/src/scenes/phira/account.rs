@@ -26,8 +26,6 @@ use mue_macroquad::{
 };
 use std::rc::Rc;
 
-// What changed here.
-
 /// Where an avatar's picture comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Picture {
@@ -180,8 +178,6 @@ pub fn avatar_of(user: &User, radius: f32) -> Node {
         }))
         .into_node()
 }
-
-// Parts.
 
 /// The side padding of every row, heading, and group in the tabs.
 const PAD: f32 = 28.;
@@ -336,8 +332,6 @@ fn kept(what: Rc<str>) {
 fn not_sent(what: Rc<str>) {
     note(format!("{what} · {}", i18n::now("demo", "not-sent")));
 }
-
-// Profile.
 
 /// The avatar sheet: pick a picture, then move and zoom it in the circle.
 fn avatar_sheet(open: Signal<bool>, user: Rc<User>) -> Node {
@@ -616,8 +610,6 @@ fn profile_tab(user: Rc<User>) -> Node {
     ))
 }
 
-// Security.
-
 /// The sheet behind an email action: the email (and your password where
 /// asked), then "check your email" with a countdown.
 fn email_sheet(open: Signal<bool>, title: &'static str, with_password: bool, line: &'static str, done: Rc<str>) -> Node {
@@ -777,8 +769,6 @@ fn switches_tab(groups: Vec<(Prop<Rc<str>>, Vec<(Prop<Rc<str>>, bool)>)>, done: 
     list(rows)
 }
 
-// Devices.
-
 /// Made-up sessions: device, where, and when.
 const SESSIONS: [(&str, &str, &str, &str); 4] = [
     ("monitor", "Windows · Phira 0.6.7", "Shanghai", ""),
@@ -867,8 +857,6 @@ fn devices_tab() -> Node {
     children.push(sign_out_all);
     list(children)
 }
-
-// Data.
 
 /// The export sheet: what to include and the format, then a mock
 /// preparation, then the file.

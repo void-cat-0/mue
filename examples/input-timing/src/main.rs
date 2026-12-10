@@ -335,9 +335,8 @@ async fn main() {
                 .collect();
             set_camera(&camera);
             clear_background(Color::from_rgba(16, 20, 30, 255));
-            // Existing App has no standalone layout entry. Rendering into a hidden
-            // target computes/publishes the real new geometry before AFTER lookup.
-            // The screen still shows the previous cached image at this point.
+            // App has no layout-only entry: rendering into a hidden target lays out
+            // the new geometry for the AFTER lookup while the screen keeps the cache.
             app.frame_with_update(|| {
                 if !initial {
                     swapped.update(|value| *value = !*value);

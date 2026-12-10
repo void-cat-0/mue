@@ -11,8 +11,8 @@
 //!   chart's page ([`edit`]); uploading runs the whole flow (slots, rules,
 //!   file, fields) without sending anything ([`upload`]). Swiping a row
 //!   left shows Delete; every delete asks first.
-//! - **Reviewer** (审核, phira-web's review queue and review card) for new
-//!   charts and edits, and **Board** (评议) for stable requests: see
+//! - **Reviewer** (phira-web's review queue and review card) for new
+//!   charts and edits, and **Board** for stable requests: see
 //!   [`review`]. The demo shows sample queues to everyone.
 //!
 //! In a narrow window each side shows its list, and a chart's page slides
@@ -46,8 +46,6 @@ use mue_macroquad::{
     style::{Styleable, StyleableExt, Transform, TransformOp, px, values::Display},
 };
 use std::{cell::Cell, rc::Rc};
-
-// Shared parts of both sides.
 
 pub(super) fn green() -> Color {
     Color::from_rgba(0x6B, 0xD6, 0x8A, 255)
@@ -291,8 +289,6 @@ pub(super) fn initial(name: &str, radius: f32) -> Node {
         .children(bold(letter, radius * 1.76).color(super::paper(0.95)).line_height(radius * 2.))
         .into_node()
 }
-
-// The Mapper side.
 
 /// A version of a chart, as the Versions list shows it.
 #[derive(Clone, PartialEq)]
@@ -975,7 +971,6 @@ fn detail(entry: Entry, actions: Actions) -> Node {
                     level_pill(chart, 16., true),
                     presence(entry.hidden, || pill_on(d("hidden-short"), Palette::Gray, true)).animation(PresenceAnimation::fade()),
                     flexbox().style(style! { flex: 1; }),
-                    // When it last changed.
                     flexbox().style(style! { flex-direction: row; align-items: center; gap: 4px; }).children((
                         icon("clock", 13., paper(0.7)),
                         label(chart.updated.clone(), 16.).color(paper(0.8)),
@@ -1145,7 +1140,6 @@ fn mapper(seeds: Rc<[Seed]>, signed_in: bool) -> Node {
         Some(entry) => detail(entry, actions),
         None => notice("upload", t("common", "list-empty")),
     });
-    // Totals over your charts.
     let totals = computed(move |_| {
         let all = entries.get_clone();
         let plays: u64 = all.iter().map(|e| e.seed.plays).sum();

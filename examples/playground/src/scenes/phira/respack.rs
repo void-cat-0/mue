@@ -31,7 +31,6 @@ fn preview() -> Node {
         .style(style! { position: relative; align-items: center; justify-content: center; border-radius: 7px; overflow: hidden; height: 280px; })
         .background(Brush::Solid(Color::new(0.02, 0.025, 0.04, 1.)))
         .children((
-            // The judge line.
             flexbox().style(style! { position: absolute; left: 0px; right: 0px; top: 202px; height: 3px; }).background(Brush::Solid(Color::from_rgba(0xFE, 0xFF, 0xA9, 255))),
             flexbox()
                 .style(style! { position: absolute; flex-direction: row; align-items: flex-end; top: 56px; gap: 45px; })

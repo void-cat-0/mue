@@ -139,8 +139,6 @@ fn not_sent(what: Rc<str>) {
     note(format!("{what} · {}", i18n::now("demo", "not-sent")));
 }
 
-// Parts.
-
 /// A caption over its control.
 fn labeled(name: Prop<Rc<str>>, control: Node) -> Node {
     flexbox()
@@ -156,8 +154,6 @@ fn visibility(public: Signal<bool>) -> Node {
         .children(segmented(vec![(d("coll-public"), true), (d("private"), false)], public, 19.))
         .into_node()
 }
-
-// Making one.
 
 /// The sheet that makes a collection, then opens it.
 pub fn create_sheet(open: Signal<bool>) -> Node {
@@ -190,8 +186,6 @@ pub fn create_sheet(open: Signal<bool>) -> Node {
             .into_node()
     })
 }
-
-// Editing.
 
 /// A cover to pick: the collection's own art (`None`) or a chart's cover.
 fn cover_tile(choice: Option<Rc<Chart>>, info: Rc<Summary>, picked: Signal<Option<i32>>) -> Node {
@@ -450,8 +444,6 @@ pub fn banner_actions(info: Rc<Summary>) -> Vec<Node> {
     let id = info.id;
     vec![icon_button("pencil", 36., move || open_edit(id))]
 }
-
-// Arranging.
 
 /// Move the charts `ids` of collection `id` (in their order there) before
 /// chart `target`, or after it. Only the order changes, so the page keeps

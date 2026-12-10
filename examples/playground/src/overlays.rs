@@ -197,7 +197,7 @@ fn focus_card() -> Node {
 fn back_card() -> Node {
     let first = signal(false);
     let second = signal(false);
-    // Handlers enabled later win, like Android's OnBackPressedDispatcher.
+    // Handlers enabled later win.
     use_back_handler(first, move || {
         first.set(false);
         log_event("back closed level 1");

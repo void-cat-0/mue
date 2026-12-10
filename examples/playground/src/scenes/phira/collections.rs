@@ -582,9 +582,8 @@ pub fn view() -> Node {
             let viewport = mue_macroquad::app::viewport::use_viewport();
             computed(move |_| {
                 let v = viewport.get();
-                // The nearest count, so a narrow window keeps two columns
-                // of slightly smaller cards rather than one stretched one;
-                // one only where two would be too small to read.
+                // The nearest count, so a narrow window keeps two smaller
+                // columns rather than one stretched; one only below readable.
                 let room = v.width - BESIDE;
                 (room / CARD_W).round().max(if room >= 380. { 2. } else { 1. }) as usize
             })

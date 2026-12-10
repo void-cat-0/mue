@@ -485,7 +485,7 @@ fn layout_motion_card() -> Node {
     )
 }
 
-/// Material ripples, glows, and a shimmer sweep.
+/// Press ripples, glows, and a shimmer sweep.
 fn effects_card() -> Node {
     let accent = mue_macroquad::paint::color::Color::from_rgba(99, 179, 237, 255);
     let warm = mue_macroquad::paint::color::Color::from_rgba(255, 184, 77, 255);

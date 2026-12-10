@@ -14,8 +14,6 @@ use mue_macroquad::paint::{
 use serde::Deserialize;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-// API shapes.
-
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiChart {
@@ -195,8 +193,6 @@ pub struct Stability {
     pub stable_request: bool,
     pub history: Vec<Vote>,
 }
-
-// Charts as the screens use them.
 
 /// A chart's review state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -637,8 +633,6 @@ pub fn noise(seed: u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.
 }
 
-// Demo charts.
-
 macro_rules! demo {
     ($id:literal, $name:literal, $composer:literal, $charter:literal, $illustrator:literal, $class:literal $level:literal, $difficulty:literal, $rating:literal / $votes:literal, $state:ident, [$($tag:literal),*]) => {
         (
@@ -932,8 +926,6 @@ pub fn demo_leaderboard(chart: &Chart) -> Vec<(Rc<str>, Record)> {
     }
     rows
 }
-
-// What is known about the player and the charts.
 
 mue::core::local! {
     /// Charts seen so far, by id.
