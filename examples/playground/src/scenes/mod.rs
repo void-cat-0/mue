@@ -216,7 +216,9 @@ pub fn page() -> Node {
             "Scene stack",
             (
                 para(
-                    "The playground is a Scene. Open Phira to push a second Scene with its own UI;                      its offset calibration (Settings, or Adjust offset on a chart) pushes a third                      and returns its result when you leave it.",
+                    "The playground is a Scene. Open Phira to push a second Scene with its own UI; \
+                     its offset calibration (Settings, or Adjust offset on a chart) pushes a third \
+                     and returns its result when you leave it.",
                 ),
                 field(
                     "Transition",
@@ -246,7 +248,9 @@ pub fn page() -> Node {
                 )),
                 mono(rstr!("offset {offset:+.0} ms")),
                 hint(
-                    "Slide and Crossfade blend complete pictures of both Scenes (composite);                      Wipe draws over the live Scenes and switches while they are covered                      (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
+                    "Slide and Crossfade blend complete pictures of both Scenes (composite); \
+                     Wipe draws over the live Scenes and switches while they are covered \
+                     (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
                 ),
             ),
         ),
@@ -254,7 +258,8 @@ pub fn page() -> Node {
             "Across Scenes",
             (
                 para(
-                    "Toasts live in the App's overlay, above every Scene and transition. Show one,                      then open Phira: it stays on screen.",
+                    "Toasts live in the App's overlay, above every Scene and transition. Show one, \
+                     then open Phira: it stays on screen.",
                 ),
                 row((
                     button("Show toast")
