@@ -65,11 +65,8 @@ impl SafeTexture {
     /// The returned `Texture2D` must be dropped on the render thread.
     pub fn try_into_inner(self) -> Result<Texture2D, Self> {
         match Arc::try_unwrap(self.0) {
-            Ok(inner) => {
-                let mut inner = std::mem::ManuallyDrop::new(inner);
-                let texture = inner.0.take().expect("SafeTexture already consumed");
-                Ok(texture)
-            }
+            // The inner drop then finds nothing to queue for deletion.
+            Ok(mut inner) => Ok(inner.0.take().expect("SafeTexture already consumed")),
             Err(arc) => Err(Self(arc)),
         }
     }
