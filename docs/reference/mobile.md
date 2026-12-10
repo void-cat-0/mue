@@ -135,9 +135,10 @@ IME][text-input-reference] for input methods.
   on the web. It does nothing on desktop.
 - `sound(SoundCue)` plays a short built-in sample with the `sound` feature
   (of `mue` or `mue-macroquad`), through [sasa](https://github.com/Mivik/sasa):
-  cpal on Windows, macOS, Linux, and iOS, oboe on Android. The output opens
-  on the first sound. `set_sound_sample(cue, bytes)` replaces a sample with
-  the application's own file (WAV, OGG, FLAC, MP3, AAC) and
+  cpal on Windows, macOS, Linux, and iOS, oboe on Android, the system audio
+  on OpenHarmony. The output opens on the first sound and closes when the
+  `App` is dropped. `set_sound_sample(cue, bytes)` replaces a sample with
+  the application's own file (WAV, OGG, FLAC, MP3, AAC) until then, and
   `set_sound_volume` scales them all. On Android, oboe needs the shared C++
   runtime: package `libc++_shared.so` from the NDK with the app. The web
   and builds without the feature stay silent unless the application

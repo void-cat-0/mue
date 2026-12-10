@@ -5,7 +5,8 @@
 //! The audio output opens on the first sound. Each [`SoundCue`] has a short
 //! built-in sample synthesized at startup; [`set_sound_sample`] replaces one
 //! with the application's own file (any format symphonia decodes: WAV, OGG,
-//! FLAC, MP3, AAC).
+//! FLAC, MP3, AAC). Dropping the [`App`](crate::App) closes the output and
+//! forgets replaced samples; the next sound opens it again.
 
 use std::{cell::RefCell, collections::HashMap, mem::ManuallyDrop};
 
@@ -23,8 +24,8 @@ struct Player {
 
 mue_core::local! {
     /// `None` until the first sound; `Some(None)` if the output failed to open.
-    /// Never dropped: the output lives as long as the process, and closing
-    /// the audio stream during thread-local destruction aborts on exit.
+    /// Closed with the App ([`close`]); never dropped with the thread, since
+    /// closing the audio stream during thread-local destruction aborts.
     static PLAYER: RefCell<Option<Option<ManuallyDrop<Player>>>> = const { RefCell::new(None) };
 }
 
@@ -46,6 +47,12 @@ fn open() -> Option<Player> {
             None
         }
     }
+}
+
+/// Close the audio output, if open. The App calls this as it is dropped.
+pub(crate) fn close() {
+    let player = PLAYER.try_with(RefCell::take).ok().flatten().flatten();
+    drop(player.map(ManuallyDrop::into_inner));
 }
 
 fn with_player<R>(f: impl FnOnce(&mut Player) -> R) -> Option<R> {
@@ -81,7 +88,8 @@ pub fn play_sound(cue: SoundCue) {
     });
 }
 
-/// Replace the sample of `cue` with an audio file's bytes.
+/// Replace the sample of `cue` with an audio file's bytes, until the App
+/// is dropped.
 pub fn set_sound_sample(cue: SoundCue, file: Vec<u8>) -> Result<(), String> {
     let clip = AudioClip::new(file).map_err(|error| format!("{error:#}"))?;
     with_player(|player| {

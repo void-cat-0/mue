@@ -28,7 +28,7 @@ pub mod cursor;
 pub mod feedback;
 pub mod files;
 #[cfg(all(feature = "sound", not(target_arch = "wasm32")))]
-mod sound;
+pub(crate) mod sound;
 pub mod focus;
 pub mod gesture;
 pub mod hit_test;

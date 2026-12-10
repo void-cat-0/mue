@@ -141,6 +141,8 @@ impl Drop for App {
         self.cancel_transition();
         self.drop_scenes();
         drop(self.overlay.take());
+        #[cfg(all(feature = "sound", not(target_arch = "wasm32")))]
+        crate::input::sound::close();
     }
 }
 
