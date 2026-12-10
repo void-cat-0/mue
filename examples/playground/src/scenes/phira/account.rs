@@ -898,7 +898,7 @@ fn export_sheet(open: Signal<bool>) -> Node {
                 flexbox()
                     .style(style! { width: 100%; border-radius: 999px; overflow: hidden; height: 6px; })
                     .background(ink(0.12))
-                    .children(flexbox().style(style! { height: 100%; border-radius: 999px; }).width(progress.map(|p| percent(super::cubic_out(p) * 100.))).background(ink(0.85))),
+                    .children(flexbox().style(style! { height: 100%; border-radius: 999px; }).width(progress.map(|p| percent(super::ease(p) * 100.))).background(ink(0.85))),
             ))
             .into_node();
         let file = json.map(|json| Rc::<str>::from(format!("phira-export-{}.{}", &data::today()[..10.min(data::today().len())], if json { "zip" } else { "csv.zip" })));

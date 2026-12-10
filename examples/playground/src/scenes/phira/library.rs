@@ -14,7 +14,7 @@ use super::data::{self, Chart, Page as ApiPage, class_brush, local_charts};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{back_to_top, card, chip, chip_with, icon_chip, clear_strip, cover, fade_scroll, icon, level_pill, notice, rank_badge, rating, skeleton, state_badge, switch, cover_glass};
-use super::{Page, animate_for, block, bold, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
+use super::{Page, animate_for, block, bold, ease, glyph, icons, ink, label, now, paper, progress, shade, song, surface, tabs_view_with_header};
 use mue_components::*;
 use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
@@ -510,7 +510,7 @@ fn chart_card(library: Library, tab: usize, list: ReadSignal<Rc<[Rc<Chart>]>>, c
         let shown = library.shown.get()[tab];
         let order = untracked(|| list.get_clone().iter().position(|c| c.id == id)).unwrap_or(order);
         let start = shown + order.min(12) as f32 * 0.04;
-        let e = cubic_out(progress(start, 0.7));
+        let e = ease(progress(start, 0.7));
         (34. * (1. - e), e)
     });
     let pick = (tab == 0).then_some(library);
@@ -827,7 +827,7 @@ fn drag_layer(library: Library) -> Node {
         let Some((chart, count, (w, h))) = held.clone() else { return flexbox().into_node() };
         let id = chart.id;
         // Under the finger; once dropped, easing into the card's place.
-        let settled = computed(move |_| library.drag.get_clone().and_then(|drag| drag.dropped).map_or(0., |at| cubic_out(progress(at, SETTLE))));
+        let settled = computed(move |_| library.drag.get_clone().and_then(|drag| drag.dropped).map_or(0., |at| ease(progress(at, SETTLE))));
         let place = computed(move |_| {
             let origin = layer.rect().map_or((0., 0.), |r| (r.x, r.y));
             let Some(drag) = library.drag.get_clone() else { return (0., 0.) };
@@ -1102,7 +1102,7 @@ fn batch_bar(library: Library, picking: ReadSignal<bool>, to_bar: ReadSignal<f32
     });
     let stagger = move |index: usize, node: Node| -> Node {
         let p = computed(move |_| {
-            let e = super::cubic_out(progress(changed.get() + index as f32 * 0.03, 0.24));
+            let e = super::ease(progress(changed.get() + index as f32 * 0.03, 0.24));
             if picking.get() { e } else { 1. - e }
         });
         flexbox()

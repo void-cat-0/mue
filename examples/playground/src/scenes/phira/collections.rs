@@ -13,7 +13,7 @@ use super::data::{self, Page as ApiPage};
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{card, fade_scroll, icon, notice, segmented, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, ink, label, now, paper, progress, tabs_view_with_header};
+use super::{Page, animate_for, block, bold, ease, ink, label, now, paper, progress, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -213,7 +213,7 @@ fn pill(content: impl IntoChildren) -> Node {
 fn collection_card(browse: Browse, tab: usize, summary: Rc<Summary>, order: usize) -> Node {
     let motion = computed(move |_| {
         let start = browse.shown.get()[tab] + order.min(12) as f32 * 0.04;
-        let e = cubic_out(progress(start, 0.7));
+        let e = ease(progress(start, 0.7));
         (34. * (1. - e), e)
     });
     let id = summary.id;
@@ -462,7 +462,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
 /// without art: the same face, the same stack behind it.
 fn create_card(browse: Browse, open: Signal<bool>) -> Node {
     let motion = computed(move |_| {
-        let e = cubic_out(progress(browse.shown.get()[2], 0.7));
+        let e = ease(progress(browse.shown.get()[2], 0.7));
         (34. * (1. - e), e)
     });
     let face = card()

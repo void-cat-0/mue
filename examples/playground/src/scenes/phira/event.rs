@@ -7,7 +7,7 @@ use super::uml::{self, Doc, Frame, Item, Placed, Var};
 use super::data::Chart;
 use super::library::{Cards, Opener, Show, chart_tile};
 use super::widgets::{card, fade_scroll, notice, skeleton_fill};
-use super::{Page, animate_for, block, bold, cubic_out, dim, icons, label, now, on_art, paper, progress, quart_out, song};
+use super::{Page, animate_for, block, bold, ease, dim, icons, label, now, on_art, paper, progress, song};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -536,9 +536,9 @@ fn element(k: usize, doc: &Doc, frame: ReadSignal<Rc<Frame>>, measured: Signal<V
 fn art_geometry(open: &Open, window: Rect) -> Option<(Rect, f32, f32)> {
     let x = progress(open.start, TRANSIT);
     let (p, share) = match open.motion {
-        Motion::Grow => (quart_out(x), (x / 0.3).clamp(0., 1.)),
+        Motion::Grow => (ease(x), (x / 0.3).clamp(0., 1.)),
         Motion::Shrink if x >= 1. => return None,
-        Motion::Shrink => ((1. - x).powi(4), (1. - (x - 0.55) / 0.45).clamp(0., 1.)),
+        Motion::Shrink => (1. - super::glide(x), (1. - (x - 0.55) / 0.45).clamp(0., 1.)),
         Motion::Leave | Motion::Return => (1., 1.),
     };
     let lerp = |a: f32, b: f32| a + (b - a) * p;
@@ -576,8 +576,8 @@ pub fn page_view() -> Node {
     // What lies over the art rises in once it has grown, and fades out
     // quickly as it shrinks.
     let content = computed(move |_| match open.get_clone() {
-        Some(o) if o.motion == Motion::Grow => cubic_out(progress(o.start + TRANSIT * 0.6, 0.3)),
-        Some(o) if o.motion == Motion::Shrink => 1. - cubic_out(progress(o.start, TRANSIT * 0.5)),
+        Some(o) if o.motion == Motion::Grow => ease(progress(o.start + TRANSIT * 0.6, 0.3)),
+        Some(o) if o.motion == Motion::Shrink => 1. - ease(progress(o.start, TRANSIT * 0.5)),
         _ => 1.,
     });
     // Under the song screen once it covers the window, the page is not

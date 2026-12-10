@@ -7,7 +7,7 @@
 use super::super::data::{Chart, Cover, State, noise, today};
 use super::super::i18n::{d, now, t};
 use super::super::widgets::{caption, field, icon, modal, primary};
-use super::super::{Anim, animate_for, bold, cubic_out, ink, label, progress};
+use super::super::{Anim, animate_for, bold, ease, ink, label, progress};
 use super::{Entry, Seed, amber, icon_line, solid, tf1};
 use mue_components::*;
 use mue_core::{prelude::*, task::spawn};
@@ -306,7 +306,7 @@ fn sheet(which: Target, target: Signal<Option<Target>>, slots: ReadSignal<(usize
             .into_node(),
     );
     // The upload's progress while it runs.
-    let fill = computed(move |_| if busy.get() { cubic_out(progress(started.get(), 1.2)) } else { 0. });
+    let fill = computed(move |_| if busy.get() { ease(progress(started.get(), 1.2)) } else { 0. });
     parts.push(
         presence(busy, move || {
             flexbox()

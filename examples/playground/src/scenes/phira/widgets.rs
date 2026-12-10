@@ -1348,7 +1348,7 @@ pub fn modal(
     let scrim = computed(move |_| {
         let start = started.get();
         if shown.get() {
-            super::cubic_out(super::progress(start, 0.24))
+            super::ease(super::progress(start, 0.24))
         } else {
             let p = super::progress(start + 0.04, 0.26);
             1. - p * p * (3. - 2. * p)
@@ -1359,7 +1359,7 @@ pub fn modal(
         let start = started.get();
         if shown.get() {
             let p = super::progress(start + 0.03, 0.32);
-            (super::cubic_out(p), 0.95 + 0.05 * super::quart_out(p), 14. * (1. - p).powi(3))
+            (super::ease(p), 0.95 + 0.05 * super::ease(p), 14. * (1. - super::ease(p)))
         } else {
             let k = super::progress(start, 0.18).powi(2);
             (1. - k, 1. - 0.03 * k, 8. * k)
@@ -1372,7 +1372,7 @@ pub fn modal(
                 return (1., 0.);
             }
             let p = super::progress(started.get() + delay, 0.3);
-            (super::cubic_out(p), 6. * (1. - p).powi(3))
+            (super::ease(p), 6. * (1. - super::ease(p)))
         })
     };
     let (head, rest) = (settle(0.07), settle(0.11));
@@ -1457,7 +1457,7 @@ pub fn rolling_title(title: Prop<Rc<str>>, size: f32) -> Node {
             super::animate_for(0.5);
         }
     });
-    let p = computed(move |_| super::cubic_out(super::progress(rolled.get_clone().1, 0.42)));
+    let p = computed(move |_| super::ease(super::progress(rolled.get_clone().1, 0.42)));
     let line = move |text: Prop<Rc<str>>, offset: ReadSignal<f32>, alpha: ReadSignal<f32>| {
         bold(text, size)
             .style(style! { position: absolute; left: 0px; top: 0px; right: 0px; text-overflow: ellipsis; })
@@ -1540,7 +1540,7 @@ pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
             // Offset in px, opacity, and whether it holds the height.
             let motion = computed(move |_| {
                 let (start, from, to) = switched.get();
-                let p = super::cubic_out(super::progress(start, 0.38));
+                let p = super::ease(super::progress(start, 0.38));
                 let sign = if to > from { 1. } else { -1. };
                 if index == to {
                     (45. * (1. - p) * sign, p, true)
@@ -1866,7 +1866,7 @@ pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) 
         .map(|(index, build)| {
             let motion = computed(move |_| {
                 let (start, from, to) = switched.get();
-                let e = super::cubic_out(super::progress(start, 0.34));
+                let e = super::ease(super::progress(start, 0.34));
                 let sign = if to > from { 1. } else { -1. };
                 if from != to && e < 1. {
                     if index == to {
@@ -2140,7 +2140,7 @@ fn crossfade<K: Clone + PartialEq + 'static>(key: ReadSignal<K>, hidden: impl Fn
     let layers = (0..2)
         .map(|i| {
             let motion = computed(move |_| {
-                let p = super::cubic_out(super::progress(started.get(), 0.32));
+                let p = super::ease(super::progress(started.get(), 0.32));
                 if front.get() == i { (13. * (1. - p), p, true) } else { (0., 1. - p, false) }
             });
             let content = computed(move |_| if motion.get().1 > 0. { slots[i].get_clone() } else { None });

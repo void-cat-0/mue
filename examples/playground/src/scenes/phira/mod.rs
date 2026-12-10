@@ -11,7 +11,7 @@
 //! size of 1 is a 44.8 px line.
 //!
 //! Motion follows Phira's timing: pages fade and rise 0.2 units over 0.7 s
-//! (cubic out) while the page below sinks 0.12, each block 40 ms after the
+//! (eased) while the page below sinks 0.12, each block 40 ms after the
 //! previous one; the page title rolls through a clipped band; tabs move a
 //! white pill whose edges travel at different speeds; a chart card grows
 //! into its song screen. A small clock drives these curves exactly, and
@@ -364,60 +364,144 @@ pub fn progress(start: f32, duration: f32) -> f32 {
     ((t - start) / duration).clamp(0., 1.)
 }
 
-pub fn cubic_out(x: f32) -> f32 {
-    1. - (1. - x).powi(3)
+/// How fast the scene's spring settles: over a run of `duration` seconds
+/// its angular frequency is `SPRING_RATE / duration`.
+const SPRING_RATE: f32 = 6.;
+/// With `SPRING_RATE`, fits the spring to Phira's cubic ease out (within
+/// 1.5 %): a run starts at `SPRING_RATE - SPRING_LAUNCH` times its distance
+/// per run, close to the cubic's 3.
+const SPRING_LAUNCH: f32 = 3.5;
+
+/// The scene's one easing curve, 0 to 1 over a run: a critically damped
+/// spring launched toward its target, scaled to land exactly on 1.
+pub fn ease(x: f32) -> f32 {
+    spring(x, SPRING_LAUNCH)
 }
 
-pub fn quart_out(x: f32) -> f32 {
-    1. - (1. - x).powi(4)
+/// The scene's spring started from rest, 0 to 1 over a run: it eases in
+/// as well as out, for a card shrinking back into its place, which a fast
+/// start would make look like a jump.
+pub fn glide(x: f32) -> f32 {
+    spring(x, SPRING_RATE)
 }
 
-/// A value that eases to its target (Phira's `Anim`, cubic out).
+/// A critically damped run from 0 to 1, launched at `SPRING_RATE - launch`.
+fn spring(x: f32, launch: f32) -> f32 {
+    if x >= 1. {
+        return 1.;
+    }
+    let end = 1. - (-SPRING_RATE).exp() * (1. + launch);
+    (1. - (-SPRING_RATE * x).exp() * (1. + launch * x)) / end
+}
+
+/// A run of the scene's spring from `from` to `to`, started at `start` with
+/// velocity `speed` (units per second). Retargeted mid-run it keeps its
+/// velocity, so an interrupted motion turns smoothly instead of restarting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    from: f32,
+    to: f32,
+    speed: f32,
+    start: f32,
+    duration: f32,
+}
+
+impl Motion {
+    /// At rest at `value`.
+    pub fn rest(value: f32) -> Self {
+        Self { from: value, to: value, speed: 0., start: -10., duration: 0. }
+    }
+
+    /// Where the run is `t` seconds in, and how fast it moves there. The
+    /// spring's own remainder at the end is taken out evenly over the run,
+    /// so the run lands on `to` exactly when it ends.
+    fn sample(self, t: f32) -> (f32, f32) {
+        if self.duration <= 0. || t >= self.duration {
+            return (self.to, 0.);
+        }
+        let w = SPRING_RATE / self.duration;
+        let spring = |t: f32| {
+            let c1 = self.from - self.to;
+            let c2 = self.speed + w * c1;
+            let decay = (-w * t).exp();
+            (self.to + (c1 + c2 * t) * decay, (c2 - w * (c1 + c2 * t)) * decay)
+        };
+        let (rest, _) = spring(self.duration);
+        let (x, v) = spring(t);
+        let drift = (rest - self.to) / self.duration;
+        (x - drift * t, v - drift)
+    }
+
+    /// The value now. Tracks the clock while running.
+    pub fn value(self) -> f32 {
+        if now() - self.start >= self.duration + 0.05 {
+            return self.to;
+        }
+        let t = CLOCK.with(|clock| clock.get());
+        self.sample(t - self.start).0
+    }
+
+    /// The target.
+    pub fn target(self) -> f32 {
+        self.to
+    }
+
+    /// Whether the run has ended. Untracked.
+    pub fn settled(self) -> bool {
+        now() - self.start >= self.duration
+    }
+
+    /// A run from where this one is now to `to` over `duration` seconds. It
+    /// keeps the current velocity and adds the spring's launch toward `to`,
+    /// at most as much as would carry it past `to`.
+    pub fn toward(self, to: f32, duration: f32) -> Self {
+        let (from, speed) = self.sample(now() - self.start);
+        let distance = to - from;
+        let mut speed = speed;
+        if duration > 0. {
+            let launch = (SPRING_RATE - SPRING_LAUNCH) / duration * distance;
+            let limit = SPRING_RATE / duration * distance;
+            speed += launch;
+            if distance != 0. && speed / distance > SPRING_RATE / duration {
+                speed = limit;
+            }
+        }
+        Self { from, to, speed, start: now(), duration }
+    }
+}
+
+/// A value that eases to its target on the scene's spring.
 #[derive(Clone, Copy)]
 pub struct Anim {
-    from: Signal<f32>,
-    to: Signal<f32>,
-    start: Signal<f32>,
-    duration: Signal<f32>,
+    motion: Signal<Motion>,
 }
 
 impl Anim {
     pub fn new(value: f32) -> Self {
-        Self {
-            from: signal(value),
-            to: signal(value),
-            start: signal(-10.),
-            duration: signal(0.),
-        }
+        Self { motion: signal(Motion::rest(value)) }
     }
 
     /// The current value. Tracked.
     pub fn get(self) -> f32 {
-        let (from, to) = (self.from.get(), self.to.get());
-        let p = progress(self.start.get(), self.duration.get());
-        from + (to - from) * cubic_out(p)
+        self.motion.get().value()
     }
 
-    /// Ease from the current value to `to` over `duration` seconds.
+    /// Ease from the current value to `to` over `duration` seconds, keeping
+    /// the speed it has now.
     pub fn go(self, to: f32, duration: f32) {
-        let current = untracked(|| self.get());
-        batch(|| {
-            self.from.set(current);
-            self.to.set(to);
-            self.start.set(now());
-            self.duration.set(duration);
-        });
+        let motion = self.motion.get_untracked().toward(to, duration);
+        self.motion.set(motion);
         animate_for(duration);
     }
 
     /// The value it eases to. Untracked.
     pub fn target(self) -> f32 {
-        self.to.get_untracked()
+        self.motion.get_untracked().target()
     }
 
     /// Whether it has reached its target. Untracked.
     pub fn settled(self) -> bool {
-        now() - self.start.get_untracked() >= self.duration.get_untracked()
+        self.motion.get_untracked().settled()
     }
 }
 
@@ -587,8 +671,8 @@ impl Role {
 pub fn role_motion(role: Role, index: usize) -> (f32, f32) {
     let (start, back) = shell().transition.get();
     let p = progress(start + index as f32 * STAGGER, PAGE_TIME);
-    let e = cubic_out(p);
-    let q = (1. - p).powi(3);
+    let e = ease(p);
+    let q = 1. - ease(p);
     match (back, role) {
         (false, Role::Top) => (RISE * q, e),
         (false, Role::Below) => (SINK * e, 1. - e),
@@ -947,7 +1031,7 @@ pub fn tabs_view_with_header(
         .map(|index| {
             let motion = computed(move |_| {
                 let (start, from, to) = switched.get();
-                let p = cubic_out(progress(start, 0.4));
+                let p = ease(progress(start, 0.4));
                 let sign = if to > from { 1. } else { -1. };
                 if index == to {
                     (34. * (1. - p) * sign, p)
@@ -1226,7 +1310,7 @@ fn background() -> Node {
 }
 
 /// The page title in its clipped band: the new title rolls up into place
-/// while the old one rolls out (0.44 s, cubic out).
+/// while the old one rolls out (0.44 s, eased).
 fn title_band() -> Node {
     let s = shell();
     let viewport = mue_macroquad::app::viewport::use_viewport();
@@ -1254,8 +1338,8 @@ fn title_band() -> Node {
             let stack = s.stack.get_clone();
             let top = *stack.last().unwrap();
             let p = progress(start, PAGE_TIME / 1.6);
-            let e = cubic_out(p);
-            let q = (1. - p).powi(3);
+            let e = ease(p);
+            let q = 1. - ease(p);
             let leaving = s.leaving.get();
             let below = stack.len().checked_sub(2).map(|i| stack[i]);
             // In band heights: 0 shown, +1 below the band, -1 above it.
@@ -1324,9 +1408,9 @@ fn back_button() -> Node {
         let depth = s.stack.get_clone().len();
         let p = progress(start, PAGE_TIME);
         match (depth, back) {
-            (1, true) => cubic_out(p),
+            (1, true) => ease(p),
             (1, false) => 1.,
-            (2, false) => (1. - p).powi(3),
+            (2, false) => 1. - ease(p),
             _ => 0.,
         }
     });

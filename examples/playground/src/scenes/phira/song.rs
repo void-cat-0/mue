@@ -31,7 +31,7 @@ use super::widgets::{
     avatar, card, caption, cover, fade_scroll, icon, icon_button, level_pill, notice, panel, player_avatar,
     player_name, primary, rank_badge, rating, segmented_icons, skeleton, skeleton_circle, state_badge,
 };
-use super::{Anim, animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress, quart_out, shell};
+use super::{Anim, animate_for, bold, chosen_text, ease, digits, dim, glyph, icons, label, now, paper, progress, shell};
 use mue_components::{system::Palette, *};
 use super::timeline::{timeline, timeline_item};
 use mue_core::prelude::*;
@@ -191,7 +191,7 @@ fn pull() -> Signal<(f32, f32)> {
 /// How far the screen is pulled now, in px. Tracked.
 fn pulled() -> f32 {
     let (y, released) = pull().get();
-    if released < 0. { y } else { y * (1. - cubic_out(progress(released, 0.3))) }
+    if released < 0. { y } else { y * (1. - ease(progress(released, 0.3))) }
 }
 
 fn slide() -> Signal<Option<(Rc<Chart>, f32, f32, f32)>> {
@@ -205,7 +205,7 @@ fn slide() -> Signal<Option<(Rc<Chart>, f32, f32, f32)>> {
 fn offset() -> (f32, Option<(Rc<Chart>, f32)>) {
     if let Some((chart, from, start, way)) = slide().get_clone() {
         let to = -way * HEIGHT.get();
-        let y = from + (to - from) * cubic_out(progress(start, SLIDE_TIME));
+        let y = from + (to - from) * ease(progress(start, SLIDE_TIME));
         return (y, Some((chart, way)));
     }
     let y = pulled();
@@ -245,10 +245,10 @@ fn layer_motion() -> (f32, f32) {
     let (at, over) = layer().get();
     let p = progress(at, super::PAGE_TIME);
     if over {
-        let e = cubic_out(p);
+        let e = ease(p);
         (super::SINK * e, 1. - e)
     } else {
-        let q = (1. - p).powi(3);
+        let q = 1. - ease(p);
         (super::SINK * q, 1. - q)
     }
 }
@@ -497,7 +497,7 @@ pub fn step(by: isize) {
 fn catch_slide() -> Option<f32> {
     let (chart, from, start, way) = slide().get_clone_untracked()?;
     let height = HEIGHT.get();
-    let y = from + (-way * height - from) * cubic_out(progress(start, SLIDE_TIME));
+    let y = from + (-way * height - from) * ease(progress(start, SLIDE_TIME));
     change_to(chart, way);
     Some(y + way * height)
 }
@@ -736,7 +736,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         if open.closing && x >= 1. {
             return None;
         }
-        let p = if open.closing { (1. - x).powi(4) } else { quart_out(x) };
+        let p = if open.closing { 1. - super::glide(x) } else { ease(x) };
         let to = Rect::new(0., 0., v.width, v.height);
         let lerp = |a: f32, b: f32| a + (b - a) * p;
         let r = Rect::new(lerp(open.from.x, to.x), lerp(open.from.y, to.y), lerp(open.from.w, to.w), lerp(open.from.h, to.h));
@@ -1102,7 +1102,7 @@ fn top_bar(chart: Rc<Chart>, start: ReadSignal<f32>) -> Node {
 
 /// Rises 0.04 units and fades in `delay` seconds after the screen appears.
 fn rise(start: ReadSignal<f32>, delay: f32) -> (Prop<f32>, Prop<Transform>) {
-    let p = computed(move |_| cubic_out(progress(start.get() + delay, 0.45)));
+    let p = computed(move |_| ease(progress(start.get() + delay, 0.45)));
     (p.into(), p.map(|p| Transform(vec![TransformOp::Translate(px(0.), px(22. * (1. - p)))])).into())
 }
 
@@ -1228,7 +1228,7 @@ fn track_landing(handle: NodeHandle, active: impl Fn() -> bool + 'static) -> imp
 /// then the clear and the date come in, and "+N" shows for a while.
 fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f32>, leaving: ReadSignal<f32>) -> Node {
     let (alpha, lift) = rise(appeared, 0.16);
-    let best_p = computed(move |_| cubic_out(progress(entered.get() + 0.16, 0.45)));
+    let best_p = computed(move |_| ease(progress(entered.get() + 0.16, 0.45)));
     let active = mods();
     let id = chart.id;
     let best = computed(move |_| data::best(id));
@@ -1243,7 +1243,7 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
             let (score, full_combo) = (best.score, best.full_combo);
             let counted = computed(move |_| {
                 let from = party.get().map_or(score, |(_, before, _)| before);
-                (from as f32 + (score as f32 - from as f32) * cubic_out(t.get())).round() as u32
+                (from as f32 + (score as f32 - from as f32) * ease(t.get())).round() as u32
             });
             let shown_score = counted.map(|n| Rc::<str>::from(format!("{n:07}")));
             // FC only once the count lands: the clear comes in then.
@@ -1281,7 +1281,7 @@ fn play_block(chart: Rc<Chart>, appeared: ReadSignal<f32>, entered: ReadSignal<f
                 _ => -1.,
             });
             // The clear and the date, after the landing.
-            let after = computed(move |_| start.get().map_or(1., |at| cubic_out(progress(at + COUNT + 0.15, 0.35))));
+            let after = computed(move |_| start.get().map_or(1., |at| ease(progress(at + COUNT + 0.15, 0.35))));
             let gain = computed(move |_| party.get().map(|(_, before, at)| (score.saturating_sub(before), at)));
             let gain_alpha = computed(move |_| gain.get().map_or(0., |(_, at)| {
                 let x = progress(at, 3.) * 3.;
@@ -1440,7 +1440,7 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -
     let switch = switch();
     let p = computed(move |_| match side.get() {
         Some((_, start, closing)) => {
-            let e = cubic_out(progress(start, SIDE_TIME));
+            let e = ease(progress(start, SIDE_TIME));
             if closing { 1. - e } else { e }
         }
         None => 0.,
@@ -1459,7 +1459,7 @@ fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -
             let motion = computed(move |_| {
                 let current = side.get().map(|(open, _, _)| open);
                 let (start, from, to) = switch.get();
-                let e = cubic_out(progress(start, SWITCH_TIME));
+                let e = ease(progress(start, SWITCH_TIME));
                 let sign = match from {
                     Some(from) if order(to) < order(from) => -1.,
                     _ => 1.,
@@ -2643,7 +2643,7 @@ pub fn view() -> Node {
     let follow = computed(move |_| {
         let (side, at) = open.get_clone().map_or((0., 0.), |o| (o.from_side, o.entered));
         let (moved, _) = offset();
-        let y = moved + side * 56. * (1. - cubic_out(progress(at, SWAP_TIME)));
+        let y = moved + side * 56. * (1. - ease(progress(at, SWAP_TIME)));
         (y, (1. - moved.abs() / 240.).clamp(0., 1.))
     });
     // Evenly, over the page still dimmed, so the bars and the title are
@@ -2656,8 +2656,8 @@ pub fn view() -> Node {
     // The page dims first, under the growing card, and clears last, after
     // the card has shrunk back: the scrim leads in and trails out.
     let dim = computed(move |_| match open.get_clone() {
-        Some(o) if o.closing => 1. - cubic_out(((progress(o.start, TRANSIT) - 0.45) / 0.55).clamp(0., 1.)),
-        Some(o) => cubic_out(progress(o.start, TRANSIT * 0.6)),
+        Some(o) if o.closing => 1. - ease(((progress(o.start, TRANSIT) - 0.45) / 0.55).clamp(0., 1.)),
+        Some(o) => ease(progress(o.start, TRANSIT * 0.6)),
         None => 0.,
     });
     // Each time a page goes over the screen or comes off it.
@@ -2726,7 +2726,7 @@ pub fn view() -> Node {
                         // The back arrow, above everything on this screen.
                         flexbox()
                             .style(style! { position: absolute; left: 17px; top: 22px; })
-                            .opacity(computed(move |_| cubic_out(progress(appeared.get() - TRANSIT * 0.4, 0.3))))
+                            .opacity(computed(move |_| ease(progress(appeared.get() - TRANSIT * 0.4, 0.3))))
                             .on_activate(close)
                             .children(glyph(&icons().back, 45., paper(1.))),
                     ))

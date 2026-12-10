@@ -33,7 +33,7 @@ use super::data::{self, ApiChart, Chart, MyChart, Page as ApiPage, Stability, Ve
 use super::i18n::{d, t, tf};
 use super::net::{self, Load};
 use super::widgets::{Picker, action_when, card, cover, coverage, fade_scroll, follower, icon, level_pill, main_action, notice, panel, segmented, skeleton, split, stat, state_action};
-use super::{Page, block, bold, cubic_out, ink, label, now, paper, progress, shade};
+use super::{Page, block, bold, ease, ink, label, now, paper, progress, shade};
 use super::super::super::icons::ico;
 use mue_components::{system::Palette, *};
 use super::timeline::{TimelineBuilder, TimelineItem, timeline, timeline_item};
@@ -236,7 +236,7 @@ pub(super) fn slides(selected: Signal<usize>, count: usize, flow: bool, content:
             // (offset, opacity, chosen)
             let motion = computed(move |_| {
                 let (start, from, to) = switched.get();
-                let p = cubic_out(progress(start, 0.4));
+                let p = ease(progress(start, 0.4));
                 let sign = if to > from { 1. } else { -1. };
                 if index == to {
                     (34. * (1. - p) * sign, p, true)

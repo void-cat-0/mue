@@ -8,7 +8,7 @@
 //! finger while it is pressed.
 use super::data::{self, local_charts};
 use super::widgets::{avatar, card, cover, icon};
-use super::{Anim, Page, animate_for, block, cubic_out, glyph, icons, ink, label, now, paper, progress, shade, shell, tile};
+use super::{Anim, Page, animate_for, block, ease, glyph, icons, ink, label, now, paper, progress, shade, shell, tile};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -104,7 +104,7 @@ fn plane(rect: (f32, f32, f32, f32), anchor: ReadSignal<(f32, f32)>, angle: f32,
 }
 
 /// The rotating art behind "Play": every four seconds the next chart
-/// squeezes in from the top or the bottom (1.2 s, cubic out).
+/// squeezes in from the top or the bottom (1.2 s, eased).
 type Board = Signal<(usize, Option<usize>, f32, bool)>;
 
 fn board(state: Board) -> Node {
@@ -126,7 +126,7 @@ fn board(state: Board) -> Node {
     });
     let share = computed(move |_| {
         let (_, previous, at, _) = state.get();
-        if previous.is_none() { 1. } else { cubic_out(progress(at, BOARD_TRANSIT)) }
+        if previous.is_none() { 1. } else { ease(progress(at, BOARD_TRANSIT)) }
     });
     // Two strips: the new chart grows while the old one shrinks.
     let strip = move |new: bool| {

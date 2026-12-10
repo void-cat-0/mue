@@ -74,7 +74,7 @@ pub fn fading(chart: ReadSignal<Option<Rc<Chart>>>, build: impl Fn(&Chart) -> No
         });
         super::animate_for(0.5);
     });
-    let p = computed(move |_| super::cubic_out(super::progress(at.get(), 0.45)));
+    let p = computed(move |_| super::ease(super::progress(at.get(), 0.45)));
     let layer = move |chart: Signal<Option<Rc<Chart>>>| {
         let build = build.clone();
         keyed(chart, move |chart| match chart {

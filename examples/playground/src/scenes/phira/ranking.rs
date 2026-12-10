@@ -11,7 +11,7 @@ use super::data::{self, Page as ApiPage, User, UserStats};
 use super::i18n::{LANGUAGES, d, t};
 use super::net::{self, Load};
 use super::widgets::{avatar, caption, card, chip_with, fade_scroll, icon, notice, skeleton, skeleton_circle};
-use super::{Page, animate_for, block, bold, cubic_out, digits, ink, label, now, paper, progress, shade, tabs_view_with_header};
+use super::{Page, animate_for, block, bold, ease, digits, ink, label, now, paper, progress, shade, tabs_view_with_header};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -289,7 +289,7 @@ fn podium_card(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>) ->
     };
     let lift = if rank == 1 { 0. } else { 17. };
     let motion = computed(move |_| {
-        let e = cubic_out(progress(shown.get() + order as f32 * 0.06, 0.7));
+        let e = ease(progress(shown.get() + order as f32 * 0.06, 0.7));
         (34. * (1. - e), e)
     });
     let id = user.id;
@@ -357,7 +357,7 @@ fn player_row(rank: usize, user: Rc<User>, order: usize, shown: Signal<f32>, min
     let accuracy = figures.map(|s| s.ready().map(|s| Rc::<str>::from(s.accuracy().map_or("-".into(), |a| format!("{:.2}%", a * 100.)))));
     let plays = figures.map(|s| s.ready().map(|s| data::compact(s.num_records as u64)));
     let motion = computed(move |_| {
-        let e = cubic_out(progress(shown.get() + order.min(12) as f32 * 0.04, 0.7));
+        let e = ease(progress(shown.get() + order.min(12) as f32 * 0.04, 0.7));
         (28. * (1. - e), e)
     });
     let mut name_row = vec![bold(user.name.as_str(), 22.).style(style! { flex-shrink: 1; min-width: 0px; text-overflow: ellipsis; }).into_node()];

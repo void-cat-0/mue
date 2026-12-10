@@ -18,7 +18,7 @@ use super::data::{self, Chart, Grade, Record, judgment_color, play_rks};
 use super::replay::{self, Replay};
 use super::i18n::{d, t};
 use super::widgets::{avatar, blurred_cover, card, cover, icon, icon_button, level_pill, panel, range_slider, rank_badge};
-use super::{animate_for, bold, chosen_text, cubic_out, digits, dim, glyph, icons, label, now, paper, progress};
+use super::{animate_for, bold, chosen_text, ease, digits, dim, glyph, icons, label, now, paper, progress};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -214,7 +214,7 @@ fn loading(p: &Play) -> Node {
     let chart = p.chart.clone();
     let start = p.at;
     let fill = computed(move |_| progress(start, LOADING));
-    let shown = computed(move |_| cubic_out(progress(start, 0.5)));
+    let shown = computed(move |_| ease(progress(start, 0.5)));
     let (name, picture, rks) = player(p);
     let tag = if p.replay.is_some() {
         Some(d("replay-tag"))
@@ -272,7 +272,7 @@ fn loading(p: &Play) -> Node {
                 )),
             flexbox()
                 .style(style! { position: absolute; left: 0px; bottom: 0px; height: 3px; })
-                .width(fill.map(|f| percent(cubic_out(f) * 100.)))
+                .width(fill.map(|f| percent(ease(f) * 100.)))
                 .background(paper(0.85)),
         ))
         .into_node()
@@ -500,7 +500,7 @@ fn watching(p: &Play, replay: Replay) -> Node {
         ([perfect, good, bad, miss], combo, score, accuracy)
     });
     let bar = computed(move |_| {
-        let p = cubic_out(progress(toggled.get(), BAR_TIME));
+        let p = ease(progress(toggled.get(), BAR_TIME));
         if paused.get() { p } else { 1. - p }
     });
     let time = |s: f32| Rc::<str>::from(format!("{}:{:02}", s as u32 / 60, s as u32 % 60));
@@ -618,7 +618,7 @@ fn rolling_score(score: u32, start: f32, size: f32) -> Node {
             let roll = computed(move |_| {
                 let p = progress(start + 0.9, 1.7);
                 let p = (p * (1. + (0.16 * (6 - i) as f32).powi(2))).min(1.);
-                let p = 1. - (1. - p).powi(3);
+                let p = ease(p);
                 let mut v = digit as f32 + (1. - p) * 7.;
                 if v >= 10. {
                     v -= 10.;
@@ -650,7 +650,7 @@ fn rolling_score(score: u32, start: f32, size: f32) -> Node {
 fn count_up(start: f32, from: f32, to: f32, value: f32) -> ReadSignal<f32> {
     computed(move |_| {
         let p = progress(start + from, to - from);
-        value * (1. - (1. - p).powi(3))
+        value * ease(p)
     })
 }
 
@@ -684,7 +684,7 @@ fn results(p: &Play) -> Node {
     let angle_end = (-392_f32 - ct.1).atan2(-84. - ct.0);
     let center_angle = 1.8;
     let sweep = move |p: f32| p * (angle_end - angle_start - center_angle) + angle_start;
-    let reveal = computed(move |_| cubic_out(progress(start + 0.1, 1.7)));
+    let reveal = computed(move |_| ease(progress(start + 0.1, 1.7)));
     let sector = move |offset: fn(f32) -> f32, width: f32| {
         computed(move |_| {
             let (v, s) = (viewport.get(), scale.get());
@@ -736,7 +736,7 @@ fn results(p: &Play) -> Node {
         let full = mue_macroquad::math::Rect::new(0., 0., v.width, v.height);
         let landing = landing.get();
         let to = if landing.w > 0. { landing } else { full };
-        let p = (1. - x).powi(4);
+        let p = 1. - super::glide(x);
         let lerp = |a: f32, b: f32| b + (a - b) * p;
         (mue_macroquad::math::Rect::new(lerp(full.x, to.x), lerp(full.y, to.y), lerp(full.w, to.w), lerp(full.h, to.h)), x)
     });
@@ -856,7 +856,7 @@ fn results(p: &Play) -> Node {
                 flexbox()
                     .style(style! { flex-direction: row; align-items: baseline; gap: 10px; })
                     .opacity(fade)
-                    .transform_list(fade.map(|p| Transform(vec![TransformOp::Translate(px(11. * (1. - cubic_out(p))), px(0.))])))
+                    .transform_list(fade.map(|p| Transform(vec![TransformOp::Translate(px(11. * (1. - ease(p))), px(0.))])))
                     .children((
                         bold(t("ending", "new-best"), 22.),
                         bold(Rc::<str>::from(format!("{improvement:+07}")), 22.).color(paper(0.8)),
@@ -982,7 +982,7 @@ fn results(p: &Play) -> Node {
                                 }
                             }))
                             .transform_list(bloom.map(|t| {
-                                let s = 0.7 + 0.35 * cubic_out(t.clamp(0., 1.));
+                                let s = 0.7 + 0.35 * ease(t.clamp(0., 1.));
                                 Transform(vec![TransformOp::Scale(s, s)])
                             }))
                             .into_node(),
@@ -990,7 +990,7 @@ fn results(p: &Play) -> Node {
                             .style(style! { position: absolute; })
                             .inset_left(420. - side / 2.)
                             .inset_top(cy - side / 2.)
-                            .opacity(fall.map(|p| cubic_out(p.min(1.) * 1.4).min(1.)))
+                            .opacity(fall.map(|p| ease(p.min(1.) * 1.4).min(1.)))
                             .transform_list(computed(move |_| {
                                 // Falling: accelerating toward 1x; then a
                                 // brief squash and back.
@@ -1120,7 +1120,7 @@ fn play_tags(rated: bool, practice: bool, watched: bool, mods: [bool; 9]) -> Nod
 
 /// Opacity and a slide from the left for a row appearing at `at`.
 fn stagger(at: f32) -> (ReadSignal<f32>, ReadSignal<Transform>) {
-    let p = computed(move |_| cubic_out(progress(at, 0.4)));
+    let p = computed(move |_| ease(progress(at, 0.4)));
     (p, p.map(|p| Transform(vec![TransformOp::Translate(px(-28. * (1. - p)), px(0.))])))
 }
 
@@ -1164,7 +1164,7 @@ pub fn view() -> Node {
             }
             let shown = {
                 let at = p.at;
-                computed(move |_| cubic_out(progress(at, 0.35)))
+                computed(move |_| ease(progress(at, 0.35)))
             };
             let body = match p.phase {
                 Phase::Loading => loading(&p),

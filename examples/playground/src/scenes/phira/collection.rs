@@ -17,7 +17,7 @@ use super::i18n::{d, t};
 use super::library::{Browse, Cards, Opener, ROW_H, Show, chart_tile, filter_button, filter_sections, order_pill, order_pills, quick_filters, search_field};
 use super::net::{self, Load};
 use super::widgets::{avatar, caption, card, cover, fade_scroll, icon, icon_button, notice, panel, skeleton};
-use super::{Page, animate_for, block, bold, cubic_out, ink, label, now, paper, progress, shell};
+use super::{Page, animate_for, block, bold, ease, ink, label, now, paper, progress, shell};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -1031,7 +1031,7 @@ fn rise(view: View, list: ReadSignal<Option<Rc<[Item]>>>, id: i32, index: usize)
     computed(move |_| {
         let shown = view.shown.get();
         let index = untracked(|| list.get_clone().and_then(|l| l.iter().position(|item| item.chart.id == id))).unwrap_or(index);
-        let e = cubic_out(progress(shown + index.min(12) as f32 * 0.04, 0.7));
+        let e = ease(progress(shown + index.min(12) as f32 * 0.04, 0.7));
         (34. * (1. - e), e)
     })
 }
@@ -1213,7 +1213,7 @@ fn drag_layer(view: View) -> Node {
     let ghost = keyed(computed(move |_| view.drag.get_clone().map(|drag| (drag.held.clone(), drag.ids.len(), drag.size, drag.layer))), move |held| {
         let Some((chart, count, (w, h), from)) = held.clone() else { return flexbox().into_node() };
         let id = chart.id;
-        let settled = computed(move |_| view.drag.get_clone().and_then(|drag| drag.dropped).map_or(0., |at| cubic_out(progress(at, SETTLE))));
+        let settled = computed(move |_| view.drag.get_clone().and_then(|drag| drag.dropped).map_or(0., |at| ease(progress(at, SETTLE))));
         let place = computed(move |_| {
             let origin = layer.rect().map_or((0., 0.), |r| (r.x, r.y));
             let Some(drag) = view.drag.get_clone() else { return (0., 0.) };
@@ -1301,7 +1301,7 @@ fn mode_layer(view: View, which: usize, switched: Signal<(f32, usize, usize)>, b
     });
     let motion = computed(move |_| {
         let (start, from, to) = switched.get();
-        let p = cubic_out(progress(start, 0.4));
+        let p = ease(progress(start, 0.4));
         let sign = if to > from { 1. } else { -1. };
         if which == to {
             (34. * (1. - p) * sign, p)
@@ -1386,7 +1386,7 @@ fn batch_bar(view: View, id: i32, list: ReadSignal<Option<Rc<[Item]>>>, picking:
     });
     let stagger = move |index: usize, node: Node| -> Node {
         let p = computed(move |_| {
-            let e = cubic_out(progress(changed.get() + index as f32 * 0.03, 0.24));
+            let e = ease(progress(changed.get() + index as f32 * 0.03, 0.24));
             if picking.get() { e } else { 1. - e }
         });
         flexbox()

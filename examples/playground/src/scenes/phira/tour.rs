@@ -6,7 +6,7 @@
 //! name; a tip whose part is not on screen is skipped.
 use super::i18n::d;
 use super::widgets::{acrylic, icon};
-use super::{Anim, Page, animate_for, bold, cubic_out, ink, label, now, progress, shell};
+use super::{Anim, Page, animate_for, bold, ease, ink, label, now, progress, shell};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
@@ -148,7 +148,7 @@ pub fn view() -> Node {
     let viewport = mue_macroquad::app::viewport::use_viewport();
     let card_shown = computed(move |_| {
         let at = CHANGED.with(|c| c.get());
-        cubic_out(progress(at + 0.12, 0.3))
+        ease(progress(at + 0.12, 0.3))
     });
     // The card under the spotlight, or above it when it would not fit.
     let card_at = computed(move |_| {
