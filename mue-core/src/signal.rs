@@ -232,9 +232,8 @@ impl<'a> SignalValue<'a> {
         let changed = self
             .comparator
             .is_none_or(|compare| !compare(self.value.as_deref().unwrap(), &value));
-        // The value to drop: the old one if this write changed it, else the
-        // new one. Dropped after the arena is released (destructors may
-        // reenter the runtime).
+        // Drop the old value if this write changed it, else the new one, after
+        // the arena is released (destructors may reenter the runtime).
         let dropped = {
             let mut signals = rt.signals.borrow_mut();
             let Some(signal) = signals.get_mut(id).filter(|signal| signal.value.is_none()) else {

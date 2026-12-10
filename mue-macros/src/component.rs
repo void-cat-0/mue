@@ -82,7 +82,7 @@ fn expand_fn(mut input: ItemFn, node: bool, host: Tokens) -> syn::Result<Tokens>
     {
         return Err(syn::Error::new_spanned(
             attr,
-            "the theme attribute is no longer supported",
+            "the theme attribute is not supported",
         ));
     }
 
@@ -119,7 +119,7 @@ fn expand_fn(mut input: ItemFn, node: bool, host: Tokens) -> syn::Result<Tokens>
                 if attr.path().is_ident("theme") {
                     return Err(syn::Error::new_spanned(
                         attr,
-                        "the theme attribute is no longer supported",
+                        "the theme attribute is not supported",
                     ));
                 }
             }
@@ -181,7 +181,7 @@ fn expand_fn(mut input: ItemFn, node: bool, host: Tokens) -> syn::Result<Tokens>
             } else if attr.path().is_ident("theme") {
                 return Err(syn::Error::new_spanned(
                     attr,
-                    "the theme attribute is no longer supported",
+                    "the theme attribute is not supported",
                 ));
             } else {
                 retained.push(attr);

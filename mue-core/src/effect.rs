@@ -420,9 +420,8 @@ mod test {
         assert_eq!(doubled.get(), 10);
     }
 
-    /// 回归测试：batch 里读一条 computed 链时，处于 Check 状态的 effect
-    /// 会递归去更新依赖的处于 Dirty 状态的 computed，重入 Runtime::signal_mut，
-    /// 以前会 panic「RefCell already borrowed」。
+    /// Reading a computed chain inside `batch` updates dirty computed values
+    /// recursively; that must not reenter `Runtime::signal_mut` while borrowed.
     #[test]
     fn test_computed_chain_in_batch() {
         let a = signal(1);

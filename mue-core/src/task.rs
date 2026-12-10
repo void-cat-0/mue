@@ -266,10 +266,10 @@ struct Executor {
 }
 
 impl Executor {
+    /// `tick()` can create the executor before the first spawn. The reactive
+    /// thread-locals and `UpdateContext` are initialized first so they outlive
+    /// the executor, whose future destructors may use them.
     fn new() -> Self {
-        // tick() can initialize the executor before the first spawn. Keep reactive TLS
-        // alive through executor teardown in case future destructors access it.
-        // UpdateContext is initialized here so its TLS outlives the executor too.
         Runtime::with(|_| {});
         current_scope();
         crate::update_context::UpdateContext::current();

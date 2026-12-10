@@ -220,10 +220,11 @@ impl Runtime {
         RefMut::map(self.effects.borrow_mut(), |arena| &mut arena[effect_id])
     }
 
-    // Tasks execute independently of any effect that happens to drive/cancel them.
-    // As with Scope::run, panic recovery is not supported. The guard restores the
-    // caller's tracker, effect, and UpdateContext on unwind so a caught task panic
-    // cannot leave the executor's isolation state permanently cleared.
+    /// Runs `f` outside the current effect and tracker, as tasks run independently
+    /// of any effect that drives or cancels them. As with `Scope::run`, panic
+    /// recovery is not supported, but the caller's tracker, effect, and
+    /// `UpdateContext` are restored on unwind, so a caught task panic cannot leave
+    /// the executor's isolation state cleared.
     pub(crate) fn without_effect<R>(&self, f: impl FnOnce() -> R) -> R {
         struct Restore<'a> {
             runtime: &'a Runtime,
@@ -445,9 +446,8 @@ impl Runtime {
         }
         let signal = effect.signal;
         drop(effect);
-        // Only effects run on their own. A computed value is brought up to
-        // date when it is read (by an effect, a render, or a getter), so a
-        // derived value nobody reads costs nothing when its inputs change.
+        // Only effects run on their own: a computed value updates when read,
+        // so one nobody reads costs nothing when its inputs change.
         if signal == self.null_signal {
             self.pending_updates.borrow_mut().push(effect_id);
             return;
