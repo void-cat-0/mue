@@ -1,4 +1,4 @@
-//! A toggle switch: [`switch`], modeled on Chakra UI's `Switch`.
+//! A toggle switch: [`switch`].
 //!
 //! The thumb slides along a rounded track with a soft spring and the track
 //! fills with the [`Palette`] color while the switch is on. Sizes (small,
@@ -97,7 +97,7 @@ impl SwitchBuilder {
         self
     }
 
-    /// The track color while on (Chakra's `colorScheme`).
+    /// The track color while on.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -121,7 +121,7 @@ impl Styleable for SwitchBuilder {
     }
 }
 
-/// Track width and height (without padding) in `rem`, Chakra's values.
+/// Track width and height (without padding) in `rem`.
 fn track(size: ControlSize) -> (f32, f32) {
     match size {
         ControlSize::Xs | ControlSize::Sm => (1.375, 0.75),

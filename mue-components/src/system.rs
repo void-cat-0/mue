@@ -1,7 +1,7 @@
-//! The design system the controls share: a Chakra-style color palette,
+//! The design system the controls share: a ten-shade color palette,
 //! semantic colors that follow the color mode, and control sizes in `rem`.
 //!
-//! Controls take a [`Palette`] (Chakra's `colorScheme`) and a
+//! Controls take a [`Palette`] and a
 //! [`ControlSize`]. Sizes are in `rem`, so controls follow the root font size:
 //! set a larger `font-size` on the App root (for example on a phone or for a
 //! zoom setting) and every control grows with the text.
@@ -35,8 +35,8 @@ use mue_macroquad::{
 
 use crate::{ColorScheme, use_color_mode};
 
-/// A color family with ten shades, 50 (lightest) to 900 (darkest), with
-/// Chakra UI's values. Controls use it as their accent (`colorScheme`).
+/// A color family with ten shades, 50 (lightest) to 900 (darkest). Controls
+/// use it as their accent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Palette {
     Gray,
@@ -69,6 +69,7 @@ impl Palette {
     ];
 
     fn table(self) -> [u32; 10] {
+        // The shades, radii, spacing, and control sizes are Chakra UI's (MIT).
         match self {
             Palette::Gray => [
                 0xF7FAFC, 0xEDF2F7, 0xE2E8F0, 0xCBD5E0, 0xA0AEC0, 0x718096, 0x4A5568, 0x2D3748,
@@ -123,7 +124,7 @@ impl Palette {
         hex(self.table()[index])
     }
 
-    /// A shade with alpha (0..1), like Chakra's `blue.200/16` dark-mode tints.
+    /// A shade with alpha (0..1), as the dark-mode tints use.
     pub fn alpha(self, shade: u16, alpha: f32) -> Color {
         with_alpha(self.shade(shade), alpha)
     }
@@ -144,12 +145,12 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
     Color::new(color.r, color.g, color.b, color.a * alpha.clamp(0., 1.))
 }
 
-/// White with alpha, Chakra's `whiteAlpha` scale.
+/// White with alpha.
 pub fn white_alpha(alpha: f32) -> Color {
     Color::new(1., 1., 1., alpha.clamp(0., 1.))
 }
 
-/// Black with alpha, Chakra's `blackAlpha` scale.
+/// Black with alpha.
 pub fn black_alpha(alpha: f32) -> Color {
     Color::new(0., 0., 0., alpha.clamp(0., 1.))
 }
@@ -239,7 +240,7 @@ pub fn error() -> Prop<Brush> {
     mode(Palette::Red.shade(500), Palette::Red.shade(300))
 }
 
-/// The palette's solid accent (Chakra: 500 light, 200 dark).
+/// The palette's solid accent (500 in light mode, 200 in dark).
 pub fn accent(palette: Palette) -> Prop<Brush> {
     mode(palette.shade(500), palette.shade(200))
 }
@@ -253,7 +254,7 @@ pub fn on_accent(palette: Palette) -> Prop<Brush> {
     mode(light, Palette::Gray.shade(800))
 }
 
-/// Corner radii (Chakra's `radii`), in `rem`.
+/// Corner radii, in `rem`.
 pub mod radius {
     use mue_macroquad::style::Size;
 
@@ -266,12 +267,12 @@ pub mod radius {
     pub const FULL: Size = Size::Px(9999.);
 }
 
-/// The spacing scale (Chakra's `space`): `space(4.)` is 1rem.
+/// The spacing scale: `space(4.)` is 1rem.
 pub const fn space(units: f32) -> Size {
     Size::Rem(units * 0.25)
 }
 
-/// Font sizes (Chakra's `fontSizes`), in `rem`.
+/// Font sizes, in `rem`.
 pub mod font_size {
     use mue_macroquad::style::FontSize;
 
@@ -285,7 +286,7 @@ pub mod font_size {
     pub const XXXXL: FontSize = FontSize::Rem(2.25);
 }
 
-/// The size of a control (Chakra's `size` prop).
+/// The size of a control.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ControlSize {
     Xs,

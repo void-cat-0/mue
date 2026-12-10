@@ -1,5 +1,4 @@
-//! A hint bubble for a control: [`tooltip`], modeled on Chakra UI's
-//! `Tooltip`.
+//! A hint bubble for a control: [`tooltip`].
 //!
 //! The tooltip wraps a child. It opens after a short delay while a mouse
 //! hovers the child, and on a long press for touch (closing a moment after

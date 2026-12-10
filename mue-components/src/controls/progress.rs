@@ -1,6 +1,5 @@
 //! Progress indicators: the linear [`progress`] bar and the ring-shaped
-//! [`circular_progress`], modeled on Chakra UI's `Progress` and
-//! `CircularProgress`.
+//! [`circular_progress`].
 //!
 //! Both show a value between `min` and `max` (0 and 100 by default) and
 //! glide to a new value, or run an endless animation while
@@ -112,20 +111,20 @@ impl ProgressBuilder {
         self
     }
 
-    /// Draw diagonal stripes on the filled part (Chakra's `hasStripe`).
+    /// Draw diagonal stripes on the filled part.
     pub fn has_stripe(mut self, stripe: impl Into<Prop<bool>>) -> Self {
         self.has_stripe = stripe.into();
         self
     }
 
-    /// Move the stripes (Chakra's `isAnimated`); implies nothing without
+    /// Move the stripes; implies nothing without
     /// [`has_stripe`](Self::has_stripe).
     pub fn is_animated(mut self, animated: impl Into<Prop<bool>>) -> Self {
         self.is_animated = animated.into();
         self
     }
 
-    /// The fill color (Chakra's `colorScheme`).
+    /// The fill color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -183,7 +182,8 @@ impl BuildNode for Stripes {
                 if !shown.get_untracked() || rect.w <= 0. || rect.h <= 0. {
                     return;
                 }
-                // Chakra: 45° white stripes, one per rem, moving one period a second.
+                // Chakra UI's stripes (MIT): 45° white stripes, one per rem,
+                // moving one period a second.
                 let period = rem.get_untracked().max(4.);
                 let offset = shift.get() * period;
                 let h = rect.h;
@@ -366,7 +366,7 @@ pub struct CircularProgressBuilder {
 /// The arc glides to each new [`value`](CircularProgressBuilder::value);
 /// while [`indeterminate`](CircularProgressBuilder::indeterminate) a short
 /// arc spins and breathes instead. A [`label`](CircularProgressBuilder::label)
-/// is centered inside the ring (Chakra's `CircularProgressLabel`).
+/// is centered inside the ring.
 ///
 /// ```
 /// use mue_components::prelude::*;
@@ -412,20 +412,19 @@ impl CircularProgressBuilder {
         self
     }
 
-    /// The arc color (Chakra's `color`), from a palette.
+    /// The arc color, from a palette.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
     }
 
-    /// Width and height of the ring (Chakra's `size`); 3 rem by default.
+    /// Width and height of the ring; 3 rem by default.
     pub fn diameter(mut self, diameter: impl Into<Size>) -> Self {
         self.diameter = diameter.into();
         self
     }
 
-    /// Stroke width as a fraction of the diameter (0.1 by default, like
-    /// Chakra's `thickness` of 10).
+    /// Stroke width as a fraction of the diameter (0.1 by default).
     pub fn thickness(mut self, fraction: f32) -> Self {
         self.thickness = fraction.clamp(0.02, 0.5);
         self
@@ -437,7 +436,7 @@ impl CircularProgressBuilder {
         self
     }
 
-    /// The color of the full ring behind the arc (Chakra's `trackColor`).
+    /// The color of the full ring behind the arc.
     pub fn track(mut self, color: impl Into<Prop<Brush>>) -> Self {
         self.track = Some(color.into());
         self
@@ -500,7 +499,7 @@ impl BuildNode for Ring {
                 let center = rect.center();
                 let time = time.get();
                 let (start, sweep) = if indeterminate.get_untracked() {
-                    // Chakra's spin: a turn every 2 s while the arc breathes.
+                    // Chakra UI's spin (MIT): a turn every 2 s while the arc breathes.
                     let start = (time * PI) % (2. * PI) - PI / 2.;
                     (start, PI * (0.6 + 0.5 * (time * 2.).sin()))
                 } else {

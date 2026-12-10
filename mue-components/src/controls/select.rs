@@ -1,4 +1,4 @@
-//! Pick one value from a list: [`select`], like Chakra UI's `Select`.
+//! Pick one value from a list: [`select`].
 //!
 //! The field shows the chosen option's label (or a placeholder) with a
 //! chevron; pressing it opens a floating list under it with a check mark on

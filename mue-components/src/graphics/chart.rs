@@ -1,5 +1,4 @@
-//! A line or area chart: [`line_chart`], like Chakra UI's `Chart` (Recharts'
-//! `LineChart` and `AreaChart`): horizontal grid lines, value ticks on the
+//! A line or area chart: [`line_chart`], with horizontal grid lines, value ticks on the
 //! left, category labels below, and a tooltip with a crosshair that follows
 //! the pointer (hover, or press and drag on a touch screen).
 //!

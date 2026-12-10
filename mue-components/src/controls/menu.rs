@@ -1,5 +1,5 @@
 //! Dropdown menus: [`menu`], [`menu_button`], [`menu_list`], [`menu_item`],
-//! [`menu_divider`], and [`menu_group`], modeled on Chakra UI's `Menu`.
+//! [`menu_divider`], and [`menu_group`].
 //!
 //! The root shares its open state with the parts. The [`menu_list`] is
 //! teleported into [`Layer::Popover`] and anchored to the [`menu_button`];
@@ -519,7 +519,7 @@ impl MenuItemBuilder {
         self
     }
 
-    /// A keyboard shortcut hint at the end (Chakra's `command`).
+    /// A keyboard shortcut hint at the end.
     pub fn command(mut self, command: impl Into<Prop<Rc<str>>>) -> Self {
         self.command = Some(command.into());
         self
@@ -590,7 +590,7 @@ impl BuildNode for MenuItemBuilder {
             .on_hover_event(move |event| match event.action() {
                 PointerAction::Down => {
                     hovered.set(true);
-                    // Like Chakra, hovering moves the focus to the item.
+                    // Hovering moves the focus to the item, as the keyboard would.
                     if !disabled.get_untracked() && focused().is_some_and(|f| handle.get_untracked() != Some(f)) {
                         handle.focus();
                     }

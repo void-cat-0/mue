@@ -1,5 +1,5 @@
 //! Loading placeholders: [`skeleton`], [`skeleton_text`], and
-//! [`skeleton_circle`], modeled on Chakra UI's `Skeleton`.
+//! [`skeleton_circle`].
 //!
 //! A skeleton is a muted shape with a light band sweeping across it. Wrap
 //! the real content in it and set [`loaded`](SkeletonBuilder::loaded) once
@@ -198,7 +198,7 @@ pub fn skeleton_circle(diameter: f32) -> SkeletonBuilder {
 }
 
 impl SkeletonBuilder {
-    /// Show the children instead of the placeholder (Chakra's `isLoaded`).
+    /// Show the children instead of the placeholder.
     pub fn loaded(mut self, loaded: impl Into<Prop<bool>>) -> Self {
         self.loaded = loaded.into();
         self
@@ -283,13 +283,13 @@ pub fn skeleton_text() -> SkeletonTextBuilder {
 }
 
 impl SkeletonTextBuilder {
-    /// Number of lines (Chakra's `noOfLines`).
+    /// Number of lines.
     pub fn lines(mut self, lines: usize) -> Self {
         self.lines = lines.max(1);
         self
     }
 
-    /// Height of each line in `rem` (Chakra's `skeletonHeight`).
+    /// Height of each line in `rem`.
     pub fn line_height(mut self, rem: f32) -> Self {
         self.line_height = rem;
         self

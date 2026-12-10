@@ -1,4 +1,4 @@
-//! Enter and exit animations for conditional content (Vue's `<Transition>`).
+//! Enter and exit animations for conditional content.
 //!
 //! [`presence`] mounts its content when `present` becomes true, animates a
 //! progress value from 0 to 1, and when `present` becomes false animates back

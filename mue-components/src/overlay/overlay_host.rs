@@ -21,7 +21,7 @@ use mue_macroquad::{
 /// (the App root has one), so it covers the whole window wherever it is
 /// declared. It fades in and out, captures pointer input while open, and keeps
 /// the content mounted while hidden. The content also rises and scales up as
-/// it opens, like Chakra's modal ([`OverlayHostBuilder::content_animation`]).
+/// it opens ([`OverlayHostBuilder::content_animation`]).
 /// Keyboard focus moves into the content
 /// when it opens, Tab stays inside it, and focus returns when it closes. Use
 /// `dismissible`/`on_dismiss` for a backdrop tap, Escape, or back (the

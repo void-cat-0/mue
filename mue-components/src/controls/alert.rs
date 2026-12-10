@@ -1,5 +1,4 @@
-//! Status messages: [`alert`], [`alert_title`], and [`alert_description`],
-//! modeled on Chakra UI's `Alert`.
+//! Status messages: [`alert`], [`alert_title`], and [`alert_description`].
 //!
 //! An alert has an [`AlertStatus`] (info, warning, success, error), which
 //! picks its color and icon, and an [`AlertVariant`] (subtle, solid,
@@ -63,7 +62,7 @@ pub enum AlertStatus {
 }
 
 impl AlertStatus {
-    /// The status color (Chakra's mapping).
+    /// The status color.
     pub fn palette(self) -> Palette {
         match self {
             AlertStatus::Info => Palette::Blue,
@@ -131,7 +130,7 @@ impl AlertBuilder {
         self
     }
 
-    /// Override the status color (Chakra's `colorScheme`).
+    /// Override the status color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = Some(palette);
         self

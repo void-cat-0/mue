@@ -1,4 +1,4 @@
-//! A horizontal slider: [`slider`], modeled on Chakra UI's `Slider`.
+//! A horizontal slider: [`slider`].
 //!
 //! The slider picks a number between `min` and `max` in `step`s. Drag the
 //! thumb with a mouse or a finger, press anywhere on the track to jump
@@ -120,7 +120,7 @@ impl SliderBuilder {
         self
     }
 
-    /// The filled track color (Chakra's `colorScheme`).
+    /// The filled track color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -150,7 +150,7 @@ impl Styleable for SliderBuilder {
     }
 }
 
-/// Thumb diameter and track thickness in `rem` (Chakra's sizes).
+/// Thumb diameter and track thickness in `rem`.
 fn metrics(size: ControlSize) -> (f32, f32) {
     match size {
         ControlSize::Xs | ControlSize::Sm => (0.625, 0.125),

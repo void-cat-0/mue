@@ -1,4 +1,4 @@
-//! A small status label: [`badge`], modeled on Chakra UI's `Badge`.
+//! A small status label: [`badge`].
 //!
 //! Badges draw short uppercase text in a [`BadgeVariant`] (solid, subtle,
 //! outline) and a [`Palette`]; colors follow the color mode and sizes are in
@@ -36,7 +36,7 @@ pub enum BadgeVariant {
     Outline,
 }
 
-/// Background, text, and border colors of a badge or tag (Chakra's recipe).
+/// Background, text, and border colors of a badge or tag.
 pub(crate) fn badge_colors(variant: BadgeVariant, palette: Palette, dark: bool) -> (Color, Color, Color) {
     let clear = Color::TRANSPARENT;
     let gray = palette == Palette::Gray;
@@ -84,7 +84,7 @@ impl BadgeBuilder {
         self
     }
 
-    /// The color (Chakra's `colorScheme`).
+    /// The color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -116,7 +116,7 @@ impl BuildNode for BadgeBuilder {
             .background(colors.map(|(background, _, _)| Brush::Solid(background)))
             .color(colors.map(|(_, foreground, _)| Brush::Solid(foreground)));
         if variant == BadgeVariant::Outline {
-            // An inset outline, as Chakra's inset box shadow: the badge keeps
+            // An inset outline (Chakra UI's inset box shadow, MIT): the badge keeps
             // the size of the other variants.
             root = root.outline(
                 Size::Px(1.),

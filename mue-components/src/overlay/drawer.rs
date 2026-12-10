@@ -1,5 +1,4 @@
-//! A panel that slides in from a window edge: [`drawer`], like Chakra UI's
-//! `Drawer`.
+//! A panel that slides in from a window edge: [`drawer`].
 //!
 //! It is a modal [`overlay_host`](crate::overlay_host) whose content is a
 //! full-height (or full-width) panel at one edge: the backdrop fades in while

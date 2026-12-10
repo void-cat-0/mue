@@ -1,6 +1,5 @@
-//! Events in order: [`timeline`], like Chakra UI's `Timeline`. Each item
-//! has an indicator on a connector line, a title, an optional description,
-//! and any content under them.
+//! Events in order: [`timeline`]. Each item has an indicator on a connector
+//! line, a title, an optional description, and any content under them.
 //!
 //! ```
 //! use mue_components::prelude::*;
@@ -32,7 +31,7 @@ use mue_macroquad::{
 use crate::style;
 use crate::system::{self, ControlSize, Palette};
 
-/// How an item's indicator is drawn, as Chakra's `variant`.
+/// How an item's indicator is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimelineVariant {
     /// A filled accent circle with its content in the accent's text color.

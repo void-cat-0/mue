@@ -1,5 +1,4 @@
-//! A compact label for keywords and filters: [`tag`], modeled on Chakra UI's
-//! `Tag`, `TagLabel`, `TagLeftIcon`, and `TagCloseButton`.
+//! A compact label for keywords and filters: [`tag`].
 //!
 //! Tags come in the [`BadgeVariant`]s subtle (the default), solid, and
 //! outline, in three sizes, and may end with a close button that emits
@@ -82,7 +81,7 @@ impl TagBuilder {
         self
     }
 
-    /// The color (Chakra's `colorScheme`).
+    /// The color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -94,13 +93,13 @@ impl TagBuilder {
         self
     }
 
-    /// An icon before the label (Chakra's `TagLeftIcon`).
+    /// An icon before the label.
     pub fn left_icon(mut self, icon: impl IntoNode) -> Self {
         self.left_icon = Some(icon.into_node());
         self
     }
 
-    /// Show a close button that runs `action` (Chakra's `TagCloseButton`).
+    /// Show a close button that runs `action`.
     pub fn on_close(mut self, action: impl FnMut() + 'static) -> Self {
         self.on_close = Some(Box::new(action));
         self
@@ -256,7 +255,7 @@ impl BuildNode for TagBuilder {
             disabled,
             style,
         } = self;
-        // Chakra's tag sizes: min height, font size, line height, padding.
+        // Chakra UI's tag sizes (MIT): min height, font size, line height, padding.
         let (height, font_size, line_height, pad) = match size {
             ControlSize::Xs | ControlSize::Sm => (1.25, system::font_size::XS, 1., 0.5),
             ControlSize::Md => (1.5, system::font_size::SM, 1.25, 0.5),

@@ -41,9 +41,9 @@
 //! # Slots and events
 //!
 //! Mark a parameter `#[slot]` with type [`Slot`] for an optional child view,
-//! or [`ScopedSlot<T>`] for a template the component calls with data (Vue's
-//! scoped slots). Mark it `#[event]` with type [`Callback<T>`] to let callers
-//! register handlers that the body runs with `emit` (Vue's emits). These
+//! or [`ScopedSlot<T>`] for a template the component calls with data.
+//! Mark it `#[event]` with type [`Callback<T>`] to let callers
+//! register handlers that the body runs with `emit`. These
 //! parameters are always optional; their setters take a view, a closure
 //! returning a view, or a handler closure.
 //!

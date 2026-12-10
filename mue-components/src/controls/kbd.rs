@@ -1,4 +1,4 @@
-//! A keyboard key: [`kbd`], like Chakra UI's `Kbd`.
+//! A keyboard key: [`kbd`].
 //!
 //! ```
 //! use mue_components::prelude::*;

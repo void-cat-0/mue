@@ -1,5 +1,4 @@
-//! Radio buttons: [`radio_group`] and [`radio`], modeled on Chakra UI's
-//! `RadioGroup` and `Radio`.
+//! Radio buttons: [`radio_group`] and [`radio`].
 //!
 //! A group holds one selected value (an `Rc<str>`; empty while nothing is
 //! selected) and lays out its radios in a column or a row. Only the selected
@@ -164,7 +163,7 @@ impl RadioGroupBuilder {
         self
     }
 
-    /// The selected color of every radio (Chakra's `colorScheme`).
+    /// The selected color of every radio.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self

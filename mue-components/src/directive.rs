@@ -1,5 +1,4 @@
-//! Reusable behavior attached to any styleable builder (Vue's custom
-//! directives).
+//! Reusable behavior attached to any styleable builder.
 //!
 //! A [`Directive`] adds hooks or styles to a node. Attach one with
 //! [`WithDirective::directive`]. Built-in directives: [`Hotkey`],
@@ -104,8 +103,8 @@ impl<F: FnMut() + 'static> Directive for Hotkey<F> {
     }
 }
 
-/// Run an action when a press lands outside the node (Vue's
-/// `v-click-outside`), for dismissing menus and popovers.
+/// Run an action when a press lands outside the node, for dismissing menus
+/// and popovers.
 ///
 /// A press counts as inside when it hits the node or one of its descendants,
 /// or lands within the node's bounds with nothing else on top. Presses are

@@ -1,4 +1,4 @@
-//! Animated keyed lists (Vue's `<TransitionGroup>`).
+//! Animated keyed lists.
 //!
 //! [`transition_group`] maps a reactive list to nodes like
 //! [`map_keyed`](mue_macroquad::node::map_keyed), and animates the changes:
@@ -15,8 +15,7 @@
 //!   (the window resized, the group's first layouts), its items take their
 //!   new places at once, as a browser's FLIP list does.
 //!
-//! Items present when the group is built appear without animation, as in Vue
-//! without `appear`.
+//! Items present when the group is built appear without animation.
 //!
 //! ```
 //! use mue_core::prelude::*;

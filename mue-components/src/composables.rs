@@ -1,5 +1,5 @@
-//! Reusable reactive helpers (Vue's composables): call them in a component
-//! body and use the returned signals and methods.
+//! Reusable reactive helpers: call them in a component body and use the
+//! returned signals and methods.
 //!
 //! ```
 //! use mue_components::prelude::*;
@@ -238,8 +238,8 @@ pub fn set_prefers_reduced_motion(reduce: bool) {
     });
 }
 
-/// The app-wide color mode (Vue's `useColorMode`): a preference that can be
-/// light, dark, or system, and the resolved scheme to style with.
+/// The app-wide color mode: a preference that can be light, dark, or system,
+/// and the resolved scheme to style with.
 #[derive(Clone, Copy)]
 pub struct ColorModeState {
     /// The preference; write it to switch modes.
@@ -284,8 +284,7 @@ pub fn use_color_mode() -> ColorModeState {
     }
 }
 
-/// Evaluate a CSS media query against the window (Vue's `useMediaQuery`).
-/// Tracked.
+/// Evaluate a CSS media query against the window. Tracked.
 ///
 /// Supported features: `min-width`, `max-width`, `min-height`, `max-height`
 /// (in `px`), `orientation: portrait | landscape`, `hover: hover | none`,

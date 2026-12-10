@@ -1,14 +1,14 @@
 //! Text inputs: [`input`], [`textarea`], and [`input_group`].
 //!
 //! The controls wrap the renderer's `text_edit` node with field styling, a
-//! focus border, an invalid state, and Vue-style model modifiers:
+//! focus border, an invalid state, and model modifiers:
 //!
-//! | Vue | mue |
+//! | Binding | mue |
 //! | --- | --- |
-//! | `v-model="name"` | `.model(name)` (`Signal<String>`) |
-//! | `v-model.lazy` | `.lazy()`: write the model on blur or Enter, not on each edit |
-//! | `v-model.trim` | `.trim()`: write the text without surrounding whitespace |
-//! | `v-model.number` | `.model_parsed(age)` for any `T: FromStr + Display` |
+//! | Two-way text | `.model(name)` (`Signal<String>`) |
+//! | Write on blur | `.lazy()`: write the model on blur or Enter, not on each edit |
+//! | Trim | `.trim()`: write the text without surrounding whitespace |
+//! | Parse | `.model_parsed(age)` for any `T: FromStr + Display` |
 //!
 //! ```
 //! use mue_components::prelude::*;
@@ -42,10 +42,10 @@ use mue_macroquad::{
 
 use crate::system::{self, ControlSize, Palette, white_alpha};
 
-/// Field size: height, padding, and font size, in `rem` (Chakra's sizes).
+/// Field size: height, padding, and font size, in `rem`.
 pub type InputSize = ControlSize;
 
-/// Field appearance (Chakra's input variants).
+/// Field appearance.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputVariant {
     /// A bordered box.
@@ -115,7 +115,7 @@ pub fn textarea() -> InputBuilder {
 }
 
 impl InputBuilder {
-    /// Two-way bind the text (Vue's `v-model`).
+    /// Two-way bind the text.
     pub fn model(mut self, model: Signal<String>) -> Self {
         self.model = Some(Box::new(move |draft, change, _invalid| {
             // Model → field: external writes replace the draft unless they
@@ -136,7 +136,7 @@ impl InputBuilder {
         self
     }
 
-    /// Two-way bind a parsed value (Vue's `v-model.number`, for any type).
+    /// Two-way bind a parsed value.
     /// Text that does not parse leaves the model unchanged and marks the field
     /// invalid until it parses again; an empty field is not invalid.
     pub fn model_parsed<T>(mut self, model: Signal<T>) -> Self
@@ -169,13 +169,13 @@ impl InputBuilder {
     }
 
     /// Write the model when the field loses focus or Enter is pressed
-    /// (Vue's `.lazy`), instead of after each edit.
+    ///, instead of after each edit.
     pub fn lazy(mut self) -> Self {
         self.lazy = true;
         self
     }
 
-    /// Write the model without leading and trailing whitespace (Vue's `.trim`).
+    /// Write the model without leading and trailing whitespace.
     pub fn trim(mut self) -> Self {
         self.trim = true;
         self
@@ -289,7 +289,7 @@ struct FieldColors {
     border: Color,
 }
 
-/// Chakra's input recipe for one variant, mode, and state.
+/// The field colors for one variant, mode, and state.
 fn field_colors(variant: InputVariant, dark: bool, hover: bool, focus: bool, invalid: bool) -> FieldColors {
     let gray = |shade| Palette::Gray.shade(shade);
     let focus_color = if dark { Palette::Blue.shade(300) } else { Palette::Blue.shade(500) };
@@ -393,7 +393,7 @@ impl BuildNode for InputBuilder {
                 _ => {}
             });
         if multiline {
-            // Chakra's textarea: 0.5rem above and below the text.
+            // Chakra UI's textarea (MIT): 0.5rem above and below the text.
             defaults = defaults.padding_y(Size::Rem(0.5)).min_height(height);
         } else {
             defaults = defaults.min_height(height).padding_y(Size::Px(0.));
@@ -431,8 +431,7 @@ pub struct InputGroupBuilder {
 }
 
 /// An input with attached addons (outside the field: units, protocols) or
-/// elements (inside it: icons, clear or reveal buttons), like Chakra's
-/// `InputGroup`.
+/// elements (inside it: icons, clear or reveal buttons).
 ///
 /// ```
 /// use mue_components::prelude::*;

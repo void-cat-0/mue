@@ -1,5 +1,4 @@
-//! Brief notifications: [`toast`] and its host, [`toaster`], modeled on
-//! Chakra UI's `useToast`.
+//! Brief notifications: [`toast`] and its host, [`toaster`].
 //!
 //! Mount one [`toaster`] in the app's root; then `toast(title)…show()` from
 //! anywhere queues a notification. A toast is an [`alert`] card in the
@@ -313,9 +312,9 @@ impl ToastBuilder {
         self
     }
 
-    /// Draw the toast with `view` instead of the alert card (Chakra's
-    /// `render`). The host still stacks and moves it; the card decides its
-    /// own width (at most the window's, less the margins) and closes itself
+    /// Draw the toast with `view` instead of the alert card. The host still
+    /// stacks and moves it; the card decides its own width (at most the
+    /// window's, less the margins) and closes itself
     /// with [`ToastView::close`] if it wants a close button.
     pub fn render<N: IntoNode>(mut self, view: impl Fn(ToastView) -> N + 'static) -> Self {
         self.render = Some(Rc::new(move |toast| view(toast).into_node()));

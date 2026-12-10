@@ -1,5 +1,4 @@
-//! A round user picture: [`avatar`], modeled on Chakra UI's `Avatar` and
-//! `AvatarBadge`.
+//! A round user picture: [`avatar`], with an optional status badge.
 //!
 //! An avatar shows an image when one is given, otherwise the initials of the
 //! name on a color picked from the name (the same name always gets the same
@@ -39,7 +38,7 @@ use crate::{
     system::{self, Palette},
 };
 
-/// The diameter of an [`avatar`] (Chakra's sizes).
+/// The diameter of an [`avatar`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AvatarSize {
     /// 1.5 rem.
@@ -144,7 +143,7 @@ impl AvatarBuilder {
     }
 
     /// A status dot at the bottom right in the palette's color
-    /// (Chakra's `AvatarBadge`).
+    ///.
     pub fn badge(self, palette: Palette) -> Self {
         self.badge_color(system::mode(palette.shade(500), palette.shade(300)))
     }

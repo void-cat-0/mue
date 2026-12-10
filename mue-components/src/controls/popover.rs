@@ -1,4 +1,4 @@
-//! A panel anchored to a trigger: [`popover`], like Chakra UI's `Popover`.
+//! A panel anchored to a trigger: [`popover`].
 //!
 //! Pressing the trigger opens a floating panel next to it (with an optional
 //! arrow pointing at it); pressing the trigger again, pressing outside the

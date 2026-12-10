@@ -1,4 +1,4 @@
-//! A loading spinner, like Chakra's `Spinner`.
+//! A loading spinner.
 
 use std::f32::consts::PI;
 
@@ -61,7 +61,7 @@ impl SpinnerBuilder {
         self
     }
 
-    /// Color of the full circle behind the arc (Chakra's `emptyColor`).
+    /// Color of the full circle behind the arc.
     pub fn track(mut self, color: impl Into<Prop<Brush>>) -> Self {
         self.track = Some(color.into());
         self

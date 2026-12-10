@@ -1,5 +1,4 @@
-//! A numeric field with steppers: [`number_input`], like Chakra UI's
-//! `NumberInput`.
+//! A numeric field with steppers: [`number_input`].
 //!
 //! Type a number, or press the up and down steppers inside the field's
 //! right edge (or the Up and Down keys while it is focused) to add or

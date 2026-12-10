@@ -1,5 +1,4 @@
-//! Free-form keywords edited in place: [`tags_input`], modeled on Chakra UI's
-//! `TagsInput`.
+//! Free-form keywords edited in place: [`tags_input`].
 //!
 //! The chosen tags sit in a wrapping row inside the field, each with a close
 //! button, followed by the text being typed. Enter or a comma adds the text

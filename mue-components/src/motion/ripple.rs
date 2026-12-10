@@ -1,4 +1,4 @@
-//! Material ripples: a press sends a circle of the content color out from
+//! Ripples: a press sends a circle of the content color out from
 //! the touch point until it covers the surface, and releasing fades it.
 //!
 //! Buttons and icon buttons ripple by default (`.ripple(false)` turns it
@@ -137,8 +137,8 @@ pub fn use_ripple_with_radii(
             waves.retain(|wave| !wave.done());
         }
     });
-    // Over the children, as Material's ink: an opaque cover or image in
-    // the surface would hide it otherwise.
+    // Over the children: an opaque cover or image in the surface would hide
+    // it otherwise.
     mue_macroquad::node::on_after_children(move |_| {
         let waves = waves.borrow();
         if waves.is_empty() {
@@ -158,7 +158,7 @@ pub fn use_ripple_with_radii(
                 for wave in waves.iter() {
                     let reach = farthest_corner(rect, wave.origin);
                     let grown = 1. - (1. - (wave.age / EXPAND).min(1.)).powi(3);
-                    // Start a little open, as Material does, so a tap shows.
+                    // Start a little open so a tap shows.
                     let r = reach * (0.2 + 0.8 * grown);
                     let center = rect.min() + wave.origin;
                     let tint = Color::new(base.r, base.g, base.b, base.a * wave.opacity());

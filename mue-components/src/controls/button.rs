@@ -1,8 +1,7 @@
-//! Buttons: [`button`], [`icon_button`], and [`button_group`], modeled on
-//! Chakra UI's `Button`.
+//! Buttons: [`button`], [`icon_button`], and [`button_group`].
 //!
 //! A button has a [`ButtonVariant`] (solid, subtle, outline, ghost, link), a
-//! [`Palette`] (Chakra's `colorScheme`), and a [`ControlSize`]. Sizes are in
+//! [`Palette`], and a [`ControlSize`]. Sizes are in
 //! `rem`, so buttons follow the root font size. Colors follow the color mode.
 //!
 //! ```
@@ -58,7 +57,7 @@ struct Colors {
     border: Color,
 }
 
-/// Chakra's button recipe for one variant, palette, mode, and state.
+/// The button colors for one variant, palette, mode, and state.
 fn colors(variant: ButtonVariant, palette: Palette, dark: bool, hover: bool, active: bool) -> Colors {
     let state = usize::from(hover) + usize::from(active);
     let gray = palette == Palette::Gray;
@@ -161,8 +160,9 @@ pub struct ButtonBuilder {
 /// a click, a tap, or Enter or Space while focused. A disabled or loading
 /// button ignores activation; a loading one shows a [`spinner`] (and
 /// [`loading_text`](ButtonBuilder::loading_text) when set). Pressing sends a
-/// Material ripple out from the touch point and scales it down slightly. Its hit area is at least 44 × 44 logical pixels even when
-/// it is drawn smaller. Label, disabled, and loading accept reactive values.
+/// ripple out from the touch point and scales it down slightly. Its hit area
+/// is at least 44 × 44 logical pixels even when it is drawn smaller. Label,
+/// disabled, and loading accept reactive values.
 pub fn button(label: impl Into<Prop<Rc<str>>>) -> ButtonBuilder {
     ButtonBuilder {
         label: Some(label.into()),
@@ -183,7 +183,7 @@ pub fn button(label: impl Into<Prop<Rc<str>>>) -> ButtonBuilder {
     }
 }
 
-/// A square button that shows only an icon (Chakra's `IconButton`); ghost
+/// A square button that shows only an icon; ghost
 /// by default.
 ///
 /// ```
@@ -213,7 +213,7 @@ impl ButtonBuilder {
         self
     }
 
-    /// The accent color (Chakra's `colorScheme`).
+    /// The accent color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -263,7 +263,7 @@ impl ButtonBuilder {
         self
     }
 
-    /// Send a Material ripple out from the press point (on by default;
+    /// Send a ripple out from the press point (on by default;
     /// link buttons never ripple).
     pub fn ripple(mut self, ripple: bool) -> Self {
         self.ripple = ripple;
@@ -484,7 +484,7 @@ pub struct ButtonGroupBuilder {
     style: Style,
 }
 
-/// A row of buttons (Chakra's `ButtonGroup`). Variant, palette, and size
+/// A row of buttons. Variant, palette, and size
 /// set on the group apply to every button; `attached(true)` joins them into
 /// one segmented control.
 ///

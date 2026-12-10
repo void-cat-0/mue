@@ -1,4 +1,4 @@
-//! A figure with a label: [`stat`], like Chakra UI's `Stat`.
+//! A figure with a label: [`stat`].
 //!
 //! ```
 //! use mue_components::prelude::*;

@@ -1,5 +1,4 @@
-//! Tabs: [`tabs`], [`tab_list`], [`tab`], [`tab_panels`], and [`tab_panel`],
-//! modeled on Chakra UI's `Tabs`.
+//! Tabs: [`tabs`], [`tab_list`], [`tab`], [`tab_panels`], and [`tab_panel`].
 //!
 //! The root holds the selected index and shares it with its parts. Tabs and
 //! panels are numbered in the order they are built, so the third [`tab`]
@@ -164,7 +163,7 @@ impl TabsBuilder {
         self
     }
 
-    /// The selected color (Chakra's `colorScheme`).
+    /// The selected color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -176,7 +175,7 @@ impl TabsBuilder {
         self
     }
 
-    /// Stretch the tabs to share the list's width (Chakra's `isFitted`).
+    /// Stretch the tabs to share the list's width.
     pub fn fitted(mut self, fitted: bool) -> Self {
         self.fitted = fitted;
         self

@@ -1,5 +1,4 @@
-//! Collapsible sections: [`accordion`] and its [`accordion_item`]s, modeled
-//! on Chakra UI's Accordion.
+//! Collapsible sections: [`accordion`] and its [`accordion_item`]s.
 //!
 //! Each item has a header button with its title and a chevron, and a panel
 //! (the item's children) that expands and collapses smoothly; whatever sits

@@ -1,5 +1,4 @@
-//! A bar chart: [`bar_chart`], like Chakra UI's bar chart (Recharts'
-//! `BarChart`): one group of bars per category, side by side or stacked,
+//! A bar chart: [`bar_chart`], with one group of bars per category, side by side or stacked,
 //! over grid lines and value ticks, with a tooltip for the category under
 //! the pointer. Bars grow in when the chart appears and when its data
 //! changes. It takes the same [`ChartData`] as [`line_chart`](super::line_chart).

@@ -1,4 +1,4 @@
-//! Checkboxes: [`checkbox`], modeled on Chakra UI's `Checkbox`.
+//! Checkboxes: [`checkbox`].
 //!
 //! A checkbox is a box with an optional label. It toggles on a click, a tap,
 //! or Space or Enter while focused, and it can show an indeterminate dash
@@ -99,7 +99,7 @@ impl CheckboxBuilder {
         self
     }
 
-    /// Show a dash instead of the check mark (Chakra's `isIndeterminate`).
+    /// Show a dash instead of the check mark.
     /// The box looks checked; activating it still toggles `checked`.
     pub fn indeterminate(mut self, indeterminate: impl Into<Prop<bool>>) -> Self {
         self.indeterminate = indeterminate.into();
@@ -117,13 +117,13 @@ impl CheckboxBuilder {
         self
     }
 
-    /// Text after the box (Chakra's checkbox label).
+    /// Text after the box.
     pub fn label(mut self, label: impl Into<Prop<Rc<str>>>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    /// The checked color (Chakra's `colorScheme`).
+    /// The checked color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
@@ -147,7 +147,7 @@ impl Styleable for CheckboxBuilder {
     }
 }
 
-/// Fill and border of a checkbox or radio control (Chakra's `control` part).
+/// Fill and border of a checkbox or radio control.
 pub(crate) fn control_colors(
     palette: Palette,
     dark: bool,

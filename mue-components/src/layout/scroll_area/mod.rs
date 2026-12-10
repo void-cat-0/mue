@@ -132,8 +132,8 @@ pub fn scroll_area() -> ScrollAreaBuilder {
     }
 }
 
-/// Imperative scrolling (Vue's template ref with `defineExpose`): bind with
-/// [`ScrollAreaBuilder::handle`], then scroll from code.
+/// Imperative scrolling: bind with [`ScrollAreaBuilder::handle`], then
+/// scroll from code.
 ///
 /// ```
 /// use mue_components::prelude::*;
