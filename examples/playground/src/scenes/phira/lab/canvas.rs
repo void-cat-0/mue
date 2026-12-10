@@ -18,7 +18,7 @@ use mue_macroquad::{
 };
 use std::{cell::Cell, rc::Rc};
 
-thread_local! {
+mue::core::local! {
     /// When the last press on a part (or its box) began, so the viewport
     /// under it can tell that press from one on empty space.
     static PART_PRESS: Cell<f32> = const { Cell::new(-1.) };

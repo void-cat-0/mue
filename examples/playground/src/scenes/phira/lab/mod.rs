@@ -141,7 +141,7 @@ struct Lab {
     scope: Scope,
 }
 
-thread_local! {
+mue::core::local! {
     static LAB: Cell<Option<Lab>> = const { Cell::new(None) };
     static UNDO: RefCell<Vec<Vec<Spec>>> = const { RefCell::new(Vec::new()) };
     static REDO: RefCell<Vec<Vec<Spec>>> = const { RefCell::new(Vec::new()) };
@@ -187,7 +187,7 @@ impl Lab {
     /// past the last one added so none hides another.
     fn add(self, kind: Kind) {
         self.commit();
-        thread_local!(static STEP: Cell<f32> = const { Cell::new(0.) });
+        mue::core::local!(static STEP: Cell<f32> = const { Cell::new(0.) });
         let step = STEP.with(|s| {
             s.set((s.get() + 1.) % 8.);
             s.get()

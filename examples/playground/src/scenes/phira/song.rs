@@ -854,7 +854,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         // The wheel pages too, one chart a notch; a spun wheel or a
         // touchpad's stream of events at most one chart per WHEEL_GAP.
         .on_wheel_event(|event: &mue_macroquad::input::wheel::WheelEvent| {
-            thread_local!(static LAST: std::cell::Cell<f32> = const { std::cell::Cell::new(-10.) });
+            mue::core::local!(static LAST: std::cell::Cell<f32> = const { std::cell::Cell::new(-10.) });
             let dy = event.remaining_delta().y;
             if dy != 0. {
                 if now() - LAST.get() >= WHEEL_GAP {
