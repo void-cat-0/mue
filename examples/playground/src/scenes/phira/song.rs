@@ -1,5 +1,5 @@
 //! A chart's song screen. The page dims and the tapped card grows to fill
-//! the window (0.4 s, quartic out), then the screen rises in over the slowly drifting art:
+//! the window (0.4 s, eased), then the screen rises in over the slowly drifting art:
 //! level, state, and rating, the title and credits, and the uploader with
 //! Practice and Adjust Offset at the bottom left; your best and the Play
 //! pill at the bottom right; panel toggles at the top.
@@ -58,10 +58,8 @@ struct Open {
     from: Rect,
     /// When the screen opened; the top bar shows from then.
     opened: f32,
-    /// When this chart's title and Play rose in, and from which way: 1 from
-    /// below (swiped to the next chart), -1 from above, 0 just rising.
+    /// When this chart's title and Play rose in, or the chart last changed.
     entered: f32,
-    from_side: f32,
     start: f32,
     closing: bool,
 }
@@ -83,8 +81,6 @@ impl PartialEq for Playlist {
 
 /// How far the swipe must go to change charts, in px, unless flicked.
 const SWIPE: f32 = 110.;
-/// How long the new chart's title takes to settle after a change.
-const SWAP_TIME: f32 = 0.34;
 /// How long the art takes to slide the rest of the way to the next chart
 /// (a let-go swipe, an arrow key, or the wheel).
 const SLIDE_TIME: f32 = 0.42;
@@ -141,13 +137,12 @@ mue::core::local! {
     /// page below a pushed page does.
     static LAYER: Signal<(f32, bool)> = Scope::null().run(|| signal((-10., false)));
     static PLAYLIST: Signal<Option<Playlist>> = Scope::null().run(|| signal(None));
-    /// How far a vertical swipe has pulled the screen, in px, and when it
-    /// was let go (it then eases back), or a negative time while held.
-    static PULL: Signal<(f32, f32)> = Scope::null().run(|| signal((0., -10.)));
-    /// A change of chart sliding the rest of the way: the chart coming in,
-    /// the offset the slide started from (px), when, and which way (1 the
-    /// next chart, coming up from below; -1 the previous one, from above).
-    static SLIDE: Signal<Option<(Rc<Chart>, f32, f32, f32)>> = Scope::null().run(|| signal(None));
+    /// How far the open chart's art is moved, in px (negative up, toward
+    /// the next chart), and whether a finger holds it. Past half the screen
+    /// the chart it moved to becomes the open one.
+    static PAGER: Signal<(super::Motion, bool)> = Scope::null().run(|| signal((super::Motion::rest(0.), false)));
+    /// Where the art was when the finger caught it, in px.
+    static DRAG_BASE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
     /// Song screens waiting under the pages above them, the nearest last:
     /// each comes back when the screen opened over its page closes.
     static SAVED: std::cell::RefCell<Vec<Saved>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -184,41 +179,27 @@ fn playlist() -> Signal<Option<Playlist>> {
     PLAYLIST.with(|p| *p)
 }
 
-fn pull() -> Signal<(f32, f32)> {
-    PULL.with(|p| *p)
-}
-
-/// How far the screen is pulled now, in px. Tracked.
-fn pulled() -> f32 {
-    let (y, released) = pull().get();
-    if released < 0. { y } else { y * (1. - ease(progress(released, 0.3))) }
-}
-
-fn slide() -> Signal<Option<(Rc<Chart>, f32, f32, f32)>> {
-    SLIDE.with(|s| *s)
+fn pager() -> Signal<(super::Motion, bool)> {
+    PAGER.with(|p| *p)
 }
 
 /// How far the open chart's art and title are moved now, in px (negative
-/// up), and the chart coming in beside them with the side it comes from.
-/// The art follows a swipe exactly; let go, it slides the rest of the way.
-/// Tracked.
-fn offset() -> (f32, Option<(Rc<Chart>, f32)>) {
-    if let Some((chart, from, start, way)) = slide().get_clone() {
-        let to = -way * HEIGHT.get();
-        let y = from + (to - from) * ease(progress(start, SLIDE_TIME));
-        return (y, Some((chart, way)));
-    }
-    let y = pulled();
-    if y == 0. {
-        return (0., None);
-    }
-    let way = if y < 0. { 1. } else { -1. };
-    (y, neighbor_tracked(way as isize).map(|chart| (chart, way)))
+/// up). Tracked.
+fn offset() -> f32 {
+    pager().get().0.value()
 }
 
-/// [`neighbor`], tracked.
+/// Put the pager at rest at the open chart.
+fn rest_pager() {
+    pager().set((super::Motion::rest(0.), false));
+}
+
+/// [`neighbor`], tracked; the open chart itself at 0.
 fn neighbor_tracked(by: isize) -> Option<Rc<Chart>> {
     let open = state().get_clone()?;
+    if by == 0 {
+        return Some(open.chart);
+    }
     let list = playlist().get_clone()?;
     let k = list.charts.iter().position(|chart| chart.id == open.chart.id)?;
     list.charts.get(k.checked_add_signed(by)?).cloned()
@@ -345,9 +326,8 @@ pub fn open(chart: Rc<Chart>, from: Rect) {
     }
     let chart = data::edited(chart);
     playlist().set(None);
-    pull().set((0., -10.));
-    slide().set(None);
-    state().set(Some(Open { chart: chart.clone(), from, opened: now(), entered: now() + TRANSIT * 0.7, from_side: 0., start: now(), closing: false }));
+    rest_pager();
+    state().set(Some(Open { chart: chart.clone(), from, opened: now(), entered: now() + TRANSIT * 0.7, start: now(), closing: false }));
     load_chart(&chart);
     animate_for(TRANSIT + 0.8);
 }
@@ -377,8 +357,7 @@ fn restore() {
         suspended().set(Some(saved.at));
         layer().set((-10., true));
         playlist().set(saved.playlist);
-        pull().set((0., -10.));
-        slide().set(None);
+        rest_pager();
         state().set(Some(Open { closing: false, ..saved.open }));
     });
     load_chart(&chart);
@@ -406,115 +385,98 @@ fn neighbor(by: isize) -> Option<Rc<Chart>> {
     list.charts.get(k.checked_add_signed(by)?).cloned()
 }
 
-/// Follow a vertical swipe on the art; released far or fast enough
-/// toward a neighbor, change to it.
+/// Follow a vertical swipe on the art; let go far or fast enough toward
+/// a neighbor, slide on to it, else back.
 fn swipe(event: &mue_macroquad::input::gesture::PanEvent) {
     use mue_macroquad::input::gesture::GesturePhase;
     mue::core::local! {
         /// The last two positions and times, for the release speed.
         static TRACK: std::cell::Cell<(f32, f32, f32, f32)> = const { std::cell::Cell::new((0., 0., 0., 0.)) };
-        /// Where the art was when the finger caught it, in px: mid-slide,
-        /// the incoming chart's offset.
-        static BASE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
     }
-    let busy = side().get_untracked().is_some() || state().get_clone_untracked().is_none_or(|open| open.closing);
-    if event.phase == GesturePhase::Start && !busy {
-        BASE.set(catch_slide().unwrap_or_else(|| untracked(pulled)));
+    let busy = side().get_untracked().is_some()
+        || state().get_clone_untracked().is_none_or(|open| open.closing)
+        || playlist().get_clone_untracked().is_none();
+    if busy {
+        return;
     }
-    let y = BASE.get() + event.translation.y;
+    if event.phase == GesturePhase::Start {
+        DRAG_BASE.set(pager().get_untracked().0.value_untracked() - event.translation.y);
+    }
+    let y = DRAG_BASE.get() + event.translation.y;
     // Past either end the screen gives, but less and less.
     let toward = if y < 0. { 1 } else { -1 };
     let room = neighbor(toward).is_some();
-    let give = |y: f32| if room { y } else { y.signum() * 60. * (1. - (-y.abs() / 160.).exp()) };
+    let y = if room { y } else { y.signum() * 60. * (1. - (-y.abs() / 160.).exp()) };
     match event.phase {
         GesturePhase::Start | GesturePhase::Update => {
-            if busy || playlist().get_clone_untracked().is_none() {
-                return;
-            }
             TRACK.with(|t| {
                 let (_, _, y1, t1) = t.get();
                 t.set((y1, t1, y, now()));
             });
-            pull().set((give(y), -10.));
+            pager().set((super::Motion::rest(y), true));
             animate_for(0.1);
         }
         GesturePhase::End | GesturePhase::Cancel => {
             let (y0, t0, y1, t1) = TRACK.with(|t| t.replace((0., 0., 0., 0.)));
             let speed = if t1 > t0 { (y1 - y0) / (t1 - t0) } else { 0. };
             let flicked = speed.abs() > 700. && speed.signum() == y.signum() && y.abs() > 24.;
-            let next = (event.phase == GesturePhase::End && room && (y.abs() > SWIPE || flicked)).then(|| neighbor(toward)).flatten();
-            match next {
-                Some(next) => slide_to(next, toward as f32, pull().get_untracked().0),
-                None => settle_pull(),
-            }
+            let on = event.phase == GesturePhase::End && room && (y.abs() > SWIPE || flicked);
+            let to = if on { -(toward as f32) * HEIGHT.get() } else { 0. };
+            pager().set((super::Motion::launch(y, speed, to, SLIDE_TIME), false));
+            animate_for(SLIDE_TIME + 0.1);
         }
     }
-}
-
-/// Ease the pulled screen back to rest.
-fn settle_pull() {
-    let (y, _) = pull().get_untracked();
-    pull().set((y, now()));
-    animate_for(0.3);
-}
-
-/// Slide the rest of the way from `from` px to `chart`, the next (`way`
-/// 1) or previous (-1) one; it takes the open chart's place once there.
-fn slide_to(chart: Rc<Chart>, way: f32, from: f32) {
-    pull().set((0., -10.));
-    slide().set(Some((chart, from, now(), way)));
-    animate_for(SLIDE_TIME + 0.1);
 }
 
 /// Change to the next (`by` 1) or previous (-1) chart in the playlist, as
 /// a swipe would: the arrow keys and the mouse wheel.
 ///
-/// A change under way is not waited for: its chart takes over where it is
-/// and the next slide goes on from there, so steps in a row scroll on.
+/// A change under way is not waited for: the art goes on to the chart
+/// after the one it was heading for, keeping its speed.
 pub fn step(by: isize) {
-    let busy = side().get_untracked().is_some()
-        || pull().get_untracked().1 < 0. && pull().get_untracked().0 != 0.
+    let (motion, held) = pager().get_untracked();
+    let busy = held
+        || side().get_untracked().is_some()
         || state().get_clone_untracked().is_none_or(|open| open.closing)
         || untracked(hidden);
     if busy {
         return;
     }
-    let from = catch_slide().unwrap_or(0.);
-    if let Some(next) = neighbor(by) {
-        slide_to(next, by as f32, from);
-    } else if from != 0. {
-        pull().set((from, now()));
-        animate_for(0.3);
-    } else {
-        // Nothing that way: the art gives a little and settles.
-        pull().set((-(by as f32) * 36., now()));
-        animate_for(0.3);
-    }
-}
-
-/// Stop a change of chart where it is: the incoming chart becomes the open
-/// one, and its offset now (px) comes back for whatever moves it next.
-fn catch_slide() -> Option<f32> {
-    let (chart, from, start, way) = slide().get_clone_untracked()?;
     let height = HEIGHT.get();
-    let y = from + (-way * height - from) * ease(progress(start, SLIDE_TIME));
-    change_to(chart, way);
-    Some(y + way * height)
+    let heading = (-motion.target() / height).round() as isize;
+    let next = if neighbor(heading + by).is_some() {
+        motion.toward(-((heading + by) as f32) * height, SLIDE_TIME)
+    } else {
+        // Nothing that way: the art gives a little and springs back.
+        motion.kicked(-(by as f32) * 1400., SLIDE_TIME)
+    };
+    pager().set((next, false));
+    animate_for(SLIDE_TIME + 0.1);
 }
 
-/// Show `chart` in place of the open one once its art has slid in: the
-/// art is where the open one's was, and the title settles from `from_side`
-/// (1 below, -1 above).
-fn change_to(chart: Rc<Chart>, from_side: f32) {
+/// Hand the screen to the chart the art has moved more than half the way
+/// to, so its title and Play follow the art in rather than appearing once
+/// it has stopped.
+fn follow_pager() {
+    let (motion, held) = pager().get_untracked();
+    let height = HEIGHT.get();
+    let y = motion.value_untracked();
+    let by = if y < -height / 2. { 1 } else if y > height / 2. { -1 } else { return };
+    let Some(chart) = neighbor(by) else { return };
+    let shift = by as f32 * height;
+    DRAG_BASE.set(DRAG_BASE.get() + shift);
+    batch(|| {
+        pager().set((motion.shifted(shift), held));
+        change_to(chart);
+    });
+}
+
+/// Show `chart` in place of the open one.
+fn change_to(chart: Rc<Chart>) {
     let Some(open) = state().get_clone_untracked() else { return };
     let chart = data::edited(chart);
-    batch(|| {
-        slide().set(None);
-        pull().set((0., -10.));
-        state().set(Some(Open { chart: chart.clone(), entered: now(), from_side, ..open }));
-    });
+    state().set(Some(Open { chart: chart.clone(), entered: now(), ..open }));
     load_chart(&chart);
-    animate_for(SWAP_TIME + 0.1);
 }
 
 fn load_board(chart: &Chart, purity: bool) {
@@ -585,13 +547,13 @@ pub fn close() {
         }
         return;
     }
-    if slide().get_clone_untracked().is_some() {
+    if !pager().get_untracked().0.settled() {
         return;
     }
     let Some(open) = state().get_clone_untracked().filter(|open| !open.closing) else { return };
     // Into the card of the chart shown now, which a swipe may have changed.
     let from = playlist().get_clone_untracked().and_then(|list| (list.locate)(open.chart.id)).unwrap_or(open.from);
-    pull().set((0., -10.));
+    rest_pager();
     state().set(Some(Open { start: now(), closing: true, from, ..open }));
     animate_for(TRANSIT + 0.1);
 }
@@ -601,7 +563,7 @@ pub fn close() {
 pub fn close_into(rect: Rect) {
     side().set(None);
     let Some(open) = state().get_clone_untracked().filter(|open| !open.closing) else { return };
-    pull().set((0., -10.));
+    rest_pager();
     state().set(Some(Open { start: now(), closing: true, from: rect, ..open }));
     animate_for(TRANSIT + 0.1);
 }
@@ -769,39 +731,34 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
     });
     let part = move |f: fn(Rect) -> f32| geometry.map(move |g| px(g.map_or(0., |(r, _, _)| f(r))));
     let chart = open.map(|o| o.map(|o| o.chart));
-    // A swipe slides the neighbor's whole art in with the finger, the open art
-    // cropped to the rest; past the threshold (or by key or wheel) it finishes.
-    let moved = computed(|_| offset());
-    let shift = moved.map(|(y, _)| y);
-    let incoming = moved.map(|(_, incoming)| incoming.map(|(chart, _)| chart));
-    let way = moved.map(|(_, incoming)| incoming.map_or(1., |(_, way)| way));
+    // Of the two charts in sight, the later one slides over the earlier,
+    // which stays still under it and shows only above it.
+    let pages = computed(|_| {
+        let height = HEIGHT.get();
+        let y = offset();
+        let below = (-y / height).floor();
+        let cover = below + y / height + 1.;
+        let under = neighbor_tracked(below as isize);
+        let over = (cover < 1.).then(|| neighbor_tracked(below as isize + 1)).flatten();
+        (under, over, cover)
+    });
     let art = |shown: ReadSignal<Option<Rc<Chart>>>| {
         keyed(shown, |chart| match chart {
             Some(chart) => cover(chart, true),
             None => flexbox().into_node(),
         })
     };
-    let outgoing = {
-        // The share the open chart keeps, at the side away from the
-        // incoming one (the top while the next one comes up from below).
-        let kept = shift.map(|y| percent(100. * (1. - (y.abs() / HEIGHT.get()).min(1.))));
-        let at_top = way.map(|w| w > 0.);
-        flexbox()
-            .style(style! {
-                position: absolute; left: 0px; width: 100%; overflow: hidden;
-                top: {at_top.map(|top| if top { px(0.) } else { mue_macroquad::style::Size::Auto })};
-                bottom: {at_top.map(|top| if top { mue_macroquad::style::Size::Auto } else { px(0.) })};
-                display: {chart.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
-            })
-            .height(kept)
-            .children(art(chart))
-    };
+    let outgoing = flexbox()
+        .style(style! { position: absolute; left: 0px; top: 0px; width: 100%; overflow: hidden; })
+        .height(pages.map(|(_, _, cover)| percent(100. * cover.min(1.))))
+        .children(art(pages.map(|(under, _, _)| under.clone())));
+    let incoming = pages.map(|(_, over, _)| over.clone());
     let arriving = flexbox()
         .style(style! {
             position: absolute; inset: 0px; overflow: hidden;
             display: {incoming.map(|c| if c.is_some() { Display::Flex } else { Display::None })};
         })
-        .transform_list(computed(move |_| Transform(vec![TransformOp::Translate(px(0.), px(shift.get())), TransformOp::Translate(px(0.), percent(100. * way.get()))])))
+        .transform_list(pages.map(|(_, _, cover)| Transform(vec![TransformOp::Translate(px(0.), percent(100. * cover))])))
         .children(art(incoming));
     // A slow 30 s drift of the art, only while the screen shows: a changing
     // transform under a hidden screen would lay the window out every frame.
@@ -838,12 +795,7 @@ fn transit(viewport: ReadSignal<mue_macroquad::app::viewport::Viewport>) -> Node
         .on_pan(swipe)
         .on_update(move |_: &f32| {
             HEIGHT.set(viewport.get_untracked().height);
-            // A slide that has arrived hands the screen to its chart.
-            if let Some((chart, _, start, way)) = slide().get_clone_untracked()
-                && now() - start >= SLIDE_TIME
-            {
-                change_to(chart, way);
-            }
+            follow_pager();
         })
         // The wheel pages too, one chart a notch; a spun wheel or a
         // touchpad's stream of events at most one chart per WHEEL_GAP.
@@ -2638,13 +2590,12 @@ pub fn view() -> Node {
     let content = computed(move |_| open.get_clone().map(|o| (o.chart, o.opened.to_bits())));
     let appeared = computed(move |_| open.get_clone().map_or(0., |o| o.opened + TRANSIT * 0.7));
     let entered = computed(move |_| open.get_clone().map_or(0., |o| o.entered));
-    // The title and Play follow a swipe, fading as they go; the next
-    // chart's slide in from the side the swipe came from.
+    // The title and Play follow the art, gone by the time the screen hands
+    // over to the next chart at half the way.
     let follow = computed(move |_| {
-        let (side, at) = open.get_clone().map_or((0., 0.), |o| (o.from_side, o.entered));
-        let (moved, _) = offset();
-        let y = moved + side * 56. * (1. - ease(progress(at, SWAP_TIME)));
-        (y, (1. - moved.abs() / 240.).clamp(0., 1.))
+        let y = offset();
+        let fade = (viewport.get().height / 2.).min(240.);
+        (y, (1. - y.abs() / fade).clamp(0., 1.))
     });
     // Evenly, over the page still dimmed, so the bars and the title are
     // seen to go rather than vanishing in the first frames.

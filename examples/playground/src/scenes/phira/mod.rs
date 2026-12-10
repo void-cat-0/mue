@@ -441,6 +441,11 @@ impl Motion {
         self.sample(t - self.start).0
     }
 
+    /// The value now, untracked.
+    pub fn value_untracked(self) -> f32 {
+        self.sample(now() - self.start).0
+    }
+
     /// The target.
     pub fn target(self) -> f32 {
         self.to
@@ -456,6 +461,12 @@ impl Motion {
     /// at most as much as would carry it past `to`.
     pub fn toward(self, to: f32, duration: f32) -> Self {
         let (from, speed) = self.sample(now() - self.start);
+        Self::launch(from, speed, to, duration)
+    }
+
+    /// A run from `from`, moving at `speed`, to `to` over `duration`
+    /// seconds, launched as [`Motion::toward`] launches.
+    pub fn launch(from: f32, speed: f32, to: f32, duration: f32) -> Self {
         let distance = to - from;
         let mut speed = speed;
         if duration > 0. {
@@ -467,6 +478,19 @@ impl Motion {
             }
         }
         Self { from, to, speed, start: now(), duration }
+    }
+
+    /// The same target, reached over `duration` seconds, with `speed` added
+    /// to the current velocity: a nudge that springs back.
+    pub fn kicked(self, speed: f32, duration: f32) -> Self {
+        let (from, v) = self.sample(now() - self.start);
+        Self { from, to: self.to, speed: v + speed, start: now(), duration }
+    }
+
+    /// The same run with its value shifted by `by` (when what it measures
+    /// changes its origin).
+    pub fn shifted(self, by: f32) -> Self {
+        Self { from: self.from + by, to: self.to + by, ..self }
     }
 }
 
