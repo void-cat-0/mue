@@ -424,8 +424,6 @@ pub fn surface() -> FlexboxBuilder {
     })
 }
 
-// ----- Event log ---------------------------------------------------------
-
 type LogLines = Rc<[(u32, Rc<str>)]>;
 
 mue::core::local! {
@@ -474,8 +472,6 @@ pub fn event_log() -> Node {
         ))
         .into_node()
 }
-
-// ----- Manual checklists -------------------------------------------------
 
 /// The result of a manual check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
