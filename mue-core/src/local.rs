@@ -31,7 +31,7 @@ mod imp {
     pub use std::thread::{AccessError, LocalKey as Key};
 
     /// Declares thread-local statics. On Android and OpenHarmony they share one
-    /// key; see [the module](crate::local).
+    /// key; see [the module](mod@crate::local).
     #[macro_export]
     macro_rules! local {
         ($($tt:tt)*) => { ::std::thread_local! { $($tt)* } };
@@ -49,7 +49,7 @@ mod imp {
     };
 
     /// Declares thread-local statics. On Android and OpenHarmony they share one
-    /// key; see [the module](crate::local).
+    /// key; see [the module](mod@crate::local).
     #[macro_export]
     macro_rules! local {
         () => {};
