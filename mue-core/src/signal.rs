@@ -640,10 +640,7 @@ impl<T> Disposable for Signal<T> {
 }
 
 fn create_signal<T: 'static>(inner: SignalInner) -> Signal<T> {
-    let id = Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
-        inner.register(rt)
-    });
+    let id = Runtime::with(|rt| inner.register(rt));
     Signal(ReadSignal::new(id))
 }
 

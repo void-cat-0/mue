@@ -167,7 +167,6 @@ pub fn watch<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f(signal);
@@ -194,7 +193,6 @@ pub fn watch_immediate<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f(Prop::Dynamic(signal));
@@ -220,7 +218,6 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f();
@@ -285,7 +282,6 @@ fn create_computed<T: 'static>(callback: EffectCallback) -> ReadSignal<T> {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let signal_id = SignalInner::new(
             None,
             None,
@@ -381,7 +377,6 @@ pub fn create_reaction(mut f: impl FnMut() + 'static) -> Reaction {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f();
