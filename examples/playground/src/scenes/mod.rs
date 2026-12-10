@@ -10,18 +10,18 @@
 //! drawn by the App's overlay (see `run` in lib.rs), so they stay on screen
 //! while Scenes change.
 mod calibration;
+mod effect;
 mod phira;
 
+pub use effect::Effect;
+
 use super::controls::*;
-use macroquad::prelude::{
-    Color as MqColor, DrawTextureParams, draw_poly, draw_rectangle, draw_texture_ex, vec2,
-};
+use macroquad::prelude::{Color as MqColor, draw_rectangle};
 use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     CallbackResult, Scene, SceneContext, SceneEvent, SceneFrame, SceneRender, SceneResult,
-    SceneRoot, SceneTransition,
-    TransitionPhase, TransitionTiming, motion::transition::Transition,
+    SceneRoot,
 };
 use std::cell::RefCell;
 
@@ -56,71 +56,6 @@ pub fn effect() -> Signal<Effect> {
 
 pub fn offset() -> Signal<f32> {
     OFFSET.with(|offset| *offset)
-}
-
-/// How a push or pop is animated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Effect {
-    Instant,
-    Crossfade,
-    Slide,
-    Wipe,
-}
-
-impl Effect {
-    /// The effect for a push (`forward`) or the pop that undoes it.
-    pub fn transition(self, forward: bool) -> Option<SceneTransition> {
-        match self {
-            Self::Instant => None,
-            Self::Crossfade => Some(SceneTransition::crossfade(Transition::ease(0.3))),
-            // Both complete pictures move: a composite.
-            Self::Slide => Some(SceneTransition::composite(
-                Transition::ease_out(0.35),
-                move |frame, pictures| {
-                    let v = frame.viewport;
-                    let shift = if forward { -v.w } else { v.w } * frame.progress;
-                    let enter = if forward { v.w } else { -v.w } * (1. - frame.progress);
-                    for (texture, x, tint) in [
-                        (pictures.from, shift * 0.3, 1. - 0.4 * frame.progress),
-                        (pictures.to, enter, 1.),
-                    ] {
-                        draw_texture_ex(
-                            texture,
-                            v.x + x,
-                            v.y,
-                            MqColor::new(tint, tint, tint, 1.),
-                            DrawTextureParams {
-                                dest_size: Some(vec2(v.w, v.h)),
-                                flip_y: true,
-                                ..Default::default()
-                            },
-                        );
-                    }
-                    Ok(())
-                },
-            )),
-            // Drawn over the live Scenes, no pictures: a circle covers the
-            // old Scene, the switch happens under it, and it uncovers the new.
-            Self::Wipe => Some(SceneTransition::overlay(
-                TransitionTiming::AroundSwitch {
-                    exit: Transition::ease_in(0.25),
-                    enter: Transition::ease_out(0.3),
-                },
-                |frame| {
-                    let v = frame.viewport;
-                    let reach = (v.w * v.w + v.h * v.h).sqrt() / 2. + 2.;
-                    let cover = match frame.phase {
-                        TransitionPhase::BeforeSwitch => frame.progress,
-                        TransitionPhase::AfterSwitch => 1. - frame.progress,
-                    };
-                    let (cx, cy) = (v.x + v.w / 2., v.y + v.h / 2.);
-                    draw_poly(cx, cy, 96, reach * cover, 0., MqColor::from_rgba(56, 112, 214, 255));
-                    draw_poly(cx, cy, 96, reach * cover * 0.7, 0., MqColor::from_rgba(24, 28, 40, 255));
-                    Ok(())
-                },
-            )),
-        }
-    }
 }
 
 /// Push `scene` with the selected effect.
@@ -222,15 +157,7 @@ pub fn page() -> Node {
                 ),
                 field(
                     "Transition",
-                    picker(
-                        vec![
-                            ("Slide", Effect::Slide),
-                            ("Crossfade", Effect::Crossfade),
-                            ("Wipe", Effect::Wipe),
-                            ("None", Effect::Instant),
-                        ],
-                        effect(),
-                    ),
+                    picker(Effect::ALL.to_vec(), effect()),
                 ),
                 row((
                     button("Open Phira")
@@ -248,9 +175,9 @@ pub fn page() -> Node {
                 )),
                 mono(rstr!("offset {offset:+.0} ms")),
                 hint(
-                    "Slide and Crossfade blend complete pictures of both Scenes (composite); \
-                     Wipe draws over the live Scenes and switches while they are covered \
-                     (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
+                    "Slide, Crossfade, Blur, and Turbulence blend complete pictures of both \
+                     Scenes (composite); Sweep draws over the live Scenes and switches while they \
+                     are covered (overlay, AroundSwitch). Back, Escape, or the buttons in each Scene return.",
                 ),
             ),
         ),
