@@ -237,9 +237,8 @@ macro_rules! define_style {
                     self.append_hover_owners(mem::take(&mut default.hover_owners));
                     for owner in mem::take(&mut default.focus_owners) { if !self.focus_owners.iter().any(|o| Rc::ptr_eq(o, &owner)) { self.focus_owners.push(owner); } }
                     self.node_handles.append(&mut default.node_handles);
-                    // Release rejected inputs only after the complete merge, in the same
-                    // field order as dropping an owned Style. In particular, a rejected
-                    // child plan must be gone before installing the resulting style.
+                    // Release rejected inputs after the whole merge, in an owned Style's drop
+                    // order: a rejected child plan must go before the result is installed.
                     default.clear();
                 }
                 fn clear(&mut self) {

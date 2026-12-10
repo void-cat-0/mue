@@ -68,9 +68,9 @@ void main() {
 "#
 );
 
-// Keep the sharp interior cutout analytic, so bilinear filtering cannot leak
-// a cached shadow into a transparent panel. Only the expensive soft integral
-// is sampled. The cutout uses the node box; the mask covers the shadow box.
+/// Keeps the sharp interior cutout analytic, so bilinear filtering cannot leak a cached shadow
+/// into a transparent panel; only the soft integral is sampled. The cutout uses the node box,
+/// the mask the shadow box.
 const SAMPLE_FRAGMENT_PREFIX: &str = concat!(
     r#"#version 100
 precision highp float;
@@ -441,9 +441,9 @@ fn candidate_for(paint: &Paint, shape: &ShadowShape, transform: Matrix) -> Optio
     })
 }
 
-// The rounded knockout is convex. If the entire physical clip lies strictly
-// inside it, the shadow contributes zero alpha even though the quad intersects.
-// Keep a margin larger than the shader eps/ein; uncertain edge/corner cases draw.
+/// The rounded knockout is convex: if the whole physical clip lies strictly inside it, the
+/// shadow adds no alpha even though the quad intersects. The margin exceeds the shader's
+/// eps/ein, so uncertain edges and corners still draw.
 fn clip_inside_box(
     m: macroquad::math::Mat4,
     viewport: Rect,
@@ -485,9 +485,9 @@ fn clip_inside_box(
     })
 }
 
-// Clip an affine projected quad, not its AABB, to physical raster bounds. The
-// halo estimate subtracts the full box (including rounded corners), so it is a
-// conservative lower bound and never credits a clip wholly inside the box.
+/// Clips an affine projected quad, not its AABB, to physical raster bounds. The halo estimate
+/// subtracts the whole box (rounded corners included), so it is a conservative lower bound
+/// and never credits a clip wholly inside the box.
 fn projected_area(m: macroquad::math::Mat4, rect: Rect, viewport: Rect, clip: Rect) -> Option<f64> {
     if clip.w <= 0. || clip.h <= 0. {
         return Some(0.);
@@ -756,9 +756,8 @@ impl Pool {
         if planned.is_none() && self.slots.len() >= MAX_SLOTS {
             return None;
         }
-        // Plan before mutating keys: every other evictable slot still costs
-        // four bytes after shrinking. Freeze eligibility at this draw's time,
-        // so a slow flush/shader initialization cannot evict newly expired peers.
+        // Plan before mutating keys (other evictable slots still cost four bytes after shrinking),
+        // freezing eligibility now so a slow flush cannot evict peers that just expired.
         let other_bytes: usize = self
             .slots
             .iter()

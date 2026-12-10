@@ -528,9 +528,8 @@ impl App {
                     }
                 })
             });
-            // Layout depends only on signals: when the update hooks changed
-            // none (a static screen, or animations that only repaint), the
-            // geometry prepared above is still current.
+            // Layout depends only on signals: when the update hooks changed none (a static screen,
+            // or animations that only repaint), the geometry prepared above is still current.
             since = stats::add(stats::Phase::Update, since);
             if mue_core::runtime::change_count() != changes {
                 self.layout.collect(scene, &frame, overlay)?;
@@ -1049,9 +1048,8 @@ impl SceneLayout {
 
     fn prepare(&mut self) -> std::result::Result<(), SceneError> {
         let now = Settled::now(&self.roots);
-        // Taffy marks every ancestor of a changed node, so a change inside
-        // these trees shows at their roots; one outside them (a kept-alive
-        // page that is not shown) does not.
+        // Taffy marks every ancestor of a changed node, so a change inside these trees shows at
+        // their roots; one outside them (a kept-alive page that is not shown) does not.
         if self.settled.as_ref() == Some(&now)
             && self.snapshots.iter().all(GeometrySnapshot::layout_clean)
         {
@@ -1083,9 +1081,8 @@ impl SceneLayout {
                 }
                 after_first.get_or_insert_with(mue_core::runtime::change_count);
             }
-            // A later root can invalidate an earlier root's font or geometry,
-            // but only by changing a signal. Each root already checked its own
-            // publication before returning.
+            // A later root can invalidate an earlier root's font or geometry only by changing a
+            // signal; each root already checked its own publication before returning.
             if self.roots.len() > 1
                 && after_first != Some(mue_core::runtime::change_count())
                 && !self

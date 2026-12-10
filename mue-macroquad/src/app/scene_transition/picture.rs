@@ -250,9 +250,8 @@ fn draw_picture<T>(
     draw: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
     let _boundary = DrawBoundary::target(target, viewport);
-    // GL clears inherit the last applied color mask. An opaque default-material
-    // draw applies the all-channel mask through miniquad instead. Submit it now
-    // so the Scene can immediately clear its target with the expected mask.
+    // GL clears inherit the last applied color mask: submit an opaque default-material draw now, so
+    // miniquad applies the all-channel mask before the Scene clears its target.
     draw_rectangle(viewport.x, viewport.y, viewport.w, viewport.h, BLACK);
     unsafe { get_internal_gl() }.flush();
     let result = draw();

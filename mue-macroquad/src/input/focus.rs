@@ -580,10 +580,8 @@ pub(crate) fn mounted(id: NodeId, auto_focus: bool, contain: bool) {
                 mue_core::effect::watch_effect(move || {
                     let return_to = return_to.clone();
                     mue_core::effect::on_cleanup(move || {
-                        // Focus inside the removed subtree is gone; restore what
-                        // was focused before focus entered the scope.
-                        // Disposal can run inside a children update, so the
-                        // restore waits for the next frame boundary.
+                        // Restore the focus from before the scope was entered. Disposal can run
+                        // inside a children update, so wait for the next frame boundary.
                         if let Some(previous) = return_to.get() {
                             GLOBAL
                                 .with(|global| global.pending_restore.borrow_mut().push(previous));

@@ -453,9 +453,8 @@ impl Shapes {
     }
 }
 
-// These are intentionally below macroquad's default capacities (10,000 vertices and
-// 5,000 indices). Keeping indices triangle-aligned also means every submitted
-// geometry buffer contains complete triangles.
+// Below macroquad's default capacities (10,000 vertices, 5,000 indices); triangle-aligned indices
+// keep every submitted geometry buffer made of complete triangles.
 const MAX_SHAPE_VERTICES: usize = 9_996;
 const MAX_SHAPE_INDICES: usize = 4_998;
 const MAX_TILE_CELLS: usize = MAX_SHAPE_INDICES / 6;
@@ -496,10 +495,8 @@ impl Shape {
             gl.geometry(&self.buffers.vertices, &self.buffers.indices);
             return;
         }
-        // Move the cached vertices to `origin`, scale their alpha for a
-        // fading subtree, and give them the vertex clip on their way into
-        // the batch. This is done here rather than with a model matrix,
-        // which would split batches under a clip material.
+        // Offset, fade, and vertex-clip the cached vertices here on their way into the batch: a
+        // model matrix would split batches under a clip material.
         let offset = macroquad::math::vec3(origin.x, origin.y, 0.);
         let fade = alpha < 1.;
         gl.geometry_with(&self.buffers.vertices, &self.buffers.indices, |vertex| {
@@ -649,9 +646,8 @@ fn push_fringe(
     contours: &Contours,
 ) {
     let width = 1. / device_scale(transform);
-    // Points closer than a sixteenth of a pixel would turn on edges too
-    // short to have a reliable direction: a rounded corner's last point a
-    // float's error away from a straight edge's first one spiked here.
+    // Points closer than a sixteenth of a pixel make edges too short for a reliable direction (a
+    // rounded corner's last point next to a straight edge's first spiked here).
     let close = (width / 16.) * (width / 16.);
     let mut kept: Vec<Vector> = Vec::new();
     for (contour, &hole) in contours.points.iter().zip(&contours.holes) {
@@ -1070,9 +1066,8 @@ impl ShapesBuilder<'_> {
             let count = count.max(1);
             (0..=count).map(|i| i as f32 / count as f32).collect()
         };
-        // Column and row positions (0..=1). Rounded corners add rows at the
-        // heights of the corner outline's vertices, so the grid's edge is
-        // exactly the antialiased outline and no gap opens between them.
+        // Rounded corners add rows at their outline's vertex heights, so the grid's edge is exactly
+        // the antialiased outline and no gap opens between them.
         let (xs, mut stops) = shader.grid(rect).unwrap_or_else(|| {
             let (columns, rows) = shader.subdivisions(rect);
             (uniform(columns), uniform(rows))
@@ -1585,9 +1580,8 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
                 && widths.top == widths.bottom
                 && widths.top == widths.left;
             if !matches!(&brush, Brush::Solid(color) if color.a <= 0.) {
-                // Under an opaque border at least a pixel wide, fill only
-                // inside it: a fill to the outer edge would show its
-                // antialiased rim beyond the border's (background bleed).
+                // Under an opaque border at least a pixel wide, fill only inside it: a fill to the
+                // outer edge would bleed its antialiased rim past the border.
                 let covered = uniform
                     && widths.top >= 1.
                     && matches!(&border_brush, Brush::Solid(color) if color.a >= 1.);
@@ -1604,10 +1598,8 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
             }
             if !widths.is_zero() && !matches!(&border_brush, Brush::Solid(color) if color.a <= 0.) {
                 if radii.is_zero() && !uniform {
-                    // Square corners with some sides thinner (often zero, as
-                    // in a bottom-only border): draw each side on its own. A
-                    // ring would put antialiasing fringes on both contours
-                    // where they coincide, leaving a hairline on bare sides.
+                    // Square corners with uneven sides (a bottom-only border) draw each side alone:
+                    // a ring would leave antialiasing hairlines on the bare sides.
                     let inner_h = (rect.h - widths.top - widths.bottom).max(0.);
                     let sides = [
                         Rect::new(rect.x, rect.y, rect.w, widths.top),
@@ -1678,10 +1670,8 @@ pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
             _ => shadow_masks.clear(),
         }
         if backdrop.is_some() {
-            // Fading glass frosts and clears instead of crossfading: the
-            // blur is drawn opaque, its radius scaled by the opacity, so a
-            // half-faded panel blurs half as much rather than showing the
-            // page sharp through a half-transparent blur.
+            // Fading glass is drawn opaque with its blur radius scaled by the opacity, so it frosts
+            // and clears instead of showing the page sharp through a translucent blur.
             let alpha = paint.opacity();
             let blur = backdrop_blur.get() * alpha;
             if blur >= 0.5 {

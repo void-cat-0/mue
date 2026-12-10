@@ -286,9 +286,8 @@ impl Atlas {
     /// because a later allocation may overwrite pixels a queued draw reads.
     pub(super) fn begin_pass(&mut self) {
         self.pass = self.pass.wrapping_add(1);
-        // Candidate keys are only meaningful for the pass in which they were
-        // built. Leave the allocation in place and invalidate by generation;
-        // the next miss rebuilds it once, without scanning on every frame.
+        // Candidate keys are only valid for the pass that built them: invalidate by generation and
+        // keep the allocation, so the next miss rebuilds it once without a scan every frame.
         self.candidates_pass = None;
     }
 
@@ -457,9 +456,8 @@ impl Atlas {
         }
 
         self.build_candidates();
-        // Do not seed a new pass into old fragmented holes on every page.
-        // Repack into one wholly unpinned page before falling back to partial
-        // eviction on pages whose current-pass survivors cannot move.
+        // Repack into one wholly unpinned page before partially evicting pages whose current-pass
+        // survivors cannot move, rather than seeding every pass into old fragmented holes.
         if let Some(page) = self
             .pages
             .iter()
@@ -622,9 +620,8 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
                 staging[start..start + w * 4].copy_from_slice(&raster.data[source..source + w * 4]);
             }
         }
-        // Swash describes this as four bytes containing RGB coverage. Treat
-        // the strongest channel as coverage and render it as white alpha;
-        // this is deterministic and avoids panicking on an uncommon format.
+        // Four bytes of RGB coverage: the strongest channel becomes white alpha, which is
+        // deterministic and avoids panicking on an uncommon format.
         SwashContent::SubpixelMask => {
             for row in 0..h {
                 let start = glyph_start(row);

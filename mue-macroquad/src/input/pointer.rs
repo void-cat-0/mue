@@ -330,9 +330,9 @@ fn path_edges_match(
         .all(|(&parent, &child)| is_child(parent, child))
 }
 
-// Hit paths are stored deepest first. An arena entry can be retained while
-// hidden or mounted under a different parent; only the original edges qualify.
-// Do not consult geometry: a capture can move outside the bounds it started in.
+/// Hit paths are stored deepest first. An arena entry can be retained while hidden or mounted
+/// under a different parent; only the original edges qualify. Geometry is not consulted: a
+/// capture can move outside the bounds it started in.
 fn path_is_attached(path: &IndexSet<NodeRef>) -> bool {
     path_edges_match(path, |parent, child| {
         let children = Runtime::with(|rt| {
@@ -1183,9 +1183,8 @@ impl EventHandler for PointerManager {
         let unmatched_capture = self.tracks.get(&PointerId::MOUSE).is_some_and(|track| {
             !track.event.is_hover && !track.event.button_state.contains(button_state)
         });
-        // A release from an earlier scene/press may update hover, but must not
-        // move or release a new capture established by another physical button.
-        // The raw Scene batch still contains this event unchanged.
+        // A release from an earlier Scene or press may update hover, but must not move or release a
+        // capture another button started. The raw Scene batch still holds it unchanged.
         if !unmatched_capture {
             self.on_pointer_move(PointerId::MOUSE, PointerType::Mouse, pos);
             self.on_pointer_button_up(PointerId::MOUSE, button_state, pos);

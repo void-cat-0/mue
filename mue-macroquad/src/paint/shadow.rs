@@ -334,10 +334,8 @@ pub(crate) fn draw_box_shadows(
     masks.resize_with(shadows.len(), ShadowMaskState::default);
     for (shadow, mask) in shadows.iter().zip(masks.iter_mut()).rev() {
         match ShadowShape::resolve(shadow, rect, radii) {
-            // An opaque node hides the shadow's interior, so a small blur can
-            // be drawn as feathered geometry: it batches with the rest of the
-            // frame instead of costing a shader pass of its own. Larger
-            // blurs and translucent nodes keep the exact analytic shader.
+            // An opaque node hides the shadow's interior, so a small blur can be feathered geometry
+            // batched with the frame; larger blurs and translucent nodes use the analytic shader.
             Some(shape) if opaque && shadow.blur <= FAST_BLUR => {
                 mask.reset();
                 paint.draw(|p| {

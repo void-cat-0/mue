@@ -613,10 +613,8 @@ impl NodeRef {
                 // The tree's root font: what `rem` lengths resolve against.
                 crate::style::units::set_root_font_size(size);
             }
-            // A transparent wrapper (the App's layer host) leaves the `rem`
-            // root to its first child, the content; later children (layer
-            // surfaces with teleported overlays) share that root instead of
-            // becoming roots of their own.
+            // A transparent wrapper (the App's layer host) leaves the `rem` root to its content;
+            // its layer surfaces share that root instead of becoming roots of their own.
             let mut root = if transparent && root.is_none() {
                 None
             } else {
@@ -752,9 +750,8 @@ impl Node {
                 let children = plan.into_children();
                 NodeInner::with_mut(|node| node.children = children);
             }
-            // `overflow: hidden` and `clip` also clip painting (Taffy only
-            // uses them for layout): read them, and the corner radii the clip
-            // follows, before the body's layout consumes the style.
+            // `overflow: hidden` and `clip` also clip painting (Taffy uses them only for layout):
+            // read them and the clip's corner radii before the body's layout consumes the style.
             let overflow = [style.declared_overflow_x(), style.declared_overflow_y()];
             let overflow_radii = overflow
                 .iter()
@@ -952,9 +949,8 @@ pub trait IntoNode {
     }
 }
 
-// A prebuilt node owns the context it was built in, so it keeps its own honest
-// identity impl. `Node` deliberately does not implement `BuildNode`: the
-// blanket impl would then conflict with this one.
+// A prebuilt node owns the context it was built in. `Node` does not implement `BuildNode`: the
+// blanket impl would conflict with this one.
 impl IntoNode for Node {
     fn into_node(self) -> Node {
         self

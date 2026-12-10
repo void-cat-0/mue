@@ -724,9 +724,8 @@ impl Field {
                 if !self.editable() {
                     return;
                 }
-                // An empty preedit only cancels a composition. Without one it
-                // must not replace the selection (Ctrl+A then a stray cancel
-                // would clear the field).
+                // An empty preedit only cancels a composition; without one it must not replace the
+                // selection (Ctrl+A then a stray cancel would clear the field).
                 if text.is_empty() && !self.state.borrow().value.is_composing() {
                     return;
                 }
@@ -1182,7 +1181,6 @@ impl BuildNode for TextEditBuilder {
                 });
             }
 
-            // Keys.
             style.on_key_down.append({
                 let field = field.clone();
                 move |event: &KeyEvent| key_down(&field, event)
@@ -1206,13 +1204,11 @@ impl BuildNode for TextEditBuilder {
                 }
             });
 
-            // Pointer.
             style.on_pointer_event.append({
                 let field = field.clone();
                 move |event: &PointerEvent| pointer(&field, event)
             });
 
-            // Paint.
             let caret_color = caret_color.unwrap_or_else(|| color.clone());
             let placeholder_color = placeholder_color.unwrap_or_else(|| {
                 let color = color.clone();
@@ -1410,9 +1406,8 @@ impl BuildNode for TextEditBuilder {
                         }
                         let time = miniquad::date::now();
                         let caret_alpha = blink_alpha(time - field.state.borrow().blink_epoch);
-                        // Glide the caret, and a selection on one line, to
-                        // where they are now; a field just focused shows
-                        // them in place.
+                        // Glide the caret and a one-line selection to where they are now; a field
+                        // just focused shows them in place.
                         let k = 1. - (-GLIDE * (time - glide.last).clamp(0., 0.1) as f32).exp();
                         glide.last = time;
                         let mut settled = true;
@@ -1427,9 +1422,8 @@ impl BuildNode for TextEditBuilder {
                             (true, None) => Some((caret.x, caret.y, caret.h)),
                             (false, _) => None,
                         };
-                        // The selection's ends when they lie on one line;
-                        // a collapsed selection is the caret, so a
-                        // selection grows out of it and shrinks back.
+                        // A collapsed selection is the caret, so a one-line selection grows out of
+                        // it and shrinks back.
                         let one_line = {
                             let a = Field::caret_rect(&buffer, &display, value.selection.start(), line);
                             let b = Field::caret_rect(&buffer, &display, value.selection.end(), line);
@@ -1448,9 +1442,8 @@ impl BuildNode for TextEditBuilder {
                         let caret_at = glide.caret.unwrap_or((caret.x, caret.y, caret.h));
                         let selection_at = glide.selection;
                         drop(glide);
-                        // Clip only text that can leave the box: a scrolled
-                        // field, or text (plus the caret) wider or taller than
-                        // the content. Short fields then batch with the frame.
+                        // Clip only text that can leave the box (a scrolled field, or text and
+                        // caret larger than the content), so short fields batch with the frame.
                         let overflows = scroll != Vector::ZERO || {
                             let (width, height) = buffer.layout_runs().fold((0_f32, 0_f32), |(w, h), run| {
                                 (w.max(run.line_w), h.max(run.line_top + run.line_height))
@@ -1513,7 +1506,6 @@ impl BuildNode for TextEditBuilder {
                                         }
                                     }
                                 }
-                                // Text or placeholder.
                                 if empty {
                                     let placeholder_brush = placeholder_color.get_clone();
                                     let placeholder_buffer = placeholder_buffer.borrow();
@@ -1549,7 +1541,6 @@ impl BuildNode for TextEditBuilder {
                                         );
                                     }
                                 }
-                                // Composition underline.
                                 if let Some(range) = &value.composing {
                                     let start = Field::cursor_for(&display, range.start);
                                     let end = Field::cursor_for(&display, range.end);
@@ -1573,7 +1564,6 @@ impl BuildNode for TextEditBuilder {
                                         }
                                     }
                                 }
-                                // Caret.
                                 if focused && caret_alpha > 0. && field.editable() {
                                     let width = (font_size.get_untracked() / 12.).max(1.5);
                                     let (x, y, h) = caret_at;

@@ -47,7 +47,6 @@ use crate::{
 };
 
 define_style! {
-    // Taffy
     box_sizing: BoxSizing;
 
     display: Display;
@@ -115,7 +114,6 @@ define_style! {
 
     transition: crate::motion::transition::Transition = crate::motion::transition::Transition::Instant;
 
-    // Paint
       /// Transform this node and its descendants without changing layout size.
     matrix_transform: Matrix = Matrix::IDENTITY;
     /// Transform functions, applied in order around the border-box origin.
@@ -165,7 +163,6 @@ define_style! {
     /// Clip children to an angular sector.
     clip_sector: Sector;
 
-    // Text
     /// Align shaped lines within the text node's content width.
     text_align: Option<Align>;
     /// Set glyph size; percent/em use the parent computed size, rem uses the root.

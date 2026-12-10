@@ -345,10 +345,8 @@ impl NodeRef {
             }
             drain(None);
         }
-        // Observers that keep changing what they observe (a scrollbar that
-        // shows, narrows the content, so it fits and the bar hides) never
-        // settle at some sizes. As browsers do with resize observers, draw
-        // the latest geometry and leave the rest marked for the next frame.
+        // Observers that change what they observe (a scrollbar that shows, so the content fits and
+        // it hides) can fail to settle: draw the latest geometry and retry next frame.
         unsettled("layout");
         true
     }
@@ -577,10 +575,8 @@ impl NodeRef {
         });
         let Some(state) = state else { return };
         if !state.font_resolved {
-            // Built after this pass resolved fonts: a lazy children list that
-            // the walk above just read (a `keyed` view that follows a rect,
-            // say). Resolve it now; its new size leaves layout dirty, so the
-            // next pass measures it again.
+            // Built after this pass resolved fonts (a lazy children list the walk above just read):
+            // its new size leaves layout dirty, so the next pass measures it again.
             let inherited = parent.and_then(|parent| parent.font_size()).unwrap_or(FontSize::DEFAULT_PX);
             let root = crate::style::units::root_font_size().get_untracked();
             NodeRef::resolve_font_subtree(*self, inherited, parent.map(|_| root));

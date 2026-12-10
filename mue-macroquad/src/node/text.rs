@@ -708,9 +708,8 @@ fn build_retained_text(
         let starts: Vec<usize> = batches.iter().map(|batch| batch.indices.len()).collect();
         let mesh_y = baseline.snap(origin_y) - snap_to_pixel(origin_y);
         let pen = vec2(0., mesh_y);
-        // Tight bounds of everything this line contributes. Using the quads
-        // themselves instead of the line box keeps glyphs that overhang the
-        // ascent/descent from being culled while still visible.
+        // Tight bounds of the line's quads, not the line box, so glyphs that overhang the ascent or
+        // descent are not culled while still visible.
         let mut line_bounds: Option<Rect> = None;
         let mut add_bounds = |rect: Rect| {
             line_bounds = Some(match line_bounds {
@@ -886,10 +885,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
         Buffer::new(&mut fonts.font_system, metrics.get())
     })));
 
-    // Bumped whenever the buffer's content or attributes change; measured
-    // sizes are remembered per width constraint until then. Taffy asks for
-    // the same few constraints on every pass, and each answer would
-    // otherwise re-lay out the text.
+    // Bumped when the buffer's content or attributes change; until then, sizes are kept per width
+    // constraint, since Taffy asks the same few on every pass.
     let generation = Rc::new(std::cell::Cell::new(0_u64));
     layout.set_measure_fn({
         let buffer = buffer.clone();
@@ -1044,10 +1041,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
             let color_brush = color.get_clone();
             let strike = strike.get();
             let underline = text_underline.get();
-            // Lines past max_lines are never drawn and ellipsized lines are
-            // already shortened, so a scissor only matters when the shaped
-            // lines overflow the content box. Skipping it when they fit keeps
-            // the text in its container's batch.
+            // A scissor matters only when the shaped lines overflow the content box (lines past
+            // max_lines are not drawn); skipping it keeps the text in its container's batch.
             let fits = measured.width <= bounds.w + 0.5 && y + measured.height <= bounds.h + 0.5;
             let clip_text = (max_lines.is_some() || overflow.get() != TextOverflow::Visible) && !fits;
             let glyph_scale = text_scale();
@@ -1129,9 +1124,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 }
                 _ => None,
             };
-            // Quads are built relative to the origin snapped to the device
-            // pixel grid; baselines are snapped from the remaining phase, so
-            // the result matches snapping the absolute position.
+            // Quads are relative to the origin snapped to the device pixel grid and baselines snap
+            // from the remaining phase, which matches snapping the absolute position.
             let origin = vec2(snap_to_pixel(bounds.x), snap_to_pixel(bounds.y));
             let local_bounds = Rect::new(bounds.x - origin.x, bounds.y - origin.y, bounds.w, bounds.h);
             if let (Some(key), Some(shapes)) = (&cache_key, &immediate_cache.shapes)

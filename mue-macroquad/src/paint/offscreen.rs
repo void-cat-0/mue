@@ -512,10 +512,8 @@ fn copy_window(bounds: Rect) -> Option<(Texture2D, Rect)> {
 fn blur(texture: &Texture2D, source_rect: Rect, radius: f32, region: Option<Rect>) -> Layer {
     let dpi = screen_dpi_scale();
     let radius_px = radius.max(0.) * dpi;
-    // Halve the resolution until the radius spans at most 6 pixels of it:
-    // four taps a side then sit at most 1.5 pixels apart, which bilinear
-    // sampling still smooths. Wider gaps show the taps as a grid of copies
-    // (a radius animating through the middle values did).
+    // Halve the resolution until the radius spans at most 6 of its pixels, so four taps a side sit
+    // at most 1.5 pixels apart; wider gaps show the taps as a grid of copies.
     let mut scale = 1.;
     while radius_px * scale > 6. && scale > 0.0625 {
         scale *= 0.5;
@@ -551,9 +549,8 @@ fn blur(texture: &Texture2D, source_rect: Rect, radius: f32, region: Option<Rect
         macroquad::material::gl_use_default_material();
     };
     crate::paint::set_target_origin((0., 0.));
-    // At a reduced resolution, box-filter the source down first: sampled
-    // straight from full resolution with wide steps, the blur would alias
-    // into visible copies and blocks.
+    // At a reduced resolution, box-filter the source first: sampling full resolution with wide
+    // steps aliases into visible copies and blocks.
     let low_px = rect.w * dpi * scale;
     let low_py = rect.h * dpi * scale;
     let (input, input_rect, input_px) = if scale < 1. {
@@ -656,9 +653,8 @@ pub(crate) fn render(state: &Rc<OffscreenState>, ink: Option<Rect>, body: impl F
         return;
     }
     if state.backdrop_root {
-        // Capture the whole window only while a backdrop blur inside drew
-        // last frame. Mounted but hidden blurs (retained pages, culled
-        // subtrees) cost nothing.
+        // Capture the window only while a backdrop blur inside drew last frame, so mounted but
+        // hidden blurs (retained pages, culled subtrees) cost nothing.
         let wanted =
             state.backdrop_wanted.replace(false) && BACKDROP_USERS.with(Cell::get) > 0;
         BACKDROP_ROOTS.with(|roots| roots.borrow_mut().push(state.clone()));
