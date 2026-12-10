@@ -1141,7 +1141,6 @@ impl PhiraScene {
         // The clock runs on from the last visit rather than restarting at 0,
         // so every stored start time (a page's transition, a panel's slide) stays past.
         turn_landscape();
-        fit_zoom();
         Self {
             root: themed_root(view),
             time: now(),
@@ -1152,7 +1151,6 @@ impl PhiraScene {
     /// The component lab ([`lab`]) in place of Phira's pages.
     pub fn lab() -> Self {
         turn_landscape();
-        fit_zoom();
         Self {
             root: themed_root(lab::view),
             time: now(),
@@ -1173,7 +1171,9 @@ pub fn turn_landscape() {
 /// out until it fits, as Phira scales its interface to the window.
 const DESIGN: (f32, f32) = (1000., 560.);
 
-/// Zoom the interface out on windows smaller than [`DESIGN`], never in.
+/// Zoom the interface out on windows smaller than [`DESIGN`], never in. Only
+/// from `update`: the Scene is built during the update of the Scene below,
+/// which is pictured for the transition after that, and must keep its zoom.
 fn fit_zoom() {
     use macroquad::miniquad::window;
     let (width, height) = window::screen_size();
