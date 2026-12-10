@@ -460,12 +460,22 @@ pub(crate) fn dispatch_platform_event(event: PlatformEvent) {
         .map(|(_, sink)| sink.clone());
     match sink {
         Some(sink) => sink(event),
-        None => QUEUE.with(|queue| queue.borrow_mut().push(event)),
+        None => QUEUE.with(|queue| {
+            // Nothing drains it unless the host drives text input itself,
+            // and focus changes alone send events.
+            let mut queue = queue.borrow_mut();
+            if queue.len() == QUEUE_CAPACITY {
+                queue.remove(0);
+            }
+            queue.push(event);
+        }),
     }
 }
 
-/// Input-method events that arrived while no field was attached, for hosts
-/// that drive text input themselves. Clears the queue.
+const QUEUE_CAPACITY: usize = 64;
+
+/// The latest 64 input-method events that arrived while no field was
+/// attached, for hosts that drive text input themselves. Clears the queue.
 pub fn take_events() -> Vec<ImeEvent> {
     QUEUE.with(|queue| std::mem::take(&mut *queue.borrow_mut()))
 }
