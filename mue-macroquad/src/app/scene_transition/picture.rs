@@ -13,7 +13,7 @@ use macroquad::{
     window::{get_internal_gl, screen_dpi_scale},
 };
 
-use crate::{CallbackError, Result, TransitionError, math::Rect, paint::render::RenderStateGuard};
+use crate::{CallbackError, Result, TransitionError, math::Rect, paint::render::DrawState};
 
 use super::{Draw, ScenePictures, SceneTransition, TransitionFrame};
 
@@ -268,16 +268,17 @@ fn draw_picture<T>(
     result // The boundary flushes before releasing the target borrow.
 }
 
-/// Camera/pass ownership is intentionally separate from RenderStateGuard.
-/// We own macroquad camera boundaries, never a caller's arbitrary raw pass.
+/// One drawing stretch: on drop it flushes and closes the pass, then restores
+/// the draw state it saved. It owns macroquad camera boundaries, never a
+/// caller's raw pass.
 struct DrawBoundary {
-    _state: RenderStateGuard,
+    state: DrawState,
 }
 
 impl DrawBoundary {
     fn target(target: &RenderTarget, viewport: Rect) -> Self {
         let boundary = Self {
-            _state: RenderStateGuard::enter(),
+            state: DrawState::capture(),
         };
         set_camera(&Camera2D {
             render_target: Some(target.clone()),
@@ -290,7 +291,7 @@ impl DrawBoundary {
 
     fn default_camera() -> Self {
         let boundary = Self {
-            _state: RenderStateGuard::enter(),
+            state: DrawState::capture(),
         };
         set_default_camera();
         reset_draw_state();
@@ -301,6 +302,7 @@ impl DrawBoundary {
 impl Drop for DrawBoundary {
     fn drop(&mut self) {
         set_default_camera(); // Flushes immediate work and closes retained passes.
+        self.state.restore();
     }
 }
 

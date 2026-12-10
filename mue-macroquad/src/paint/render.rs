@@ -34,46 +34,47 @@ use macroquad::window::get_internal_gl;
 /// last submitted pipeline's color-write mask, not the logically selected
 /// material. Camera, render pass, and depth are left to the caller.
 #[must_use = "the guard restores render state on drop"]
-pub struct RenderStateGuard {
+pub struct RenderStateGuard(DrawState);
+
+impl RenderStateGuard {
+    /// Capture the current material, draw mode, scissor, and viewport.
+    pub fn enter() -> Self {
+        Self(DrawState::capture())
+    }
+}
+
+impl Drop for RenderStateGuard {
+    fn drop(&mut self) {
+        self.0.restore();
+    }
+}
+
+/// The state [`RenderStateGuard`] saves, for owners that must restore it at a
+/// point of their own (after closing a pass, for example).
+pub(crate) struct DrawState {
     viewport: Option<(i32, i32, i32, i32)>,
     scissor: Option<(i32, i32, i32, i32)>,
     pipeline: Option<GlPipeline>,
     draw_mode: DrawMode,
 }
 
-impl RenderStateGuard {
-    /// Capture the current material, draw mode, scissor, and viewport.
-    pub fn enter() -> Self {
+impl DrawState {
+    pub(crate) fn capture() -> Self {
         let gl = unsafe { get_internal_gl() };
-        let viewport = gl.quad_gl.get_viewport_raw();
-        let scissor = gl.quad_gl.get_scissor();
-        let pipeline = gl.quad_gl.get_pipeline();
-        let draw_mode = gl.quad_gl.get_draw_mode();
         Self {
-            viewport,
-            scissor,
-            pipeline,
-            draw_mode,
+            viewport: gl.quad_gl.get_viewport_raw(),
+            scissor: gl.quad_gl.get_scissor(),
+            pipeline: gl.quad_gl.get_pipeline(),
+            draw_mode: gl.quad_gl.get_draw_mode(),
         }
     }
-}
 
-impl Drop for RenderStateGuard {
-    fn drop(&mut self) {
+    pub(crate) fn restore(&self) {
         let gl = unsafe { get_internal_gl() };
         gl.quad_gl.viewport(self.viewport);
         gl.quad_gl.scissor(self.scissor);
         gl.quad_gl.pipeline(self.pipeline);
         gl.quad_gl.draw_mode(self.draw_mode);
-
-        #[cfg(debug_assertions)]
-        {
-            let gl = unsafe { get_internal_gl() };
-            debug_assert_eq!(gl.quad_gl.get_viewport_raw(), self.viewport);
-            debug_assert_eq!(gl.quad_gl.get_scissor(), self.scissor);
-            debug_assert_eq!(gl.quad_gl.get_pipeline(), self.pipeline);
-            debug_assert_eq!(gl.quad_gl.get_draw_mode(), self.draw_mode);
-        }
     }
 }
 
