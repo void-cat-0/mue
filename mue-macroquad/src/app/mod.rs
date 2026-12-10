@@ -190,6 +190,17 @@ fn window_viewport() -> Rect {
     )
 }
 
+/// Take a change of the window's logical size made during the frame: a Scene
+/// may set the content scale in its update or when it is dropped, and the
+/// frame then lays out and draws the window as it is now.
+fn refresh_viewport(frame: &mut SceneFrame) {
+    let viewport = window_viewport();
+    if viewport != frame.viewport {
+        frame.viewport = viewport;
+        batch(|| App::publish_viewport(viewport));
+    }
+}
+
 fn drawable(viewport: Rect) -> bool {
     viewport.size().is_finite() && viewport.w > 0. && viewport.h > 0.
 }
@@ -487,6 +498,7 @@ impl App {
             };
             batched_result("update", || entry.scene.update(&mut ctx))?;
         }
+        refresh_viewport(&mut frame);
         let switched = if switched {
             true
         } else if let Some(request) = self.command.take() {
@@ -494,6 +506,8 @@ impl App {
         } else {
             switch_ready && self.advance_switch_boundary(frame)?
         };
+        // A Scene dropped by the switch may have reset the content scale.
+        refresh_viewport(&mut frame);
         stats::add(stats::Phase::Update, input_done);
         if self.state == AppState::Exited || !can_present {
             return Ok(());

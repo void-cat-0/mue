@@ -25,9 +25,11 @@ pub(crate) struct PictureCache {
     materials: Option<PictureMaterials>,
 }
 
+/// The window's size in physical pixels. A change of content scale alone
+/// keeps the pictures: they still cover the whole window, and are drawn
+/// over the new logical viewport.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PictureKey {
-    viewport: Rect,
     pixels: (u32, u32),
 }
 
@@ -231,7 +233,6 @@ impl PictureCache {
 impl PictureKey {
     fn new(viewport: Rect) -> TransitionResult<Self> {
         Ok(Self {
-            viewport,
             pixels: target_pixels(viewport, screen_dpi_scale())?,
         })
     }

@@ -244,6 +244,8 @@ pub trait Scene {
     }
     /// Advance ordinary frame-driven business. Not called on a covered Scene or
     /// the newly activated top in a switching frame; notifications are not updates.
+    /// A content scale set here is laid out and drawn in this frame already; a
+    /// transition keeps its pictures through it.
     fn update(&mut self, _ctx: &mut SceneContext<'_>) -> CallbackResult<()> {
         Ok(())
     }
