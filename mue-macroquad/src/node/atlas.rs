@@ -397,7 +397,7 @@ impl Atlas {
         let rect = self.pages[page].allocator[allocation];
         let x = rect.min.x + PADDING;
         let y = rect.min.y + PADDING;
-        let staged = {
+        {
             let page = &mut self.pages[page];
             page.ensure_assets();
             let staging = page.staging.as_mut().expect("staging was just initialized");
@@ -412,12 +412,7 @@ impl Atlas {
                     width: width as usize,
                     height: height as usize,
                 },
-            )
-        };
-        if !staged {
-            self.pages[page].allocator.deallocate(allocation);
-            self.stats.rejected_raster += 1;
-            return None;
+            );
         }
 
         let page_data = &mut self.pages[page];
@@ -453,10 +448,9 @@ impl Atlas {
         })
     }
 
+    /// `width` and `height` are positive and at most the page size (`insert`
+    /// rejects other glyphs first).
     fn allocate(&mut self, width: i32, height: i32) -> Option<(usize, AllocId)> {
-        if width <= 0 || height <= 0 || width > self.page_size || height > self.page_size {
-            return None;
-        }
         let requested = size2(width, height);
         if let Some(slot) = self.allocate_in_existing_pages(requested) {
             return Some(slot);
@@ -589,11 +583,9 @@ fn raster_data_valid(content: SwashContent, data: &[u8], width: usize, height: u
 /// Writes one padded glyph raster into the CPU page mirror.
 ///
 /// The one-pixel border is cleared first: a reused slot still holds the
-/// previous glyph's texels, and the border must not inherit them.
-fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_>) -> bool {
-    if !raster_data_valid(raster.content, raster.data, raster.width, raster.height) {
-        return false;
-    }
+/// previous glyph's texels, and the border must not inherit them. The caller
+/// has checked the raster with `raster_data_valid`.
+fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_>) {
     let w = raster.width;
     let h = raster.height;
     let stride = side * 4;
@@ -607,15 +599,9 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
         staging[start..start + padded_width * 4].fill(0);
     }
 
-    let Some(pixels) = w.checked_mul(h) else {
-        return false;
-    };
     let glyph_start = |row: usize| (top + pad + row) * stride + (left + pad) * 4;
     match raster.content {
         SwashContent::Mask => {
-            if raster.data.len() != pixels {
-                return false;
-            }
             for row in 0..h {
                 let start = glyph_start(row);
                 let source = &raster.data[row * w..(row + 1) * w];
@@ -628,26 +614,18 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
                     *dest = [255, 255, 255, alpha];
                 }
             }
-            true
         }
         SwashContent::Color => {
-            if raster.data.len() != pixels * 4 {
-                return false;
-            }
             for row in 0..h {
                 let start = glyph_start(row);
                 let source = row * w * 4;
                 staging[start..start + w * 4].copy_from_slice(&raster.data[source..source + w * 4]);
             }
-            true
         }
         // Swash describes this as four bytes containing RGB coverage. Treat
         // the strongest channel as coverage and render it as white alpha;
         // this is deterministic and avoids panicking on an uncommon format.
         SwashContent::SubpixelMask => {
-            if raster.data.len() != pixels * 4 {
-                return false;
-            }
             for row in 0..h {
                 let start = glyph_start(row);
                 let row_data = &raster.data[row * w * 4..(row + 1) * w * 4];
@@ -661,7 +639,6 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
                     *dest = [255, 255, 255, alpha];
                 }
             }
-            true
         }
     }
 }

@@ -848,7 +848,6 @@ fn append_mesh(
     for triangle in buffers.indices.as_chunks::<3>().0 {
         let mut needed = SmallVec::<[u32; 3]>::new();
         for &index in triangle {
-            assert!((index as usize) < buffers.vertices.len());
             if !needed.contains(&index) {
                 needed.push(index);
             }
