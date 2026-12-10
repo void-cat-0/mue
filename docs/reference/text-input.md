@@ -142,7 +142,8 @@ attaches to the platform with `text_input::attach(config)` and receives a
   `scroll_area` scrolls the focused field above the keyboard, and Tab focus
   reveals fields below the fold.
 - `on_text_input_action(|action| ..)` observes action keys (Done, Next,
-  Search, Send) that the soft keyboard sends.
+  Search, Send) that the soft keyboard sends, until the scope that
+  registered it ends.
 
 ## Platform support
 

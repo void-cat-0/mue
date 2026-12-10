@@ -530,7 +530,19 @@ pub fn attach(
     platform().attach(config, value, sink)
 }
 
-/// Run `handler` for every keyboard action key press, whichever field sent it.
+/// Run `handler` for every keyboard action key press, whichever field sent it,
+/// until the current scope ends.
 pub fn on_text_input_action(handler: impl Fn(TextInputAction) + 'static) {
-    platform().actions.borrow_mut().push(Rc::new(handler));
+    let handler: ActionHandler = Rc::new(handler);
+    platform().actions.borrow_mut().push(handler.clone());
+    mue_core::effect::watch_effect(move || {
+        let handler = handler.clone();
+        mue_core::effect::on_cleanup(move || {
+            let _ = PLATFORM.try_with(|cell| {
+                if let Some(platform) = cell.borrow().as_ref() {
+                    platform.actions.borrow_mut().retain(|other| !Rc::ptr_eq(other, &handler));
+                }
+            });
+        });
+    });
 }
