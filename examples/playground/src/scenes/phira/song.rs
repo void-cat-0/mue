@@ -2366,8 +2366,6 @@ fn board_panel(chart: Rc<Chart>) -> Node {
             let mut votes: Vec<_> = status.history.clone();
             votes.sort_by(|a, b| b.time.cmp(&a.time));
             timeline()
-                .palette(Palette::Gray)
-                .line_color(paper(0.14))
                 .style(style! { color: #ffffff; })
                 .items(votes.into_iter().map(|vote| {
                     let (key, name, palette) = match vote.approve {

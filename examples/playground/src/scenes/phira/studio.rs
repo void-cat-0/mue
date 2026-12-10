@@ -685,7 +685,7 @@ fn row_body(entry: Entry, pick: Picker) -> Node {
 
 /// The history of a chart: versions and review votes, newest first.
 fn history(entry: &Entry, votes: Signal<Load<Stability>>) -> Node {
-    let line = |t: TimelineBuilder| t.palette(Palette::Gray).line_color(ink(0.14)).inline().style(style! { color: #ffffff; });
+    let line = |t: TimelineBuilder| t.inline().style(style! { color: #ffffff; });
     if entry.seed.sample {
         // The sample's story as loaded, then what this session uploaded.
         let seed = entry.seed.clone();

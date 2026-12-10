@@ -2,7 +2,7 @@
 //! phones with `high_dpi`), times a zoom setting. The App root's font size is
 //! 16 units, so controls sized in rem follow the zoom too.
 #![allow(dead_code)]
-use macroquad::window::{screen_height, screen_width};
+use macroquad::window::screen_width;
 use mue_core::{
     prop::Prop,
     scope::Scope,
@@ -17,7 +17,7 @@ struct Metrics {
 }
 
 impl Metrics {
-    fn for_viewport(width: f32, _height: f32, zoom: f32) -> Self {
+    fn for_viewport(width: f32, zoom: f32) -> Self {
         Self {
             scale: zoom,
             compact: width / zoom < 600.,
@@ -27,13 +27,13 @@ impl Metrics {
 
 mue::core::local! {
     // Pages can be constructed in short-lived scopes; shared viewport state must outlive them.
-    static METRICS: Signal<Metrics> = Scope::null().run(|| signal(Metrics::for_viewport(480., 800., 1.)));
+    static METRICS: Signal<Metrics> = Scope::null().run(|| signal(Metrics::for_viewport(480., 1.)));
     static COMPACT: ReadSignal<bool> = Scope::null().run(|| METRICS.with(|metrics| metrics.map(|m| m.compact)));
     static ZOOM: Signal<f32> = Scope::null().run(|| signal(1.));
 }
 
 pub fn sync() {
-    let metrics = Metrics::for_viewport(screen_width(), screen_height(), ZOOM.with(|zoom| zoom.get()));
+    let metrics = Metrics::for_viewport(screen_width(), ZOOM.with(|zoom| zoom.get()));
     METRICS.with(|state| {
         if state.get_untracked() != metrics {
             state.set(metrics);

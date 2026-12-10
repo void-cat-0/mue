@@ -62,16 +62,6 @@ pub fn timeline() -> TimelineBuilder {
 }
 
 impl TimelineBuilder {
-    /// Kept for the mue-components API; the dots take their entry's color.
-    pub fn palette(self, _palette: Palette) -> Self {
-        self
-    }
-
-    /// Kept for the mue-components API; the line is a hairline of ink.
-    pub fn line_color(self, _brush: impl Into<Prop<Brush>>) -> Self {
-        self
-    }
-
     /// Each entry's title and date on one line, the date at its end.
     pub fn inline(mut self) -> Self {
         self.inline = true;
