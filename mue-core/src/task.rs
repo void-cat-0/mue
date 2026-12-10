@@ -1,42 +1,12 @@
 //! A thread-local executor for foreground tasks, timers, and reactive results.
 //!
-//! # Driving the executor
-//!
-//! [`spawn`] schedules a `'static` future on the current thread and accepts
-//! non-`Send` futures. Hosts drive tasks with [`tick`], usually once per frame.
-//! The budget counts ready runnables, and one long poll can exceed the frame's
-//! time budget. Work scheduled during polling waits until a later tick.
-//! [`set_wake_callback`] lets a host request another frame when work is queued.
-//! The callback can run on a different thread, so it should post a request for
-//! the original thread to tick later. Use [`block_on`] or [`block_with_timeout`]
-//! to await results in tests and headless hosts.
-//!
-//! Keep I/O that requires an external runtime on that runtime and await its
-//! result through a cheap handle in the foreground. This executor has no I/O
-//! reactor. Use [`spawn_blocking`] for occasional blocking file I/O or decoding
-//! and the host's blocking pool for frequent work. Return `Send` data to the
-//! foreground before updating signals or creating UI resources such as textures.
-//!
-//! # Ownership and cancellation
-//!
-//! [`Task`] awaits to the future's output, including any business `Result`.
-//! Dropping the handle requests cancellation without interrupting an active
-//! poll or rolling back side effects. A scope only cancels a task if it owns a
-//! value that drops the task handle. Use [`Task::detach`] to let the executor
-//! continue without an observer, or [`Task::detach_and_report`] to report a
-//! business error. Use [`JoinSet`] to await several tasks while retaining
-//! cancellation of the remaining tasks, and [`AsyncResource`] to publish loading
-//! and result state to a view.
-//!
-//! A plain task polls and drops its future without ambient scope, context,
-//! effect tracking, or [`crate::update_context::UpdateContext`]. Captured
-//! reactive handles keep their original owners. Use [`crate::scope::scope_future`]
-//! when an operation needs inherited context or owns its own reactive resources.
-//! Otherwise, resources created under the null scope require explicit disposal.
-//! To publish into a view that may have been disposed while work was pending, use
-//! [`Signal::try_set`] and the corresponding fallible reads on [`ReadSignal`] or
-//! [`crate::prop::Prop`]. A fallible read still requires a live dependency graph
-//! when a derived value is recomputed.
+//! [`spawn`] schedules a `'static`, possibly non-`Send` future on the current
+//! thread; hosts drive tasks with [`tick`], usually once per frame, and
+//! [`set_wake_callback`] asks for another frame when work is queued. [`Task`]
+//! awaits to the future's output, and dropping it requests cancellation. A
+//! plain task runs without ambient scope or effect tracking: publish into a view
+//! that may be gone with [`Signal::try_set`], or use
+//! [`crate::scope::scope_future`] when the work owns reactive resources.
 //!
 //! ```
 //! use mue_core::{OwnedScope, signal::signal, task::{spawn, tick}};
@@ -49,44 +19,8 @@
 //! assert_eq!(task.try_take(), Some(Err(42)));
 //! ```
 //!
-//! # Timers
-//!
-//! [`sleep`] waits on the executor's clock. [`timeout`] polls the operation
-//! before checking the deadline on each poll. Both futures are `!Send`. Each
-//! tick wakes due timers before taking its ready snapshot. An idle host can
-//! arrange a wake at [`next_timer_deadline`] and tick then. Dropping a polled
-//! [`Sleep`] leaves its registered waker until the deadline.
-//!
-//! ```
-//! use mue_core::task::{Elapsed, next_timer_deadline, set_clock, spawn, tick, timeout};
-//! use std::{future::pending, sync::{Arc, Mutex}, time::{Duration, Instant}};
-//!
-//! let start = Instant::now();
-//! let time = Arc::new(Mutex::new(start));
-//! let clock = Arc::clone(&time);
-//! set_clock(Some(Arc::new(move || *clock.lock().unwrap())));
-//! let delay = Duration::from_millis(10);
-//! let mut task = spawn(async move { timeout(delay, pending::<()>()).await });
-//! tick(1);
-//! assert_eq!(next_timer_deadline(), Some(start + delay));
-//! *time.lock().unwrap() += delay;
-//! tick(1);
-//! assert_eq!(task.try_take(), Some(Err(Elapsed)));
-//! set_clock(None);
-//! ```
-//!
-//! # Shutdown and panics
-//!
-//! [`shutdown`] permanently stops new submissions on this thread. Existing
-//! tasks can still be driven with [`tick`] until the executor is destroyed.
-//! Use [`try_spawn`] and [`try_tick`] in future destructors that may run during
-//! executor teardown, when the executor's thread-local storage is unavailable.
-//! A panic in a thread-local destructor can abort the process.
-//!
-//! A panic during polling propagates. The tick guard and the task's effect and
-//! update context are restored during unwinding, but the ambient scope may
-//! remain stale. Treat expected failures as values. The runtime provides no
-//! panic recovery or state rollback.
+//! The task reference in mue's guide (`docs/reference/tasks.md`) covers timers,
+//! [`JoinSet`], [`AsyncResource`], [`spawn_blocking`], shutdown, and panics.
 
 use std::{
     cell::{Cell, RefCell},
@@ -266,10 +200,10 @@ struct Executor {
 }
 
 impl Executor {
+    /// `tick()` can create the executor before the first spawn. The reactive
+    /// thread-locals and `UpdateContext` are initialized first so they outlive
+    /// the executor, whose future destructors may use them.
     fn new() -> Self {
-        // tick() can initialize the executor before the first spawn. Keep reactive TLS
-        // alive through executor teardown in case future destructors access it.
-        // UpdateContext is initialized here so its TLS outlives the executor too.
         Runtime::with(|_| {});
         current_scope();
         crate::update_context::UpdateContext::current();
@@ -320,7 +254,7 @@ impl Drop for Executor {
     }
 }
 
-thread_local! {
+crate::local! {
     static EXECUTOR: RefCell<Executor> = RefCell::new(Executor::new());
     static IS_BACKGROUND_WORKER: Cell<bool> = const { Cell::new(false) };
 }
@@ -353,7 +287,10 @@ impl<F: Future> Future for TaskFuture<F> {
 
 impl<F> Drop for TaskFuture<F> {
     fn drop(&mut self) {
-        Runtime::with(|rt| rt.without_effect(|| Scope::null().run(|| drop(self.future.take()))));
+        let mut future = self.future.take();
+        let _ = Runtime::try_with(|rt| rt.without_effect(|| Scope::null().run(|| drop(future.take()))));
+        // Without a runtime (the thread is ending), the future drops on its own.
+        drop(future);
         self.token.finished.store(true, Ordering::Release);
         self.token.retire();
     }
@@ -1911,7 +1848,7 @@ mod tests {
         assert_eq!(count.get(), 3);
         let outputs = tasks
             .iter_mut()
-            .map(|task| poll_task(task))
+            .map(poll_task)
             .collect::<Vec<_>>();
         assert_eq!(
             outputs,
@@ -3084,7 +3021,7 @@ mod tests {
         .join()
         .unwrap();
         assert!(task.is_finished());
-        let _ = block_on_handle(task, None);
+        block_on_handle(task, None);
     }
 
     #[test]

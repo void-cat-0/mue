@@ -19,9 +19,9 @@ type Bundles = BTreeMap<LanguageIdentifier, BTreeMap<Rc<str>, BundleRecord>>;
 
 pub(crate) struct BundleRecord {
     pub(crate) bundle: FluentBundle<FluentResource>,
-    // Fluent requires function closures to be Send + Sync even on its ordinary
-    // thread-local bundle. The private buffer contains only static reasons; it
-    // does not change the catalog's Rc/memoizer thread affinity.
+    /// Fluent requires function closures to be Send + Sync even on its ordinary
+    /// thread-local bundle. The private buffer contains only static reasons; it
+    /// does not change the catalog's Rc/memoizer thread affinity.
     number_issues: Arc<Mutex<Vec<&'static str>>>,
 }
 

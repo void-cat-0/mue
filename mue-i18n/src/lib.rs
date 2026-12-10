@@ -53,66 +53,13 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! # Snapshots and reactive text
+//! # Reactive text
 //!
-//! [`Translator::format`] returns an owned, untracked [`Translation`] snapshot.
-//! [`Translator::text`] handles messages without parameters and
-//! [`Translator::text_with`] or [`tl!`] binds parameterized text. Use
-//! [`Translator::bind`] when the UI also needs reactive diagnostics. Create
-//! bindings and any derived projections inside a live, non-null consumer
-//! scope, such as a view's [`OwnedScope::run`](mue_core::scope::Scope::run).
-//! A builder argument is evaluated immediately during configuration, so the
-//! scope must already be installed when you create the binding.
-//!
-//! Parameter providers build [`FluentArgs<'static>`](FluentArgs) from tracked
-//! reads. Return owned dynamic strings and keep numeric values as numbers so
-//! Fluent can select plural variants. The parameter sources must outlive the
-//! binding. Providers should only read tracked values and build arguments.
-//! Locale and parameter changes can update the current view in place. The
-//! host manages view lifetimes, fonts, and layout direction. Fluent's
-//! bidirectional isolation remains enabled.
-//!
-//! # Lookup and diagnostics
-//!
-//! Use `message-id` or `message-id.attribute` keys in the translator's
-//! namespace. Fluent terms are internal to the FTL. Only a missing message,
-//! value, or attribute advances lookup from the selected language to English.
-//! Each pattern resolves within its own bundle, using that locale's plural
-//! rules and entries. Formatting problems retain the chosen pattern's
-//! best-effort text and diagnostics. If no pattern is formatted, the original
-//! key is returned with no resolved locale. A successful English fallback
-//! records English as the resolved locale.
-//!
-//! Resource and configuration errors use [`CatalogError`] and [`I18nError`].
-//! [`Translator::format`] and [`Translator::bind`] expose [`TranslationIssue`]
-//! values through [`Translation::issues`]. The app decides which issues to report.
-//! Fluent can leave some invalid expressions undiagnosed.
-//!
-//! # Numeric arguments and `NUMBER`
-//!
-//! Fluent arguments can be strings or checked numbers. Numbers must be finite,
-//! at most `2^53 - 1` in magnitude, and representable with up to 18 decimal
-//! fraction digits. Fraction digit options use `0..=18`, while minimum integer
-//! and minimum/maximum significant digit options use `1..=21`. If both ends
-//! of a range are supplied, the minimum may not exceed the maximum.
-//!
-//! [`CatalogBuilder::add_ftl`] checks numeric resource literals and the static
-//! shape of `NUMBER` calls. Each call takes one numeric literal, variable, or
-//! nested `NUMBER` call, with literal named options. Arguments and merged
-//! options are also checked at runtime. Invalid inputs can be inspected through
-//! [`TranslationIssue::InvalidArgument`].
-//!
-//! - `type: "cardinal"` or `type: "ordinal"` selects the bundle's plural rules.
-//! - `minimumFractionDigits` pads the visible fraction with zeros and can change
-//!   the plural category. A zero minimum is normalized to Fluent's default.
-//! - The other digit options and `useGrouping`, `style`, `currency`, and
-//!   `currencyDisplay` are validated. Rendering leaves the number unrounded
-//!   and applies only the fraction padding described above. These options
-//!   can still affect exact numeric variant matching because Fluent includes
-//!   the number's options in equality checks.
-//!
-//! Applications that need full regional number, currency, or date formatting
-//! should format display strings separately and keep numeric selector inputs.
+//! [`Translator::format`] returns an untracked snapshot; [`Translator::text`],
+//! [`Translator::text_with`], [`Translator::bind`], and [`tl!`] create reactive
+//! text in the current live scope. The i18n reference in mue's guide
+//! (`docs/reference/i18n.md`) covers lookup and fallback, diagnostics, and the
+//! accepted numeric arguments and `NUMBER` options.
 
 mod catalog;
 mod error;

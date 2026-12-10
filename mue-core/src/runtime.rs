@@ -2,10 +2,14 @@ use std::{
     cell::{Cell, RefCell, RefMut},
     collections::HashSet,
     mem,
-    thread::AccessError,
 };
 
-use slotmap::{Key, SlotMap};
+use crate::local::AccessError;
+
+use slotmap::Key;
+
+use crate::arena::Arena;
+use smallvec::SmallVec;
 
 use crate::{
     effect::{
@@ -17,7 +21,7 @@ use crate::{
     update_context::UpdateContext,
 };
 
-thread_local! {
+crate::local! {
     static RUNTIME: Runtime = Runtime::new();
 }
 
@@ -25,6 +29,10 @@ struct DependencyTracker {
     dependencies: DependencyList,
     index: usize,
     new_dependencies: DependencyList,
+    /// The change count when the run began.
+    started: u64,
+    /// Each read of this run and the change count right after it.
+    reads: SmallVec<[(SignalId, u64); 4]>,
 }
 
 impl DependencyTracker {
@@ -33,16 +41,30 @@ impl DependencyTracker {
             dependencies,
             index: 0,
             new_dependencies: DependencyList::new(),
+            started: change_count(),
+            reads: SmallVec::new(),
         }
     }
 
     pub fn push(&mut self, signal_id: SignalId) {
+        self.reads.push((signal_id, change_count()));
         if self.new_dependencies.is_empty() && self.dependencies.get(self.index) == Some(&signal_id)
         {
             self.index += 1;
         } else {
             self.new_dependencies.push(signal_id);
         }
+    }
+
+    /// Whether a value this run read was changed afterwards by someone else
+    /// (another effect running nested in this one): the run saw a stale value.
+    fn read_stale(&self, effect: EffectId, signals: &Arena<SignalId, SignalInner>) -> bool {
+        self.started != change_count()
+            && self.reads.iter().any(|&(id, read_at)| {
+                signals.get(id).is_some_and(|signal| {
+                    signal.changed_at > read_at && signal.changed_by != Some(effect)
+                })
+            })
     }
 }
 
@@ -52,6 +74,7 @@ struct EffectRun<'a> {
     effect_id: EffectId,
     signal_id: SignalId,
     previous_effect: Option<EffectId>,
+    previous_running: Option<EffectId>,
     previous_tracker: Option<DependencyTracker>,
     callback: Option<EffectCallback>,
     value: Option<Value>,
@@ -62,7 +85,9 @@ impl Drop for EffectRun<'_> {
     fn drop(&mut self) {
         let rt = self.runtime;
         rt.current_effect.replace(self.previous_effect);
+        rt.running.set(self.previous_running);
         let tracker = rt.tracker.replace(self.previous_tracker.take());
+        let mut rerun = false;
 
         // The callback may have disposed itself or its owning scope. Never
         // resurrect resources removed while their callback was executing.
@@ -81,6 +106,7 @@ impl Drop for EffectRun<'_> {
             }
             effect.state = EffectState::Clean;
             if let Some(mut tracker) = tracker {
+                rerun = tracker.read_stale(self.effect_id, &signals);
                 for signal_id in tracker.dependencies.drain(tracker.index..) {
                     if let Some(signal) = signals.get_mut(signal_id) {
                         signal.subscribers.remove(&self.effect_id);
@@ -107,27 +133,45 @@ impl Drop for EffectRun<'_> {
                 }
             }
         }
+        drop(signals);
+        drop(effects);
+        // A write that mark_stale ignored because this effect was still
+        // running: run again with the new value.
+        if rerun {
+            rt.mark_stale(self.effect_id, EffectState::Dirty);
+            rt.rerun_queued.set(true);
+        }
     }
 }
 
 /// The reactive runtime that manages all signals, memos, and effects.
+///
+/// It is dropped when its thread exits and frees everything left in it then,
+/// without running effects or cleanups: a value dropped then that calls back
+/// in finds no runtime, so disposals do nothing and `untracked` runs directly.
 pub(crate) struct Runtime {
-    pub signals: RefCell<SlotMap<SignalId, SignalInner>>,
-    pub effects: RefCell<SlotMap<EffectId, EffectInner>>,
-    pub scopes: RefCell<SlotMap<ScopeId, ScopeInner>>,
+    pub signals: RefCell<Arena<SignalId, SignalInner>>,
+    pub effects: RefCell<Arena<EffectId, EffectInner>>,
+    pub scopes: RefCell<Arena<ScopeId, ScopeInner>>,
 
     pub null_signal: SignalId,
 
     pub current_effect: RefCell<Option<EffectId>>,
+    /// The effect whose callback is running, even inside `untracked`.
+    running: Cell<Option<EffectId>>,
+    /// A finished run queued itself to run again (see `read_stale`).
+    rerun_queued: Cell<bool>,
     tracker: RefCell<Option<DependencyTracker>>,
 
     batch_depth: Cell<usize>,
     pending_updates: RefCell<Vec<EffectId>>,
+    /// The pending list being flushed, kept to reuse its allocation.
+    flushing: RefCell<Vec<EffectId>>,
 }
 
 impl Runtime {
     fn new() -> Self {
-        let signals = RefCell::new(SlotMap::with_key());
+        let signals = RefCell::new(Arena::with_key());
         let null_signal = signals.borrow_mut().insert(SignalInner::new(
             None,
             None,
@@ -137,16 +181,19 @@ impl Runtime {
 
         Self {
             signals,
-            effects: RefCell::new(SlotMap::with_key()),
-            scopes: RefCell::new(SlotMap::with_key()),
+            effects: RefCell::new(Arena::with_key()),
+            scopes: RefCell::new(Arena::with_key()),
 
             null_signal,
 
             current_effect: RefCell::default(),
+            running: Cell::new(None),
+            rerun_queued: Cell::new(false),
             tracker: RefCell::default(),
 
             batch_depth: Cell::new(0),
             pending_updates: RefCell::default(),
+            flushing: RefCell::default(),
         }
     }
 
@@ -173,10 +220,11 @@ impl Runtime {
         RefMut::map(self.effects.borrow_mut(), |arena| &mut arena[effect_id])
     }
 
-    // Tasks execute independently of any effect that happens to drive/cancel them.
-    // As with Scope::run, panic recovery is not supported. The guard restores the
-    // caller's tracker, effect, and UpdateContext on unwind so a caught task panic
-    // cannot leave the executor's isolation state permanently cleared.
+    /// Runs `f` outside the current effect and tracker, as tasks run independently
+    /// of any effect that drives or cancels them. As with `Scope::run`, panic
+    /// recovery is not supported, but the caller's tracker, effect, and
+    /// `UpdateContext` are restored on unwind, so a caught task panic cannot leave
+    /// the executor's isolation state cleared.
     pub(crate) fn without_effect<R>(&self, f: impl FnOnce() -> R) -> R {
         struct Restore<'a> {
             runtime: &'a Runtime,
@@ -216,11 +264,17 @@ impl Runtime {
     }
 
     pub fn on_update(&self, signal_id: SignalId) {
+        let now = CHANGES.with(|changes| {
+            changes.set(changes.get().wrapping_add(1));
+            changes.get()
+        });
         let mut signal = self.signal_mut(signal_id);
         signal.revision = signal.revision.wrapping_add(1);
+        signal.changed_at = now;
+        signal.changed_by = self.running.get();
         let mut subscribers = mem::take(&mut signal.subscribers);
         drop(signal);
-        for effect_id in &subscribers {
+        for effect_id in subscribers.iter() {
             self.mark_stale(*effect_id, EffectState::Dirty);
         }
         let mut signal = self.signal_mut(signal_id);
@@ -284,11 +338,13 @@ impl Runtime {
             None
         };
         drop(effect);
+        let previous_running = self.running.replace(Some(effect_id));
         let mut run = EffectRun {
             runtime: self,
             effect_id,
             signal_id,
             previous_effect: prev_effect,
+            previous_running,
             previous_tracker: prev_tracker,
             callback,
             value: None,
@@ -303,6 +359,9 @@ impl Runtime {
             update_context.run(|| run.callback.as_mut().unwrap()(&mut run.value))
         };
         drop(run);
+        if self.rerun_queued.replace(false) && self.batch_depth.get() == 0 {
+            self.flush_updates();
+        }
 
         if updated && self.signals.borrow().contains_key(signal_id) {
             update_context.run(|| self.on_update(signal_id));
@@ -382,17 +441,20 @@ impl Runtime {
         }
 
         let old_state = mem::replace(&mut effect.state, state);
-        if old_state == EffectState::Clean {
+        if old_state != EffectState::Clean {
+            return;
+        }
+        let signal = effect.signal;
+        drop(effect);
+        // Only effects run on their own: a computed value updates when read,
+        // so one nobody reads costs nothing when its inputs change.
+        if signal == self.null_signal {
             self.pending_updates.borrow_mut().push(effect_id);
-        } else {
             return;
         }
 
-        let signal = effect.signal;
-        drop(effect);
-
         let subscribers = mem::take(&mut self.signal_mut(signal).subscribers);
-        for subscriber in &subscribers {
+        for subscriber in subscribers.iter() {
             self.mark_stale(*subscriber, EffectState::Check);
         }
         self.signal_mut(signal).subscribers = subscribers;
@@ -400,13 +462,18 @@ impl Runtime {
 
     fn flush_updates(&self) {
         loop {
-            let pending = mem::take(&mut *self.pending_updates.borrow_mut());
+            // Swap the queue with the reused list instead of allocating one.
+            let mut pending = mem::take(&mut *self.flushing.borrow_mut());
+            mem::swap(&mut pending, &mut *self.pending_updates.borrow_mut());
             if pending.is_empty() {
+                *self.flushing.borrow_mut() = pending;
                 break;
             }
-            for effect_id in pending {
+            for &effect_id in &pending {
                 self.update_effect_if_necessary(effect_id);
             }
+            pending.clear();
+            *self.flushing.borrow_mut() = pending;
         }
     }
 
@@ -510,7 +577,7 @@ impl Runtime {
 
         // Remove this signal from all effects that depend on it
         let subscribers = mem::take(&mut signal.subscribers);
-        for effect_id in subscribers {
+        for &effect_id in subscribers.iter() {
             if let Some(effect) = self.effects.borrow_mut().get_mut(effect_id) {
                 // Remove signal from effect's dependencies
                 if let Dependencies::Dynamic(deps) = &mut effect.dependencies {
@@ -551,6 +618,37 @@ impl Runtime {
 
 pub fn batch(f: impl FnOnce()) {
     Runtime::with(|rt| rt.batch(f))
+}
+
+crate::local! {
+    static CHANGES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// A counter of signal changes on this thread: it grows whenever a signal
+/// takes a new value (sets of an equal value do not count). Compare two
+/// readings to learn whether anything reactive changed in between, for
+/// example to skip work that only depends on signals.
+pub fn change_count() -> u64 {
+    CHANGES.with(std::cell::Cell::get)
+}
+
+/// Give back the storage of reactive resources that are gone: after a
+/// large tree was disposed, the arenas of signals, effects, and scopes are
+/// cut down to what is still alive. Cheap when nothing is sparse; hosts call
+/// it between frames (mue's `App` does).
+pub fn shrink_storage() {
+    let _ = Runtime::try_with(|rt| {
+        fn shrink<K: Key, V>(arena: &RefCell<Arena<K, V>>) {
+            if let Ok(mut arena) = arena.try_borrow_mut()
+                && arena.is_sparse()
+            {
+                arena.shrink();
+            }
+        }
+        shrink(&rt.signals);
+        shrink(&rt.effects);
+        shrink(&rt.scopes);
+    });
 }
 
 /// Live arena entry counts for current-thread lifecycle instrumentation.
@@ -599,7 +697,66 @@ mod tests {
     use std::{
         panic::{AssertUnwindSafe, catch_unwind},
         rc::Rc,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
     };
+
+    #[test]
+    fn thread_exit_frees_the_graph_without_running_cleanups() {
+        // Values left in the runtime may call back into it from their
+        // destructors while the thread drops it.
+        struct CallsBack(Arc<AtomicUsize>);
+        impl PartialEq for CallsBack {
+            fn eq(&self, _: &Self) -> bool {
+                false
+            }
+        }
+        impl Drop for CallsBack {
+            fn drop(&mut self) {
+                crate::effect::untracked(|| ());
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let cleaned = Arc::new(AtomicUsize::new(0));
+        let (in_effect, in_signal, cleanup) = (dropped.clone(), dropped.clone(), cleaned.clone());
+        std::thread::spawn(move || {
+            let held = CallsBack(in_effect);
+            let value = signal(CallsBack(in_signal));
+            let owner = crate::scope::OwnedScope::new();
+            owner.run(move || {
+                watch_effect(move || {
+                    let _ = &held;
+                    value.track();
+                    let cleanup = cleanup.clone();
+                    on_cleanup(move || {
+                        cleanup.fetch_add(1, Ordering::SeqCst);
+                    });
+                });
+            });
+            // Owned by nothing when the thread's runtime is dropped.
+            let _ = owner.into_scope();
+        })
+        .join()
+        .expect("no panic during thread exit");
+        assert_eq!(dropped.load(Ordering::SeqCst), 2, "the effect and the signal value are freed");
+        assert_eq!(cleaned.load(Ordering::SeqCst), 0, "no cleanup runs at thread exit");
+    }
+
+    #[test]
+    fn change_count_counts_only_real_changes() {
+        let owner = crate::scope::OwnedScope::new();
+        owner.run(|| {
+            let value = signal(1);
+            let start = change_count();
+            value.set(1);
+            assert_eq!(change_count(), start, "an equal value is not a change");
+            value.set(2);
+            assert_eq!(change_count(), start + 1);
+        });
+    }
 
     fn assert_context_restored() {
         Runtime::with(|rt| {

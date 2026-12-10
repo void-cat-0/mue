@@ -1,24 +1,30 @@
+//! Ordered, retained pages selected by index, independent of navigation paths.
+
 use mue_macroquad::node::flexbox::flexbox;
-// Ordered, retained pages selected by index, independent of navigation paths.
 use mue_core::prelude::*;
 use mue_macroquad::{
     layout::use_layout,
     math::Vector,
+    motion::transition::{self, Driver, Transition as Curve},
     node::{BuildNode, IntoNode, Node, NodeContext, NodeRef},
     paint::use_background,
-    style::{Style, Styleable, StyleableExt},
-    transition::{self, Driver, Transition as Curve},
+    style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
 };
 use std::{cell::RefCell, rc::Rc};
 
+/// How [`pages`] moves from one page to another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PagesTransition {
+    /// Switch at once.
     None,
+    /// Slide horizontally.
     #[default]
     Slide,
+    /// Slide vertically.
     SlideVertical,
 }
 
+/// Builder returned by [`pages`].
 pub struct PagesBuilder<I> {
     selected: Prop<usize>,
     pages: I,
@@ -27,6 +33,7 @@ pub struct PagesBuilder<I> {
     curve: Curve,
 }
 
+/// Another name for [`PagesBuilder`].
 pub type Pages<I> = PagesBuilder<I>;
 
 /// Display a fixed list of pages, retaining every page's state until disposal.
@@ -48,6 +55,7 @@ where
 }
 
 impl<I> PagesBuilder<I> {
+    /// How a page change moves (`Slide` by default).
     pub fn page_transition(mut self, transition: PagesTransition) -> Self {
         self.transition = transition;
         self
@@ -213,12 +221,20 @@ where
                             Vector::new(distance * size.x, 0.)
                         }
                     });
+                    // A transform, not a layout offset: moving the page by layout
+                    // would change the geometry of every node in it each frame.
                     flexbox()
                         .absolute()
+                        .inset_left(0.)
+                        .inset_top(0.)
                         .width(computed(move |_| size.get().x))
                         .height(computed(move |_| size.get().y))
-                        .inset_left(computed(move |_| offset.get().x))
-                        .inset_top(computed(move |_| offset.get().y))
+                        .transform_list(offset.map(|offset| {
+                            Transform(vec![TransformOp::Translate(
+                                Size::Px(offset.x),
+                                Size::Px(offset.y),
+                            )])
+                        }))
                         .children(page)
                         .into_node()
                 })
@@ -253,12 +269,12 @@ where
             });
             let layout = use_layout(style);
             mue_macroquad::node::set_clip(layout.rect);
-            mue_macroquad::event::hit_test::set_hit_test_fn(Rc::new(move |node, pos, result| {
+            mue_macroquad::input::hit_test::set_hit_test_fn(Rc::new(move |node, pos, result| {
                 if !layout.rect.get().contains(&pos) {
                     return;
                 }
                 if let Some(page) = interactive.get_untracked() {
-                    mue_macroquad::event::hit_test::hit_test_into(page, pos, result);
+                    mue_macroquad::input::hit_test::hit_test_into(page, pos, result);
                 }
                 result.hit_self(node);
             }));

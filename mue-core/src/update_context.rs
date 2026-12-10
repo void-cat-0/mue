@@ -1,7 +1,7 @@
 //! Metadata carried by reactive updates, including deferred and computed updates.
 use std::{any::Any, cell::RefCell, rc::Rc};
 
-thread_local! {
+crate::local! {
     static CURRENT: RefCell<UpdateContext> = RefCell::default();
 }
 
@@ -10,9 +10,13 @@ thread_local! {
 pub struct UpdateContext(Vec<Rc<dyn Any>>);
 
 impl UpdateContext {
-    /// Capture the metadata of the current reactive update.
+    /// Capture the metadata of the current reactive update. Empty while the
+    /// thread is exiting (signals set by cleanups during thread-local
+    /// destruction have no update to belong to).
     pub fn current() -> Self {
-        CURRENT.with_borrow(Clone::clone)
+        CURRENT
+            .try_with(|current| current.borrow().clone())
+            .unwrap_or_default()
     }
 
     /// Read the innermost value of type `T`.
@@ -22,9 +26,11 @@ impl UpdateContext {
 
     /// Run a callback with this snapshot, restoring the previous context afterwards.
     pub fn run<R>(&self, f: impl FnOnce() -> R) -> R {
-        let previous = CURRENT.replace(self.clone());
+        let previous = CURRENT.try_with(|current| current.replace(self.clone()));
         let value = f();
-        CURRENT.set(previous);
+        if let Ok(previous) = previous {
+            let _ = CURRENT.try_with(|current| current.replace(previous));
+        }
         value
     }
 }
@@ -69,5 +75,28 @@ mod tests {
         assert_eq!(*observed.borrow(), Some(42));
         state.set(2);
         assert_eq!(*observed.borrow(), None);
+    }
+
+    #[test]
+    fn usable_after_thread_local_destruction() {
+        // A cleanup that runs while the thread exits (a UI tree held in a
+        // thread-local) may set signals after this module's context is gone.
+        struct LateCleanup;
+        impl Drop for LateCleanup {
+            fn drop(&mut self) {
+                assert!(UpdateContext::current().get::<u32>().is_none());
+                assert_eq!(with_update_context(1u32, || 2), 2);
+            }
+        }
+        crate::local! {
+            static LATE: RefCell<Option<LateCleanup>> = const { RefCell::new(None) };
+        }
+        std::thread::spawn(|| {
+            // Registered before CURRENT, so destroyed after it.
+            LATE.with(|late| *late.borrow_mut() = Some(LateCleanup));
+            with_update_context(0u32, || {});
+        })
+        .join()
+        .expect("no panic during thread exit");
     }
 }

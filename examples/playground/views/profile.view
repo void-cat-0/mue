@@ -1,0 +1,31 @@
+// A profile row kept in its own file and compiled in by `view_file!`.
+// The names below (name, followers, following) are the caller's: the
+// file is checked by the compiler as if it were written inline.
+hstack(gap = 12., style = {
+    align-items: center;
+    padding: 12px;
+    border-radius: 12px;
+    background: {raised()};
+}) {
+    center(style = {
+        width: 40px; height: 40px; border-radius: 20px;
+        background: #6366f1; color: #ffffff;
+    }) {
+        text!("{}", name.chars().next().unwrap_or('?'))
+    }
+    vstack(gap = 2., style = { flex: 1; min-width: 0px; }) {
+        text!("{name}")
+        text!("{followers} followers")
+    }
+    if following {
+        button("Following", variant = ButtonVariant::Subtle, on_activate = move || {
+            following.set(false);
+            followers.update(|n| *n -= 1);
+        })
+    } else {
+        button("Follow", primary = true, on_activate = move || {
+            following.set(true);
+            followers.update(|n| *n += 1);
+        })
+    }
+}

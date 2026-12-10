@@ -14,7 +14,7 @@
 
 `App::with_scene(scene)` starts a retained Scene stack with one active top. A Scene retains its Node trees, gameplay state and resources, submits layout roots, and chooses the order of custom drawing and UI.
 
-Only the top receives Scene events and participates in update/layout/render and Node updates; covered instances remain owned but are not automatically drawn behind it. `App::new(root)` remains the Node-only convenience entry point and uses the same scheduler.
+Only the top receives Scene events and participates in update/layout/render and Node updates; covered instances remain owned but are not automatically drawn behind it. `App::new(root)` remains the Node-only convenience entry point and uses the same scheduler; it wraps the root in a `layer_host` so teleports, overlays, and popovers work. A custom Scene builds each root that should host overlays as `layer_host(view).into_node()` (see [layers][layers-reference]).
 
 ```rust,no_run
 use mue::{
@@ -98,6 +98,21 @@ App measures subsequent normal-frame deltas at its own frame boundary, so it doe
 
 Roots newly submitted in the second layout pass are prepared and may draw immediately, without an extra node update.
 
+### Frame statistics
+
+`mue::renderer::app::stats::last_frame_stats()` reports where the last finished frame spent its time: CPU seconds for input, update (tasks, host and Scene updates, Node update hooks), layout, draw (building geometry), and submit (macroquad uploading the batch and issuing draw calls), plus the node count, draw calls, uploaded vertices, render passes, and whether layout ran. Timing is a few clock reads per frame, so it stays on in release builds; GPU time is not included.
+
+```rust,no_run
+use mue::renderer::app::stats::last_frame_stats;
+
+let stats = last_frame_stats();
+if stats.relayout {
+    println!("layout ran: {:.2} ms for {} nodes", stats.layout * 1000., stats.nodes);
+}
+```
+
+The value is plain data, not a signal: sample it a few times a second for a debug overlay. The playground's Performance page shows it as a HUD and runs a benchmark over every page.
+
 ## Layout roots and drawing
 
 `SceneRoot` borrows a `NodeRef`; the Scene keeps the owning Node alive. Its `bounds` provide a logical origin and available width/height, matching `NodeRef::prepare_layout_in(bounds)`.
@@ -110,13 +125,33 @@ Roots must be independent. Duplicate/shared nodes, ancestor/descendant submissio
 
 Call `render.draw(root)` for each submitted tree at its intended position in the drawing sequence. The order of these calls determines Node input stacking in the next frame; the submission Vec does not.
 
-A submitted root omitted from drawing receives no new Node input. The controlled entry point rejects unsubmitted, disposed or repeatedly drawn roots and brackets the existing UI text-atlas pass.
+A submitted root omitted from drawing receives no new Node input. The controlled entry point rejects unsubmitted, disposed or repeatedly drawn roots. Every root the App draws in a frame, the overlay included, shares one UI text-atlas pass, so no root evicts glyphs another drew in the same frame.
 
 Custom camera/target/pass operations belong between complete UI draw calls. See the [`mue-macroquad` Rustdoc][renderer-api] and [`RenderStateGuard`][render-state-guard-api] for the host rendering contract.
 
 During Scene rendering, call this entry point rather than bypassing it with `NodeRef::render()`, which cannot record displayed membership. Render callbacks should only draw or update rendering caches.
 
 Neither a borrowed root list nor reactive `batch` is a full display snapshot: keep hit-test state unchanged from drawing until the next preplanning phase.
+
+### Overlay above every Scene
+
+`App::set_overlay(view)` mounts one more root that belongs to the App, not to a Scene: toasts, a debug HUD, a persistent player bar. It is laid out over the whole window and updated, drawn and hit-tested after the top Scene, above any Scene transition, so it is not part of transition pictures and does not fade or slide with them. Like `App::new`, it is wrapped in a `layer_host`, so a `toaster()` mounted there keeps its toasts on screen while Scenes push, pop and replace. Pointers pass through wherever the overlay has no interactive node. A `backdrop-filter: blur(...)` in the overlay frosts the Scene beneath it: the overlay draws straight onto the window, and each blur copies only the area behind its node. `App::clear_overlay()` removes it.
+
+```no_run
+use mue::{App, Scene, components::overlay::toast::toaster, macroquad};
+
+struct Home;
+impl Scene for Home {}
+
+# async fn run() {
+let mut app = App::with_scene(Home);
+app.set_overlay(toaster());
+loop {
+    app.frame();
+    macroquad::window::next_frame().await;
+}
+# }
+```
 
 ## Input
 
@@ -195,8 +230,11 @@ A motionless finger may produce no new native events. A complete event batch is 
 | `on_pointer_event` | A routed logical pointer event. Track `Down`, `Move`, `Up`, and `Cancel` by pointer ID. `position` is the latest sample, `start_position` is the original press, and `delta` is displacement since the previous sample. |
 | `on_hover_event` | Hover entry, movement, or exit. Hover follows the current pointer path, independent of a pressed pointer's capture. |
 | `on_wheel_event` | Wheel movement on the path under the cursor. A scroll area can consume wheel input or chain it to an ancestor. |
+| `on_file_drop` | Files dropped from the system on the path under the drop, deepest node first, until one stops propagation. See [files from the system][files-reference]. |
 | `on_tap`, `on_long_press`, `on_swipe` | Discrete gesture callbacks. Use a control's activation hook when the control supplies one. |
 | `on_pan`, `on_pinch`, `on_rotate`, `on_transform` | Continuous gesture callbacks with `Start`, `Update`, `End`, and `Cancel` phases. End and Cancel follow Start. |
+| `on_pan_x` | A pan that starts only when the press first moves more across than up or down: a row swiped inside a vertical list. A mostly vertical move is left to the gestures around it, so the list still scrolls. Phases as `on_pan`. |
+| `on_drag` | A press held still for 0.4 s, then followed until it lifts: what lifts an item to move it. Start comes when the hold ends (before any movement); moving earlier leaves the press to others, so a scroll area around draggable items still scrolls. It claims the press, so the node's tap and long press do not also fire. |
 
 Custom recognizers implement `Gesture::on_event` and receive a `ClaimToken`. Claim only once you recognize the motion. Eligibility depends on the live capture path and other recognizers' claims. A recognizer can lose eligibility when a captured node detaches. For coordinated gestures that need several pointers, use the token's batch claim operation to claim the whole set or leave it unchanged.
 
@@ -381,7 +419,7 @@ Scene transitions are optional presentation attached to a deferred Scene request
 `push`, `pop`, `pop_with_result`, `replace` and `exit` return a `SceneRequest` configuration handle. Host-side `push_scene`, `pop_scene`, `pop_scene_with_result`, `replace_scene` and `reset_scene` do the same.
 
 ```rust
-use mue::{Scene, renderer::{SceneContext, SceneTransition, transition::Transition}};
+use mue::{Scene, renderer::{SceneContext, SceneTransition, motion::transition::Transition}};
 
 struct Details;
 impl Scene for Details {}
@@ -461,7 +499,7 @@ Never-entered sources and fault/exit recovery also commit instantaneously withou
 ```rust
 use mue::{
     macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex, vec2},
-    renderer::{SceneTransition, transition::Transition},
+    renderer::{SceneTransition, motion::transition::Transition},
 };
 
 fn slide() -> SceneTransition {
@@ -514,7 +552,7 @@ Changing the selected QuadGl material alone does not apply its mask. Metal compo
 ```rust
 use mue::{
     macroquad::prelude::{Color, draw_rectangle},
-    renderer::{SceneTransition, TransitionPhase, TransitionTiming, transition::Transition},
+    renderer::{SceneTransition, TransitionPhase, TransitionTiming, motion::transition::Transition},
 };
 
 fn black_cover() -> SceneTransition {
@@ -591,3 +629,5 @@ Both examples use Scene-local state and separate modules for effects and views.
 [i18n-guide]: ../learn/i18n.md
 
 [guide-reference]: index.md
+[layers-reference]: layers-and-overlays.md
+[files-reference]: files.md

@@ -167,7 +167,6 @@ pub fn watch<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f(signal);
@@ -194,7 +193,6 @@ pub fn watch_immediate<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f(Prop::Dynamic(signal));
@@ -220,7 +218,6 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f();
@@ -245,7 +242,10 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
 /// values created inside the callback still track their own dependencies. There
 /// is no current effect for direct calls to `on_cleanup` inside the callback.
 pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
-    Runtime::with(|rt| rt.without_effect(f))
+    // Destructors run while the thread drops its runtime may still call this.
+    let mut f = Some(f);
+    Runtime::try_with(|rt| rt.without_effect(|| f.take().unwrap()()))
+        .unwrap_or_else(|_| f.take().unwrap()())
 }
 
 /// Register a cleanup function to be called when the current effect is re-run or disposed.
@@ -282,7 +282,6 @@ fn create_computed<T: 'static>(callback: EffectCallback) -> ReadSignal<T> {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let signal_id = SignalInner::new(
             None,
             None,
@@ -314,14 +313,17 @@ pub fn computed<T: PartialEq + 'static>(
 ) -> ReadSignal<T> {
     create_computed(Box::new(move |value| {
         let new_value = f(value.as_mut().and_then(|v| v.downcast_ref::<T>()));
-        if value
-            .as_ref()
-            .is_some_and(|value| value.downcast_ref::<T>() == Some(&new_value))
-        {
-            false
-        } else {
-            *value = Some(Box::new(new_value));
-            true
+        match value.as_mut().and_then(|v| v.downcast_mut::<T>()) {
+            Some(old) if *old == new_value => false,
+            // Write into the existing box: recomputing does not allocate.
+            Some(old) => {
+                *old = new_value;
+                true
+            }
+            None => {
+                *value = Some(Box::new(new_value));
+                true
+            }
         }
     }))
 }
@@ -331,7 +333,10 @@ pub fn computed<T: PartialEq + 'static>(
 pub fn computed_always<T: 'static>(mut f: impl FnMut(Option<&T>) -> T + 'static) -> ReadSignal<T> {
     create_computed(Box::new(move |value| {
         let new_value = f(value.as_mut().and_then(|v| v.downcast_ref::<T>()));
-        *value = Some(Box::new(new_value));
+        match value.as_mut().and_then(|v| v.downcast_mut::<T>()) {
+            Some(old) => *old = new_value,
+            None => *value = Some(Box::new(new_value)),
+        }
         true
     }))
 }
@@ -372,7 +377,6 @@ pub fn create_reaction(mut f: impl FnMut() + 'static) -> Reaction {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let effect_id = EffectInner::new(
             Box::new(move |_value| {
                 f();
@@ -411,9 +415,8 @@ mod test {
         assert_eq!(doubled.get(), 10);
     }
 
-    /// 回归测试：batch 里读一条 computed 链时，处于 Check 状态的 effect
-    /// 会递归去更新依赖的处于 Dirty 状态的 computed，重入 Runtime::signal_mut，
-    /// 以前会 panic「RefCell already borrowed」。
+    /// Reading a computed chain inside `batch` updates dirty computed values
+    /// recursively; that must not reenter `Runtime::signal_mut` while borrowed.
     #[test]
     fn test_computed_chain_in_batch() {
         let a = signal(1);
@@ -815,5 +818,82 @@ mod test {
         });
         count.set(3);
         assert_eq!(*reaction_runs.borrow(), 2);
+    }
+
+    #[test]
+    fn computed_recomputes_only_when_read() {
+        let source = signal(1);
+        let runs = Rc::new(Cell::new(0));
+        let derived = computed({
+            let runs = runs.clone();
+            move |_| {
+                runs.set(runs.get() + 1);
+                source.get() * 2
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        source.set(2);
+        source.set(3);
+        source.set(4);
+        // Nobody read it: no work.
+        assert_eq!(runs.get(), 1);
+        assert_eq!(derived.get(), 8);
+        assert_eq!(runs.get(), 2);
+    }
+
+    #[test]
+    fn effect_reruns_when_a_nested_effect_changes_what_it_read() {
+        let x = signal(0);
+        let y = signal(0);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        // F turns a change of y into a change of x.
+        watch_effect(move || {
+            let v = y.get();
+            if v > 0 {
+                x.set(v * 10);
+            }
+        });
+        // E reads x, then sets y, which runs F inside E's run.
+        watch_effect({
+            let seen = seen.clone();
+            move || {
+                seen.borrow_mut().push(x.get());
+                if y.get_untracked() == 0 {
+                    y.set(1);
+                }
+            }
+        });
+        // E's first run saw x = 0 before F changed it, so E ran again.
+        assert_eq!(*seen.borrow(), vec![0, 10]);
+    }
+
+    #[test]
+    fn effect_writing_what_it_read_does_not_loop() {
+        let x = signal(0);
+        let runs = Rc::new(Cell::new(0));
+        watch_effect({
+            let runs = runs.clone();
+            move || {
+                runs.set(runs.get() + 1);
+                let value = x.get();
+                if value < 3 {
+                    x.set(value + 1);
+                }
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        assert_eq!(x.get(), 1);
+    }
+
+    #[test]
+    fn subscribers_run_in_subscription_order() {
+        let source = signal(0);
+        let order = Rc::new(RefCell::new(Vec::new()));
+        for index in 0..20 {
+            let order = order.clone();
+            watch(*source, move |_| order.borrow_mut().push(index));
+        }
+        source.set(1);
+        assert_eq!(*order.borrow(), (0..20).collect::<Vec<_>>());
     }
 }

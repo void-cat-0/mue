@@ -1,23 +1,40 @@
-use std::collections::HashMap;
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use cosmic_text::{CacheKey, FontSystem, Placement, SwashCache, SwashContent};
 use guillotiere::euclid::{Size2D, UnknownUnit, size2};
 use guillotiere::{AllocId, AtlasAllocator};
 use macroquad::texture::{FilterMode, Image, Texture2D};
 
-use crate::{math::Rect, shader::SharedTexture};
+use crate::{math::Rect, paint::shader::SharedTexture};
 
 /// Preferred page side. FontState clamps this to the driver limit.
 pub(crate) const DEFAULT_PAGE_SIZE: i32 = 1024;
 const MAX_PAGES: usize = 8;
 const PADDING: i32 = 1;
 
+/// Side of the white block reserved at the origin of every page. Untextured
+/// shapes sample it (their UVs are 0, 0), so shapes and short text share one
+/// texture and batch into the same draw calls.
+const WHITE_BLOCK: i32 = 4;
+
+mue_core::local! {
+    /// Page 0's texture once its white block is uploaded.
+    static SOLID: std::cell::RefCell<Option<SharedTexture>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The texture untextured shapes should draw with: the first atlas page,
+/// whose texels at UV (0, 0) are white. `None` before any text was drawn.
+pub(crate) fn solid_texture() -> Option<SharedTexture> {
+    SOLID.with(|solid| solid.borrow().clone())
+}
+
+/// Bound on remembered blank glyphs (one entry per font, size, and subpixel bin).
+const MAX_EMPTY_GLYPHS: usize = 4096;
+
 type Key = CacheKey;
 
 /// Counters for atlas pressure, read through crate::font::glyph_atlas_stats.
-///
-/// Rejections used to be reported by a one-shot warning with no way to tell
-/// how often they happened; every counter here is cumulative.
+/// Every counter is cumulative.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GlyphAtlasStats {
     /// Glyphs rasterized into a page since startup.
@@ -87,11 +104,13 @@ struct Page {
     last_used: u64,
     /// Payloads on this page when the pass's eviction queue was built.
     candidates: Vec<Key>,
+    /// The white block at the origin is reserved (and staged once assets exist).
+    white: bool,
 }
 
 impl Page {
     fn new(page_size: i32) -> Self {
-        Self {
+        let mut page = Self {
             side: page_size as usize,
             allocator: AtlasAllocator::new(size2(page_size, page_size)),
             texture: None,
@@ -99,12 +118,33 @@ impl Page {
             pending: Vec::new(),
             last_used: 0,
             candidates: Vec::new(),
-        }
+            white: false,
+        };
+        page.reserve_white();
+        page
+    }
+
+    /// Keep glyphs out of the white block at the origin.
+    fn reserve_white(&mut self) {
+        self.white = self
+            .allocator
+            .allocate(size2(WHITE_BLOCK, WHITE_BLOCK))
+            .is_some_and(|allocation| {
+                allocation.rectangle.min.x == 0 && allocation.rectangle.min.y == 0
+            });
     }
 
     fn ensure_assets(&mut self) {
         if self.staging.is_none() {
-            self.staging = Some(vec![0; self.side * self.side * 4]);
+            let mut staging = vec![0; self.side * self.side * 4];
+            if self.white {
+                for y in 0..WHITE_BLOCK as usize {
+                    let row = y * self.side * 4;
+                    staging[row..row + WHITE_BLOCK as usize * 4].fill(255);
+                }
+                self.mark_dirty(0, 0, WHITE_BLOCK, WHITE_BLOCK);
+            }
+            self.staging = Some(staging);
         }
         if self.texture.is_none() {
             let texture: SharedTexture = Texture2D::from_image(&Image {
@@ -208,6 +248,9 @@ pub(super) struct Atlas {
     pass: u64,
     pages: Vec<Page>,
     glyphs: HashMap<Key, Glyph>,
+    /// Glyphs with nothing to draw (spaces and other blank glyphs). Without
+    /// this, every lookup would rasterize them again just to find them empty.
+    empty: HashSet<Key>,
     /// Candidates are built lazily on the first allocation miss in a pass.
     /// The queue is intentionally left allocated between passes: invalidating
     /// it is just a generation change, not an O(n) clear/drop operation.
@@ -223,7 +266,8 @@ impl Atlas {
             max_pages: MAX_PAGES,
             pass: 1,
             pages: Vec::new(),
-            glyphs: HashMap::new(),
+            glyphs: HashMap::default(),
+            empty: HashSet::default(),
             candidates: Vec::new(),
             candidates_pass: None,
             stats: GlyphAtlasStats::default(),
@@ -242,9 +286,8 @@ impl Atlas {
     /// because a later allocation may overwrite pixels a queued draw reads.
     pub(super) fn begin_pass(&mut self) {
         self.pass = self.pass.wrapping_add(1);
-        // Candidate keys are only meaningful for the pass in which they were
-        // built. Leave the allocation in place and invalidate by generation;
-        // the next miss rebuilds it once, without scanning on every frame.
+        // Candidate keys are only valid for the pass that built them: invalidate by generation and
+        // keep the allocation, so the next miss rebuilds it once without a scan every frame.
         self.candidates_pass = None;
     }
 
@@ -253,9 +296,14 @@ impl Atlas {
     /// geometry is submitted; a later call is a no-op when nothing is staged.
     pub(super) fn end_pass(&mut self) {
         let (pages, stats) = (&mut self.pages, &mut self.stats);
-        for page in pages {
+        for page in pages.iter_mut() {
             page.upload(stats);
         }
+        let solid = pages
+            .first()
+            .filter(|page| page.white && page.pending.is_empty() && page.staging.is_some())
+            .and_then(|page| page.texture.clone());
+        SOLID.with(|current| *current.borrow_mut() = solid);
     }
 
     pub(super) fn cache_glyph(
@@ -264,6 +312,9 @@ impl Atlas {
         cache: &mut SwashCache,
         key: CacheKey,
     ) -> Option<CachedGlyph> {
+        if self.empty.contains(&key) {
+            return None;
+        }
         if let Some(glyph) = self.glyphs.get_mut(&key) {
             glyph.last_used = self.pass;
             let page = &mut self.pages[glyph.page];
@@ -296,6 +347,10 @@ impl Atlas {
         };
         if width <= 0 || height <= 0 {
             // Whitespace and other empty glyphs have nothing to upload.
+            if self.empty.len() >= MAX_EMPTY_GLYPHS {
+                self.empty.clear();
+            }
+            self.empty.insert(key);
             return None;
         }
         let padded_width = match width.checked_add(PADDING * 2) {
@@ -341,7 +396,7 @@ impl Atlas {
         let rect = self.pages[page].allocator[allocation];
         let x = rect.min.x + PADDING;
         let y = rect.min.y + PADDING;
-        let staged = {
+        {
             let page = &mut self.pages[page];
             page.ensure_assets();
             let staging = page.staging.as_mut().expect("staging was just initialized");
@@ -356,12 +411,7 @@ impl Atlas {
                     width: width as usize,
                     height: height as usize,
                 },
-            )
-        };
-        if !staged {
-            self.pages[page].allocator.deallocate(allocation);
-            self.stats.rejected_raster += 1;
-            return None;
+            );
         }
 
         let page_data = &mut self.pages[page];
@@ -397,19 +447,17 @@ impl Atlas {
         })
     }
 
+    /// `width` and `height` are positive and at most the page size (`insert`
+    /// rejects other glyphs first).
     fn allocate(&mut self, width: i32, height: i32) -> Option<(usize, AllocId)> {
-        if width <= 0 || height <= 0 || width > self.page_size || height > self.page_size {
-            return None;
-        }
         let requested = size2(width, height);
         if let Some(slot) = self.allocate_in_existing_pages(requested) {
             return Some(slot);
         }
 
         self.build_candidates();
-        // Do not seed a new pass into old fragmented holes on every page.
-        // Repack into one wholly unpinned page before falling back to partial
-        // eviction on pages whose current-pass survivors cannot move.
+        // Repack into one wholly unpinned page before partially evicting pages whose current-pass
+        // survivors cannot move, rather than seeding every pass into old fragmented holes.
         if let Some(page) = self
             .pages
             .iter()
@@ -422,6 +470,8 @@ impl Atlas {
             }
             let data = &mut self.pages[page];
             data.allocator.clear();
+            // The block's texels are still white in the mirror and texture.
+            data.reserve_white();
             // No current-pass allocations/hits means no current staged writes.
             data.pending.clear();
             let allocation = data.allocator.allocate(requested)?;
@@ -531,11 +581,9 @@ fn raster_data_valid(content: SwashContent, data: &[u8], width: usize, height: u
 /// Writes one padded glyph raster into the CPU page mirror.
 ///
 /// The one-pixel border is cleared first: a reused slot still holds the
-/// previous glyph's texels, and the border must not inherit them.
-fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_>) -> bool {
-    if !raster_data_valid(raster.content, raster.data, raster.width, raster.height) {
-        return false;
-    }
+/// previous glyph's texels, and the border must not inherit them. The caller
+/// has checked the raster with `raster_data_valid`.
+fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_>) {
     let w = raster.width;
     let h = raster.height;
     let stride = side * 4;
@@ -549,15 +597,9 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
         staging[start..start + padded_width * 4].fill(0);
     }
 
-    let Some(pixels) = w.checked_mul(h) else {
-        return false;
-    };
     let glyph_start = |row: usize| (top + pad + row) * stride + (left + pad) * 4;
     match raster.content {
         SwashContent::Mask => {
-            if raster.data.len() != pixels {
-                return false;
-            }
             for row in 0..h {
                 let start = glyph_start(row);
                 let source = &raster.data[row * w..(row + 1) * w];
@@ -570,26 +612,17 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
                     *dest = [255, 255, 255, alpha];
                 }
             }
-            true
         }
         SwashContent::Color => {
-            if raster.data.len() != pixels * 4 {
-                return false;
-            }
             for row in 0..h {
                 let start = glyph_start(row);
                 let source = row * w * 4;
                 staging[start..start + w * 4].copy_from_slice(&raster.data[source..source + w * 4]);
             }
-            true
         }
-        // Swash describes this as four bytes containing RGB coverage. Treat
-        // the strongest channel as coverage and render it as white alpha;
-        // this is deterministic and avoids panicking on an uncommon format.
+        // Four bytes of RGB coverage: the strongest channel becomes white alpha, which is
+        // deterministic and avoids panicking on an uncommon format.
         SwashContent::SubpixelMask => {
-            if raster.data.len() != pixels * 4 {
-                return false;
-            }
             for row in 0..h {
                 let start = glyph_start(row);
                 let row_data = &raster.data[row * w * 4..(row + 1) * w * 4];
@@ -603,7 +636,6 @@ fn blit_glyph(staging: &mut [u8], side: usize, x: i32, y: i32, raster: Raster<'_
                     *dest = [255, 255, 255, alpha];
                 }
             }
-            true
         }
     }
 }

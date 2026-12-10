@@ -9,11 +9,11 @@ use macroquad::{
 use mue_core::prelude::*;
 use mue_macroquad::{
     App,
-    color::Color as UiColor,
-    event::hit_test::hit_test,
     input::InputSubscriber,
+    input::hit_test::hit_test,
     math::Vector,
     node::{IntoNode, Node, NodeRef, flexbox},
+    paint::color::Color as UiColor,
     style::Styleable,
 };
 
@@ -296,7 +296,7 @@ fn conf() -> Conf {
 async fn main() {
     let options = Options::parse();
     let font = load_ttf_font_from_bytes(include_bytes!(
-        "../../basics/assets/fonts/SpaceMono-Regular.ttf"
+        "../../shared/assets/fonts/SpaceMono-Regular.ttf"
     ))
     .expect("experiment font");
     let owner = OwnedScope::new();
@@ -335,9 +335,8 @@ async fn main() {
                 .collect();
             set_camera(&camera);
             clear_background(Color::from_rgba(16, 20, 30, 255));
-            // Existing App has no standalone layout entry. Rendering into a hidden
-            // target computes/publishes the real new geometry before AFTER lookup.
-            // The screen still shows the previous cached image at this point.
+            // App has no layout-only entry: rendering into a hidden target lays out
+            // the new geometry for the AFTER lookup while the screen keeps the cache.
             app.frame_with_update(|| {
                 if !initial {
                     swapped.update(|value| *value = !*value);

@@ -9,11 +9,15 @@ use mue_macroquad::{
 };
 use std::rc::Rc;
 
+/// What marks each item of a list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ListMarker {
+    /// A bullet.
     #[default]
     Bullet,
+    /// Numbers counting up from the given start, each followed by a period.
     Ordered(u64),
+    /// No marker.
     None,
 }
 impl PropValue for ListMarker {}
