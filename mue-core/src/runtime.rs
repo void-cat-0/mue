@@ -145,6 +145,10 @@ impl Drop for EffectRun<'_> {
 }
 
 /// The reactive runtime that manages all signals, memos, and effects.
+///
+/// It is dropped when its thread exits and frees everything left in it then,
+/// without running effects or cleanups: a value dropped then that calls back
+/// in finds no runtime, so disposals do nothing and `untracked` runs directly.
 pub(crate) struct Runtime {
     pub signals: RefCell<Arena<SignalId, SignalInner>>,
     pub effects: RefCell<Arena<EffectId, EffectInner>>,
@@ -163,19 +167,6 @@ pub(crate) struct Runtime {
     pending_updates: RefCell<Vec<EffectId>>,
     /// The pending list being flushed, kept to reuse its allocation.
     flushing: RefCell<Vec<EffectId>>,
-}
-
-/// The runtime is dropped when its thread exits. Dropping effects and scopes
-/// then would run their captured values' destructors and cleanups, which
-/// reach back into this half-destroyed runtime (`untracked`, signal sets) and
-/// panic. Nothing they do matters while the thread is ending, so the reactive
-/// graph is leaked; the process reclaims it.
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        mem::forget(mem::take(self.effects.get_mut()));
-        mem::forget(mem::take(self.scopes.get_mut()));
-        mem::forget(mem::take(self.signals.get_mut()));
-    }
 }
 
 impl Runtime {
@@ -706,33 +697,52 @@ mod tests {
     use std::{
         panic::{AssertUnwindSafe, catch_unwind},
         rc::Rc,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
     };
 
     #[test]
-    fn thread_exit_does_not_run_reactive_cleanups() {
-        // UI trees live in thread-locals; their captured values may call
-        // back into the runtime from their destructors.
-        struct CallsBack;
+    fn thread_exit_frees_the_graph_without_running_cleanups() {
+        // Values left in the runtime may call back into it from their
+        // destructors while the thread drops it.
+        struct CallsBack(Arc<AtomicUsize>);
+        impl PartialEq for CallsBack {
+            fn eq(&self, _: &Self) -> bool {
+                false
+            }
+        }
         impl Drop for CallsBack {
             fn drop(&mut self) {
                 crate::effect::untracked(|| ());
+                self.0.fetch_add(1, Ordering::SeqCst);
             }
         }
-        std::thread::spawn(|| {
-            let held = CallsBack;
-            let value = signal(0);
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let cleaned = Arc::new(AtomicUsize::new(0));
+        let (in_effect, in_signal, cleanup) = (dropped.clone(), dropped.clone(), cleaned.clone());
+        std::thread::spawn(move || {
+            let held = CallsBack(in_effect);
+            let value = signal(CallsBack(in_signal));
             let owner = crate::scope::OwnedScope::new();
             owner.run(move || {
                 watch_effect(move || {
                     let _ = &held;
-                    value.get();
+                    value.track();
+                    let cleanup = cleanup.clone();
+                    on_cleanup(move || {
+                        cleanup.fetch_add(1, Ordering::SeqCst);
+                    });
                 });
             });
-            // Still alive when the thread's runtime is destroyed.
-            std::mem::forget(owner);
+            // Owned by nothing when the thread's runtime is dropped.
+            let _ = owner.into_scope();
         })
         .join()
         .expect("no panic during thread exit");
+        assert_eq!(dropped.load(Ordering::SeqCst), 2, "the effect and the signal value are freed");
+        assert_eq!(cleaned.load(Ordering::SeqCst), 0, "no cleanup runs at thread exit");
     }
 
     #[test]

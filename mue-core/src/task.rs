@@ -353,7 +353,10 @@ impl<F: Future> Future for TaskFuture<F> {
 
 impl<F> Drop for TaskFuture<F> {
     fn drop(&mut self) {
-        Runtime::with(|rt| rt.without_effect(|| Scope::null().run(|| drop(self.future.take()))));
+        let mut future = self.future.take();
+        let _ = Runtime::try_with(|rt| rt.without_effect(|| Scope::null().run(|| drop(future.take()))));
+        // Without a runtime (the thread is ending), the future drops on its own.
+        drop(future);
         self.token.finished.store(true, Ordering::Release);
         self.token.retire();
     }

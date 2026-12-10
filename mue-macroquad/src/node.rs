@@ -62,7 +62,7 @@ mue_core::local! {
 pub(crate) struct NodeInner {
     pub scope: Scope,
     pub(crate) retained_scopes: Vec<Scope>,
-    owned_scopes: Vec<OwnedScope>,
+    pub(crate) owned_scopes: Vec<OwnedScope>,
     hover_owners: Vec<Rc<HoverOwner>>,
     pub(crate) hovered: Option<Signal<bool>>,
     pub(crate) hovered_aliases: Vec<Signal<bool>>,

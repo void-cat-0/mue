@@ -245,7 +245,10 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
 /// values created inside the callback still track their own dependencies. There
 /// is no current effect for direct calls to `on_cleanup` inside the callback.
 pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
-    Runtime::with(|rt| rt.without_effect(f))
+    // Destructors run while the thread drops its runtime may still call this.
+    let mut f = Some(f);
+    Runtime::try_with(|rt| rt.without_effect(|| f.take().unwrap()()))
+        .unwrap_or_else(|_| f.take().unwrap()())
 }
 
 /// Register a cleanup function to be called when the current effect is re-run or disposed.
