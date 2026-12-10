@@ -137,6 +137,8 @@ mue::core::local! {
     /// page below a pushed page does.
     static LAYER: Signal<(f32, bool)> = Scope::null().run(|| signal((-10., false)));
     static PLAYLIST: Signal<Option<Playlist>> = Scope::null().run(|| signal(None));
+    /// How far the side panel is out, 0 to 1.
+    static SIDE_SHOWN: Anim = Scope::null().run(|| Anim::new(0.));
     /// How far the open chart's art is moved, in px (negative up, toward
     /// the next chart), and whether a finger holds it. Past half the screen
     /// the chart it moved to becomes the open one.
@@ -169,6 +171,10 @@ fn state() -> Signal<Option<Open>> {
 
 fn side() -> Signal<Option<(Side, f32, bool)>> {
     SIDE.with(|side| *side)
+}
+
+fn side_shown() -> Anim {
+    SIDE_SHOWN.with(|shown| *shown)
 }
 
 fn switch() -> Signal<(f32, Option<Side>, Side)> {
@@ -543,7 +549,7 @@ pub fn close() {
         // close the screen behind it.
         if !closing {
             side().set(Some((which, now(), true)));
-            animate_for(SIDE_TIME);
+            side_shown().go(0., SIDE_TIME);
         }
         return;
     }
@@ -554,8 +560,21 @@ pub fn close() {
     // Into the card of the chart shown now, which a swipe may have changed.
     let from = playlist().get_clone_untracked().and_then(|list| (list.locate)(open.chart.id)).unwrap_or(open.from);
     rest_pager();
-    state().set(Some(Open { start: now(), closing: true, from, ..open }));
+    state().set(Some(Open { start: shrink_start(&open), closing: true, from, ..open }));
     animate_for(TRANSIT + 0.1);
+}
+
+/// When a shrink starting now must be taken to have started, so that a
+/// screen still growing shrinks back from where it is rather than from full.
+fn shrink_start(open: &Open) -> f32 {
+    let grown = ease(progress(open.start, TRANSIT));
+    // The shrink's curve falls steadily, so halving finds where it is at `grown`.
+    let (mut low, mut high) = (0f32, 1f32);
+    for _ in 0..16 {
+        let mid = (low + high) / 2.;
+        if 1. - super::glide(mid) > grown { low = mid } else { high = mid }
+    }
+    now() - low * TRANSIT
 }
 
 /// Close the screen into `rect` (a place on the page beneath it, such as
@@ -564,7 +583,7 @@ pub fn close_into(rect: Rect) {
     side().set(None);
     let Some(open) = state().get_clone_untracked().filter(|open| !open.closing) else { return };
     rest_pager();
-    state().set(Some(Open { start: now(), closing: true, from: rect, ..open }));
+    state().set(Some(Open { start: shrink_start(&open), closing: true, from: rect, ..open }));
     animate_for(TRANSIT + 0.1);
 }
 
@@ -611,10 +630,14 @@ fn toggle_side(which: Side) {
             switch().set((now(), Some(open), which));
             animate_for(SWITCH_TIME + 0.05);
         }
-        _ => {
+        before => {
+            // Closing, it turns back from where it is.
+            if before.is_none() {
+                side_shown().snap(0.);
+            }
             side().set(Some((which, now(), false)));
             switch().set((-10., None, which));
-            animate_for(SIDE_TIME);
+            side_shown().go(1., SIDE_TIME);
         }
     }
 }
@@ -1390,13 +1413,7 @@ const SIDES: [Side; 5] = [Side::Leaderboard, Side::Info, Side::Mods, Side::Board
 fn side_panels(chart: Rc<Chart>, contents: Vec<(Side, Box<dyn Fn() -> Node>)>) -> Node {
     let side = side();
     let switch = switch();
-    let p = computed(move |_| match side.get() {
-        Some((_, start, closing)) => {
-            let e = ease(progress(start, SIDE_TIME));
-            if closing { 1. - e } else { e }
-        }
-        None => 0.,
-    });
+    let p = computed(move |_| if side.get().is_some() { side_shown().get() } else { 0. });
     watch(p, move |p| {
         if p.get() <= 0. && side.get_untracked().is_some_and(|(_, _, closing)| closing) {
             side.set(None);

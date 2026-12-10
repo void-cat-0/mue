@@ -518,6 +518,11 @@ impl Anim {
         animate_for(duration);
     }
 
+    /// Stand at `value` at once.
+    pub fn snap(self, value: f32) {
+        self.motion.set(Motion::rest(value));
+    }
+
     /// The value it eases to. Untracked.
     pub fn target(self) -> f32 {
         self.motion.get_untracked().target()
