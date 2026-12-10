@@ -139,8 +139,9 @@ mue_core::local! {
     static BACKDROP_ROOTS: RefCell<Vec<Rc<OffscreenState>>> = const { RefCell::new(Vec::new()) };
     static BACKDROP_USERS: Cell<usize> = const { Cell::new(0) };
     static MATERIALS: RefCell<Option<Materials>> = const { RefCell::new(None) };
-    /// The window area behind a backdrop blur in the App overlay.
-    static WINDOW_COPY: RefCell<Option<miniquad::TextureId>> = const { RefCell::new(None) };
+    /// The window area behind a backdrop blur in the App overlay, and its
+    /// size in pixels.
+    static WINDOW_COPY: RefCell<Option<(miniquad::TextureId, (i32, i32))>> = const { RefCell::new(None) };
 }
 
 fn supported() -> bool {
@@ -458,20 +459,25 @@ fn copy_window(bounds: Rect) -> Option<(Texture2D, Rect)> {
         return None;
     }
     let ctx = unsafe { get_internal_gl() }.quad_context;
-    let id = WINDOW_COPY.with(|copy| {
-        *copy.borrow_mut().get_or_insert_with(|| {
+    let size = ((x1 - x0) as i32, (y1 - y0) as i32);
+    let (id, reuse) = WINDOW_COPY.with(|copy| {
+        let mut copy = copy.borrow_mut();
+        let (id, allocated) = copy.get_or_insert_with(|| {
             // RGB: copying alpha from a window without an alpha channel
             // fails on OpenGL ES and WebGL; sampled, RGB reads as opaque.
-            // Each copy sizes the texture anew.
-            ctx.new_render_texture(miniquad::TextureParams {
+            let id = ctx.new_render_texture(miniquad::TextureParams {
                 format: miniquad::TextureFormat::RGB8,
                 width: 1,
                 height: 1,
                 min_filter: miniquad::FilterMode::Linear,
                 mag_filter: miniquad::FilterMode::Linear,
                 ..Default::default()
-            })
-        })
+            });
+            (id, (0, 0))
+        });
+        let same = *allocated == size;
+        *allocated = size;
+        (*id, same)
     });
     #[allow(unreachable_patterns)] // Metal exists on Apple targets only.
     let raw = match unsafe { ctx.texture_raw_id(id) } {
@@ -483,17 +489,14 @@ fn copy_window(bounds: Rect) -> Option<(Texture2D, Rect)> {
         let mut previous = 0;
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &mut previous);
         glBindTexture(GL_TEXTURE_2D, raw);
-        // GL rows count up from the bottom of the window.
-        glCopyTexImage2D(
-            GL_TEXTURE_2D,
-            0,
-            GL_RGB,
-            x0 as _,
-            (height.round() - y1) as _,
-            (x1 - x0) as _,
-            (y1 - y0) as _,
-            0,
-        );
+        // GL rows count up from the bottom of the window. Redefining the
+        // storage stalls mobile drivers, so a copy of the same size reuses it.
+        let (x, y) = (x0 as _, (height.round() - y1) as _);
+        if reuse {
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, size.0, size.1);
+        } else {
+            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, x, y, size.0, size.1, 0);
+        }
         glBindTexture(GL_TEXTURE_2D, previous as _);
     }
     // Unmanaged wrapper: the slot owns the texture.
