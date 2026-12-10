@@ -34,6 +34,9 @@ mue::core::local! {
     static OWNER: std::cell::Cell<Option<Scope>> = const { std::cell::Cell::new(None) };
     static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
     static IMAGES: RefCell<HashMap<Rc<str>, Signal<Option<SharedTexture>>>> = RefCell::default();
+    /// Owns the image signals, and with them the textures, until the scene
+    /// opens again.
+    static IMAGE_OWNER: RefCell<Option<OwnedScope>> = const { RefCell::new(None) };
     static TOKEN: RefCell<Option<Rc<str>>> = const { RefCell::new(None) };
 }
 
@@ -304,12 +307,12 @@ pub fn for_scope<R>(owner: Scope, f: impl FnOnce() -> R) -> R {
     result
 }
 
-/// Forget pending callbacks (their signals are going away). Images still
-/// loading lose their callbacks too, so they are forgotten as well and
-/// asked for again the next time they are shown.
+/// Forget pending callbacks (their signals are going away) and free the
+/// images the last visit loaded.
 pub fn reset() {
     WAITING.with_borrow_mut(HashMap::clear);
-    IMAGES.with_borrow_mut(|images| images.retain(|_, slot| slot.get_clone_untracked().is_some()));
+    IMAGES.with_borrow_mut(HashMap::clear);
+    IMAGE_OWNER.with_borrow_mut(Option::take);
 }
 
 fn parse<T: serde::de::DeserializeOwned>(reply: Reply) -> Result<T, String> {
@@ -439,7 +442,8 @@ fn load_image(url: &str, kind: Kind) -> ReadSignal<Option<SharedTexture>> {
     if let Some(found) = IMAGES.with_borrow(|images| images.get(&key).copied()) {
         return *found;
     }
-    let slot = Scope::null().run(|| signal(None));
+    let owner = IMAGE_OWNER.with_borrow_mut(|owner| owner.get_or_insert_with(OwnedScope::new).scope());
+    let slot = owner.run(|| signal(None));
     IMAGES.with_borrow_mut(|images| images.insert(key, slot));
     // Images are kept for the scene, whoever asked first.
     for_scope(Scope::null(), || enqueue(

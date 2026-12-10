@@ -45,7 +45,7 @@ use mue_macroquad::{
     },
     style::{Styleable, StyleableExt, Transform, TransformOp, percent, px, values::Display},
 };
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 const TRANSIT: f32 = 0.4;
 const SIDE_TIME: f32 = 0.32;
@@ -554,9 +554,24 @@ fn prefetch_avatar(id: i32) {
     };
     if user.get_clone_untracked().ready().is_some() {
         fetch(user.get_clone_untracked());
-    } else {
-        Scope::null().run(|| watch(*user, move |user| fetch(user.get_clone())));
+        return;
     }
+    // Owned by no screen, so it ends itself once the player has loaded.
+    let watcher = Rc::new(Cell::new(None::<Effect>));
+    let effect = Scope::null().run(|| {
+        let watcher = watcher.clone();
+        watch(*user, move |user| {
+            let user = user.get_clone();
+            if matches!(user, Load::Loading) {
+                return;
+            }
+            fetch(user);
+            if let Some(effect) = watcher.take() {
+                effect.dispose();
+            }
+        })
+    });
+    watcher.set(Some(effect));
 }
 
 /// Close the song screen (or its side panel first).
