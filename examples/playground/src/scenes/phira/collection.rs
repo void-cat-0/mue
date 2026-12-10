@@ -120,6 +120,8 @@ pub use edit::{create_sheet, edit_view, is_deleted, mine};
 /// Forget what a previous visit opened, liked, and made.
 pub fn reset() {
     edit::reset();
+    DETAILS.with_borrow_mut(HashMap::clear);
+    SUMMARIES.with_borrow_mut(HashMap::clear);
     target().set(None);
     liked_map().set(Rc::new(HashMap::new()));
 }
@@ -138,10 +140,11 @@ pub fn detail(id: i32) -> Signal<Load<Rc<Collection>>> {
     if let Some(found) = DETAILS.with_borrow(|details| details.get(&id).copied()) {
         return found;
     }
-    let slot = Scope::null().run(|| signal(Load::Loading));
+    let owner = net::cache_scope();
+    let slot = owner.run(|| signal(Load::Loading));
     DETAILS.with_borrow_mut(|details| details.insert(id, slot));
     // The slot outlives the page that asked first, and so must its request.
-    net::for_scope(Scope::null(), || {
+    net::for_scope(owner, || {
         net::get(&format!("/collection/{id}"), move |result: Result<Detail, String>| {
             slot.set(match result {
                 Ok(detail) => {

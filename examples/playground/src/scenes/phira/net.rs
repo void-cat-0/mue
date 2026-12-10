@@ -34,9 +34,9 @@ mue::core::local! {
     static OWNER: std::cell::Cell<Option<Scope>> = const { std::cell::Cell::new(None) };
     static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
     static IMAGES: RefCell<HashMap<Rc<str>, Signal<Option<SharedTexture>>>> = RefCell::default();
-    /// Owns the image signals, and with them the textures, until the scene
-    /// opens again.
-    static IMAGE_OWNER: RefCell<Option<OwnedScope>> = const { RefCell::new(None) };
+    /// Owns what the scene caches for one visit (images and their textures,
+    /// players, collections, stats) and their requests, until it opens again.
+    static CACHE_OWNER: RefCell<Option<OwnedScope>> = const { RefCell::new(None) };
     static TOKEN: RefCell<Option<Rc<str>>> = const { RefCell::new(None) };
 }
 
@@ -307,12 +307,17 @@ pub fn for_scope<R>(owner: Scope, f: impl FnOnce() -> R) -> R {
     result
 }
 
-/// Forget pending callbacks (their signals are going away) and free the
-/// images the last visit loaded.
+/// Forget pending callbacks (their signals are going away) and free what the
+/// last visit cached. Each cache's own `reset` empties its map.
 pub fn reset() {
     WAITING.with_borrow_mut(HashMap::clear);
     IMAGES.with_borrow_mut(HashMap::clear);
-    IMAGE_OWNER.with_borrow_mut(Option::take);
+    CACHE_OWNER.with_borrow_mut(Option::take);
+}
+
+/// The scope for values kept for the rest of the visit, whoever asked first.
+pub fn cache_scope() -> Scope {
+    CACHE_OWNER.with_borrow_mut(|owner| owner.get_or_insert_with(OwnedScope::new).scope())
 }
 
 fn parse<T: serde::de::DeserializeOwned>(reply: Reply) -> Result<T, String> {
@@ -442,11 +447,11 @@ fn load_image(url: &str, kind: Kind) -> ReadSignal<Option<SharedTexture>> {
     if let Some(found) = IMAGES.with_borrow(|images| images.get(&key).copied()) {
         return *found;
     }
-    let owner = IMAGE_OWNER.with_borrow_mut(|owner| owner.get_or_insert_with(OwnedScope::new).scope());
+    let owner = cache_scope();
     let slot = owner.run(|| signal(None));
     IMAGES.with_borrow_mut(|images| images.insert(key, slot));
     // Images are kept for the scene, whoever asked first.
-    for_scope(Scope::null(), || enqueue(
+    for_scope(owner, || enqueue(
         url.to_string(),
         kind,
         Box::new(move |reply| {

@@ -982,6 +982,8 @@ pub fn drafted() -> Signal<Vec<i32>> {
 
 /// Start a session: the demo bests, no player.
 pub fn reset() {
+    CHARTS.with_borrow_mut(HashMap::clear);
+    USERS.with_borrow_mut(HashMap::clear);
     let s = store();
     away().set(Vec::new());
     drafted().set(Vec::new());
@@ -1043,10 +1045,11 @@ pub fn user(id: i32) -> Signal<Load<Rc<User>>> {
     if let Some(found) = USERS.with_borrow(|users| users.get(&id).copied()) {
         return found;
     }
-    let slot = Scope::null().run(|| signal(Load::Loading));
+    let owner = net::cache_scope();
+    let slot = owner.run(|| signal(Load::Loading));
     USERS.with_borrow_mut(|users| users.insert(id, slot));
     // The slot outlives the page that asked first, and so must its request.
-    net::for_scope(Scope::null(), || {
+    net::for_scope(owner, || {
         net::get(&format!("/user/{id}"), move |result: Result<User, String>| {
             slot.set(match result {
                 Ok(user) => Load::Ready(Rc::new(user)),
@@ -1064,7 +1067,7 @@ pub fn offer_user(user: Rc<User>) {
     match USERS.with_borrow(|users| users.get(&id).copied()) {
         Some(slot) => slot.set(Load::Ready(user)),
         None => {
-            let slot = Scope::null().run(|| signal(Load::Ready(user)));
+            let slot = net::cache_scope().run(|| signal(Load::Ready(user)));
             USERS.with_borrow_mut(|users| users.insert(id, slot));
         }
     }

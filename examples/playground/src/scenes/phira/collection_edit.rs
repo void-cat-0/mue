@@ -56,7 +56,7 @@ fn put(info: Summary, charts: &[Rc<Chart>]) {
     match known {
         Some(slot) => slot.set(loaded),
         None => {
-            let slot = Scope::null().run(|| signal(loaded));
+            let slot = super::super::net::cache_scope().run(|| signal(loaded));
             DETAILS.with_borrow_mut(|details| details.insert(info.id, slot));
         }
     }

@@ -48,6 +48,7 @@ mue::core::local! {
 /// Forget the players a previous visit gathered.
 pub fn reset() {
     POOL.with_borrow_mut(|pool| *pool = None);
+    STATS.with_borrow_mut(HashMap::clear);
 }
 
 #[derive(Deserialize)]
@@ -93,7 +94,7 @@ fn pool() -> Signal<Load<Rc<[Rc<User>]>>> {
     if let Some(pool) = POOL.with_borrow(|pool| *pool) {
         return pool;
     }
-    let slot: Signal<Load<Rc<[Rc<User>]>>> = Scope::null().run(|| signal(Load::Loading));
+    let slot: Signal<Load<Rc<[Rc<User>]>>> = net::cache_scope().run(|| signal(Load::Loading));
     POOL.with_borrow_mut(|pool| *pool = Some(slot));
     let charts: Rc<RefCell<Vec<i32>>> = Rc::default();
     let lists = Rc::new(std::cell::Cell::new(2));
@@ -139,7 +140,7 @@ fn pool() -> Signal<Load<Rc<[Rc<User>]>>> {
     let gather = Rc::new(RefCell::new(Some(gather)));
     // The slot outlives the page that asked first, and so must its requests
     // (and those their replies make).
-    net::for_scope(Scope::null(), || {
+    net::for_scope(net::cache_scope(), || {
         for path in [
             "/chart?type=0&order=-difficulty&division=regular&page=1&pageNum=8",
             "/chart/popular?page=1&pageNum=6",
@@ -209,7 +210,8 @@ fn stats(id: i32) -> Signal<Load<UserStats>> {
     if let Some(found) = STATS.with_borrow(|s| s.get(&id).copied()) {
         return found;
     }
-    let slot = net::for_scope(Scope::null(), || Scope::null().run(|| net::fetch::<UserStats>(&format!("/user/{id}/stats"))));
+    let owner = net::cache_scope();
+    let slot = net::for_scope(owner, || owner.run(|| net::fetch::<UserStats>(&format!("/user/{id}/stats"))));
     STATS.with_borrow_mut(|s| s.insert(id, slot));
     slot
 }
