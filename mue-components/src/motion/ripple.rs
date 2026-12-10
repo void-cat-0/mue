@@ -49,7 +49,7 @@ const MIN_HOLD: f32 = 0.12;
 /// Peak opacity of a wave over the content color.
 const STRENGTH: f32 = 0.18;
 
-thread_local! {
+mue_core::local! {
     /// The press that already started a wave. Its event reaches the
     /// deepest node first, so the surfaces around that one skip it.
     static TAKEN: Cell<Option<(PointerId, f32)>> = const { Cell::new(None) };
