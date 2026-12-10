@@ -38,7 +38,9 @@ use crate::system::{self, Palette};
 /// label, and its color.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChartSeries {
+    /// Shown in the tooltip and the legend.
     pub name: Rc<str>,
+    /// One value per category label, in order.
     pub values: Rc<[f32]>,
     /// The palette the line takes its color from (its 500 shade in the light
     /// mode, 300 in the dark mode). Unset, series take Blue, Teal, Purple,
@@ -62,16 +64,19 @@ pub fn chart_series(name: impl Into<Rc<str>>, values: impl IntoIterator<Item = f
 }
 
 impl ChartSeries {
+    /// Take the line color from `palette`.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = Some(palette);
         self
     }
 
+    /// Draw the line in exactly `color`, over the palette.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self
     }
 
+    /// Fill the area under the line with a fading tint.
     pub fn area(mut self, area: bool) -> Self {
         self.area = area;
         self
@@ -82,7 +87,9 @@ impl ChartSeries {
 /// drawn over them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChartData {
+    /// The category labels, left to right.
     pub labels: Rc<[Rc<str>]>,
+    /// The lines, drawn in order.
     pub series: Vec<ChartSeries>,
 }
 
@@ -97,6 +104,7 @@ pub fn chart_data<L: Into<Rc<str>>>(labels: impl IntoIterator<Item = L>) -> Char
 }
 
 impl ChartData {
+    /// Add a line.
     pub fn series(mut self, series: ChartSeries) -> Self {
         self.series.push(series);
         self
@@ -242,11 +250,13 @@ impl LineChartBuilder {
         self
     }
 
+    /// Draw horizontal grid lines behind the series (on by default).
     pub fn grid(mut self, grid: bool) -> Self {
         self.grid = grid;
         self
     }
 
+    /// Show the hovered category's values in a tooltip (on by default).
     pub fn tooltip(mut self, tooltip: bool) -> Self {
         self.tooltip = tooltip;
         self
@@ -619,9 +629,8 @@ impl BuildNode for LineChartBuilder {
                 flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(lines),
                 flexbox().style(style! { position: absolute; inset: 0px; pointer-events: none; }).children(hover_view),
             ));
-        // Category labels: as many as fit the plot's width without
-        // touching (at most `labels`), evenly spaced, the last always shown.
-        // They thin out again when the width changes.
+        // As many category labels as fit the width without touching (at most
+        // `labels`), evenly spaced, the last always shown.
         let x_labels = {
             let label_color = label_color.clone();
             let width = tracked_width(plot);

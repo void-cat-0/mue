@@ -126,11 +126,13 @@ pub fn timeline() -> TimelineBuilder {
 }
 
 impl TimelineBuilder {
+    /// Add one event at the end.
     pub fn item(mut self, item: TimelineItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Add events at the end, in order.
     pub fn items(mut self, items: impl IntoIterator<Item = TimelineItem>) -> Self {
         self.items.extend(items);
         self
@@ -142,6 +144,7 @@ impl TimelineBuilder {
         self
     }
 
+    /// How the indicators are drawn (`Subtle` by default).
     pub fn variant(mut self, variant: TimelineVariant) -> Self {
         self.variant = variant;
         self

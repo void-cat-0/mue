@@ -93,11 +93,13 @@ impl SliderBuilder {
         self
     }
 
+    /// The lowest value (0 by default).
     pub fn min(mut self, min: f32) -> Self {
         self.min = min;
         self
     }
 
+    /// The highest value (100 by default).
     pub fn max(mut self, max: f32) -> Self {
         self.max = max;
         self
@@ -115,6 +117,7 @@ impl SliderBuilder {
         self
     }
 
+    /// Dim it and ignore input.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self
@@ -126,6 +129,7 @@ impl SliderBuilder {
         self
     }
 
+    /// The track and thumb size (`Md` by default).
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self

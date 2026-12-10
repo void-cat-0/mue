@@ -90,16 +90,19 @@ pub fn progress() -> ProgressBuilder {
 }
 
 impl ProgressBuilder {
+    /// The progress, from `min` to `max`; values outside are clamped.
     pub fn value(mut self, value: impl Into<Prop<f32>>) -> Self {
         self.value = value.into();
         self
     }
 
+    /// The value of an empty indicator (0 by default).
     pub fn min(mut self, min: f32) -> Self {
         self.min = min;
         self
     }
 
+    /// The value of a full indicator (100 by default).
     pub fn max(mut self, max: f32) -> Self {
         self.max = max;
         self
@@ -391,16 +394,19 @@ pub fn circular_progress() -> CircularProgressBuilder {
 }
 
 impl CircularProgressBuilder {
+    /// The progress, from `min` to `max`; values outside are clamped.
     pub fn value(mut self, value: impl Into<Prop<f32>>) -> Self {
         self.value = value.into();
         self
     }
 
+    /// The value of an empty indicator (0 by default).
     pub fn min(mut self, min: f32) -> Self {
         self.min = min;
         self
     }
 
+    /// The value of a full indicator (100 by default).
     pub fn max(mut self, max: f32) -> Self {
         self.max = max;
         self

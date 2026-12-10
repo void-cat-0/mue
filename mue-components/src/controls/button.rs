@@ -208,6 +208,7 @@ impl ButtonBuilder {
         self
     }
 
+    /// The fill style (`Solid` by default, `Ghost` for an icon button).
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
         self
@@ -219,6 +220,7 @@ impl ButtonBuilder {
         self
     }
 
+    /// The height and text size (`Md` by default).
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self
@@ -235,11 +237,13 @@ impl ButtonBuilder {
         self
     }
 
+    /// Dim it and ignore input.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self
     }
 
+    /// Show a spinner in place of the label and ignore activation.
     pub fn loading(mut self, loading: impl Into<Prop<bool>>) -> Self {
         self.loading = loading.into();
         self
@@ -276,6 +280,7 @@ impl ButtonBuilder {
         self
     }
 
+    /// Called on each activation.
     pub fn on_activate(mut self, action: impl FnMut() + 'static) -> Self {
         self.action = Some(Box::new(action));
         self
@@ -507,21 +512,25 @@ pub fn button_group(buttons: Vec<ButtonBuilder>) -> ButtonGroupBuilder {
 }
 
 impl ButtonGroupBuilder {
+    /// Join the buttons into one segmented control.
     pub fn attached(mut self, attached: bool) -> Self {
         self.attached = attached;
         self
     }
 
+    /// The fill style of every button.
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = Some(variant);
         self
     }
 
+    /// The accent color of every button.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = Some(palette);
         self
     }
 
+    /// The size of every button.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = Some(size);
         self

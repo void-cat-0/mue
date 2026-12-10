@@ -14,11 +14,16 @@ use mue_macroquad::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 /// How an image scales within the node's content area.
 pub enum ObjectFit {
+    /// Stretch to the content area, ignoring the aspect ratio.
     #[default]
     Fill,
+    /// Scale uniformly to cover the content area; the overflow is cropped.
     Cover,
+    /// Scale uniformly so the whole image fits in the content area.
     Contain,
+    /// Like `Contain`, but never larger than the natural size.
     ScaleDown,
+    /// Keep the natural size; the overflow is cropped.
     None,
 }
 
@@ -87,11 +92,8 @@ pub fn image(
                         width: height * aspect_ratio,
                         height,
                     },
-                    // Taffy measures again while placing the image, with its
-                    // box as the available space. The picture is drawn
-                    // inside that box, so it is no larger: reporting the
-                    // texture's own size here would count as overflow and
-                    // stretch a scroll area's extent.
+                    // Measured again with the image's box as the space: the texture's
+                    // own size would count as overflow and stretch a scroll area.
                     (None, None) => match (available_space.width, available_space.height) {
                         (AvailableSpace::Definite(max_w), AvailableSpace::Definite(max_h))
                             if w > 0. && h > 0. =>
@@ -223,22 +225,27 @@ fn calculate_draw_rect_and_uv(
 }
 
 impl ImageBuilder {
+    /// Shorthand for `object_fit(ObjectFit::Fill)`.
     pub fn object_fill(self) -> Self {
         self.object_fit(ObjectFit::Fill)
     }
 
+    /// Shorthand for `object_fit(ObjectFit::Cover)`.
     pub fn object_cover(self) -> Self {
         self.object_fit(ObjectFit::Cover)
     }
 
+    /// Shorthand for `object_fit(ObjectFit::Contain)`.
     pub fn object_contain(self) -> Self {
         self.object_fit(ObjectFit::Contain)
     }
 
+    /// Shorthand for `object_fit(ObjectFit::ScaleDown)`.
     pub fn object_scale_down(self) -> Self {
         self.object_fit(ObjectFit::ScaleDown)
     }
 
+    /// Shorthand for `object_fit(ObjectFit::None)`.
     pub fn object_none(self) -> Self {
         self.object_fit(ObjectFit::None)
     }

@@ -307,21 +307,25 @@ pub fn menu_button(label: impl Into<Prop<Rc<str>>>) -> MenuButtonBuilder {
 }
 
 impl MenuButtonBuilder {
+    /// The button's fill style (`Outline` by default).
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.button = self.button.variant(variant);
         self
     }
 
+    /// The button's accent color.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.button = self.button.palette(palette);
         self
     }
 
+    /// The button's size.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.button = self.button.size(size);
         self
     }
 
+    /// Dim the button and ignore input.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.button = self.button.disabled(disabled);
         self
@@ -525,11 +529,13 @@ impl MenuItemBuilder {
         self
     }
 
+    /// Dim the item and ignore input; keyboard navigation skips it.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self
     }
 
+    /// Called when the item is chosen, before the menu closes.
     pub fn on_select(mut self, action: impl FnMut() + 'static) -> Self {
         self.on_select = Some(Box::new(action));
         self

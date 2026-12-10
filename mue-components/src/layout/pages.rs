@@ -1,5 +1,6 @@
+//! Ordered, retained pages selected by index, independent of navigation paths.
+
 use mue_macroquad::node::flexbox::flexbox;
-// Ordered, retained pages selected by index, independent of navigation paths.
 use mue_core::prelude::*;
 use mue_macroquad::{
     layout::use_layout,
@@ -11,14 +12,19 @@ use mue_macroquad::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+/// How [`pages`] moves from one page to another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PagesTransition {
+    /// Switch at once.
     None,
+    /// Slide horizontally.
     #[default]
     Slide,
+    /// Slide vertically.
     SlideVertical,
 }
 
+/// Builder returned by [`pages`].
 pub struct PagesBuilder<I> {
     selected: Prop<usize>,
     pages: I,
@@ -27,6 +33,7 @@ pub struct PagesBuilder<I> {
     curve: Curve,
 }
 
+/// Another name for [`PagesBuilder`].
 pub type Pages<I> = PagesBuilder<I>;
 
 /// Display a fixed list of pages, retaining every page's state until disposal.
@@ -48,6 +55,7 @@ where
 }
 
 impl<I> PagesBuilder<I> {
+    /// How a page change moves (`Slide` by default).
     pub fn page_transition(mut self, transition: PagesTransition) -> Self {
         self.transition = transition;
         self
@@ -213,9 +221,8 @@ where
                             Vector::new(distance * size.x, 0.)
                         }
                     });
-                    // Slide with a transform, not a layout offset: moving a
-                    // page by layout would change the geometry of every node
-                    // in it on every frame of the slide.
+                    // A transform, not a layout offset: moving the page by layout
+                    // would change the geometry of every node in it each frame.
                     flexbox()
                         .absolute()
                         .inset_left(0.)

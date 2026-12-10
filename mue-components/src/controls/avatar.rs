@@ -137,13 +137,13 @@ impl AvatarBuilder {
         self
     }
 
+    /// The diameter (`Md` by default).
     pub fn size(mut self, size: AvatarSize) -> Self {
         self.size = size;
         self
     }
 
-    /// A status dot at the bottom right in the palette's color
-    ///.
+    /// A status dot at the bottom right in the palette's color.
     pub fn badge(self, palette: Palette) -> Self {
         self.badge_color(system::mode(palette.shade(500), palette.shade(300)))
     }
@@ -264,9 +264,8 @@ impl BuildNode for AvatarBuilder {
             }))
             .into_node(),
         ];
-        // Only an image or the silhouette needs the circular clip; initials
-        // sit inside the circle, and an unclipped avatar batches with the
-        // rest of the frame.
+        // Only an image or the silhouette needs the circular clip: an unclipped
+        // avatar (initials) batches with the rest of the frame.
         let has_image = src.is_some();
         let clip = has_name.map(move |named| {
             if has_image || !named { Size::Rem(diameter / 2.) } else { Size::Px(0.) }

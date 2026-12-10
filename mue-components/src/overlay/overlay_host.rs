@@ -15,19 +15,7 @@ use mue_macroquad::{
     style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
 };
 
-/// A full-screen modal layer with a backdrop and a centered content node.
-///
-/// The overlay is teleported into [`Layer::Modal`] of the nearest layer host
-/// (the App root has one), so it covers the whole window wherever it is
-/// declared. It fades in and out, captures pointer input while open, and keeps
-/// the content mounted while hidden. The content also rises and scales up as
-/// it opens ([`OverlayHostBuilder::content_animation`]).
-/// Keyboard focus moves into the content
-/// when it opens, Tab stays inside it, and focus returns when it closes. Use
-/// `dismissible`/`on_dismiss` for a backdrop tap, Escape, or back (the
-/// Android back button, [`back_swipe`](fn@crate::back_swipe)); content taps are
-/// swallowed so they do not dismiss the modal. Builder styles apply to the
-/// backdrop layer.
+/// Builder returned by [`overlay_host`].
 pub struct OverlayHostBuilder {
     open: Prop<bool>,
     content: Node,
@@ -39,6 +27,18 @@ pub struct OverlayHostBuilder {
     transition: Transition,
 }
 
+/// A full-screen modal layer with a backdrop and a centered content node.
+///
+/// The overlay is teleported into [`Layer::Modal`] of the nearest layer host
+/// (the App root has one), so it covers the whole window wherever it is
+/// declared. It fades in and out, captures pointer input while open, and keeps
+/// the content mounted while hidden. The content also rises and scales up as
+/// it opens ([`OverlayHostBuilder::content_animation`]). Keyboard focus moves
+/// into the content when it opens, Tab stays inside it, and focus returns when
+/// it closes. Use `dismissible`/`on_dismiss` for a backdrop tap, Escape, or
+/// back (the Android back button, [`back_swipe`](fn@crate::back_swipe));
+/// content taps are swallowed so they do not dismiss the modal. Builder styles
+/// apply to the backdrop layer.
 pub fn overlay_host(
     open: impl Into<Prop<bool>>,
     content: impl IntoNode + 'static,
@@ -56,16 +56,19 @@ pub fn overlay_host(
 }
 
 impl OverlayHostBuilder {
+    /// The backdrop color (translucent black by default).
     pub fn backdrop(mut self, color: Color) -> Self {
         self.backdrop = color;
         self
     }
 
+    /// Call [`on_dismiss`](Self::on_dismiss) on a backdrop tap, Escape, or back (off by default).
     pub fn dismissible(mut self, dismissible: bool) -> Self {
         self.dismissible = dismissible;
         self
     }
 
+    /// Called when a dismissible overlay is dismissed; close it here.
     pub fn on_dismiss(mut self, action: impl FnMut() + 'static) -> Self {
         self.on_dismiss = Some(Box::new(action));
         self

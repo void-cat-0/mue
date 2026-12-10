@@ -147,6 +147,7 @@ pub fn icon_named(name: &str) -> IconBuilder {
 }
 
 impl IconBuilder {
+    /// How the icon scales to its box (`Contain` by default).
     pub fn fit(mut self, fit: PathFit) -> Self {
         self.fit = fit;
         self

@@ -50,6 +50,7 @@ pub fn spinner() -> SpinnerBuilder {
 }
 
 impl SpinnerBuilder {
+    /// The diameter (`Md` by default).
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self

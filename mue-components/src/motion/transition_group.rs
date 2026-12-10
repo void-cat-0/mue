@@ -326,10 +326,8 @@ where
                                     _ => 0.,
                                 };
                                 item.phase = Phase::Leaving(t);
-                                // Pin it where it is drawn so the others can
-                                // move in: its layout place plus the slide it
-                                // may still be in (an item leaving right after
-                                // another one left above it), which stops.
+                                // Pin it where it is drawn (layout place plus any
+                                // slide in progress, which stops) so others move in.
                                 let last = item.flip.borrow().last.unwrap_or_default();
                                 let shift = item.shift.get_untracked();
                                 item.flip.borrow_mut().from = Vector::ZERO;
@@ -502,9 +500,6 @@ fn build_item(
     if animation.fade {
         wrapper = wrapper.opacity(computed(move |_| progress.get().clamp(0., 1.)));
     }
-    // FLIP: this hook runs once the item's new place is published and before
-    // anything is drawn, so a moved item starts its slide from where it was
-    // drawn last frame instead of flashing at the new place for a frame.
     let handle = NodeHandle::new();
     wrapper = wrapper.node_handle(handle);
     let measure = {
@@ -538,9 +533,8 @@ fn build_item(
             flip.last_from_bottom = from_bottom;
         }
     };
-    // FLIP: this hook runs once the item's new place is published and before
-    // anything is drawn, so a moved item starts its slide from where it was
-    // drawn last frame instead of flashing at the new place for a frame.
+    // Runs before drawing, so a moved item slides from where it was drawn
+    // last frame instead of flashing at its new place for a frame.
     wrapper.style_mut().on_layout.append(move |_| {
         if let Some(rect) = handle.rect() {
             measure(rect);

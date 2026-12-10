@@ -88,6 +88,7 @@ impl DrawerBuilder {
         self
     }
 
+    /// Called when the user dismisses the drawer; close it here.
     pub fn on_dismiss(mut self, action: impl FnMut() + 'static) -> Self {
         self.on_dismiss = Some(Box::new(action));
         self

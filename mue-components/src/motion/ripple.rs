@@ -191,6 +191,7 @@ pub fn ripple_surface() -> RippleSurface {
 }
 
 impl RippleSurface {
+    /// The color of the waves (the text color by default).
     pub fn ripple_color(mut self, color: impl Into<Prop<Brush>>) -> Self {
         self.color = Some(color.into());
         self

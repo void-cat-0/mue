@@ -79,6 +79,7 @@ pub fn badge(label: impl Into<Prop<Rc<str>>>) -> BadgeBuilder {
 }
 
 impl BadgeBuilder {
+    /// The fill style (`Subtle` by default).
     pub fn variant(mut self, variant: BadgeVariant) -> Self {
         self.variant = variant;
         self

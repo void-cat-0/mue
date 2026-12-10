@@ -24,7 +24,7 @@ mue_core::local! {
     static OPEN: RefCell<Weak<Cell<f32>>> = const { RefCell::new(Weak::new()) };
 }
 
-/// A list row that reveals actions when swiped sideways (MB7), like iOS and
+/// A list row that reveals actions when swiped sideways, like iOS and
 /// Android mail lists. Swipe left to show the trailing actions, right for the
 /// leading ones; release past half their width to keep them open, or swipe
 /// past 60% of the row to run the full-swipe action. Tapping the row or
@@ -52,6 +52,7 @@ pub fn swipe_actions(content: impl IntoNode) -> SwipeActionsBuilder {
     }
 }
 
+/// Builder returned by [`swipe_actions`].
 pub struct SwipeActionsBuilder {
     content: Node,
     leading: Option<Node>,
@@ -75,11 +76,13 @@ impl SwipeActionsBuilder {
         self
     }
 
+    /// Run when the row is swiped right past 60% of its width.
     pub fn on_full_swipe_leading(mut self, action: impl FnMut() + 'static) -> Self {
         self.full_leading = Some(Rc::new(RefCell::new(action)));
         self
     }
 
+    /// Run when the row is swiped left past 60% of its width.
     pub fn on_full_swipe_trailing(mut self, action: impl FnMut() + 'static) -> Self {
         self.full_trailing = Some(Rc::new(RefCell::new(action)));
         self

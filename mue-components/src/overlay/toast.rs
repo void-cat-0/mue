@@ -99,12 +99,18 @@ use crate::{
 /// Where toasts stack in the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ToastPosition {
+    /// Centered along the top edge.
     Top,
+    /// The top-left corner.
     TopLeft,
+    /// The top-right corner.
     TopRight,
+    /// Centered along the bottom edge.
     #[default]
     Bottom,
+    /// The bottom-left corner.
     BottomLeft,
+    /// The bottom-right corner.
     BottomRight,
 }
 
@@ -168,13 +174,19 @@ pub struct ToastId(u64);
 /// What a custom card ([`ToastBuilder::render`]) shows and can do.
 #[derive(Clone)]
 pub struct ToastView {
+    /// Identifies it, for [`close_toast`].
     pub id: ToastId,
+    /// The title text.
     pub title: Rc<str>,
+    /// The text under the title, if any.
     pub description: Option<Rc<str>>,
+    /// What it reports; it picks the color and the icon.
     pub status: AlertStatus,
+    /// The alert style.
     pub variant: AlertVariant,
     /// Whether the toast asked for a close button.
     pub closable: bool,
+    /// Where it stacks.
     pub position: ToastPosition,
     /// The part of the duration still left, from 1 when the toast starts
     /// sliding in down to 0 when it closes by itself. Stays 1 without a
@@ -394,14 +406,14 @@ impl BuildNode for ToasterBuilder {
     }
 }
 
-// Motion. Durations are for a whole way (0 to 1); a motion that starts part
-// of the way there takes that part of the time.
-
 /// Making room for an entering toast, and closing a leaving one's gap.
+///
+/// This and the other durations are for a whole way (0 to 1); a motion that starts part of
+/// the way there takes that part of the time.
 const MAKE_ROOM: f32 = 0.3;
-/// Sliding in.
+/// Sliding in, in seconds for the whole way.
 const ENTER: f32 = 0.32;
-/// Sliding or fading out.
+/// Sliding or fading out, in seconds for the whole way.
 const LEAVE: f32 = 0.22;
 /// How much a toast fading out where it is shrinks.
 const LEAVE_SCALE: f32 = 0.95;
@@ -656,6 +668,11 @@ fn update_timer(item: &mut Item, dt: f32, expired: &mut Vec<ToastId>) {
 }
 
 /// Advance the toasts at `position` by `dt` and place them.
+///
+/// Walks from the oldest (farthest from the edge) to the newest, tracking whether any toast
+/// farther out is visible or about to slide in, the least distance from the edge any of them
+/// is drawn at, and whether one is still waiting to slide in: toasts slide in in the order they
+/// were shown, so an older one never slides across a newer one.
 fn advance(items: &mut [Item], position: ToastPosition, dt: f32, rem: f32, width: f32, height: f32) {
     // Newest first: the newest toast sits nearest the window's edge.
     let mut order: Vec<usize> = (0..items.len())
@@ -667,11 +684,6 @@ fn advance(items: &mut [Item], position: ToastPosition, dt: f32, rem: f32, width
     order.sort_by_key(|&index| std::cmp::Reverse(items[index].entry.id));
     let gap = 0.5 * rem;
     let top = position.is_top();
-    // From the oldest (farthest from the edge) to the newest, tracking
-    // whether any toast farther out is visible or about to slide in, the
-    // least distance from the edge any of them is drawn at, and whether one
-    // is still waiting to slide in: toasts slide in in the order they were
-    // shown, so an older one never slides across a newer one.
     let (mut visible_beyond, mut nearest_beyond, mut waiting_beyond) = (false, f32::INFINITY, false);
     for &index in order.iter().rev() {
         let item = &mut items[index];
@@ -694,9 +706,8 @@ fn advance(items: &mut [Item], position: ToastPosition, dt: f32, rem: f32, width
                     item.room = Tween::at(1.);
                 }
             }
-            // Slide in once there is room, every older toast has slid in,
-            // and none is still drawn across this one's place (sliding in
-            // from the edge).
+            // Slide in once there is room, every older toast has slid in, and
+            // none is still drawn across this one's place.
             let far_side = item.offset + item.size.map_or(0., |size| size.y);
             if item.room.settled_at(1.) && !waiting_beyond && nearest_beyond >= far_side - 0.5 {
                 item.shown.aim(1., ENTER, ease_out);
@@ -855,9 +866,8 @@ fn default_card(entry: &Entry, remaining: ReadSignal<f32>, width: ReadSignal<Siz
     };
     let mut frame = flexbox().relative().box_shadow(BoxShadows::elevation(12.));
     frame = if entry.pill {
-        // A capsule as wide as its text: the card's own corners and the
-        // countdown bar are clipped to it, and its outline is redrawn on
-        // the capsule's edge.
+        // As wide as its text; the card and countdown bar are clipped to the
+        // capsule, and the outline is redrawn on its edge.
         let frame = frame
             .max_width(width)
             .radius(system::radius::FULL)
@@ -878,9 +888,8 @@ fn default_card(entry: &Entry, remaining: ReadSignal<f32>, width: ReadSignal<Siz
         } else {
             system::accent(palette)
         };
-        // Square corners are inset by the corner radius so they need no
-        // clip; a capsule clips the bar to its curve. Scaled rather than
-        // resized, so it does not lay the card out again.
+        // Inset by the corner radius so square corners need no clip. Scaled,
+        // not resized, so the card is not laid out again.
         let inset = if entry.pill { Size::Px(0.) } else { system::radius::MD };
         let bar = flexbox()
             .absolute()

@@ -271,6 +271,7 @@ impl RadioBuilder {
         self
     }
 
+    /// Dim it and ignore input; keyboard navigation skips it.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self

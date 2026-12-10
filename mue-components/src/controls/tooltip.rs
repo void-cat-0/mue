@@ -210,9 +210,8 @@ impl BuildNode for TooltipBuilder {
                     .children(ChildrenPlan::new(move || {
                         // Grows out of the side facing the child.
                         let (transform, origin) = floating_motion(0.9);
-                        // The bubble paints its own fill: rounded body and
-                        // arrow as one outline, so their overlap is not
-                        // painted twice while it fades.
+                        // Body and arrow are one filled outline, so their
+                        // overlap is not painted twice while it fades.
                         Bubble {
                             color: background.clone(),
                             border: None,

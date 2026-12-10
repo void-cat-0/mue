@@ -87,9 +87,8 @@ impl BuildNode for AutoHeightBuilder {
         } = self;
         // The height while it animates; `None` at rest (auto).
         let height: Signal<Option<f32>> = signal(None);
-        // The content sits in a column that never shrinks: it keeps its own
-        // height (so it can be measured while the container is shorter) and
-        // fills the width, at rest and in motion alike.
+        // The content's column never shrinks, so it can be measured while the
+        // container is shorter.
         let natural: Rc<Cell<Option<f32>>> = Rc::default();
         let motion: Rc<Cell<Option<Motion>>> = Rc::default();
         let measured_by = NodeHandle::new();
@@ -97,9 +96,8 @@ impl BuildNode for AutoHeightBuilder {
             .node_handle(measured_by)
             .flex_column()
             .flex_shrink(0.);
-        // Measured in the content's own layout hook, which runs whenever the
-        // content is laid out again, so the motion starts on the frame the
-        // new height is published, before it is drawn.
+        // Measured in the content's layout hook, so the motion starts on the
+        // frame the new height is published, before it is drawn.
         wrapper.style_mut().on_layout.append({
             let natural = natural.clone();
             let motion = motion.clone();

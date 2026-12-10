@@ -62,11 +62,13 @@ pub fn number_input(value: Signal<f64>) -> NumberInputBuilder {
 }
 
 impl NumberInputBuilder {
+    /// The lowest value; values are clamped to it (unbounded by default).
     pub fn min(mut self, min: f64) -> Self {
         self.min = min;
         self
     }
 
+    /// The highest value; values are clamped to it (unbounded by default).
     pub fn max(mut self, max: f64) -> Self {
         self.max = max;
         self
@@ -84,11 +86,13 @@ impl NumberInputBuilder {
         self
     }
 
+    /// The height and text size (`Md` by default).
     pub fn size(mut self, size: InputSize) -> Self {
         self.size = size;
         self
     }
 
+    /// Dim it and ignore input.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self
@@ -168,9 +172,8 @@ impl BuildNode for NumberInputBuilder {
         let nudge = move |by: f64| value.update(|v| *v = fit(*v + by));
         let at_max = computed(move |_| disabled.get() || value.get() >= max);
         let at_min = computed(move |_| disabled.get() || value.get() <= min);
-        // Flush against the field's right border (inside its 1px), not
-        // centered in the element slot, which is as wide as the field is
-        // tall and left a blank strip on its right.
+        // Flush against the field's right border (inside its 1px), not centered
+        // in the element slot, which is as wide as the field is tall.
         let steppers = flexbox()
             .flex_column()
             .width(Size::Rem(1.5))

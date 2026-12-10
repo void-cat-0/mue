@@ -6,10 +6,13 @@ use mue_macroquad::{
     style::{Size, Style, Styleable, StyleableExt},
 };
 
+/// The direction a [`separator`] runs in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Orientation {
+    /// A line across the parent's width.
     #[default]
     Horizontal,
+    /// A line along the parent's height.
     Vertical,
 }
 impl PropValue for Orientation {}

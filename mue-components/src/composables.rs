@@ -31,22 +31,27 @@ pub struct Disclosure {
 }
 
 impl Disclosure {
+    /// Whether it is open, as a read-only signal.
     pub fn is_open(&self) -> ReadSignal<bool> {
         *self.open
     }
 
+    /// The writable signal behind it, for binding to a control.
     pub fn signal(&self) -> Signal<bool> {
         self.open
     }
 
+    /// Open it.
     pub fn open(&self) {
         self.open.set(true);
     }
 
+    /// Close it.
     pub fn close(&self) {
         self.open.set(false);
     }
 
+    /// Open it if closed, close it if open.
     pub fn toggle(&self) {
         self.open.set(!self.open.get_untracked());
     }
@@ -149,10 +154,12 @@ pub fn use_time() -> ReadSignal<f32> {
 pub struct Clipboard;
 
 impl Clipboard {
+    /// Put `text` on the clipboard.
     pub fn copy(&self, text: &str) {
         macroquad::miniquad::window::clipboard_set(text);
     }
 
+    /// The clipboard text, or `None` when it is empty or unavailable.
     pub fn paste(&self) -> Option<String> {
         macroquad::miniquad::window::clipboard_get()
     }
@@ -178,6 +185,7 @@ pub fn use_safe_area() -> ReadSignal<mue_macroquad::math::Edges> {
 /// focused fields visible).
 #[derive(Clone, Copy)]
 pub struct Keyboard {
+    /// Whether it is shown.
     pub visible: ReadSignal<bool>,
     /// How far it covers the window from the bottom, in logical pixels.
     pub inset: ReadSignal<f32>,
@@ -185,6 +193,7 @@ pub struct Keyboard {
     pub frame: ReadSignal<mue_macroquad::math::Rect>,
 }
 
+/// The soft keyboard's visibility, inset, and frame, as signals.
 pub fn use_keyboard() -> Keyboard {
     Keyboard {
         visible: mue_macroquad::input::text_input::keyboard_visible(),
@@ -204,7 +213,9 @@ pub enum ColorScheme {
 /// The app's color mode preference.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ColorMode {
+    /// Always light.
     Light,
+    /// Always dark.
     Dark,
     /// Follow the system scheme ([`set_system_color_scheme`]).
     #[default]
@@ -241,6 +252,7 @@ pub struct ColorModeState {
 }
 
 impl ColorModeState {
+    /// Whether the resolved scheme is dark. Tracked.
     pub fn is_dark(&self) -> bool {
         self.scheme.get() == ColorScheme::Dark
     }
@@ -269,6 +281,7 @@ mue_core::local! {
     });
 }
 
+/// The app-wide color mode: the preference to read or write, and the resolved scheme.
 pub fn use_color_mode() -> ColorModeState {
     ColorModeState {
         mode: COLOR_MODE.with(|signal| *signal),

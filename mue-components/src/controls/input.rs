@@ -168,8 +168,8 @@ impl InputBuilder {
         self
     }
 
-    /// Write the model when the field loses focus or Enter is pressed
-    ///, instead of after each edit.
+    /// Write the model when the field loses focus or Enter is pressed, instead of after each
+    /// edit.
     pub fn lazy(mut self) -> Self {
         self.lazy = true;
         self
@@ -181,46 +181,55 @@ impl InputBuilder {
         self
     }
 
+    /// Shown while the field is empty.
     pub fn placeholder(mut self, text: impl Into<Prop<Rc<str>>>) -> Self {
         self.field = self.field.placeholder(text);
         self
     }
 
+    /// The keyboard and input-method kind; `Password` masks the text.
     pub fn kind(mut self, kind: TextInputKind) -> Self {
         self.field = self.field.kind(kind);
         self
     }
 
+    /// The soft keyboard's action key, also what Enter reports.
     pub fn action(mut self, action: TextInputAction) -> Self {
         self.field = self.field.action(action);
         self
     }
 
+    /// Whether the soft keyboard may autocorrect.
     pub fn autocorrect(mut self, autocorrect: bool) -> Self {
         self.field = self.field.autocorrect(autocorrect);
         self
     }
 
+    /// How the soft keyboard capitalizes.
     pub fn capitalization(mut self, capitalization: TextCapitalization) -> Self {
         self.field = self.field.capitalization(capitalization);
         self
     }
 
+    /// Limit the text to this many user-perceived characters (`None` for no limit).
     pub fn max_length(mut self, max: Option<usize>) -> Self {
         self.field = self.field.max_length(max);
         self
     }
 
+    /// Run an input formatter on every proposed edit, after earlier ones.
     pub fn formatter(mut self, formatter: impl TextFormatter + 'static) -> Self {
         self.field = self.field.formatter(formatter);
         self
     }
 
+    /// Focusable and selectable, but not editable.
     pub fn read_only(mut self, read_only: impl Into<Prop<bool>>) -> Self {
         self.field = self.field.read_only(read_only);
         self
     }
 
+    /// Dim it and ignore input.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self
@@ -232,16 +241,19 @@ impl InputBuilder {
         self
     }
 
+    /// The height and text size (`Md` by default).
     pub fn size(mut self, size: InputSize) -> Self {
         self.size = size;
         self
     }
 
+    /// The box style (`Outline` by default).
     pub fn variant(mut self, variant: InputVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Select the whole text when the field gains focus.
     pub fn select_all_on_focus(mut self, select: bool) -> Self {
         self.field = self.field.select_all_on_focus(select);
         self
@@ -457,6 +469,7 @@ impl InputGroupBuilder {
         self
     }
 
+    /// Content attached after the field, in a box joined to its border.
     pub fn right_addon(mut self, content: impl IntoNode) -> Self {
         self.right_addon = Some(content.into_node());
         self
@@ -468,6 +481,7 @@ impl InputGroupBuilder {
         self
     }
 
+    /// Content inside the field's right edge; the field pads its text before it.
     pub fn right_element(mut self, content: impl IntoNode) -> Self {
         self.right_element = Some(content.into_node());
         self

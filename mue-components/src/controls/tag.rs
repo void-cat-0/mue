@@ -76,6 +76,7 @@ pub fn tag(label: impl Into<Prop<Rc<str>>>) -> TagBuilder {
 }
 
 impl TagBuilder {
+    /// The fill style (`Subtle` by default).
     pub fn variant(mut self, variant: BadgeVariant) -> Self {
         self.variant = variant;
         self
@@ -287,9 +288,8 @@ impl BuildNode for TagBuilder {
             );
         }
         if on_close.is_some() {
-            // Tighter on the close button's side. A negative margin on the
-            // button would do the same but breaks intrinsic sizing: the tag
-            // measured only its minimum width inside a column wrapper.
+            // Tighter on the close button's side; a negative margin on the button
+            // breaks intrinsic sizing (the tag measures only its minimum width).
             root = root.padding_right(Size::Rem((pad - 0.25_f32).max(0.)));
         }
         let mut children: Vec<Node> = Vec::new();

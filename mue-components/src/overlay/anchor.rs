@@ -47,6 +47,9 @@ use mue_macroquad::{
 };
 
 /// The anchor side and alignment of floating content.
+///
+/// Without a suffix the content is centered along that side; `Start` lines up the left (or top)
+/// edges of content and anchor, `End` the right (or bottom) edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Placement {
     Top,
@@ -138,9 +141,13 @@ impl Placement {
 /// What the floating content is attached to, in window logical pixels.
 #[derive(Clone)]
 pub enum AnchorTarget {
+    /// A node's rect, through its handle.
     Node(NodeHandle),
+    /// A node's rect, through its reference.
     NodeRef(NodeRef),
+    /// A rectangle.
     Rect(Prop<Rect>),
+    /// A point, placed around like an empty rectangle.
     Point(Prop<Vector>),
 }
 
@@ -280,6 +287,7 @@ pub fn anchored(target: impl Into<AnchorTarget>) -> AnchoredBuilder {
 }
 
 impl AnchoredBuilder {
+    /// The side and alignment (`Bottom` by default).
     pub fn placement(mut self, placement: impl Into<Prop<Placement>>) -> Self {
         self.placement = placement.into();
         self
@@ -448,11 +456,8 @@ impl BuildNode for AnchoredBuilder {
             use_background(style, rect);
             let viewport = mue_macroquad::app::viewport::use_viewport();
             let host = mue_macroquad::overlay::layer::LayerHost::current();
-            // Layout hooks may update layout inputs; preparation repeats until
-            // the position is stable. The anchor, boundary, viewport, and
-            // placement are read tracked: the hook runs again when one of
-            // them changes (the anchor scrolls, say), even if this node did
-            // not move.
+            // Reads the anchor, boundary, viewport, and placement tracked, so it
+            // runs again when one changes even if this node did not move.
             style.on_layout.append(move |_| {
                 let Some(anchor) = target.rect() else {
                     return;

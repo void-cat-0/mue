@@ -55,6 +55,7 @@ pub enum Palette {
 const SHADES: [u16; 10] = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
 
 impl Palette {
+    /// Every palette, in declaration order.
     pub const ALL: [Palette; 10] = [
         Palette::Gray,
         Palette::Red,
@@ -269,12 +270,19 @@ pub fn on_accent(palette: Palette) -> Prop<Brush> {
 pub mod radius {
     use mue_macroquad::style::Size;
 
+    /// 0.125rem.
     pub const SM: Size = Size::Rem(0.125);
+    /// 0.25rem.
     pub const BASE: Size = Size::Rem(0.25);
+    /// 0.375rem.
     pub const MD: Size = Size::Rem(0.375);
+    /// 0.5rem.
     pub const LG: Size = Size::Rem(0.5);
+    /// 0.75rem.
     pub const XL: Size = Size::Rem(0.75);
+    /// 1rem.
     pub const XXL: Size = Size::Rem(1.);
+    /// Large enough to round any box into a capsule or a circle.
     pub const FULL: Size = Size::Px(9999.);
 }
 
@@ -287,13 +295,21 @@ pub const fn space(units: f32) -> Size {
 pub mod font_size {
     use mue_macroquad::style::FontSize;
 
+    /// 0.75rem.
     pub const XS: FontSize = FontSize::Rem(0.75);
+    /// 0.875rem.
     pub const SM: FontSize = FontSize::Rem(0.875);
+    /// 1rem.
     pub const MD: FontSize = FontSize::Rem(1.);
+    /// 1.125rem.
     pub const LG: FontSize = FontSize::Rem(1.125);
+    /// 1.25rem.
     pub const XL: FontSize = FontSize::Rem(1.25);
+    /// 1.5rem.
     pub const XXL: FontSize = FontSize::Rem(1.5);
+    /// 1.875rem.
     pub const XXXL: FontSize = FontSize::Rem(1.875);
+    /// 2.25rem.
     pub const XXXXL: FontSize = FontSize::Rem(2.25);
 }
 

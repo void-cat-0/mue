@@ -102,16 +102,19 @@ impl BarChartBuilder {
         self
     }
 
+    /// The grid lines' color (the border color by default).
     pub fn grid_color(mut self, brush: impl Into<Prop<Brush>>) -> Self {
         self.grid_color = Some(brush.into());
         self
     }
 
+    /// The axis labels' color (the muted text color by default).
     pub fn label_color(mut self, brush: impl Into<Prop<Brush>>) -> Self {
         self.label_color = Some(brush.into());
         self
     }
 
+    /// The tooltip's background (the panel color by default).
     pub fn tooltip_background(mut self, brush: impl Into<Prop<Brush>>) -> Self {
         self.surface = Some(brush.into());
         self

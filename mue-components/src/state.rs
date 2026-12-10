@@ -112,6 +112,7 @@ impl<T: Clone + PartialEq + 'static> Controllable<T> {
         self.signal.get_clone()
     }
 
+    /// The current value, without tracking it.
     pub fn get_untracked(&self) -> T {
         self.signal.get_clone_untracked()
     }

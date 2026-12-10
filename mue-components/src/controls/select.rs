@@ -88,11 +88,13 @@ impl<T: Clone + PartialEq + 'static> SelectBuilder<T> {
         self
     }
 
+    /// The height and text size (`Md` by default).
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self
     }
 
+    /// Dim it and ignore input.
     pub fn disabled(mut self, disabled: impl Into<Prop<bool>>) -> Self {
         self.disabled = disabled.into();
         self

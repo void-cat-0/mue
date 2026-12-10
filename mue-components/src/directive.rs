@@ -29,11 +29,13 @@ use mue_macroquad::{
 
 /// Behavior that configures a node's style and hooks.
 pub trait Directive {
+    /// Add the behavior to `style`, the style of the node being built.
     fn apply(self, style: &mut Style);
 }
 
 /// Attach directives to any builder.
 pub trait WithDirective: Styleable {
+    /// Apply `directive` to this builder's style.
     fn directive(mut self, directive: impl Directive) -> Self {
         directive.apply(self.style_mut());
         self
@@ -73,11 +75,13 @@ impl<F: FnMut() + 'static> Hotkey<F> {
         }
     }
 
+    /// Also require Shift.
     pub fn shift(mut self) -> Self {
         self.shift = true;
         self
     }
 
+    /// Also require Alt (Option on macOS).
     pub fn alt(mut self) -> Self {
         self.alt = true;
         self
@@ -128,6 +132,7 @@ pub struct ClickOutside<F> {
 }
 
 impl<F: FnMut() + 'static> ClickOutside<F> {
+    /// Run `action` on every press outside the node.
     pub fn new(action: F) -> Self {
         Self {
             action,
@@ -210,11 +215,13 @@ impl<F: FnMut() + 'static> LongPressRepeat<F> {
         }
     }
 
+    /// How long the press is held before the first repeat, in seconds.
     pub fn delay(mut self, seconds: f32) -> Self {
         self.repeater.delay = seconds.max(0.);
         self
     }
 
+    /// The time between repeats, in seconds (at least 0.01); repeats speed up while held.
     pub fn interval(mut self, seconds: f32) -> Self {
         self.repeater.interval = seconds.max(0.01);
         self
@@ -307,6 +314,7 @@ pub enum FeedbackTrigger {
     Press,
     /// A completed tap (the default).
     Tap,
+    /// The pointer is held down long enough for a long press.
     LongPress,
 }
 
@@ -324,10 +332,12 @@ pub struct Haptic {
 }
 
 impl Haptic {
+    /// Play `style` on a tap.
     pub fn new(style: HapticStyle) -> Self {
         Self::on(FeedbackTrigger::Tap, style)
     }
 
+    /// Play `style` on `trigger`.
     pub fn on(trigger: FeedbackTrigger, style: HapticStyle) -> Self {
         Self { trigger, style }
     }
@@ -354,10 +364,12 @@ pub struct Sound {
 }
 
 impl Sound {
+    /// Play `cue` on a tap.
     pub fn new(cue: SoundCue) -> Self {
         Self::on(FeedbackTrigger::Tap, cue)
     }
 
+    /// Play `cue` on `trigger`.
     pub fn on(trigger: FeedbackTrigger, cue: SoundCue) -> Self {
         Self { trigger, cue }
     }

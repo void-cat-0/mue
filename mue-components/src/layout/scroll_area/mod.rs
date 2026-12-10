@@ -34,11 +34,15 @@ use refresh::draw_refresh_indicator;
 use scrollbar::Scrollbars;
 use state::{Action, ReachEnd, Refresh, ScrollState};
 
+/// The directions a [`scroll_area`] scrolls in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollAxis {
+    /// Up and down only.
     #[default]
     Vertical,
+    /// Left and right only.
     Horizontal,
+    /// Both directions.
     Both,
 }
 
@@ -55,10 +59,13 @@ impl ScrollAxis {
 /// Input and physics options, in logical pixels and seconds.
 #[derive(Clone, Copy, Debug)]
 pub struct ScrollOptions {
+    /// The directions it scrolls in.
     pub axis: ScrollAxis,
+    /// Drag content with touch.
     pub touch: bool,
     /// Drag content with the primary mouse button. Off by default.
     pub mouse_drag: bool,
+    /// Scroll with the mouse wheel and trackpad.
     pub wheel: bool,
     /// Logical pixels per Macroquad wheel unit. Trackpads share this input stream.
     pub wheel_speed: f32,
@@ -66,6 +73,7 @@ pub struct ScrollOptions {
     pub drag_threshold: f32,
     /// Lock a two-axis touch drag to its initial dominant axis.
     pub axis_lock: bool,
+    /// Keep moving after a drag is released, slowing by `friction`.
     pub momentum: bool,
     /// Exponential velocity decay per second; larger values stop sooner.
     pub friction: f32,
@@ -150,6 +158,7 @@ pub fn scroll_area() -> ScrollAreaBuilder {
 pub struct ScrollAreaHandle(Rc<RefCell<std::rc::Weak<RefCell<ScrollState>>>>);
 
 impl ScrollAreaHandle {
+    /// A handle not yet attached to a scroll area.
     pub fn new() -> Self {
         Self::default()
     }
@@ -177,14 +186,17 @@ impl ScrollAreaHandle {
         }
     }
 
+    /// Scroll by `delta` from the current offset (clamped).
     pub fn scroll_by(&self, delta: Vector, animated: bool) {
         self.scroll_to(self.offset() + delta, animated);
     }
 
+    /// Scroll to the top, keeping the horizontal offset.
     pub fn scroll_to_top(&self, animated: bool) {
         self.scroll_to(Vector::new(self.offset().x, 0.), animated);
     }
 
+    /// Scroll to the bottom, keeping the horizontal offset.
     pub fn scroll_to_end(&self, animated: bool) {
         let max = self.max_offset();
         self.scroll_to(Vector::new(self.offset().x, max.y), animated);
@@ -217,6 +229,7 @@ impl ScrollAreaHandle {
     }
 }
 
+/// Builder returned by [`scroll_area`].
 pub struct ScrollAreaBuilder {
     handle: Option<ScrollAreaHandle>,
     style: Style,
@@ -228,14 +241,17 @@ pub struct ScrollAreaBuilder {
     bar_insets: Prop<Edges>,
 }
 
+/// Another name for [`ScrollAreaBuilder`].
 pub type ScrollArea = ScrollAreaBuilder;
 
 impl ScrollAreaBuilder {
+    /// The directions it scrolls in (`Vertical` by default).
     pub fn axis(mut self, axis: ScrollAxis) -> Self {
         self.options.axis = axis;
         self
     }
 
+    /// Replace every input and physics option, the axis included.
     pub fn options(mut self, options: ScrollOptions) -> Self {
         self.options = options;
         self
@@ -248,6 +264,7 @@ impl ScrollAreaBuilder {
         self
     }
 
+    /// Style the inner column that holds the scrolled children.
     pub fn content_style(mut self, style: Style) -> Self {
         self.content_style = style;
         self
@@ -374,10 +391,8 @@ impl BuildNode for ScrollAreaBuilder {
             content.style_mut().provide_defaults(content_style);
             let content = content.into_node();
             let content_id = content.layout_id().unwrap();
-            // Scrolled content is a relayout boundary, as in browsers: it is
-            // laid out on its own against the viewport, so a change outside
-            // never lays out thousands of rows again, and one inside stops
-            // here. Two-axis content stays in the outer layout.
+            // Scrolled content is laid out on its own against the viewport, so a change
+            // outside never relays out its rows; two-axis content stays in the outer layout.
             let boundary = match options.axis {
                 ScrollAxis::Vertical => Some(LayoutBoundary { fixed_width: true, fixed_height: false }),
                 ScrollAxis::Horizontal => Some(LayoutBoundary { fixed_width: false, fixed_height: true }),
@@ -410,9 +425,8 @@ impl BuildNode for ScrollAreaBuilder {
             let rect = layout.rect;
             let layout_id = layout.layout_id;
             if boundary.is_some() {
-                // The area sizes to its content where its style does not fix
-                // it: measure from the content's last layout, and lay out
-                // again when that changes.
+                // Where the style does not fix the area's size, it measures the
+                // content's last layout and lays out again when that changes.
                 let content_size = Rc::new(std::cell::Cell::new(Vector::ZERO));
                 layout.set_measure_fn({
                     let content_size = content_size.clone();

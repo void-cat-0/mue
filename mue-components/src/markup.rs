@@ -74,8 +74,11 @@ enum Value {
 /// Where markup went wrong: 1-based line and column, and what.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarkupError {
+    /// The 1-based line.
     pub line: usize,
+    /// The 1-based column.
     pub column: usize,
+    /// What went wrong.
     pub message: String,
 }
 
@@ -587,8 +590,7 @@ impl Args {
     }
 }
 
-// Built-in components.
-
+/// Registers the built-in components on `markup`.
 fn builtins(markup: &Markup) {
     let mut markup = markup.clone();
     macro_rules! container {
@@ -702,8 +704,6 @@ fn builtins(markup: &Markup) {
         Ok(spinner().style(style).into_node())
     });
 }
-
-// Syntax.
 
 #[derive(Clone, Debug)]
 enum Arg {
@@ -1036,8 +1036,6 @@ impl Parser {
         }
     }
 }
-
-// Style declarations.
 
 fn parse_length(value: &str) -> Option<Size> {
     let value = value.trim();

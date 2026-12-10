@@ -29,6 +29,7 @@ pub fn back_swipe() -> BackSwipeBuilder {
     }
 }
 
+/// Builder returned by [`back_swipe`].
 pub struct BackSwipeBuilder {
     edge: f32,
     distance: f32,

@@ -69,6 +69,7 @@ impl PresenceAnimation {
         }
     }
 
+    /// Fade in and out (the default).
     pub const fn fade() -> Self {
         Self {
             fade: true,
@@ -164,6 +165,7 @@ where
 }
 
 impl<F> PresenceBuilder<F> {
+    /// The wrapper effect for entering and leaving (a fade by default).
     pub fn animation(mut self, animation: PresenceAnimation) -> Self {
         self.animation = animation;
         self
@@ -175,6 +177,7 @@ impl<F> PresenceBuilder<F> {
         self
     }
 
+    /// Build the content once and keep it, hidden, after it leaves, preserving its state.
     pub fn keep_mounted(mut self, keep: bool) -> Self {
         self.keep_mounted = keep;
         self
