@@ -836,9 +836,7 @@ impl HoverMotion {
         };
         match target {
             Some((index, x, ys)) => {
-                if self.index.get_untracked() != Some(index) {
-                    self.index.set(Some(index));
-                }
+                self.index.set(Some(index));
                 // Appearing: start where the pointer is, not where it left.
                 let jump = shown < 0.02;
                 approach(self.x, x, jump);

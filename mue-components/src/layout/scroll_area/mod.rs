@@ -474,9 +474,7 @@ impl BuildNode for ScrollAreaBuilder {
                     state.max = options
                         .axis
                         .mask((extent - viewport.size()).max(Vector::ZERO));
-                    if max_offset.get_untracked() != state.max {
-                        max_offset.set(state.max);
-                    }
+                    max_offset.set(state.max);
                     state.correct_offset();
                 }
             });

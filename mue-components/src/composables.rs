@@ -222,20 +222,12 @@ mue_core::local! {
 
 /// Report the operating system color scheme (hosts call this; the default is dark).
 pub fn set_system_color_scheme(scheme: ColorScheme) {
-    SYSTEM_SCHEME.with(|signal| {
-        if signal.get_untracked() != scheme {
-            signal.set(scheme);
-        }
-    });
+    SYSTEM_SCHEME.with(|signal| signal.set(scheme));
 }
 
 /// Report the system reduced-motion preference (hosts call this).
 pub fn set_prefers_reduced_motion(reduce: bool) {
-    REDUCED_MOTION.with(|signal| {
-        if signal.get_untracked() != reduce {
-            signal.set(reduce);
-        }
-    });
+    REDUCED_MOTION.with(|signal| signal.set(reduce));
 }
 
 /// The app-wide color mode: a preference that can be light, dark, or system,

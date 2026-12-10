@@ -489,9 +489,7 @@ impl BuildNode for AnchoredBuilder {
                 if match_width && (min_width.get_untracked() - anchor.w).abs() > 0.01 {
                     min_width.set(anchor.w);
                 }
-                if actual.get_untracked() != resolved {
-                    actual.set(resolved);
-                }
+                actual.set(resolved);
                 let arrow_offset = if resolved.is_vertical() {
                     (anchor.center().x - position.x).clamp(0., own.w)
                 } else {
@@ -500,9 +498,7 @@ impl BuildNode for AnchoredBuilder {
                 if (arrow.get_untracked() - arrow_offset).abs() > 0.01 {
                     arrow.set(arrow_offset);
                 }
-                if anchor_rect.get_untracked() != anchor {
-                    anchor_rect.set(anchor);
-                }
+                anchor_rect.set(anchor);
                 let room = room(anchor, resolved, offset, bounds);
                 if (available.get_untracked() - room).abs() > 0.01 {
                     available.set(room);

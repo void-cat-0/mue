@@ -241,9 +241,7 @@ where
             let present = present_signal.get();
             let progress = progress.get();
             let next = present || progress > SETTLED;
-            if mounted.get_untracked() != next {
-                mounted.set(next);
-            }
+            mounted.set(next);
         });
         ctx.push_style(style);
         // Collapsing uses block layout: the content keeps its own height
