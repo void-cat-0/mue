@@ -125,7 +125,7 @@ Roots must be independent. Duplicate/shared nodes, ancestor/descendant submissio
 
 Call `render.draw(root)` for each submitted tree at its intended position in the drawing sequence. The order of these calls determines Node input stacking in the next frame; the submission Vec does not.
 
-A submitted root omitted from drawing receives no new Node input. The controlled entry point rejects unsubmitted, disposed or repeatedly drawn roots and brackets the existing UI text-atlas pass.
+A submitted root omitted from drawing receives no new Node input. The controlled entry point rejects unsubmitted, disposed or repeatedly drawn roots. Every root the App draws in a frame, the overlay included, shares one UI text-atlas pass, so no root evicts glyphs another drew in the same frame.
 
 Custom camera/target/pass operations belong between complete UI draw calls. See the [`mue-macroquad` Rustdoc][renderer-api] and [`RenderStateGuard`][render-state-guard-api] for the host rendering contract.
 

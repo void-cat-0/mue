@@ -144,6 +144,32 @@ impl Drop for App {
     }
 }
 
+/// Drawing of one App frame. mue's geometry uses the batch pipeline, and
+/// every root drawn shares one text pass, so a root does not evict glyphs
+/// another drew earlier in the frame. Both end when this drops, also after
+/// a Scene's render fails.
+struct FrameDraw {
+    batching: bool,
+}
+
+impl FrameDraw {
+    fn begin() -> Self {
+        Runtime::begin_text_render_pass();
+        Self {
+            batching: crate::paint::material::begin_batching(),
+        }
+    }
+}
+
+impl Drop for FrameDraw {
+    fn drop(&mut self) {
+        if self.batching {
+            crate::paint::material::end_batching();
+        }
+        Runtime::end_text_render_pass();
+    }
+}
+
 fn batched_result(
     phase: &'static str,
     f: impl FnOnce() -> CallbackResult<()>,
@@ -538,14 +564,7 @@ impl App {
     fn render_scene(&mut self, frame: SceneFrame) -> Result<()> {
         self.prepare_scene(frame, true)?;
         let started = stats::now();
-        // mue's geometry draws with the batch pipeline for the frame.
-        struct Batching;
-        impl Drop for Batching {
-            fn drop(&mut self) {
-                crate::paint::material::end_batching();
-            }
-        }
-        let _batching = crate::paint::material::begin_batching().then_some(Batching);
+        let _drawing = FrameDraw::begin();
         let roots = &self.layout.roots;
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
         let draw_normal = |scene, sample| {
@@ -596,6 +615,7 @@ impl App {
         self.prepare_scene(frame, false)?;
         let roots = &self.layout.roots;
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
+        let _drawing = FrameDraw::begin();
         // Current retained picture, not last-screen pixels. No input eligibility or updates.
         self.pictures.capture_source(frame.viewport, || {
             Self::draw_scene(scene, frame, roots, None, true).map(|_| ())

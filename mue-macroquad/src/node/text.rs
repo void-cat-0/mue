@@ -66,6 +66,9 @@ pub struct FontState {
     font_system: FontSystem,
     swash_cache: SwashCache,
     font_atlas: Option<Atlas>,
+    /// Open render passes. Only the outermost begins an atlas pass, so the
+    /// roots an App draws in one frame keep each other's glyphs.
+    pass_depth: u32,
 }
 
 impl FontState {
@@ -74,10 +77,15 @@ impl FontState {
             font_system: FontSystem::new_with_locale_and_db(locale, db),
             swash_cache: SwashCache::new(),
             font_atlas: None,
+            pass_depth: 0,
         }
     }
 
     pub(crate) fn begin_render_pass(&mut self) {
+        self.pass_depth += 1;
+        if self.pass_depth > 1 {
+            return;
+        }
         if let Some(atlas) = &mut self.font_atlas {
             // Submit staged pixels and queued UVs before allowing slot reuse.
             atlas.end_pass();
@@ -88,6 +96,8 @@ impl FontState {
 
     /// Flush any staged pixels left at the end of a render pass.
     pub(crate) fn end_render_pass(&mut self) {
+        // Fonts created during a pass saw no begin.
+        self.pass_depth = self.pass_depth.saturating_sub(1);
         if let Some(atlas) = &mut self.font_atlas {
             atlas.end_pass();
         }
@@ -151,6 +161,7 @@ impl Default for FontState {
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
             font_atlas: None,
+            pass_depth: 0,
         }
     }
 }

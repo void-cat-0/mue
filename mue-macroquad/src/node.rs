@@ -275,7 +275,7 @@ impl NodeRef {
     /// remain alive throughout this call. Custom render hooks must only draw or
     /// update rendering caches; changes to layout/state belong in update hooks.
     /// This queues macroquad draws and brackets the UI text-atlas pass, which
-    /// can flush pending draws. It does not manage a host GPU pass or flush
+    /// can flush pending draws; inside an App frame the App's pass covers it. It does not manage a host GPU pass or flush
     /// texture deletions; the host retains camera/pass ownership.
     pub fn render(&self) {
         Runtime::begin_text_render_pass();
