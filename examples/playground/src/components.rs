@@ -1012,7 +1012,7 @@ fn disclosure_card() -> Node {
     )
 }
 
-/// A chart and a timeline: Chakra's data display.
+/// Data display: a chart and a timeline.
 fn data_card() -> Node {
     let area = signal(true);
     let second = signal(true);

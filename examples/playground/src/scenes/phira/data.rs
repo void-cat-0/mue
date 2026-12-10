@@ -788,7 +788,7 @@ pub fn demo_bio(user: &User) -> Rc<str> {
 Charting since **2023**, mostly *technical* and visual charts.
 
 - Favorite chart: [Glasswing](https://phira.moe/chart/-3)
-- Main game: Phira · also osu!mania
+- Main game: Phira
 - Open to collabs, send a message
 
 ![](cover:-3) ![](cover:-12) ![](cover:-17)

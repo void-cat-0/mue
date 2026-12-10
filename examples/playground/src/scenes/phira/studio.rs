@@ -1,5 +1,5 @@
 //! Studio, the creator center, with a side for each role, switched at the
-//! top right (osu!'s beatmap pages and phira-web's dashboards in one place):
+//! top right (phira-web's dashboards in one place):
 //!
 //! - **Mapper** (phira-web's My Charts): your charts with their review
 //!   state, plays, and rating, and upload slots. The chosen one's card

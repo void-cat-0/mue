@@ -1,4 +1,4 @@
-//! A chart collection, laid out like an osu! beatmap pack or a playlist: a
+//! A chart collection, laid out like a playlist: a
 //! banner with the cover, name, owner, description, and the actions (Like,
 //! Play, Shuffle, Copy link); a panel of what the collection holds (how
 //! many you have played, its average difficulty, and how its difficulties

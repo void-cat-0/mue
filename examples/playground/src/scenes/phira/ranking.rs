@@ -1,8 +1,6 @@
-//! Player rankings, laid out like osu!'s and BeatLeader's: Phira's tab
-//! column (Global, Following, Language), a search field, a
-//! podium for the first three, and a table of players with their rank
-//! movement, language, accuracy, plays, and RKS on its colour
-//! tier; your own row stays pinned at the bottom.
+//! Player rankings: Phira's tab column (Global, Following, Language), a
+//! search field, a podium for the first three, and a table of players with
+//! their rank movement, language, accuracy, plays, and RKS on its colour tier; your own row stays pinned at the bottom.
 //!
 //! Phira has no ranking endpoint, so the demo gathers players from the
 //! leaderboards of the hardest ranked charts and the popular ones, reads
