@@ -121,7 +121,7 @@ let menu = teleport(Layer::Popover, move || {
 
 ## Presence animations
 
-`presence(present, || view)` (Vue's `<Transition>`) mounts `view` when `present`
+`presence(present, || view)` mounts `view` when `present`
 becomes true and animates a progress value from 0 to 1. When `present` becomes
 false, progress animates back to 0 and the view is unmounted afterwards, so
 exit animations play. `keep_mounted(true)` builds the view once and keeps it
@@ -154,7 +154,7 @@ any interpolatable value: the returned property follows `target` along
 
 ## List transitions
 
-`transition_group(list, key, view)` (Vue's `<TransitionGroup>`) renders a
+`transition_group(list, key, view)` renders a
 keyed list and animates its changes. New items enter and removed items leave
 with the group's `PresenceAnimation` (`.animation(..)`, `.transition(..)`);
 a leaving item stays in place until its exit finishes. Items that remain
@@ -187,8 +187,8 @@ swipes.
 
 ## Node handles
 
-`NodeHandle::new()` creates a slot that receives a node once it is built, like
-a Vue template ref. Bind it with `.node_handle(handle)` on any builder. The
+`NodeHandle::new()` creates a slot that receives a node once it is built.
+Bind it with `.node_handle(handle)` on any builder. The
 handle reads the node (`get`, `get_untracked`, `signal`), its bounds (`rect`),
 and focuses it (`focus`, `focus_within`, `blur`). It is `Copy`, so it can be
 moved into several closures.
@@ -199,7 +199,7 @@ moved into several closures.
 
 ## Ripples and light effects
 
-Buttons send a Material ripple out from the press point: a circle of their
+Buttons send a ripple out from the press point: a circle of their
 text color that grows to the far corner while pressed and fades on release,
 clipped to the button's corners (`.ripple(false)` turns it off; link buttons
 never ripple). `ripple_surface()` is a container that ripples the same way,

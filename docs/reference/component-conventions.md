@@ -69,7 +69,7 @@ usual arrangement.
 | `#[slot] row: ScopedSlot<Item>` | `.row(|item| view)` | `ScopedSlot`: `render(item)`, `render_or(item, fallback)` |
 | `#[event] on_pick: Callback<usize>` | `.on_pick(|index| ..)`, callable several times | `Callback`: `emit(&value)` |
 
-Slots and events are always optional. A scoped slot is Vue's scoped slot: the
+Slots and events are always optional. In a scoped slot the
 component decides when and with which data the caller's template is built.
 
 ## Composables and directives
@@ -94,7 +94,7 @@ Hosts report system preferences with `set_system_color_scheme` and
 `set_prefers_reduced_motion`.
 
 A `Directive` adds reusable hooks or styles to any builder with
-`.directive(..)` (Vue's custom directives):
+`.directive(..)`:
 
 | Directive | Behavior |
 | --- | --- |
@@ -109,8 +109,7 @@ press in the window; `ClickOutside` is built on it.
 
 ## Handles
 
-A handle gives code imperative access to a mounted control, like a Vue
-template ref with `defineExpose`. Create it in the component body, pass it to
+A handle gives code imperative access to a mounted control. Create it in the component body, pass it to
 the builder, and call it from event handlers:
 
 | Handle | Builder | Methods |
@@ -119,7 +118,7 @@ the builder, and call it from event handlers:
 | `TextEditHandle` | `.handle(handle)` on `input`, `textarea`, `text_edit` | `focus`, `select_all`, `set_selection`, `insert`, `set_text`, `undo`, `redo`, `value` |
 | `ScrollAreaHandle` | `.handle(handle)` on `scroll_area` | `offset`, `scroll_to`, `scroll_by`, `scroll_to_top`, `scroll_to_end`, `scroll_into_view` |
 
-Text inputs bind a model with Vue's modifiers: `.model(text)`, `.lazy()`,
+Text inputs bind a model with modifiers: `.model(text)`, `.lazy()`,
 `.trim()`, and `.model_parsed(number)` ([text input][text-input-reference]).
 
 ## Icons

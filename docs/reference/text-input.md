@@ -20,7 +20,7 @@
 | `textarea()` | A multiline field; `.rows(n)` sets the minimum height in lines |
 | `input_group(input)` | A field with `.left_addon` / `.right_addon` (attached boxes) or `.left_element` / `.right_element` (inside the border) |
 
-Fields follow Chakra UI's input: 1.5 to 3 rem tall for the four sizes, with
+Fields are 1.5 to 3 rem tall for the four sizes, with
 colors for the light and dark modes. They take `.placeholder`,
 `.size(ControlSize::Xs | Sm | Md | Lg)` (`InputSize` is the same type),
 `.variant(InputVariant::Outline | Filled | Flushed | Unstyled)`, `.invalid(prop)`,
@@ -49,15 +49,15 @@ let search = input_group(input().model(query).placeholder("Search"))
 
 ## Model modifiers
 
-`.model(signal)` binds a `Signal<String>` in both directions, like Vue's
-`v-model`. The Vue modifiers have builder equivalents:
+`.model(signal)` binds a `Signal<String>` in both directions. Modifiers change
+when and what it writes:
 
-| Vue | mue |
+| Binding | mue |
 | --- | --- |
-| `v-model="name"` | `.model(name)` |
-| `v-model.lazy` | `.model(name).lazy()`: write on blur or Enter instead of each edit |
-| `v-model.trim` | `.model(name).trim()`: write the text without surrounding whitespace |
-| `v-model.number` | `.model_parsed(age)`: any `T: FromStr + Display`; text that does not parse leaves the signal unchanged |
+| Two-way text | `.model(name)` |
+| Write on blur | `.model(name).lazy()`: write on blur or Enter instead of each edit |
+| Trim | `.model(name).trim()`: write the text without surrounding whitespace |
+| Parse | `.model_parsed(age)`: any `T: FromStr + Display`; text that does not parse leaves the signal unchanged |
 
 ## The text_edit node
 
@@ -70,8 +70,7 @@ caret color by default, the focus-ring accent in `input`), and the same hints
 and events as the controls, plus
 `.on_commit(|text| ..)`, which runs with the text when the field loses focus.
 
-`TextEditHandle` gives imperative access, like a Vue component ref exposed
-with `defineExpose`: bind it with `.handle(handle)`, then call `focus`,
+`TextEditHandle` gives imperative access: bind it with `.handle(handle)`, then call `focus`,
 `blur`, `select_all`, `set_selection`, `insert`, `set_text`, `undo`, `redo`,
 `value`, or `editing_value` (text, selection, and composing range).
 
@@ -107,8 +106,7 @@ and combining marks are edited as one character.
 
 ## Formatters and undo
 
-A `TextFormatter` rewrites each proposed edit before it is applied, like
-Flutter's input formatters. Built-in formatters: `MaxLength(n)` (in
+A `TextFormatter` rewrites each proposed edit before it is applied. Built-in formatters: `MaxLength(n)` (in
 graphemes, never splitting a composition), `SingleLine`, `digits_only()`,
 `AllowChars(|c| ..)`, and `DecimalNumber { signed }`.
 Formatters run in order; implement `TextFormatter` for custom ones.
@@ -120,7 +118,7 @@ step.
 
 ## Input methods and soft keyboards
 
-The design follows Flutter's text input protocol. The focused field
+The focused field
 attaches to the platform with `text_input::attach(config)` and receives a
 `TextInputConnection`:
 

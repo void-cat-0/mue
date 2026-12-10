@@ -10,8 +10,8 @@
 - [Navigation and overlays](#navigation-and-overlays)
 - [Graphics effects](#graphics-effects)
 
-The controls in `mue-components` follow Chakra UI v2: the same variants,
-sizes, and colors, with light and dark values. Every value control works
+The controls in `mue-components` share one set of variants, sizes, and
+colors, with light and dark values. Every value control works
 uncontrolled (it keeps its own state) or controlled (bind a `Signal`), and
 reports changes through `on_change`. Controls are focusable, show a focus
 ring for keyboard focus, keep a 44 × 44 logical-pixel hit area on touch
@@ -47,11 +47,11 @@ let _settings = vstack().gap(12.).children((
 
 | Item | What it is |
 | --- | --- |
-| `Palette` | Chakra's color families (gray, red, orange, yellow, green, teal, blue, cyan, purple, pink) with `shade(50..900)` and `alpha(shade, a)`; the accent of a control (`colorScheme`) |
+| `Palette` | Ten color families (gray, red, orange, yellow, green, teal, blue, cyan, purple, pink) with `shade(50..900)` and `alpha(shade, a)`; the accent of a control |
 | `fg`, `fg_muted`, `bg`, `bg_panel`, `bg_subtle`, `bg_muted`, `border`, `border_emphasized`, `focus_ring`, `error`, `accent(p)`, `on_accent(p)` | Semantic brushes that switch between light and dark values with `use_color_mode` |
 | `is_dark`, `mode(light, dark)`, `pick(light, dark)` | Build your own mode-dependent colors |
 | `ControlSize` | `Xs`, `Sm`, `Md`, `Lg`: heights of 1.5, 2, 2.5, and 3 rem, with matching text, padding, and radius |
-| `radius::*`, `space(n)`, `font_size::*` | Chakra's radii, spacing (`space(4.)` is 1 rem), and font sizes |
+| `radius::*`, `space(n)`, `font_size::*` | Radii, spacing (`space(4.)` is 1 rem), and font sizes |
 
 Sizes are in `rem`, so every control follows the root font size: set a
 larger `font-size` on the App root (for a zoom setting, or on large screens)
@@ -94,13 +94,13 @@ and the controls grow with the text.
 | --- | --- |
 | `badge(label)` | `variant(BadgeVariant::Solid \| Subtle \| Outline)`, `palette`; uppercase text |
 | `tag(label)` | `variant`, `palette`, `size`, `left_icon`; `on_close` adds a close button |
-| `tags_input(model)` | Chakra's tags input over a `Signal<Vec<Rc<str>>>`: the tags wrap inside the field with close buttons before the text being typed. Enter or a comma adds the text (pasting `a, b` adds both), Backspace in the empty field removes the last tag, and duplicates are ignored regardless of case. `placeholder`, `suggestions(list)` (offered under the field, narrowed by what is typed), `max(n)`, `palette`, `size`, `disabled` |
+| `tags_input(model)` | Tags over a `Signal<Vec<Rc<str>>>`: the tags wrap inside the field with close buttons before the text being typed. Enter or a comma adds the text (pasting `a, b` adds both), Backspace in the empty field removes the last tag, and duplicates are ignored regardless of case. `placeholder`, `suggestions(list)` (offered under the field, narrowed by what is typed), `max(n)`, `palette`, `size`, `disabled` |
 | `avatar()` | `name` (initials on a color derived from the name), `src(texture)`, `size(AvatarSize::Xs..Xxl)`, `badge(Palette)` |
 | `stat(label, value)` | A small label over a large figure; `help(text)`, `change(StatChange::Increase \| Decrease, amount)` adds a green or red arrow |
 | `kbd(label)` | A key cap in a bold monospace font, for shortcuts |
-| `line_chart(data)` | Chakra's line and area chart. `data` (reactive) is `chart_data(labels)` with `.series(chart_series(name, values))`; a series takes `palette`, `color`, and `area(true)` (a fading fill under the line). Grid lines, value ticks, and category labels; a tooltip and crosshair follow the pointer (hover, or press and drag). `domain(min, max)`, `ticks`, `labels` (most category labels shown; fewer when they would touch at the chart's width, the last always shown), `dots`, `legend` (on with several series), `format(fn)`, lines draw in when the chart appears and when its data changes (`animate(false)` turns that off; `reveal(0..1)` drives it yourself), `grid_color`, `label_color`, `tooltip_background`. Fills its width; give it a height |
+| `line_chart(data)` | A line or area chart. `data` (reactive) is `chart_data(labels)` with `.series(chart_series(name, values))`; a series takes `palette`, `color`, and `area(true)` (a fading fill under the line). Grid lines, value ticks, and category labels; a tooltip and crosshair follow the pointer (hover, or press and drag). `domain(min, max)`, `ticks`, `labels` (most category labels shown; fewer when they would touch at the chart's width, the last always shown), `dots`, `legend` (on with several series), `format(fn)`, lines draw in when the chart appears and when its data changes (`animate(false)` turns that off; `reveal(0..1)` drives it yourself), `grid_color`, `label_color`, `tooltip_background`. Fills its width; give it a height |
 | `bar_chart(data)` | Bars for the same `chart_data`: one group per category, side by side or `stacked(true)`, over grid lines and value ticks from 0; a tooltip for the category under the pointer; bars grow in on mount and when the data changes (`animate`); category labels thin out to every second, third, … when they would touch at the chart's width. `ticks`, `legend`, `format(fn)`, `grid_color`, `label_color`, `tooltip_background` |
-| `timeline()` with `.item(timeline_item(title))` | Chakra's timeline: indicators on a connector line, a title, `description`, and any `body` under them; `indicator(node)` (an icon or a number, built inside the indicator so it takes its color; a dot by default), `palette` and `variant` per item. On the timeline: `variant(TimelineVariant::Subtle \| Solid \| Outline \| Plain)`, `palette`, `size`, `line_color`. Text takes the timeline's color, so `color` in its style recolors it |
+| `timeline()` with `.item(timeline_item(title))` | Events in order: indicators on a connector line, a title, `description`, and any `body` under them; `indicator(node)` (an icon or a number, built inside the indicator so it takes its color; a dot by default), `palette` and `variant` per item. On the timeline: `variant(TimelineVariant::Subtle \| Solid \| Outline \| Plain)`, `palette`, `size`, `line_color`. Text takes the timeline's color, so `color` in its style recolors it |
 | `accordion()` with `accordion_item(title)` children | Each item's children are its panel, which expands and collapses smoothly; `allow_multiple`, `default_open([..])`, `open(Signal<Vec<usize>>)`; items can be `disabled`; headers open with Enter or Space |
 
 ## Navigation and overlays

@@ -92,7 +92,7 @@ rects stay where they were until it comes back into view or changes, like
 published by binary search over its rows, so a list of 20,000 rows scrolls
 as cheaply as one of 20.
 
-`transition_group(list, key, view)` (Vue's `<TransitionGroup>`) animates
+`transition_group(list, key, view)` animates
 keyed list changes: added items enter and removed items leave with a
 `PresenceAnimation`, and the remaining items slide to their new positions.
 
