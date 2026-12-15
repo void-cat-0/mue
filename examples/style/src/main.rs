@@ -5,7 +5,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     App,
     math::{Rect, Vector},
-    motion::transition::Transition,
+    motion::Transition,
     paint::Shapes,
     paint::color::Color,
     paint::shader::SharedTexture,

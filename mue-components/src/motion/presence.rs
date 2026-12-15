@@ -11,7 +11,7 @@
 //! use mue_macroquad::{
 //!     node::flexbox,
 //!     style::Styleable,
-//!     motion::transition::Transition,
+//!     motion::Transition,
 //! };
 //! use mue_components::motion::presence::{PresenceAnimation, presence};
 //!
@@ -35,7 +35,7 @@ use mue_core::{
 };
 
 use mue_macroquad::{
-    motion::transition::{Transition, animated},
+    motion::{Transition, animated},
     node::{BuildNode, IntoNode, Node, NodeContext, NodeRef, flexbox::use_container, set_children},
     style::{Size, Style, Styleable, Transform, TransformOp, values::Display},
 };

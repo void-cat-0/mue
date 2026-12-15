@@ -812,7 +812,7 @@ fn devices_tab() -> Node {
             })
             .collapse(true)
             .animation(PresenceAnimation::fade().slide(-12., 0.))
-            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.28))
+            .transition(mue_macroquad::motion::Transition::ease_out(0.28))
             .style(style! { width: 100%; flex-shrink: 0; })
             .into_node()
         })
@@ -850,7 +850,7 @@ fn devices_tab() -> Node {
                 .children(danger_action("log-out", d("sign-out-others"), move || all_open.set(true)))
         })
         .collapse(true)
-        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+        .transition(mue_macroquad::motion::Transition::ease_out(0.24))
         .style(style! { width: 100%; flex-shrink: 0; })
         .into_node(),
     );

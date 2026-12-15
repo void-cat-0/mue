@@ -7,12 +7,12 @@
 //! point, all in window logical pixels. Children can read the final placement
 //! and an arrow offset with [`use_anchor`].
 //!
-//! Put anchored content in a [`teleport`](mue_macroquad::overlay::layer::teleport) so it draws
+//! Put anchored content in a [`teleport`](mue_macroquad::overlay::teleport) so it draws
 //! above everything and is not clipped by scroll areas.
 //!
 //! ```
 //! use mue_macroquad::{
-//!     overlay::layer::{Layer, teleport},
+//!     overlay::{Layer, teleport},
 //!     node::{NodeHandle, flexbox},
 //!     style::{Styleable, StyleableExt},
 //! };
@@ -455,7 +455,7 @@ impl BuildNode for AnchoredBuilder {
             let rect = layout.rect;
             use_background(style, rect);
             let viewport = mue_macroquad::app::viewport::use_viewport();
-            let host = mue_macroquad::overlay::layer::LayerHost::current();
+            let host = mue_macroquad::overlay::LayerHost::current();
             // Reads the anchor, boundary, viewport, and placement tracked, so it
             // runs again when one changes even if this node did not move.
             style.on_layout.append(move |_| {

@@ -726,7 +726,7 @@ impl Node {
             let children = ().into_children();
             let node = NodeInner::new(scope, children);
             CONTEXT.with_borrow_mut(|stack| stack.push(Box::new(node)));
-            crate::motion::transition::bind_style(style);
+            crate::motion::bind_style(style);
             crate::paint::bind_node_style(style);
             let font_size = style.declared_font_size();
             let matrix = style.take_matrix_transform();

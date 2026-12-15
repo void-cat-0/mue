@@ -8,9 +8,9 @@ use crate::motion::presence::{PresenceAnimation, presence, use_presence};
 use mue_macroquad::{
     input::focus::FocusScope,
     input::keyboard::KeyCode,
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     paint::color::Color,
     style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
 };

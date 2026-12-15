@@ -7,7 +7,7 @@
 //! ancestor transforms and clips still apply.
 //!
 //! A node with `backdrop_blur` blurs whatever was drawn behind it, inside the
-//! nearest offscreen ancestor (frosted glass). [`layer_host`](crate::overlay::layer::layer_host),
+//! nearest offscreen ancestor (frosted glass). [`layer_host`](crate::overlay::layer_host),
 //! and therefore every [`App::new`](crate::App::new) root, becomes that
 //! ancestor automatically while a backdrop-blurred node is drawn. Give the
 //! root an opaque background so the backdrop has something to sample.

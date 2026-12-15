@@ -1,4 +1,4 @@
-use crate::motion::transition::Interpolatable;
+use crate::motion::Interpolatable;
 use mue_core::prop::PropValue;
 
 /// An sRGB color with channels in the 0..=1 range.

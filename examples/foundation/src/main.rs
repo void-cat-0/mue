@@ -11,7 +11,7 @@ use mue_macroquad::{
     App, BoxShadows,
     math::{Rect, Vector, vec2},
     node::{NodeHandle, shader_box},
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     paint::color::Color,
     paint::offscreen::{Filter, offscreen},
     paint::shader::linear_gradient,

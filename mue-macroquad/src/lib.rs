@@ -36,7 +36,7 @@
 //! Stack operations from [`SceneContext`] are deferred to safe frame boundaries.
 //!
 //! Optional draw-only [Scene transitions](app::scene_transition) can animate those
-//! deferred operations. [`motion::transition::Transition`] is also the curve type used
+//! deferred operations. [`motion::Transition`] is also the curve type used
 //! by reactive style values; these property animations and Scene drawing effects
 //! share curves, but have distinct scheduling and resource lifetimes.
 //!

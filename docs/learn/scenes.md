@@ -195,7 +195,7 @@ world under a menu.
 Screen changes can animate. Attach a transition to the request:
 
 ```rust
-use mue::{Scene, renderer::{SceneContext, SceneTransition, motion::transition::Transition}};
+use mue::{Scene, renderer::{SceneContext, SceneTransition, motion::Transition}};
 
 fn open_with_fade(ctx: &mut SceneContext<'_>, settings: impl Scene + 'static) {
     ctx.push(settings)

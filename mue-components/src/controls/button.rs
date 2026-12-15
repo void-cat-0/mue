@@ -19,7 +19,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     input::cursor::Cursor,
     input::{keyboard::KeyCode, pointer::PointerAction},
-    motion::transition::Transition,
+    motion::Transition,
     node::{
         BuildNode, IntoChildren, IntoNode, Node, NodeContext, flexbox, flexbox::use_container,
         text,

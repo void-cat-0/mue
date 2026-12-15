@@ -54,7 +54,7 @@ use mue_core::{
 use crate::motion::presence::PresenceAnimation;
 use mue_macroquad::{
     math::{Rect, Vector},
-    motion::transition::Transition,
+    motion::Transition,
     node::{
         BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef, flexbox,
         flexbox::use_container, set_children,

@@ -439,7 +439,7 @@ fn online_grid(browse: Browse, tab: usize) -> Node {
                     .children((0..6).map(|_| skeleton_card(browse)).collect::<Vec<_>>())
             })
             .animation(PresenceAnimation::fade())
-            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+            .transition(mue_macroquad::motion::Transition::ease_out(0.24))
             .style(style! { position: absolute; inset: 0px; }),
             presence(is_empty, || centered(notice("library-big", t("common", "list-empty"))))
                 .animation(PresenceAnimation::fade())

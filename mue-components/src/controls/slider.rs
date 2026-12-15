@@ -29,7 +29,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     input::cursor::Cursor,
     input::{keyboard::KeyCode, pointer::PointerAction},
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, Callback, IntoNode, Node, NodeContext, NodeHandle, flexbox},
     paint::{color::Color, shader::Brush},
     style::{BoxShadow, Size, Style, Styleable, StyleableExt, Transform, TransformOp},

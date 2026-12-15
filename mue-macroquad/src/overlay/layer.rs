@@ -17,7 +17,7 @@
 //! Surfaces are ordered by layer, then `z_index`, then insertion order.
 //!
 //! ```
-//! use mue_macroquad::{overlay::layer::{Layer, teleport, layer_host}, node::{flexbox, IntoNode}, style::Styleable};
+//! use mue_macroquad::{overlay::{Layer, teleport, layer_host}, node::{flexbox, IntoNode}, style::Styleable};
 //!
 //! let _app_root = layer_host(flexbox().children(
 //!     teleport(Layer::Toast, || flexbox().width(200.).height(40.)),

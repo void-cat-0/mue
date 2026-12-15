@@ -6,7 +6,7 @@ use mue_macroquad::{
     input::back::{can_go_back, dispatch_back, use_back_handler},
     input::cursor::Cursor,
     node::NodeHandle,
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     style::{Styleable, StyleableExt},
 };
 use mue_components::overlay::anchor::{AnchorTarget, Placement, anchored};

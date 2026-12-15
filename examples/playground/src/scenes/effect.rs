@@ -7,7 +7,7 @@ use macroquad::miniquad::{ShaderSource, UniformDesc, UniformType};
 use macroquad::models::{Mesh, Vertex, draw_mesh};
 use macroquad::prelude::{Color as MqColor, DrawTextureParams, Texture2D, draw_texture_ex, vec2};
 use mue_macroquad::{
-    SceneTransition, TransitionPhase, TransitionTiming, math::Rect, motion::transition::Transition,
+    SceneTransition, TransitionPhase, TransitionTiming, math::Rect, motion::Transition,
 };
 
 /// How a push or pop is animated.

@@ -1,4 +1,4 @@
-use crate::{math::Rect, motion::transition::Transition};
+use crate::{math::Rect, motion::Transition};
 
 use super::{TransitionFrame, TransitionPhase, TransitionTiming};
 

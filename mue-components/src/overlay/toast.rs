@@ -84,7 +84,7 @@ use mue_macroquad::{
         BuildNode, FlexboxBuilder, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef,
         flexbox, flexbox::use_container, set_children,
     },
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     style::{
         BoxShadows, Size, Style, Styleable, StyleableExt, Transform, TransformOp, TransformOrigin,
         root_font_size,

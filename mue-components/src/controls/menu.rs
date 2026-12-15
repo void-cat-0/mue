@@ -48,12 +48,12 @@ use mue_macroquad::{
     },
     layout::use_layout,
     math::{Vector, vec2},
-    motion::transition::Transition,
+    motion::Transition,
     node::{
         BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef,
         flexbox, text,
     },
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     paint::{
         color::Color,
         path::{PathData, StrokeStyle},

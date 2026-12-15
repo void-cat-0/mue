@@ -19,7 +19,7 @@ use std::{cell::Cell, rc::Rc};
 use mue_core::prelude::*;
 use mue_macroquad::{
     math::Rect,
-    motion::transition::Transition,
+    motion::Transition,
     node::{
         BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox,
         flexbox::use_container, set_clip, use_rect,

@@ -10,7 +10,7 @@ use mue_components::*;
 use mue_core::prelude::*;
 use mue_components::system::{self, ControlSize, Palette, hex, white_alpha, black_alpha};
 use mue_macroquad::{
-    motion::transition::Transition,
+    motion::Transition,
     paint::color::Color,
     paint::shader::{Brush, ColorStop, linear_gradient},
     style::{FontSize, Size, Styleable, StyleableExt, px},

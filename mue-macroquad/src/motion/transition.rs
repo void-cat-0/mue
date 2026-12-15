@@ -431,148 +431,148 @@ impl Interpolatable for crate::math::Rect {
 // Bind animatable style fields to their configured transition.
 macro_rules! bind_property {
     (width, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (height, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (min_width, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (min_height, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (max_width, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (max_height, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (flex_basis, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (flex_grow, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (flex_shrink, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (opacity, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (radius_top_left, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (radius_top_right, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (radius_bottom_right, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (radius_bottom_left, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (border_color, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (outline_width, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (outline_color, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (backdrop_blur, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (outline_offset, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (font_size, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (line_height, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (line_height_multiplier, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (transform_list, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (transform_origin, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (letter_spacing, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (paragraph_spacing, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (column_gap, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (row_gap, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (aspect_ratio, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (background, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (color, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (margin_left, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (margin_right, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (margin_top, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (margin_bottom, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (padding_left, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (padding_right, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (padding_top, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (padding_bottom, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (border_left, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (border_right, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (border_top, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (border_bottom, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (inset_left, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (inset_right, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (inset_top, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (inset_bottom, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected($value, $transition)
+        crate::motion::bind_projected($value, $transition)
     };
     (matrix_transform, $value:expr, $transition:expr) => {
-        crate::motion::transition::bind_projected_matrix($value, $transition)
+        crate::motion::bind_projected_matrix($value, $transition)
     };
     ($field:ident, $value:expr, $transition:expr) => {
         $value
@@ -586,7 +586,7 @@ pub(crate) use bind_property;
 ///
 /// ```
 /// use mue_core::prelude::*;
-/// use mue_macroquad::motion::transition::{Transition, animated};
+/// use mue_macroquad::motion::{Transition, animated};
 ///
 /// # let owner = mue_core::scope::OwnedScope::new();
 /// # owner.run(|| {
@@ -640,6 +640,6 @@ pub(crate) fn bind_projected_matrix(
 pub(crate) fn bind_style(style: &mut Style) {
     let transition = style
         .declared_transition()
-        .unwrap_or(crate::motion::transition::Transition::Instant.into());
+        .unwrap_or(crate::motion::Transition::Instant.into());
     style.bind_explicit_transitions(transition);
 }

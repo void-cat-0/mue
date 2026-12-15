@@ -943,7 +943,7 @@ pub fn back_to_top(handle: ScrollAreaHandle) -> Node {
                     )
             })
             .animation(PresenceAnimation::fade().scale(0.8).slide(0., 12.))
-            .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2))),
+            .transition(mue_macroquad::motion::Transition::ease_out(0.2))),
         )
         .into_node()
 }
@@ -1072,7 +1072,10 @@ pub fn dropdown(
     width: f32,
     content: impl FnOnce() -> Node + 'static,
 ) -> Node {
-    use mue_macroquad::{input::{back::use_back_handler, pointer::use_pointer_down_observer}, overlay::layer::{Layer, teleport}};
+    use mue_macroquad::{
+        input::{back::use_back_handler, pointer::use_pointer_down_observer},
+        overlay::{Layer, teleport},
+    };
     let anchor = NodeHandle::new();
     let panel = NodeHandle::new();
     let list = NodeHandle::new();
@@ -1115,7 +1118,7 @@ pub fn dropdown(
         })
         .keep_mounted(true)
         .animation(PresenceAnimation::fade().slide(0., -8.))
-        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.18))
+        .transition(mue_macroquad::motion::Transition::ease_out(0.18))
     });
     flexbox()
         .node_handle(anchor)
@@ -1506,7 +1509,10 @@ pub fn sheet(
     title: impl Into<Prop<Rc<str>>>,
     content: impl FnMut() -> Node + 'static,
 ) -> Node {
-    use mue_macroquad::{input::back::use_back_handler, overlay::layer::{Layer, teleport}};
+    use mue_macroquad::{
+        input::back::use_back_handler,
+        overlay::{Layer, teleport},
+    };
     use_back_handler(open, move || open.set(false));
     let s = super::shell();
     watch(computed(move |_| (s.stack.get_clone().len(), s.song.get())), move |_| open.set(false));
@@ -1564,7 +1570,7 @@ pub fn steps(step: impl Into<Prop<usize>>, panels: Vec<Node>) -> Node {
     // Clipped vertically: a taller panel leaving must not overflow into the
     // scroll area around the steps, which would fade at its edge.
     auto_height(flexbox().style(style! { position: relative; flex-direction: column; width: 100%; overflow-y: clip; }).children(layers))
-        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.38))
+        .transition(mue_macroquad::motion::Transition::ease_out(0.38))
         .style(style! { width: 100%; flex-shrink: 0; })
         .into_node()
 }
@@ -1593,7 +1599,7 @@ pub fn problem(message: impl Into<Prop<Option<Rc<str>>>>, gap: f32) -> Node {
     })
     .collapse_gap(gap)
     .animation(PresenceAnimation::fade().slide(0., -4.))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.22))
+    .transition(mue_macroquad::motion::Transition::ease_out(0.22))
     .style(style! { width: 100%; flex-shrink: 0; })
     .into_node()
 }
@@ -1800,7 +1806,7 @@ pub fn confirm_delete(
     let (title, note): (Prop<Rc<str>>, Prop<Rc<str>>) = (title.into(), note.into());
     let dismiss = Rc::new(dismiss);
     let confirm = Rc::new(confirm);
-    mue_macroquad::overlay::layer::teleport(mue_macroquad::overlay::layer::Layer::Modal, move || {
+    mue_macroquad::overlay::teleport(mue_macroquad::overlay::Layer::Modal, move || {
         let (dismiss, confirm, note) = (dismiss.clone(), confirm.clone(), note.clone());
         let close = dismiss.clone();
         modal(open, 448., "trash", title.clone(), move || close(), move || {
@@ -1919,7 +1925,7 @@ pub fn sliding(selected: Signal<usize>, panels: Vec<Box<dyn FnOnce() -> Node>>) 
 /// slide over.
 pub fn tag_editor(tags: Signal<Vec<Rc<str>>>, suggestions: Rc<[Rc<str>]>, max: usize) -> Node {
     use mue_components::motion::{presence::PresenceAnimation, transition_group::transition_group};
-    use mue_macroquad::motion::transition::Transition;
+    use mue_macroquad::motion::Transition;
     let typed = signal(String::new());
     let add = move |tag: &str| {
         let tag = tag.trim().trim_matches(',').trim();

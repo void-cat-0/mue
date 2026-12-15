@@ -1494,8 +1494,8 @@ fn charts_panel(id: i32, collection: Signal<Load<Rc<Collection>>>, view: View) -
                         chart_cell(view, id, layout, list, cell, show, item.clone(), *index, &cards, open.clone())
                     })
                     .animation(PresenceAnimation::fade().scale(0.92))
-                    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
-                    .move_transition(mue_macroquad::motion::transition::Transition::ease_out(SETTLE))
+                    .transition(mue_macroquad::motion::Transition::ease_out(0.24))
+                    .move_transition(mue_macroquad::motion::Transition::ease_out(SETTLE))
                     .animate_height(false)
                     .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: 4px; }),
                 )

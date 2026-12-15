@@ -33,7 +33,7 @@ use mue_macroquad::{
     input::{keyboard::KeyCode, pointer::PointerAction},
     layout::use_layout,
     math::vec2,
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, Callback, IntoNode, Node, NodeContext, flexbox, text},
     paint::{
         color::Color,

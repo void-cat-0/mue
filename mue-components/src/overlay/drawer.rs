@@ -21,7 +21,7 @@
 
 use mue_core::prelude::*;
 use mue_macroquad::{
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
     style::{BoxShadows, Size, Style, Styleable, StyleableExt},
 };

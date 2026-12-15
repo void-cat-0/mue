@@ -54,7 +54,7 @@ use mue::{
         paint::color::Color,
         node::{flexbox::use_container, map_keyed_prop},
         paint::shader::{Brush, solid},
-        motion::transition::Transition,
+        motion::Transition,
     },
 };
 

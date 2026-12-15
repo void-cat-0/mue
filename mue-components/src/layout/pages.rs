@@ -5,7 +5,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     layout::use_layout,
     math::Vector,
-    motion::transition::{self, Driver, Transition as Curve},
+    motion::{Driver, Transition as Curve, register_driver},
     node::{BuildNode, IntoNode, Node, NodeContext, NodeRef},
     paint::use_background,
     style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},
@@ -256,7 +256,7 @@ where
             }));
             presentation.borrow_mut().settle();
             let driver: Rc<dyn Driver> = presentation.clone();
-            transition::register_driver(&driver);
+            register_driver(&driver);
             if let Prop::Dynamic(selected) = selected {
                 let presentation = presentation.clone();
                 watch(selected, move |selected| {

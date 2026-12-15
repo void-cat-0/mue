@@ -367,7 +367,7 @@ fn disclosure(title: Prop<Rc<str>>, open: Signal<bool>, content: impl Fn() -> No
                 )),
             presence(open, move || flexbox().style(style! { flex-direction: column; width: 100%; padding: 0px 11px 8px 11px; }).children(content()))
                 .collapse(true)
-                .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+                .transition(mue_macroquad::motion::Transition::ease_out(0.24))
                 .style(style! { width: 100%; }),
         ))
         .into_node()
@@ -697,7 +697,7 @@ fn new_ticket(chosen: Signal<Option<i32>>) -> Node {
     })
     .collapse(true)
     .animation(PresenceAnimation::fade().slide(0., -8.))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.26))
+    .transition(mue_macroquad::motion::Transition::ease_out(0.26))
     .style(style! { width: 100%; flex-shrink: 0; });
     // Attach what the system's file picker gives (a sample screenshot where
     // there is no picker); each upload finishes a moment later.

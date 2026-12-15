@@ -1574,12 +1574,12 @@ fn record_row(record: Record, name: Option<Rc<str>>, notes: u32, purity: bool, e
                 ))
         })
         .animation(PresenceAnimation::fade())
-        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.2))
+        .transition(mue_macroquad::motion::Transition::ease_out(0.2))
         .style(style! { width: 100%; })
     };
     // The height eases open and shut while the details fade.
     let detail = auto_height(flexbox().style(style! { flex-direction: column; width: 100%; }).children(detail))
-        .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
+        .transition(mue_macroquad::motion::Transition::ease_out(0.24))
         .style(style! { width: 100%; });
     let player = record.player;
     let who: Node = match &name {
@@ -1826,7 +1826,7 @@ fn leaderboard_panel(chart: Rc<Chart>, purity: Signal<bool>, scope: Signal<Circl
         },
     )
     .animation(PresenceAnimation::fade().slide(0., 8.))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.22))
+    .transition(mue_macroquad::motion::Transition::ease_out(0.22))
     .animate_height(false)
     .style(style! { width: 100%; });
     flexbox()
@@ -2113,7 +2113,7 @@ fn mods_panel() -> Node {
                         .children((icon("close", 12., paper(0.8)), label(d("all-off"), 19.)))
                 })
                 .animation(PresenceAnimation::fade().scale(0.9))
-                .transition(mue_macroquad::motion::transition::Transition::ease_out(0.18)),
+                .transition(mue_macroquad::motion::Transition::ease_out(0.18)),
             ),
             flexbox().style(style! { flex-shrink: 0; height: 9px; }),
             fade_scroll()

@@ -30,7 +30,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     layout::use_layout,
     math::{CornerRadii, vec2},
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
     paint::{
         color::Color,

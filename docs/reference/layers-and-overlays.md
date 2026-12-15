@@ -20,7 +20,7 @@ siblings; use a teleport for that.
 
 ## Layer hosts and teleports
 
-`mue_macroquad::overlay::layer::layer_host(content)` is a full-size block container that
+`mue_macroquad::overlay::layer_host(content)` is a full-size block container that
 draws `content` and then a fixed stack of overlay layers:
 
 | `Layer` | Typical use |
@@ -53,7 +53,7 @@ insertion order applies. Keyboard events bubble through the surface and host,
 not through the placeholder's ancestors.
 
 ```rust
-use mue::{prelude::*, renderer::overlay::layer::{Layer, teleport}};
+use mue::{prelude::*, renderer::overlay::{Layer, teleport}};
 
 let toast = teleport(Layer::Toast, || {
     flexbox()
@@ -104,7 +104,7 @@ target (scaling the presence wrapper instead would scale around the wrapper's
 center and drift the content sideways).
 
 ```rust
-use mue::{prelude::*, components::overlay::anchor::{Placement, anchored}, renderer::overlay::layer::{Layer, teleport}};
+use mue::{prelude::*, components::overlay::anchor::{Placement, anchored}, renderer::overlay::{Layer, teleport}};
 
 let open = signal(false);
 let trigger = NodeHandle::new();
@@ -148,7 +148,7 @@ reads `use_presence()` for `present` and `progress` to drive custom effects.
 Animations advance once per App frame; `Transition::Instant` switches
 immediately.
 
-`mue_macroquad::motion::transition::animated(target, curve)` is the same primitive for
+`mue_macroquad::motion::animated(target, curve)` is the same primitive for
 any interpolatable value: the returned property follows `target` along
 `curve`.
 

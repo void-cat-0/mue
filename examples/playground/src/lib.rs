@@ -41,7 +41,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     App,
     font::{self, fontdb},
-    motion::transition::Transition,
+    motion::Transition,
     node::NodeHandle,
     paint::{color::Color, shader::Brush},
     style::{Size, Styleable, StyleableExt, px},

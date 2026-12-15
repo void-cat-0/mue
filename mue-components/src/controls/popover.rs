@@ -21,9 +21,9 @@
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::{back::use_back_handler, keyboard::KeyCode, pointer::use_pointer_down_observer},
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox},
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     style::{BoxShadows, Size, Style, Styleable, StyleableExt},
 };
 

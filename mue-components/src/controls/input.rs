@@ -34,7 +34,7 @@ use mue_macroquad::{
         flexbox::use_container, text_edit,
     },
     input::pointer::PointerAction,
-    motion::transition::Transition,
+    motion::Transition,
     paint::color::Color,
     paint::shader::Brush,
     style::{Size, Style, Styleable, StyleableExt},

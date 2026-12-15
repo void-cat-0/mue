@@ -41,7 +41,7 @@ use crate::{
     input::InputBatch,
     input::pointer::PointerManager,
     math::{Rect, Vector},
-    motion::transition,
+    motion,
     node::{GeometrySnapshot, IntoNode, Node, NodeRef},
 };
 use mue_core::{batch, task};
@@ -225,12 +225,12 @@ impl App {
     /// Build and retain one Node tree as a Scene.
     ///
     /// The root is updated, laid out, and drawn by the same scheduler used by
-    /// [`App::with_scene`]. It is wrapped in a [`layer_host`](crate::overlay::layer::layer_host),
-    /// so [`teleport`](crate::overlay::layer::teleport) works anywhere in the tree. The
+    /// [`App::with_scene`]. It is wrapped in a [`layer_host`](crate::overlay::layer_host),
+    /// so [`teleport`](crate::overlay::teleport) works anywhere in the tree. The
     /// macroquad host must already be initialized.
     pub fn new(root_node: impl IntoNode + 'static) -> Self {
         let viewport = Self::initialize_host();
-        let root = crate::overlay::layer::layer_host(root_node).into_node();
+        let root = crate::overlay::layer_host(root_node).into_node();
         root.resolve_font_sizes();
         let root_ref = *root;
         let mut app = Self::from_scene(NodeScene { root });
@@ -272,13 +272,13 @@ impl App {
     /// every frame after the top Scene and any [`SceneTransition`] (so it
     /// does not take part in transition pictures), and receives pointer
     /// input first. Like [`App::new`], it is wrapped in a
-    /// [`layer_host`](crate::overlay::layer::layer_host): mount a toaster here
+    /// [`layer_host`](crate::overlay::layer_host): mount a toaster here
     /// and its toasts stay on screen while Scenes change. Pointers pass
     /// through wherever the overlay has no interactive node. A backdrop blur
     /// in the overlay frosts the Scene beneath it. Replaces any previous
     /// overlay.
     pub fn set_overlay(&mut self, root: impl IntoNode + 'static) {
-        let root = crate::overlay::layer::layer_host(root).over_window().into_node();
+        let root = crate::overlay::layer_host(root).over_window().into_node();
         root.resolve_font_sizes();
         drop(self.overlay.replace(root));
     }
@@ -476,7 +476,7 @@ impl App {
         }
         batch(|| {
             Self::publish_viewport(frame.viewport);
-            transition::advance(frame.dt);
+            motion::advance(frame.dt);
         });
         self.pointer_manager.reconcile_roots(&self.displayed);
         self.drive_tasks();

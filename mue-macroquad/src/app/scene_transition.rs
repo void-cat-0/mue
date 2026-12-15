@@ -36,7 +36,7 @@
 //! [`SceneTransition::overlay`] for their callback contracts.
 //!
 //! ```no_run
-//! use mue_macroquad::{Scene, SceneContext, SceneTransition, motion::transition::Transition};
+//! use mue_macroquad::{Scene, SceneContext, SceneTransition, motion::Transition};
 //!
 //! struct Details;
 //! impl Scene for Details {}
@@ -56,7 +56,7 @@ pub(crate) use picture::PictureCache;
 use crate::CallbackResult;
 use macroquad::texture::Texture2D;
 
-use crate::{math::Rect, motion::transition::Transition};
+use crate::{math::Rect, motion::Transition};
 
 /// Whether drawing starts after the Scene switch or straddles it.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -30,7 +30,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     layout::use_layout,
     math::{Vector, vec2},
-    motion::transition::{Transition, animated},
+    motion::{Transition, animated},
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
     paint::{
         path::{PathData, StrokeStyle},

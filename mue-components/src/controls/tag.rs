@@ -30,7 +30,7 @@ use mue_macroquad::{
     input::{keyboard::KeyCode, pointer::PointerAction},
     layout::use_layout,
     math::{Vector, vec2},
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox, text},
     paint::{
         path::{FillRule, PathData},

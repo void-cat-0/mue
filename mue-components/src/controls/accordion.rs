@@ -23,7 +23,7 @@ use std::{cell::Cell, rc::Rc};
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::cursor::Cursor,
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox, text},
     paint::{color::Color, shader::Brush},
     style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},

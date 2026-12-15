@@ -180,7 +180,7 @@ pub use mue_macroquad::{
     input::feedback::{HapticStyle, SoundCue},
     input::focus::FocusScope,
     node::{NodeHandle, shader_box},
-    overlay::layer::{Layer, layer_host, teleport},
+    overlay::{Layer, layer_host, teleport},
     paint::offscreen::{Filter, offscreen},
 };
 pub use mue_macros::{component, node, style, view, view_file};

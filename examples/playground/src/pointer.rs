@@ -438,7 +438,7 @@ fn cursor_card() -> Node {
             .transform_origin(origin)
             .with_hovered(|view, hovered| {
                 view.transform(hovered.map(|on| Transform(vec![TransformOp::Rotate(if on { 0.35 } else { 0. })])))
-                    .transition(mue_macroquad::motion::transition::Transition::spring(0.4, 0.3))
+                    .transition(mue_macroquad::motion::Transition::spring(0.4, 0.3))
             })
             .children(text(label).style(style! { font-size: 0.75rem; color: {muted()}; }))
     };

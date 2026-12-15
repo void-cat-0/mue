@@ -3,7 +3,7 @@ use mue_components::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
     app::runtime::set_timeout,
-    motion::transition::{Transition, animated},
+    motion::{Transition, animated},
     paint::shader::Brush,
     style::{Styleable, StyleableExt, Transform, TransformOp, percent, px},
 };

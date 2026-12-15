@@ -20,7 +20,7 @@
 use mue_core::prelude::*;
 use mue_macroquad::{
     input::{cursor::Cursor, keyboard::KeyCode, text_input::TextInputKind},
-    motion::transition::Transition,
+    motion::Transition,
     node::{BuildNode, IntoNode, Node, NodeContext, flexbox},
     paint::{color::Color, shader::Brush},
     style::{Size, Style, Styleable, StyleableExt, Transform, TransformOp},

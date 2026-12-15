@@ -1228,8 +1228,8 @@ fn local_cards(library: Library, list: ReadSignal<Rc<[Rc<Chart>]>>) -> Node {
         move |(order, chart)| chart_card(library, 0, list, chart.clone(), *order),
     )
     .animation(PresenceAnimation::fade().scale(0.92))
-    .transition(mue_macroquad::motion::transition::Transition::ease_out(0.24))
-    .move_transition(mue_macroquad::motion::transition::Transition::ease_out(0.32))
+    .transition(mue_macroquad::motion::Transition::ease_out(0.24))
+    .move_transition(mue_macroquad::motion::Transition::ease_out(0.32))
     .animate_height(false)
     .style(style! { flex-direction: row; flex-wrap: wrap; width: 100%; padding: {(px(GRID_PAD),)}; })
     .into_node()

@@ -14,7 +14,7 @@ use mue_core::{prelude::*, task::spawn};
 use mue_macroquad::{
     input::files::{FileKind, FilePicker, PickedFile, has_file_picker, pick_files},
     input::text_input::TextInputKind,
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     style::{Styleable, StyleableExt, percent},
 };
 use std::{cell::Cell, rc::Rc};

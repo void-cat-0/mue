@@ -112,7 +112,7 @@ define_style! {
     /// Set how much this node shrinks when flex children exceed available space.
     flex_shrink: f32 = 1.0;
 
-    transition: crate::motion::transition::Transition = crate::motion::transition::Transition::Instant;
+    transition: crate::motion::Transition = crate::motion::Transition::Instant;
 
       /// Transform this node and its descendants without changing layout size.
     matrix_transform: Matrix = Matrix::IDENTITY;

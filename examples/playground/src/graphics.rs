@@ -5,7 +5,7 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     BoxShadow, BoxShadows,
     app::runtime::set_timeout,
-    motion::transition::{Transition, animated},
+    motion::{Transition, animated},
     math::{Rect, Vector, vec2},
     paint::color::Color,
     paint::offscreen::{Filter, offscreen},

@@ -29,10 +29,10 @@ use mue_core::prelude::*;
 use mue_macroquad::{
     app::runtime::{TimeoutHandle, set_timeout},
     input::pointer::{PointerAction, PointerType},
-    motion::transition::Transition,
+    motion::Transition,
     math::{Rect, vec2},
     node::{BuildNode, ChildrenPlan, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, flexbox, flexbox::use_container, text, use_rect},
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     paint::{
         path::{FillRule, PathData, StrokeStyle},
         shader::Brush,

@@ -181,22 +181,22 @@ macro_rules! define_style {
             impl Styleable for &mut Style { fn style_mut(&mut self) -> &mut Style { &mut **self } }
 
             impl Style {
-                pub(crate) fn bind_explicit_transitions(&mut self, transition: Prop<crate::motion::transition::Transition>) {
+                pub(crate) fn bind_explicit_transitions(&mut self, transition: Prop<crate::motion::Transition>) {
                     $(if let Some(value) = self.props.take::<$ty>(StyleKey::$name as u16) {
-                        self.[<put_ $name>](crate::motion::transition::bind_property!($name, value, Some(transition)));
+                        self.[<put_ $name>](crate::motion::bind_property!($name, value, Some(transition)));
                     })*
                     $(
                         if let Some(value) = self.props.take::<$rect_ty>(StyleKey::[<$rect_name _left>] as u16) {
-                            self.[<put_ $rect_name _left>](crate::motion::transition::bind_property!([<$rect_name _left>], value, Some(transition)));
+                            self.[<put_ $rect_name _left>](crate::motion::bind_property!([<$rect_name _left>], value, Some(transition)));
                         }
                         if let Some(value) = self.props.take::<$rect_ty>(StyleKey::[<$rect_name _right>] as u16) {
-                            self.[<put_ $rect_name _right>](crate::motion::transition::bind_property!([<$rect_name _right>], value, Some(transition)));
+                            self.[<put_ $rect_name _right>](crate::motion::bind_property!([<$rect_name _right>], value, Some(transition)));
                         }
                         if let Some(value) = self.props.take::<$rect_ty>(StyleKey::[<$rect_name _top>] as u16) {
-                            self.[<put_ $rect_name _top>](crate::motion::transition::bind_property!([<$rect_name _top>], value, Some(transition)));
+                            self.[<put_ $rect_name _top>](crate::motion::bind_property!([<$rect_name _top>], value, Some(transition)));
                         }
                         if let Some(value) = self.props.take::<$rect_ty>(StyleKey::[<$rect_name _bottom>] as u16) {
-                            self.[<put_ $rect_name _bottom>](crate::motion::transition::bind_property!([<$rect_name _bottom>], value, Some(transition)));
+                            self.[<put_ $rect_name _bottom>](crate::motion::bind_property!([<$rect_name _bottom>], value, Some(transition)));
                         }
                     )*
                 }

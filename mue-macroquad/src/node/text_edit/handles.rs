@@ -22,7 +22,7 @@ use crate::{
     },
     math::{CornerRadii, Matrix, Rect, Vector, vec2},
     node::{IntoNode, Node, NodeRef},
-    overlay::layer::{Layer, teleport},
+    overlay::{Layer, teleport},
     paint::{path::CornerShape, shader::Brush, use_paint},
     style::Style,
 };
