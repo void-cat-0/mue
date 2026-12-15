@@ -913,14 +913,34 @@ mod test {
     }
 
     #[test]
-    fn subscribers_run_in_subscription_order() {
+    fn subscribers_keep_their_order_after_others_unsubscribe() {
         let source = signal(0);
         let order = Rc::new(RefCell::new(Vec::new()));
-        for index in 0..20 {
+        let effects: Vec<_> = (0..40)
+            .map(|index| {
+                let order = order.clone();
+                watch(*source, move |_| order.borrow_mut().push(index))
+            })
+            .collect();
+        source.set(1);
+        assert_eq!(*order.borrow(), (0..40).collect::<Vec<_>>());
+        // Down to the inline list and back, through compactions on the way.
+        for (index, effect) in effects.iter().enumerate() {
+            if index % 3 != 0 || index > 20 {
+                effect.dispose();
+            }
+        }
+        order.borrow_mut().clear();
+        source.set(2);
+        assert_eq!(*order.borrow(), [0, 3, 6, 9, 12, 15, 18]);
+        for index in 40..50 {
             let order = order.clone();
             watch(*source, move |_| order.borrow_mut().push(index));
         }
-        source.set(1);
-        assert_eq!(*order.borrow(), (0..20).collect::<Vec<_>>());
+        effects[3].dispose();
+        order.borrow_mut().clear();
+        source.set(3);
+        let expected: Vec<_> = [0, 6, 9, 12, 15, 18].into_iter().chain(40..50).collect();
+        assert_eq!(*order.borrow(), expected);
     }
 }

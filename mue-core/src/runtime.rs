@@ -271,16 +271,14 @@ impl Runtime {
         signal.revision = signal.revision.wrapping_add(1);
         signal.changed_at = now;
         signal.changed_by = self.running.get();
-        let mut subscribers = mem::take(&mut signal.subscribers);
+        let subscribers = mem::take(&mut signal.subscribers);
         drop(signal);
         for effect_id in subscribers.iter() {
             self.mark_stale(*effect_id, EffectState::Dirty);
         }
         let mut signal = self.signal_mut(signal_id);
-        if signal.subscribers.len() < subscribers.len() {
-            mem::swap(&mut signal.subscribers, &mut subscribers);
-        }
-        signal.subscribers.extend(subscribers);
+        let added = mem::replace(&mut signal.subscribers, subscribers);
+        signal.subscribers.extend(added);
         drop(signal);
 
         if self.batch_depth.get() == 0 {
