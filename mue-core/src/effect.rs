@@ -13,7 +13,7 @@ use crate::{
     Disposable,
     prop::Prop,
     runtime::Runtime,
-    scope::CURRENT_SCOPE,
+    scope::current_scope,
     signal::{ReadSignal, SignalId, SignalInner, Value},
 };
 
@@ -98,9 +98,37 @@ impl EffectInner {
         }
     }
 
+    /// Insert a computed producer. It is owned through its output signal.
     pub fn register(self, rt: &Runtime) -> EffectId {
         rt.assert_resource_creation_allowed();
         rt.effects.borrow_mut().insert(self)
+    }
+
+    /// Insert an effect owned by the current scope and subscribe it to its
+    /// static source. What can fail is checked before anything is inserted.
+    fn register_owned(self, rt: &Runtime) -> Effect {
+        let scope = current_scope();
+        scope.assert_not_disposing();
+        let source = match self.dependencies {
+            Dependencies::Static(id) => Some(id),
+            Dependencies::Dynamic(_) => None,
+        };
+        let mut signals = rt.signals.borrow_mut();
+        let source = source.map(|id| {
+            signals
+                .get_mut(id)
+                .expect("watched signal has been disposed")
+        });
+        let id = rt.effects.borrow_mut().insert(self);
+        if let Some(source) = source {
+            source.subscribers.insert(id);
+        }
+        drop(signals);
+        scope.own_effect(rt, id);
+        Effect {
+            id,
+            _thread_affinity: PhantomData,
+        }
     }
 }
 
@@ -123,19 +151,6 @@ pub struct Effect {
 }
 
 impl Effect {
-    pub(crate) fn new(id: EffectId) -> Self {
-        CURRENT_SCOPE.with_borrow_mut(|scope| {
-            scope.push_effect(Self {
-                id,
-                _thread_affinity: PhantomData,
-            });
-        });
-        Self {
-            id,
-            _thread_affinity: PhantomData,
-        }
-    }
-
     pub fn null() -> Self {
         Self {
             id: EffectId::null(),
@@ -167,7 +182,7 @@ pub fn watch<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        let effect_id = EffectInner::new(
+        EffectInner::new(
             Box::new(move |_value| {
                 f(signal);
                 false
@@ -178,9 +193,7 @@ pub fn watch<T: 'static>(
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
-        rt.signal_mut(signal.id).subscribers.insert(effect_id);
-        Effect::new(effect_id)
+        .register_owned(rt)
     })
 }
 
@@ -193,7 +206,7 @@ pub fn watch_immediate<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        let effect_id = EffectInner::new(
+        let effect = EffectInner::new(
             Box::new(move |_value| {
                 f(Prop::Dynamic(signal));
                 false
@@ -204,9 +217,7 @@ pub fn watch_immediate<T: 'static>(
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
-        rt.signal_mut(signal.id).subscribers.insert(effect_id);
-        let effect = Effect::new(effect_id);
+        .register_owned(rt);
         effect.force_trigger();
         effect
     })
@@ -218,7 +229,7 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        let effect_id = EffectInner::new(
+        let effect = EffectInner::new(
             Box::new(move |_value| {
                 f();
                 false
@@ -229,9 +240,8 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
-        let effect = Effect::new(effect_id);
-        rt.update(effect_id);
+        .register_owned(rt);
+        rt.update(effect.id);
         effect
     })
 }
@@ -379,7 +389,7 @@ pub fn create_reaction(mut f: impl FnMut() + 'static) -> Reaction {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        let effect_id = EffectInner::new(
+        let effect = EffectInner::new(
             Box::new(move |_value| {
                 f();
                 false
@@ -390,10 +400,9 @@ pub fn create_reaction(mut f: impl FnMut() + 'static) -> Reaction {
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
+        .register_owned(rt);
         // Reactions are effects too: retain their cleanup in the creating scope.
-        Effect::new(effect_id);
-        Reaction::new(effect_id)
+        Reaction::new(effect.id)
     })
 }
 
@@ -885,6 +894,22 @@ mod test {
         });
         assert_eq!(runs.get(), 1);
         assert_eq!(x.get(), 1);
+    }
+
+    #[test]
+    fn watching_a_disposed_signal_leaves_nothing_behind() {
+        use crate::runtime::resource_counts;
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let owner = OwnedScope::new();
+        owner.run(|| {
+            let source = signal(0);
+            source.dispose();
+            let before = resource_counts();
+            assert!(catch_unwind(AssertUnwindSafe(|| watch(*source, |_| {}))).is_err());
+            assert!(catch_unwind(AssertUnwindSafe(|| watch_immediate(*source, |_| {}))).is_err());
+            assert_eq!(resource_counts(), before);
+        });
     }
 
     #[test]

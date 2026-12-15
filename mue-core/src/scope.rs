@@ -360,6 +360,14 @@ impl Scope {
         });
     }
 
+    /// Record an effect registered while this scope is current; the caller
+    /// has already checked that it is not disposing.
+    pub(crate) fn own_effect(self, rt: &Runtime, effect: EffectId) {
+        if !self.is_null() {
+            rt.scopes.borrow_mut()[self.id].effects.push(effect);
+        }
+    }
+
     pub fn push_subscope(&self, subscope: Scope) {
         if self.is_null() {
             return;
