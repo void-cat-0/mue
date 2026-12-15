@@ -525,11 +525,12 @@ impl Runtime {
             let Some(scope) = scopes.get(*scope_id) else {
                 continue;
             };
-            let producers = scope
+            let producers: Vec<_> = scope
                 .signals
                 .iter()
-                .filter_map(|id| signals.get_mut(*id)?.effect.take());
-            for effect_id in scope.effects.iter().copied().chain(producers.collect::<Vec<_>>()) {
+                .filter_map(|id| signals.get_mut(*id)?.effect.take())
+                .collect();
+            for effect_id in scope.effects.iter().copied().chain(producers) {
                 let Some(mut effect) = effects.remove(effect_id) else {
                     continue;
                 };
@@ -538,7 +539,8 @@ impl Runtime {
                         signal.subscribers.remove(&effect_id);
                     }
                 }
-                cleanups.extend(effect.cleanups.drain(..).map(|cleanup| (*scope_id, cleanup)));
+                let owned = effect.cleanups.drain(..);
+                cleanups.extend(owned.map(|cleanup| (*scope_id, cleanup)));
                 stopped.push(effect);
             }
         }

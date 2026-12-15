@@ -840,7 +840,9 @@ mod test {
 
     #[test]
     fn disposal_runs_each_cleanup_once_without_rerunning_owned_effects() {
-        let baseline = crate::runtime::resource_counts();
+        use crate::runtime::resource_counts;
+
+        let baseline = resource_counts();
         let outer = signal(0);
         let cleanups = Rc::new(Cell::new(0));
         let external = Rc::new(Cell::new(0));
@@ -871,10 +873,12 @@ mod test {
         });
         drop(owner);
         assert_eq!(cleanups.get(), 1);
-        assert_eq!(external.get(), 1, "live watchers outside the scope are still notified");
-        assert_eq!(seen_by_cleanup.get(), 0, "a stopped computed keeps its cached value");
+        // Live watchers outside the scope are still notified, and a stopped
+        // computed keeps its cached value.
+        assert_eq!(external.get(), 1);
+        assert_eq!(seen_by_cleanup.get(), 0);
         outer.dispose();
-        assert_eq!(crate::runtime::resource_counts().effects, baseline.effects + 1);
+        assert_eq!(resource_counts().effects, baseline.effects + 1);
     }
 
     #[test]
