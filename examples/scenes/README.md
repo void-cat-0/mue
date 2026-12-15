@@ -13,7 +13,7 @@ This is an interactive example of the Scene stack API, with no scripted or captu
 - [main.rs](<src/main.rs>): window configuration, bundled font initialization, and the `App` loop.
 - [scene/game.rs](<src/scene/game.rs>): gameplay ownership, lifecycle notifications, input, stack commands, and custom drawing.
 - [scene/results.rs](<src/scene/results.rs>): the independent result Scene and its typed pop decisions.
-- [scene/mod.rs](<src/scene/mod.rs>): the Scene module boundary.
+- [scene.rs](<src/scene.rs>): the Scene module boundary.
 - [model.rs](<src/model.rs>): pure timer/pause state and the business meaning of `Return` and `Retry`.
 - [input.rs](<src/input.rs>): a local miniquad `EventHandler` collector for the complete raw input batch.
 - [ui.rs](<src/ui.rs>): HUD, pause modal, and result Node construction. Callbacks only enqueue actions in a small `Rc<Cell<GameAction>>` or `Rc<Cell<ResultsAction>>` belonging to that Scene.

@@ -266,7 +266,7 @@ fn texture(bytes: &[u8]) -> SharedTexture {
 
 macro_rules! asset {
     ($name:literal) => {
-        texture(include_bytes!(concat!("../../../assets/phira/", $name)))
+        texture(include_bytes!(concat!("../../assets/phira/", $name)))
     };
 }
 
