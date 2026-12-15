@@ -310,9 +310,8 @@ fn decode(
             .completed_bytes
             .fetch_add(POINT_BYTES, Ordering::Relaxed);
     }
-    // A source-derived identity computed in the CPU worker, rather than a script
-    // that merely sends ready signals. Pixels and trajectories above also come
-    // from the supplied source and are the data consumed by the real Scene.
+    // Hashing the source gives the CPU worker real work rather than only sending
+    // ready signals; the pixels and trajectories above are what the Scene uses.
     let mut source_hash = 0xcbf29ce484222325_u64;
     for chunk in source.chunks(1024) {
         if monitor.is_cancelled() {

@@ -10,10 +10,10 @@ use macroquad::prelude::{Conf, clear_background, next_frame};
 use mue_core::{FontSize, Size, prelude::*};
 use mue_macroquad::{
     App,
-    color::Color,
     inherit::provide_foreground,
-    shader::{Brush, solid},
-    style::{Styleable, StyleableExt, vh, vw},
+    paint::color::Color,
+    paint::shader::{Brush, solid},
+    style::{Styleable, StyleableExt, px, vh, vw},
 };
 use std::rc::Rc;
 
@@ -42,10 +42,10 @@ impl Palette {
                 body: FontSize::Px(22.),
             },
             sizes: token_set! {
-                radius: Size::Px(12.),
-                control_height: Size::Px(44.),
-                control_padding_y: Size::Px(12.),
-                control_padding_x: Size::Px(20.),
+                radius: px(12.),
+                control_height: px(44.),
+                control_padding_y: px(12.),
+                control_padding_x: px(20.),
             },
         }
     }

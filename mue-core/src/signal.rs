@@ -1,8 +1,11 @@
-use std::{any::Any, collections::HashSet, marker::PhantomData, ops::Deref, rc::Rc};
+use std::{any::Any, marker::PhantomData, ops::Deref, rc::Rc};
 
 use slotmap::new_key_type;
 
-use crate::{Disposable, effect::EffectId, prop::Prop, runtime::Runtime, scope::CURRENT_SCOPE};
+use crate::{
+    Disposable, effect::EffectId, prop::Prop, runtime::Runtime, scope::CURRENT_SCOPE,
+    subscribers::Subscribers,
+};
 
 new_key_type! {
     pub(crate) struct SignalId;
@@ -15,9 +18,14 @@ pub type Comparator = fn(&dyn Any, &dyn Any) -> bool;
 pub(crate) struct SignalInner {
     pub value: Option<Value>,
     pub effect: Option<EffectId>,
-    pub subscribers: HashSet<EffectId>,
+    pub subscribers: Subscribers,
     pub comparator: Option<Comparator>,
     pub revision: u64,
+    /// The change count when the value last changed, and the effect whose
+    /// run changed it: an effect that read the value earlier in the same run
+    /// saw a stale value and runs again.
+    pub changed_at: u64,
+    pub changed_by: Option<EffectId>,
     #[cfg(debug_assertions)]
     #[allow(dead_code)]
     pub location: &'static std::panic::Location<'static>,
@@ -32,9 +40,11 @@ impl SignalInner {
         Self {
             value,
             effect: None,
-            subscribers: HashSet::new(),
+            subscribers: Subscribers::default(),
             comparator,
             revision: 0,
+            changed_at: 0,
+            changed_by: None,
             #[cfg(debug_assertions)]
             location,
         }
@@ -222,22 +232,24 @@ impl<'a> SignalValue<'a> {
         let changed = self
             .comparator
             .is_none_or(|compare| !compare(self.value.as_deref().unwrap(), &value));
-        let (old, unused) = {
+        // Drop the old value if this write changed it, else the new one, after
+        // the arena is released (destructors may reenter the runtime).
+        let dropped = {
             let mut signals = rt.signals.borrow_mut();
             let Some(signal) = signals.get_mut(id).filter(|signal| signal.value.is_none()) else {
                 return Err(value);
             };
-            // Publish or restore the value before running either destructor.
-            if changed {
-                signal.value = Some(Box::new(value));
-                (self.value.take(), None)
+            let mut boxed = self.value.take();
+            let dropped = if changed {
+                // Write into the existing box: setting a value does not allocate.
+                std::mem::replace(boxed.as_mut().unwrap().downcast_mut::<T>().unwrap(), value)
             } else {
-                signal.value = self.value.take();
-                (None, Some(value))
-            }
+                value
+            };
+            signal.value = boxed;
+            dropped
         };
-        drop(old);
-        drop(unused);
+        drop(dropped);
         if changed && notify && rt.signals.borrow().contains_key(id) {
             rt.on_update(id);
         }
@@ -365,6 +377,38 @@ impl<T: 'static> ReadSignal<T> {
         // Clone (or dropping the original after disposal) can also run user code.
         let is_live = rt.signals.borrow().contains_key(self.id);
         is_live.then_some(cloned)
+    }
+}
+
+impl<U: ?Sized + 'static> ReadSignal<Rc<U>> {
+    /// Like [`Self::try_get_clone`], cheaper: cloning an `Rc` runs no user
+    /// code, so the value is cloned in place instead of being taken out of
+    /// the signal and put back.
+    pub fn try_get_rc(&self) -> Option<Rc<U>> {
+        self.try_read(true, |rt| self.rc_value(rt))
+    }
+
+    /// Like [`Self::try_get_clone_untracked`], cheaper; see [`Self::try_get_rc`].
+    pub fn try_get_rc_untracked(&self) -> Option<Rc<U>> {
+        self.try_read(false, |rt| self.rc_value(rt))
+    }
+
+    fn rc_value(&self, rt: &Runtime) -> Option<Rc<U>> {
+        let producer = {
+            let signals = rt.signals.borrow();
+            let signal = signals.get(self.id)?;
+            if signal.effect.is_none() {
+                return Some(signal.value.as_ref()?.downcast_ref::<Rc<U>>()?.clone());
+            }
+            // Do not recursively refresh a computed value that is already in use.
+            signal.value.as_ref()?;
+            signal.effect
+        };
+        if let Some(producer) = producer {
+            rt.update_effect_if_necessary(producer);
+        }
+        let signals = rt.signals.borrow();
+        Some(signals.get(self.id)?.value.as_ref()?.downcast_ref::<Rc<U>>()?.clone())
     }
 }
 
@@ -596,10 +640,7 @@ impl<T> Disposable for Signal<T> {
 }
 
 fn create_signal<T: 'static>(inner: SignalInner) -> Signal<T> {
-    let id = Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
-        inner.register(rt)
-    });
+    let id = Runtime::with(|rt| inner.register(rt));
     Signal(ReadSignal::new(id))
 }
 
@@ -607,6 +648,21 @@ fn create_signal<T: 'static>(inner: SignalInner) -> Signal<T> {
 /// Create equality-checked state in the current scope.
 pub fn signal<T: PartialEq + 'static>(value: T) -> Signal<T> {
     Signal::new(value)
+}
+
+/// Formats the current value, tracked: inside [`rstr!`](crate::rstr) or a
+/// computed value, the text follows the signal.
+impl<T: std::fmt::Display + Clone + 'static> std::fmt::Display for ReadSignal<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.get_clone(), f)
+    }
+}
+
+/// Formats the current value, tracked; see [`ReadSignal`]'s `Display`.
+impl<T: std::fmt::Display + Clone + 'static> std::fmt::Display for Signal<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.get_clone(), f)
+    }
 }
 
 #[cfg(test)]
@@ -973,7 +1029,7 @@ mod test {
         Runtime::with(|rt| {
             let signals = rt.signals.borrow();
             let signal = signals.get(count.id).unwrap();
-            assert!(signal.subscribers.is_empty());
+            assert_eq!(signal.subscribers.len(), 0);
         });
     }
 

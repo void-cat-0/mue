@@ -13,7 +13,7 @@ use crate::{
     Disposable,
     prop::Prop,
     runtime::Runtime,
-    scope::CURRENT_SCOPE,
+    scope::current_scope,
     signal::{ReadSignal, SignalId, SignalInner, Value},
 };
 
@@ -98,9 +98,37 @@ impl EffectInner {
         }
     }
 
+    /// Insert a computed producer. It is owned through its output signal.
     pub fn register(self, rt: &Runtime) -> EffectId {
         rt.assert_resource_creation_allowed();
         rt.effects.borrow_mut().insert(self)
+    }
+
+    /// Insert an effect owned by the current scope and subscribe it to its
+    /// static source. What can fail is checked before anything is inserted.
+    fn register_owned(self, rt: &Runtime) -> Effect {
+        let scope = current_scope();
+        scope.assert_not_disposing();
+        let source = match self.dependencies {
+            Dependencies::Static(id) => Some(id),
+            Dependencies::Dynamic(_) => None,
+        };
+        let mut signals = rt.signals.borrow_mut();
+        let source = source.map(|id| {
+            signals
+                .get_mut(id)
+                .expect("watched signal has been disposed")
+        });
+        let id = rt.effects.borrow_mut().insert(self);
+        if let Some(source) = source {
+            source.subscribers.insert(id);
+        }
+        drop(signals);
+        scope.own_effect(rt, id);
+        Effect {
+            id,
+            _thread_affinity: PhantomData,
+        }
     }
 }
 
@@ -123,19 +151,6 @@ pub struct Effect {
 }
 
 impl Effect {
-    pub(crate) fn new(id: EffectId) -> Self {
-        CURRENT_SCOPE.with_borrow_mut(|scope| {
-            scope.push_effect(Self {
-                id,
-                _thread_affinity: PhantomData,
-            });
-        });
-        Self {
-            id,
-            _thread_affinity: PhantomData,
-        }
-    }
-
     pub fn null() -> Self {
         Self {
             id: EffectId::null(),
@@ -167,8 +182,7 @@ pub fn watch<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
-        let effect_id = EffectInner::new(
+        EffectInner::new(
             Box::new(move |_value| {
                 f(signal);
                 false
@@ -179,9 +193,7 @@ pub fn watch<T: 'static>(
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
-        rt.signal_mut(signal.id).subscribers.insert(effect_id);
-        Effect::new(effect_id)
+        .register_owned(rt)
     })
 }
 
@@ -194,8 +206,7 @@ pub fn watch_immediate<T: 'static>(
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
-        let effect_id = EffectInner::new(
+        let effect = EffectInner::new(
             Box::new(move |_value| {
                 f(Prop::Dynamic(signal));
                 false
@@ -206,9 +217,7 @@ pub fn watch_immediate<T: 'static>(
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
-        rt.signal_mut(signal.id).subscribers.insert(effect_id);
-        let effect = Effect::new(effect_id);
+        .register_owned(rt);
         effect.force_trigger();
         effect
     })
@@ -220,8 +229,7 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
-        let effect_id = EffectInner::new(
+        let effect = EffectInner::new(
             Box::new(move |_value| {
                 f();
                 false
@@ -232,9 +240,8 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
-        let effect = Effect::new(effect_id);
-        rt.update(effect_id);
+        .register_owned(rt);
+        rt.update(effect.id);
         effect
     })
 }
@@ -245,14 +252,19 @@ pub fn watch_effect(mut f: impl FnMut() + 'static) -> Effect {
 /// values created inside the callback still track their own dependencies. There
 /// is no current effect for direct calls to `on_cleanup` inside the callback.
 pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
-    Runtime::with(|rt| rt.without_effect(f))
+    // Destructors run while the thread drops its runtime may still call this.
+    let mut f = Some(f);
+    Runtime::try_with(|rt| rt.without_effect(|| f.take().unwrap()()))
+        .unwrap_or_else(|_| f.take().unwrap()())
 }
 
 /// Register a cleanup function to be called when the current effect is re-run or disposed.
-/// During scope disposal, owned effects and computed producers are cleaned before their
-/// scope tree signals are removed, so cleanup may read those live signals. Teardown
-/// cleanup must not create reactive resources or mutate the disposing graph. This
-/// function should only be called within an effect callback.
+/// Call it only within an effect or computed callback.
+///
+/// Disposing a scope first stops every effect and computed value it owns, then
+/// runs their cleanups once, then removes its signals. A cleanup may read those
+/// signals; a computed value of the disposed scope returns its last value
+/// without recomputing. It must not create reactive resources.
 ///
 /// # Example
 /// ```
@@ -282,7 +294,6 @@ fn create_computed<T: 'static>(callback: EffectCallback) -> ReadSignal<T> {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
         let signal_id = SignalInner::new(
             None,
             None,
@@ -314,14 +325,17 @@ pub fn computed<T: PartialEq + 'static>(
 ) -> ReadSignal<T> {
     create_computed(Box::new(move |value| {
         let new_value = f(value.as_mut().and_then(|v| v.downcast_ref::<T>()));
-        if value
-            .as_ref()
-            .is_some_and(|value| value.downcast_ref::<T>() == Some(&new_value))
-        {
-            false
-        } else {
-            *value = Some(Box::new(new_value));
-            true
+        match value.as_mut().and_then(|v| v.downcast_mut::<T>()) {
+            Some(old) if *old == new_value => false,
+            // Write into the existing box: recomputing does not allocate.
+            Some(old) => {
+                *old = new_value;
+                true
+            }
+            None => {
+                *value = Some(Box::new(new_value));
+                true
+            }
         }
     }))
 }
@@ -331,7 +345,10 @@ pub fn computed<T: PartialEq + 'static>(
 pub fn computed_always<T: 'static>(mut f: impl FnMut(Option<&T>) -> T + 'static) -> ReadSignal<T> {
     create_computed(Box::new(move |value| {
         let new_value = f(value.as_mut().and_then(|v| v.downcast_ref::<T>()));
-        *value = Some(Box::new(new_value));
+        match value.as_mut().and_then(|v| v.downcast_mut::<T>()) {
+            Some(old) => *old = new_value,
+            None => *value = Some(Box::new(new_value)),
+        }
         true
     }))
 }
@@ -372,8 +389,7 @@ pub fn create_reaction(mut f: impl FnMut() + 'static) -> Reaction {
     #[cfg(debug_assertions)]
     let location = std::panic::Location::caller();
     Runtime::with(|rt| {
-        rt.assert_resource_creation_allowed();
-        let effect_id = EffectInner::new(
+        let effect = EffectInner::new(
             Box::new(move |_value| {
                 f();
                 false
@@ -384,10 +400,9 @@ pub fn create_reaction(mut f: impl FnMut() + 'static) -> Reaction {
             #[cfg(debug_assertions)]
             location,
         )
-        .register(rt);
+        .register_owned(rt);
         // Reactions are effects too: retain their cleanup in the creating scope.
-        Effect::new(effect_id);
-        Reaction::new(effect_id)
+        Reaction::new(effect.id)
     })
 }
 
@@ -411,9 +426,8 @@ mod test {
         assert_eq!(doubled.get(), 10);
     }
 
-    /// 回归测试：batch 里读一条 computed 链时，处于 Check 状态的 effect
-    /// 会递归去更新依赖的处于 Dirty 状态的 computed，重入 Runtime::signal_mut，
-    /// 以前会 panic「RefCell already borrowed」。
+    /// Reading a computed chain inside `batch` updates dirty computed values
+    /// recursively; that must not reenter `Runtime::signal_mut` while borrowed.
     #[test]
     fn test_computed_chain_in_batch() {
         let a = signal(1);
@@ -815,5 +829,118 @@ mod test {
         });
         count.set(3);
         assert_eq!(*reaction_runs.borrow(), 2);
+    }
+
+    #[test]
+    fn computed_recomputes_only_when_read() {
+        let source = signal(1);
+        let runs = Rc::new(Cell::new(0));
+        let derived = computed({
+            let runs = runs.clone();
+            move |_| {
+                runs.set(runs.get() + 1);
+                source.get() * 2
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        source.set(2);
+        source.set(3);
+        source.set(4);
+        // Nobody read it: no work.
+        assert_eq!(runs.get(), 1);
+        assert_eq!(derived.get(), 8);
+        assert_eq!(runs.get(), 2);
+    }
+
+    #[test]
+    fn effect_reruns_when_a_nested_effect_changes_what_it_read() {
+        let x = signal(0);
+        let y = signal(0);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        // F turns a change of y into a change of x.
+        watch_effect(move || {
+            let v = y.get();
+            if v > 0 {
+                x.set(v * 10);
+            }
+        });
+        // E reads x, then sets y, which runs F inside E's run.
+        watch_effect({
+            let seen = seen.clone();
+            move || {
+                seen.borrow_mut().push(x.get());
+                if y.get_untracked() == 0 {
+                    y.set(1);
+                }
+            }
+        });
+        // E's first run saw x = 0 before F changed it, so E ran again.
+        assert_eq!(*seen.borrow(), vec![0, 10]);
+    }
+
+    #[test]
+    fn effect_writing_what_it_read_does_not_loop() {
+        let x = signal(0);
+        let runs = Rc::new(Cell::new(0));
+        watch_effect({
+            let runs = runs.clone();
+            move || {
+                runs.set(runs.get() + 1);
+                let value = x.get();
+                if value < 3 {
+                    x.set(value + 1);
+                }
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        assert_eq!(x.get(), 1);
+    }
+
+    #[test]
+    fn watching_a_disposed_signal_leaves_nothing_behind() {
+        use crate::runtime::resource_counts;
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let owner = OwnedScope::new();
+        owner.run(|| {
+            let source = signal(0);
+            source.dispose();
+            let before = resource_counts();
+            assert!(catch_unwind(AssertUnwindSafe(|| watch(*source, |_| {}))).is_err());
+            assert!(catch_unwind(AssertUnwindSafe(|| watch_immediate(*source, |_| {}))).is_err());
+            assert_eq!(resource_counts(), before);
+        });
+    }
+
+    #[test]
+    fn subscribers_keep_their_order_after_others_unsubscribe() {
+        let source = signal(0);
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let effects: Vec<_> = (0..40)
+            .map(|index| {
+                let order = order.clone();
+                watch(*source, move |_| order.borrow_mut().push(index))
+            })
+            .collect();
+        source.set(1);
+        assert_eq!(*order.borrow(), (0..40).collect::<Vec<_>>());
+        // Down to the inline list and back, through compactions on the way.
+        for (index, effect) in effects.iter().enumerate() {
+            if index % 3 != 0 || index > 20 {
+                effect.dispose();
+            }
+        }
+        order.borrow_mut().clear();
+        source.set(2);
+        assert_eq!(*order.borrow(), [0, 3, 6, 9, 12, 15, 18]);
+        for index in 40..50 {
+            let order = order.clone();
+            watch(*source, move |_| order.borrow_mut().push(index));
+        }
+        effects[3].dispose();
+        order.borrow_mut().clear();
+        source.set(3);
+        let expected: Vec<_> = [0, 6, 9, 12, 15, 18].into_iter().chain(40..50).collect();
+        assert_eq!(*order.borrow(), expected);
     }
 }

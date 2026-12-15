@@ -5,8 +5,8 @@ use crate::{
     layout::use_layout,
     math::Rect,
     node::{Node, NodeContext},
+    paint::shader::SharedTexture,
     paint::use_paint,
-    shader::SharedTexture,
 };
 
 /// The normalized UV rect used to draw a render-target texture.
@@ -44,12 +44,13 @@ pub fn portal(ctx: NodeContext, texture: SharedTexture, #[default(true)] flip_y:
     ctx.finish_without_defaults(move |style| {
         let rect = use_layout(style).rect;
         let paint = use_paint(style);
+        let local = rect.map(crate::math::Rect::local);
         let shapes = paint.build(move |p| {
             let Some(texture) = texture.try_get_clone() else {
                 return;
             };
-            p.draw_texture(rect.get(), texture, portal_uv(flip_y.get()), WHITE);
+            p.draw_texture(local.get(), texture, portal_uv(flip_y.get()), WHITE);
         });
-        style.on_render.append(move |_| shapes.get_clone().draw());
+        style.on_render.append(move |_| shapes.get_clone().draw_at(rect.get().min()));
     })
 }

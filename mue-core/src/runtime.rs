@@ -1,11 +1,13 @@
 use std::{
     cell::{Cell, RefCell, RefMut},
-    collections::HashSet,
     mem,
-    thread::AccessError,
 };
 
-use slotmap::{Key, SlotMap};
+use crate::local::AccessError;
+
+use slotmap::Key;
+
+use crate::arena::Arena;
 
 use crate::{
     effect::{
@@ -17,22 +19,36 @@ use crate::{
     update_context::UpdateContext,
 };
 
-thread_local! {
+crate::local! {
     static RUNTIME: Runtime = Runtime::new();
 }
+
+/// Each tracked read and the change count right after it, for all runs in
+/// progress: a nested run appends after the run it is nested in and removes
+/// its part when it ends.
+type ReadLog = Vec<(SignalId, u64)>;
+
+/// The capacity an empty read log keeps between runs, about 16 KiB.
+const KEPT_READS: usize = 1024;
 
 struct DependencyTracker {
     dependencies: DependencyList,
     index: usize,
     new_dependencies: DependencyList,
+    /// The change count when the run began.
+    started: u64,
+    /// Where this run's reads begin in the runtime's read log.
+    reads_from: usize,
 }
 
 impl DependencyTracker {
-    pub fn new(dependencies: DependencyList) -> Self {
+    pub fn new(dependencies: DependencyList, reads_from: usize) -> Self {
         Self {
             dependencies,
             index: 0,
             new_dependencies: DependencyList::new(),
+            started: change_count(),
+            reads_from,
         }
     }
 
@@ -44,6 +60,22 @@ impl DependencyTracker {
             self.new_dependencies.push(signal_id);
         }
     }
+
+    /// Whether a value this run read was changed afterwards by someone else
+    /// (another effect running nested in this one): the run saw a stale value.
+    fn read_stale(
+        &self,
+        effect: EffectId,
+        signals: &Arena<SignalId, SignalInner>,
+        reads: &ReadLog,
+    ) -> bool {
+        self.started != change_count()
+            && reads[self.reads_from..].iter().any(|&(id, read_at)| {
+                signals.get(id).is_some_and(|signal| {
+                    signal.changed_at > read_at && signal.changed_by != Some(effect)
+                })
+            })
+    }
 }
 
 /// Restores the runtime stack and the temporarily removed effect data when the run ends.
@@ -52,6 +84,7 @@ struct EffectRun<'a> {
     effect_id: EffectId,
     signal_id: SignalId,
     previous_effect: Option<EffectId>,
+    previous_running: Option<EffectId>,
     previous_tracker: Option<DependencyTracker>,
     callback: Option<EffectCallback>,
     value: Option<Value>,
@@ -62,7 +95,10 @@ impl Drop for EffectRun<'_> {
     fn drop(&mut self) {
         let rt = self.runtime;
         rt.current_effect.replace(self.previous_effect);
+        rt.running.set(self.previous_running);
         let tracker = rt.tracker.replace(self.previous_tracker.take());
+        let mut rerun = false;
+        let mut reads = rt.reads.borrow_mut();
 
         // The callback may have disposed itself or its owning scope. Never
         // resurrect resources removed while their callback was executing.
@@ -81,6 +117,8 @@ impl Drop for EffectRun<'_> {
             }
             effect.state = EffectState::Clean;
             if let Some(mut tracker) = tracker {
+                rerun = tracker.read_stale(self.effect_id, &signals, &reads);
+                end_reads(&mut reads, tracker.reads_from);
                 for signal_id in tracker.dependencies.drain(tracker.index..) {
                     if let Some(signal) = signals.get_mut(signal_id) {
                         signal.subscribers.remove(&self.effect_id);
@@ -101,33 +139,62 @@ impl Drop for EffectRun<'_> {
                 effect.dependency_revision = effect.dependency_revision.wrapping_add(1);
             }
         } else if let Some(tracker) = tracker {
+            end_reads(&mut reads, tracker.reads_from);
             for signal_id in tracker.dependencies.iter().chain(&tracker.new_dependencies) {
                 if let Some(signal) = signals.get_mut(*signal_id) {
                     signal.subscribers.remove(&self.effect_id);
                 }
             }
         }
+        drop(reads);
+        drop(signals);
+        drop(effects);
+        // A write that mark_stale ignored because this effect was still
+        // running: run again with the new value.
+        if rerun {
+            rt.mark_stale(self.effect_id, EffectState::Dirty);
+            rt.rerun_queued.set(true);
+        }
+    }
+}
+
+/// Remove a finished run's reads; an empty log keeps a bounded capacity.
+fn end_reads(reads: &mut ReadLog, from: usize) {
+    reads.truncate(from);
+    if from == 0 {
+        reads.shrink_to(KEPT_READS);
     }
 }
 
 /// The reactive runtime that manages all signals, memos, and effects.
+///
+/// It is dropped when its thread exits and frees everything left in it then,
+/// without running effects or cleanups: a value dropped then that calls back
+/// in finds no runtime, so disposals do nothing and `untracked` runs directly.
 pub(crate) struct Runtime {
-    pub signals: RefCell<SlotMap<SignalId, SignalInner>>,
-    pub effects: RefCell<SlotMap<EffectId, EffectInner>>,
-    pub scopes: RefCell<SlotMap<ScopeId, ScopeInner>>,
+    pub signals: RefCell<Arena<SignalId, SignalInner>>,
+    pub effects: RefCell<Arena<EffectId, EffectInner>>,
+    pub scopes: RefCell<Arena<ScopeId, ScopeInner>>,
 
     pub null_signal: SignalId,
 
     pub current_effect: RefCell<Option<EffectId>>,
+    /// The effect whose callback is running, even inside `untracked`.
+    running: Cell<Option<EffectId>>,
+    /// A finished run queued itself to run again (see `read_stale`).
+    rerun_queued: Cell<bool>,
     tracker: RefCell<Option<DependencyTracker>>,
+    reads: RefCell<ReadLog>,
 
     batch_depth: Cell<usize>,
     pending_updates: RefCell<Vec<EffectId>>,
+    /// The pending list being flushed, kept to reuse its allocation.
+    flushing: RefCell<Vec<EffectId>>,
 }
 
 impl Runtime {
     fn new() -> Self {
-        let signals = RefCell::new(SlotMap::with_key());
+        let signals = RefCell::new(Arena::with_key());
         let null_signal = signals.borrow_mut().insert(SignalInner::new(
             None,
             None,
@@ -137,16 +204,20 @@ impl Runtime {
 
         Self {
             signals,
-            effects: RefCell::new(SlotMap::with_key()),
-            scopes: RefCell::new(SlotMap::with_key()),
+            effects: RefCell::new(Arena::with_key()),
+            scopes: RefCell::new(Arena::with_key()),
 
             null_signal,
 
             current_effect: RefCell::default(),
+            running: Cell::new(None),
+            rerun_queued: Cell::new(false),
             tracker: RefCell::default(),
+            reads: RefCell::default(),
 
             batch_depth: Cell::new(0),
             pending_updates: RefCell::default(),
+            flushing: RefCell::default(),
         }
     }
 
@@ -173,10 +244,11 @@ impl Runtime {
         RefMut::map(self.effects.borrow_mut(), |arena| &mut arena[effect_id])
     }
 
-    // Tasks execute independently of any effect that happens to drive/cancel them.
-    // As with Scope::run, panic recovery is not supported. The guard restores the
-    // caller's tracker, effect, and UpdateContext on unwind so a caught task panic
-    // cannot leave the executor's isolation state permanently cleared.
+    /// Runs `f` outside the current effect and tracker, as tasks run independently
+    /// of any effect that drives or cancels them. As with `Scope::run`, panic
+    /// recovery is not supported, but the caller's tracker, effect, and
+    /// `UpdateContext` are restored on unwind, so a caught task panic cannot leave
+    /// the executor's isolation state cleared.
     pub(crate) fn without_effect<R>(&self, f: impl FnOnce() -> R) -> R {
         struct Restore<'a> {
             runtime: &'a Runtime,
@@ -212,22 +284,27 @@ impl Runtime {
     pub fn track(&self, signal_id: SignalId) {
         if let Some(tracker) = self.tracker.borrow_mut().as_mut() {
             tracker.push(signal_id);
+            self.reads.borrow_mut().push((signal_id, change_count()));
         }
     }
 
     pub fn on_update(&self, signal_id: SignalId) {
+        let now = CHANGES.with(|changes| {
+            changes.set(changes.get().wrapping_add(1));
+            changes.get()
+        });
         let mut signal = self.signal_mut(signal_id);
         signal.revision = signal.revision.wrapping_add(1);
-        let mut subscribers = mem::take(&mut signal.subscribers);
+        signal.changed_at = now;
+        signal.changed_by = self.running.get();
+        let subscribers = mem::take(&mut signal.subscribers);
         drop(signal);
-        for effect_id in &subscribers {
+        for effect_id in subscribers.iter() {
             self.mark_stale(*effect_id, EffectState::Dirty);
         }
         let mut signal = self.signal_mut(signal_id);
-        if signal.subscribers.len() < subscribers.len() {
-            mem::swap(&mut signal.subscribers, &mut subscribers);
-        }
-        signal.subscribers.extend(subscribers);
+        let added = mem::replace(&mut signal.subscribers, subscribers);
+        signal.subscribers.extend(added);
         drop(signal);
 
         if self.batch_depth.get() == 0 {
@@ -266,7 +343,8 @@ impl Runtime {
         let tracker = match &mut effect.dependencies {
             Dependencies::Static(_) => None,
             Dependencies::Dynamic(deps) => {
-                let tracker = DependencyTracker::new(mem::take(deps));
+                let reads_from = self.reads.borrow().len();
+                let tracker = DependencyTracker::new(mem::take(deps), reads_from);
                 effect.dependency_revision = effect.dependency_revision.wrapping_add(1);
                 Some(tracker)
             }
@@ -284,11 +362,13 @@ impl Runtime {
             None
         };
         drop(effect);
+        let previous_running = self.running.replace(Some(effect_id));
         let mut run = EffectRun {
             runtime: self,
             effect_id,
             signal_id,
             previous_effect: prev_effect,
+            previous_running,
             previous_tracker: prev_tracker,
             callback,
             value: None,
@@ -303,6 +383,9 @@ impl Runtime {
             update_context.run(|| run.callback.as_mut().unwrap()(&mut run.value))
         };
         drop(run);
+        if self.rerun_queued.replace(false) && self.batch_depth.get() == 0 {
+            self.flush_updates();
+        }
 
         if updated && self.signals.borrow().contains_key(signal_id) {
             update_context.run(|| self.on_update(signal_id));
@@ -382,17 +465,20 @@ impl Runtime {
         }
 
         let old_state = mem::replace(&mut effect.state, state);
-        if old_state == EffectState::Clean {
+        if old_state != EffectState::Clean {
+            return;
+        }
+        let signal = effect.signal;
+        drop(effect);
+        // Only effects run on their own: a computed value updates when read,
+        // so one nobody reads costs nothing when its inputs change.
+        if signal == self.null_signal {
             self.pending_updates.borrow_mut().push(effect_id);
-        } else {
             return;
         }
 
-        let signal = effect.signal;
-        drop(effect);
-
         let subscribers = mem::take(&mut self.signal_mut(signal).subscribers);
-        for subscriber in &subscribers {
+        for subscriber in subscribers.iter() {
             self.mark_stale(*subscriber, EffectState::Check);
         }
         self.signal_mut(signal).subscribers = subscribers;
@@ -400,13 +486,18 @@ impl Runtime {
 
     fn flush_updates(&self) {
         loop {
-            let pending = mem::take(&mut *self.pending_updates.borrow_mut());
+            // Swap the queue with the reused list instead of allocating one.
+            let mut pending = mem::take(&mut *self.flushing.borrow_mut());
+            mem::swap(&mut pending, &mut *self.pending_updates.borrow_mut());
             if pending.is_empty() {
+                *self.flushing.borrow_mut() = pending;
                 break;
             }
-            for effect_id in pending {
+            for &effect_id in &pending {
                 self.update_effect_if_necessary(effect_id);
             }
+            pending.clear();
+            *self.flushing.borrow_mut() = pending;
         }
     }
 
@@ -442,45 +533,43 @@ impl Runtime {
         Some(scope_ids)
     }
 
-    pub(crate) fn take_scope_cleanups(
+    /// Stop every effect and computed producer the scope tree owns: remove it,
+    /// unsubscribe it, and unlink computed outputs, which keep their cached
+    /// values. Returns their cleanups with the owning scope, and the removed
+    /// effects for the caller to drop after the cleanups ran.
+    pub(crate) fn stop_scope_tree(
         &self,
         scope_ids: &[ScopeId],
-    ) -> Vec<(ScopeId, CleanupCallback)> {
-        let mut effect_scopes = Vec::new();
-        let mut seen = HashSet::new();
-        {
-            let scopes = self.scopes.borrow();
-            let signals = self.signals.borrow();
-            for scope_id in scope_ids {
-                let Some(scope) = scopes.get(*scope_id) else {
+    ) -> (Vec<(ScopeId, CleanupCallback)>, Vec<EffectInner>) {
+        let scopes = self.scopes.borrow();
+        let mut signals = self.signals.borrow_mut();
+        let mut effects = self.effects.borrow_mut();
+        let mut cleanups = Vec::new();
+        let mut stopped = Vec::new();
+        for scope_id in scope_ids {
+            let Some(scope) = scopes.get(*scope_id) else {
+                continue;
+            };
+            let producers: Vec<_> = scope
+                .signals
+                .iter()
+                .filter_map(|id| signals.get_mut(*id)?.effect.take())
+                .collect();
+            for effect_id in scope.effects.iter().copied().chain(producers) {
+                let Some(mut effect) = effects.remove(effect_id) else {
                     continue;
                 };
-                for effect_id in &scope.effects {
-                    if seen.insert(*effect_id) {
-                        effect_scopes.push((*scope_id, *effect_id));
+                for signal_id in &*effect.dependencies {
+                    if let Some(signal) = signals.get_mut(*signal_id) {
+                        signal.subscribers.remove(&effect_id);
                     }
                 }
-                for signal_id in &scope.signals {
-                    if let Some(effect_id) =
-                        signals.get(*signal_id).and_then(|signal| signal.effect)
-                        && seen.insert(effect_id)
-                    {
-                        effect_scopes.push((*scope_id, effect_id));
-                    }
-                }
+                let owned = effect.cleanups.drain(..);
+                cleanups.extend(owned.map(|cleanup| (*scope_id, cleanup)));
+                stopped.push(effect);
             }
         }
-        let mut effects = self.effects.borrow_mut();
-        effect_scopes
-            .into_iter()
-            .filter_map(|(scope_id, effect_id)| {
-                let effect = effects.get_mut(effect_id)?;
-                Some((scope_id, mem::take(&mut effect.cleanups)))
-            })
-            .flat_map(|(scope_id, cleanups)| {
-                cleanups.into_iter().map(move |cleanup| (scope_id, cleanup))
-            })
-            .collect()
+        (cleanups, stopped)
     }
 
     pub(crate) fn assert_resource_creation_allowed(&self) {
@@ -510,7 +599,7 @@ impl Runtime {
 
         // Remove this signal from all effects that depend on it
         let subscribers = mem::take(&mut signal.subscribers);
-        for effect_id in subscribers {
+        for &effect_id in subscribers.iter() {
             if let Some(effect) = self.effects.borrow_mut().get_mut(effect_id) {
                 // Remove signal from effect's dependencies
                 if let Dependencies::Dynamic(deps) = &mut effect.dependencies {
@@ -551,6 +640,37 @@ impl Runtime {
 
 pub fn batch(f: impl FnOnce()) {
     Runtime::with(|rt| rt.batch(f))
+}
+
+crate::local! {
+    static CHANGES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// A counter of signal changes on this thread: it grows whenever a signal
+/// takes a new value (sets of an equal value do not count). Compare two
+/// readings to learn whether anything reactive changed in between, for
+/// example to skip work that only depends on signals.
+pub fn change_count() -> u64 {
+    CHANGES.with(std::cell::Cell::get)
+}
+
+/// Give back the storage of reactive resources that are gone: after a
+/// large tree was disposed, the arenas of signals, effects, and scopes are
+/// cut down to what is still alive. Cheap when nothing is sparse; hosts call
+/// it between frames (mue's `App` does).
+pub fn shrink_storage() {
+    let _ = Runtime::try_with(|rt| {
+        fn shrink<K: Key, V>(arena: &RefCell<Arena<K, V>>) {
+            if let Ok(mut arena) = arena.try_borrow_mut()
+                && arena.is_sparse()
+            {
+                arena.shrink();
+            }
+        }
+        shrink(&rt.signals);
+        shrink(&rt.effects);
+        shrink(&rt.scopes);
+    });
 }
 
 /// Live arena entry counts for current-thread lifecycle instrumentation.
@@ -599,13 +719,72 @@ mod tests {
     use std::{
         panic::{AssertUnwindSafe, catch_unwind},
         rc::Rc,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
     };
+
+    #[test]
+    fn thread_exit_frees_the_graph_without_running_cleanups() {
+        // Values left in the runtime may call back into it from their
+        // destructors while the thread drops it.
+        struct CallsBack(Arc<AtomicUsize>);
+        impl PartialEq for CallsBack {
+            fn eq(&self, _: &Self) -> bool {
+                false
+            }
+        }
+        impl Drop for CallsBack {
+            fn drop(&mut self) {
+                crate::effect::untracked(|| ());
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let cleaned = Arc::new(AtomicUsize::new(0));
+        let (in_effect, in_signal, cleanup) = (dropped.clone(), dropped.clone(), cleaned.clone());
+        std::thread::spawn(move || {
+            let held = CallsBack(in_effect);
+            let value = signal(CallsBack(in_signal));
+            let owner = crate::scope::Scope::new_detached();
+            owner.run(move || {
+                watch_effect(move || {
+                    let _ = &held;
+                    value.track();
+                    let cleanup = cleanup.clone();
+                    on_cleanup(move || {
+                        cleanup.fetch_add(1, Ordering::SeqCst);
+                    });
+                });
+            });
+            // Owned by nothing when the thread's runtime is dropped.
+        })
+        .join()
+        .expect("no panic during thread exit");
+        assert_eq!(dropped.load(Ordering::SeqCst), 2, "the effect and the signal value are freed");
+        assert_eq!(cleaned.load(Ordering::SeqCst), 0, "no cleanup runs at thread exit");
+    }
+
+    #[test]
+    fn change_count_counts_only_real_changes() {
+        let owner = crate::scope::OwnedScope::new();
+        owner.run(|| {
+            let value = signal(1);
+            let start = change_count();
+            value.set(1);
+            assert_eq!(change_count(), start, "an equal value is not a change");
+            value.set(2);
+            assert_eq!(change_count(), start + 1);
+        });
+    }
 
     fn assert_context_restored() {
         Runtime::with(|rt| {
             assert_eq!(rt.batch_depth.get(), 0);
             assert!(rt.current_effect.borrow().is_none());
             assert!(rt.tracker.borrow().is_none());
+            assert!(rt.reads.borrow().is_empty());
         });
     }
 

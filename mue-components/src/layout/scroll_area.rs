@@ -1,3 +1,12 @@
+//! The scroll area: a clipped viewport with touch, wheel, and mouse
+//! scrolling, momentum, overlay scrollbars, pull to refresh, load more, and
+//! focus reveal.
+
+mod gesture;
+mod refresh;
+mod scrollbar;
+mod state;
+
 use mue_macroquad::node::flexbox::flexbox;
 use std::{cell::RefCell, rc::Rc};
 
@@ -5,23 +14,35 @@ use mue_core::prelude::*;
 use taffy::Overflow;
 
 use mue_macroquad::{
-    color::Color,
-    event::pointer::{
-        ButtonState, ClaimToken, PointerAction, PointerEvent, PointerId, PointerType,
-    },
-    gesture::Gesture,
-    layout::use_layout,
-    math::{Rect, Vector},
-    node::{BuildNode, IntoChildren, IntoNode, Node, NodeContext},
+    layout::{LayoutBoundary, use_layout},
+    math::{Edges, Rect, Vector},
+    node::{BuildNode, IntoChildren, IntoNode, Node, NodeContext, NodeHandle, NodeRef},
     paint::{use_background, use_paint},
     style::{Style, Styleable, StyleableExt},
 };
 
+mue_core::local! {
+    /// Mounted scroll areas, so only the innermost one reveals a field.
+    static SCROLL_AREAS: std::cell::RefCell<Vec<NodeHandle>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Space kept between a revealed caret and the keyboard or viewport edge.
+const REVEAL_MARGIN: f32 = 16.;
+
+use gesture::ScrollGesture;
+use refresh::draw_refresh_indicator;
+use scrollbar::Scrollbars;
+use state::{Action, ReachEnd, Refresh, ScrollState};
+
+/// The directions a [`scroll_area`] scrolls in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollAxis {
+    /// Up and down only.
     #[default]
     Vertical,
+    /// Left and right only.
     Horizontal,
+    /// Both directions.
     Both,
 }
 
@@ -38,10 +59,13 @@ impl ScrollAxis {
 /// Input and physics options, in logical pixels and seconds.
 #[derive(Clone, Copy, Debug)]
 pub struct ScrollOptions {
+    /// The directions it scrolls in.
     pub axis: ScrollAxis,
+    /// Drag content with touch.
     pub touch: bool,
     /// Drag content with the primary mouse button. Off by default.
     pub mouse_drag: bool,
+    /// Scroll with the mouse wheel and trackpad.
     pub wheel: bool,
     /// Logical pixels per Macroquad wheel unit. Trackpads share this input stream.
     pub wheel_speed: f32,
@@ -49,6 +73,7 @@ pub struct ScrollOptions {
     pub drag_threshold: f32,
     /// Lock a two-axis touch drag to its initial dominant axis.
     pub axis_lock: bool,
+    /// Keep moving after a drag is released, slowing by `friction`.
     pub momentum: bool,
     /// Exponential velocity decay per second; larger values stop sooner.
     pub friction: f32,
@@ -56,8 +81,15 @@ pub struct ScrollOptions {
     pub max_velocity: f32,
     /// Allow an ancestor to scroll when this area cannot move in the requested direction.
     pub chain: bool,
-    /// Show and enable draggable overlay scrollbars when content overflows.
+    /// Overlay scrollbars when content overflows: a thin thumb that shows
+    /// while scrolling and fades out when idle, widens with a track when the
+    /// mouse comes near the edge, and can be dragged (clicking the track
+    /// jumps there).
     pub scrollbars: bool,
+    /// Fade the content out over this many logical pixels at each edge
+    /// that has more content beyond it (0, the default, keeps edges sharp).
+    /// The fade grows in as the content scrolls away from that end.
+    pub fade_edges: f32,
 }
 
 impl Default for ScrollOptions {
@@ -75,6 +107,7 @@ impl Default for ScrollOptions {
             max_velocity: 6000.,
             chain: true,
             scrollbars: true,
+            fade_edges: 0.,
         }
     }
 }
@@ -88,30 +121,137 @@ impl Default for ScrollOptions {
 /// gesture. Bounds are hard stops without elastic overscroll; wheel momentum is
 /// left to the operating system. See [`ScrollOptions`] for axis, chaining, drag,
 /// momentum, and scrollbar settings.
+///
+/// When a focused text field inside the area gains focus, its caret moves,
+/// or a soft keyboard appears, the area scrolls so the caret (or the focused
+/// node) stays visible above the keyboard. Only the innermost scroll area
+/// containing the field does this. Put forms in a scroll area so they can be
+/// revealed on platforms whose keyboard covers the window (iOS, web).
 pub fn scroll_area() -> ScrollAreaBuilder {
     ScrollAreaBuilder {
+        handle: None,
         style: Style::new(),
         content_style: Style::new(),
         options: ScrollOptions::default(),
         offset: None,
+        refresh: None,
+        reach_end: None,
+        bar_insets: Prop::Static(Edges::ZERO),
     }
 }
 
+/// Imperative scrolling: bind with [`ScrollAreaBuilder::handle`], then
+/// scroll from code.
+///
+/// ```
+/// use mue_components::prelude::*;
+/// use mue_macroquad::math::Vector;
+///
+/// # let owner = mue_core::scope::OwnedScope::new();
+/// # owner.run(|| {
+/// let list = ScrollAreaHandle::new();
+/// let _area = scroll_area().handle(list.clone());
+/// let _to_top = button("Top").on_activate(move || list.scroll_to_top(true));
+/// # });
+/// ```
+#[derive(Clone, Default)]
+pub struct ScrollAreaHandle(Rc<RefCell<std::rc::Weak<RefCell<ScrollState>>>>);
+
+impl ScrollAreaHandle {
+    /// A handle not yet attached to a scroll area.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn state(&self) -> Option<Rc<RefCell<ScrollState>>> {
+        self.0.borrow().upgrade()
+    }
+
+    /// The current offset (zero when unmounted).
+    pub fn offset(&self) -> Vector {
+        self.state()
+            .map_or(Vector::ZERO, |state| state.borrow().offset.get_untracked())
+    }
+
+    /// The largest offset on each axis.
+    pub fn max_offset(&self) -> Vector {
+        self.state()
+            .map_or(Vector::ZERO, |state| state.borrow().max)
+    }
+
+    /// Scroll to `offset` (clamped), easing over 0.3 s when `animated`.
+    pub fn scroll_to(&self, offset: Vector, animated: bool) {
+        if let Some(state) = self.state() {
+            state.borrow_mut().scroll_to(offset, animated);
+        }
+    }
+
+    /// Scroll by `delta` from the current offset (clamped).
+    pub fn scroll_by(&self, delta: Vector, animated: bool) {
+        self.scroll_to(self.offset() + delta, animated);
+    }
+
+    /// Scroll to the top, keeping the horizontal offset.
+    pub fn scroll_to_top(&self, animated: bool) {
+        self.scroll_to(Vector::new(self.offset().x, 0.), animated);
+    }
+
+    /// Scroll to the bottom, keeping the horizontal offset.
+    pub fn scroll_to_end(&self, animated: bool) {
+        let max = self.max_offset();
+        self.scroll_to(Vector::new(self.offset().x, max.y), animated);
+    }
+
+    /// Scroll the least amount that makes `rect` (window coordinates, such as
+    /// a node's [`rect`](mue_macroquad::node::NodeRef::rect)) visible.
+    pub fn scroll_into_view(&self, rect: Rect, animated: bool) {
+        let Some(state) = self.state() else {
+            return;
+        };
+        let (viewport, offset) = {
+            let state = state.borrow();
+            (state.viewport, state.offset.get_untracked())
+        };
+        let mut target = offset;
+        if rect.bottom() > viewport.bottom() {
+            target.y += rect.bottom() - viewport.bottom();
+        }
+        if rect.y < viewport.y {
+            target.y -= viewport.y - rect.y;
+        }
+        if rect.right() > viewport.right() {
+            target.x += rect.right() - viewport.right();
+        }
+        if rect.x < viewport.x {
+            target.x -= viewport.x - rect.x;
+        }
+        self.scroll_to(target, animated);
+    }
+}
+
+/// Builder returned by [`scroll_area`].
 pub struct ScrollAreaBuilder {
+    handle: Option<ScrollAreaHandle>,
     style: Style,
     content_style: Style,
     options: ScrollOptions,
     offset: Option<Signal<Vector>>,
+    refresh: Option<Refresh>,
+    reach_end: Option<(f32, Action)>,
+    bar_insets: Prop<Edges>,
 }
 
+/// Another name for [`ScrollAreaBuilder`].
 pub type ScrollArea = ScrollAreaBuilder;
 
 impl ScrollAreaBuilder {
+    /// The directions it scrolls in (`Vertical` by default).
     pub fn axis(mut self, axis: ScrollAxis) -> Self {
         self.options.axis = axis;
         self
     }
 
+    /// Replace every input and physics option, the axis included.
     pub fn options(mut self, options: ScrollOptions) -> Self {
         self.options = options;
         self
@@ -124,8 +264,47 @@ impl ScrollAreaBuilder {
         self
     }
 
+    /// Style the inner column that holds the scrolled children.
     pub fn content_style(mut self, style: Style) -> Self {
         self.content_style = style;
+        self
+    }
+
+    /// Keep the scrollbars this far inside the viewport's edges, as iOS's
+    /// scroll indicator insets: for content that scrolls under a
+    /// translucent header, inset the top by the header's height.
+    pub fn scrollbar_insets(mut self, insets: impl Into<Prop<Edges>>) -> Self {
+        self.bar_insets = insets.into();
+        self
+    }
+
+    /// Bind a handle for scrolling from code.
+    pub fn handle(mut self, handle: ScrollAreaHandle) -> Self {
+        self.handle = Some(handle);
+        self
+    }
+
+    /// Pull to refresh (MB7): dragging down past the top shows an indicator;
+    /// releasing past 64 px sets `refreshing` and calls `action`. The content
+    /// stays pulled down with a spinning indicator until the caller sets
+    /// `refreshing` back to false. Touch only unless `mouse_drag` is enabled.
+    pub fn on_refresh(mut self, refreshing: Signal<bool>, action: impl FnMut() + 'static) -> Self {
+        self.refresh = Some(Refresh {
+            refreshing,
+            action: Rc::new(RefCell::new(action)),
+            threshold: 64.,
+            hold: 48.,
+        });
+        self
+    }
+
+    /// Load more (MB7): call `action` when the end of the content comes within
+    /// `threshold` logical pixels of the viewport. It fires once per approach,
+    /// and again after the content grows or the user scrolls away; content
+    /// shorter than the viewport counts as reaching the end, so a list keeps
+    /// loading until it fills the area.
+    pub fn on_reach_end(mut self, threshold: f32, action: impl FnMut() + 'static) -> Self {
+        self.reach_end = Some((threshold.max(0.), Rc::new(RefCell::new(action))));
         self
     }
 }
@@ -139,16 +318,32 @@ impl Styleable for ScrollAreaBuilder {
 impl BuildNode for ScrollAreaBuilder {
     fn build(self, mut ctx: NodeContext) -> Node {
         let Self {
+            handle,
             style,
             mut content_style,
             options,
             offset,
+            refresh,
+            reach_end,
+            bar_insets,
         } = self;
         assert!(options.wheel_speed.is_finite() && options.wheel_speed >= 0.);
         assert!(options.drag_threshold.is_finite() && options.drag_threshold >= 0.);
         assert!(options.friction.is_finite() && options.friction > 0.);
         assert!(options.max_velocity.is_finite() && options.max_velocity >= 0.);
+        let node = NodeHandle::new();
+        let mut hovered = None;
+        let style = style.node_handle(node).with_hovered(|style, signal| {
+            hovered = Some(signal);
+            style
+        });
+        let hovered = hovered.expect("with_hovered runs its callback");
         ctx.push_style(style);
+        SCROLL_AREAS.with(|areas| {
+            let mut areas = areas.borrow_mut();
+            areas.retain(|area| area.get_untracked().is_some());
+            areas.push(node);
+        });
         let defaults = Style::new()
             .flex_column()
             .min_width(0.)
@@ -158,15 +353,31 @@ impl BuildNode for ScrollAreaBuilder {
         ctx.finish(defaults, move |style| {
             let offset = offset.unwrap_or_else(|| signal(Vector::ZERO));
             let clip_rect = signal(Rect::default());
+            let pull = signal(0_f32);
             let state = Rc::new(RefCell::new(ScrollState {
                 offset,
                 options,
                 max: Vector::ZERO,
+                extent: 0.,
                 viewport: Rect::default(),
                 velocity: Vector::ZERO,
                 drag: None,
                 last_offset: offset.get(),
+                pull,
+                refresh: refresh.clone(),
+                end: reach_end.map(|(threshold, action)| ReachEnd {
+                    threshold,
+                    action,
+                    armed: true,
+                    last_extent: 0.,
+                }),
+                animation: None,
+                bars: Scrollbars::default(),
+                bar_insets,
             }));
+            if let Some(handle) = &handle {
+                *handle.0.borrow_mut() = Rc::downgrade(&state);
+            }
             let source = mue_macroquad::node::take_children();
             content_style.provide_defaults(Style::new().flex_none().min_width(0.).min_height(0.));
             if options.axis == ScrollAxis::Vertical {
@@ -180,12 +391,66 @@ impl BuildNode for ScrollAreaBuilder {
             content.style_mut().provide_defaults(content_style);
             let content = content.into_node();
             let content_id = content.layout_id().unwrap();
+            // Scrolled content is laid out on its own against the viewport, so a change
+            // outside never relays out its rows; two-axis content stays in the outer layout.
+            let boundary = match options.axis {
+                ScrollAxis::Vertical => Some(LayoutBoundary { fixed_width: true, fixed_height: false }),
+                ScrollAxis::Horizontal => Some(LayoutBoundary { fixed_width: false, fixed_height: true }),
+                ScrollAxis::Both => None,
+            };
+            if let Some(boundary) = boundary {
+                content.set_layout_boundary(boundary);
+            }
             mue_macroquad::node::set_children(content.into_children());
             mue_macroquad::node::set_clip(*clip_rect);
-            mue_macroquad::node::set_child_offset(*offset);
+            let max_offset = signal(Vector::ZERO);
+            if options.fade_edges > 0. {
+                let length = options.fade_edges;
+                let vertical = options.axis != ScrollAxis::Horizontal;
+                mue_macroquad::node::set_clip_fade(computed(move |_| {
+                    let (at, max) = (offset.get(), max_offset.get());
+                    let (at, max) = if vertical { (at.y, max.y) } else { (at.x, max.x) };
+                    mue_macroquad::paint::clip::EdgeFade {
+                        vertical,
+                        start: at.clamp(0., length),
+                        end: (max - at).clamp(0., length),
+                    }
+                }));
+            }
+            // Pulling to refresh moves the content down past the top.
+            mue_macroquad::node::set_child_offset(computed(move |_| {
+                offset.get() - Vector::new(0., pull.get())
+            }));
             let layout = use_layout(style);
             let rect = layout.rect;
             let layout_id = layout.layout_id;
+            if boundary.is_some() {
+                // Where the style does not fix the area's size, it measures the
+                // content's last layout and lays out again when that changes.
+                let content_size = Rc::new(std::cell::Cell::new(Vector::ZERO));
+                layout.set_measure_fn({
+                    let content_size = content_size.clone();
+                    move |known: taffy::Size<Option<f32>>, _: taffy::Size<taffy::AvailableSpace>| {
+                        let size = content_size.get();
+                        taffy::Size {
+                            width: known.width.unwrap_or(size.x),
+                            height: known.height.unwrap_or(size.y),
+                        }
+                    }
+                });
+                mue_macroquad::node::set_layout_sync(move |_| {
+                    let size = mue_macroquad::layout::with_taffy(|taffy| {
+                        taffy.layout(content_id).map(|layout| Vector::new(layout.size.width, layout.size.height))
+                    });
+                    let Ok(size) = size else { return false };
+                    if (size - content_size.get()).abs().max_element() < 0.01 {
+                        return false;
+                    }
+                    content_size.set(size);
+                    mue_macroquad::layout::mark_dirty(layout_id);
+                    true
+                });
+            }
             use_background(style, rect);
             style.on_layout.append({
                 let state = state.clone();
@@ -218,17 +483,70 @@ impl BuildNode for ScrollAreaBuilder {
                     });
                     let mut state = state.borrow_mut();
                     state.viewport = viewport;
+                    state.extent = extent.y;
                     clip_rect.set(viewport);
                     state.max = options
                         .axis
                         .mask((extent - viewport.size()).max(Vector::ZERO));
+                    max_offset.set(state.max);
                     state.correct_offset();
                 }
             });
+            // Reveal requests: focus changes, keyboard inset changes, and caret
+            // moves within the focused field (not caret moves from scrolling).
+            let reveal = std::rc::Rc::new(std::cell::Cell::new(false));
+            {
+                let reveal = reveal.clone();
+                let focused = mue_macroquad::input::focus::focused_signal();
+                let inset = mue_macroquad::input::text_input::keyboard_inset();
+                let caret = mue_macroquad::input::text_input::caret_rect();
+                let relative = computed(move |_| {
+                    let caret = caret.get()?;
+                    let origin = focused.get()?.rect()?.get_untracked();
+                    Some(((caret.x - origin.x).round(), (caret.y - origin.y).round()))
+                });
+                watch_effect(move || {
+                    let _ = (focused.get(), inset.get(), relative.get());
+                    reveal.set(true);
+                });
+            }
             style.on_update.append({
                 let state = state.clone();
-                move |dt| state.borrow_mut().advance(*dt)
+                let reveal = reveal.clone();
+                move |dt| {
+                    if reveal.replace(false) {
+                        reveal_focused(node, &mut state.borrow_mut());
+                    }
+                    {
+                        let mut state = state.borrow_mut();
+                        let layout = state.bar_layout();
+                        state.bars.advance(&layout, *dt);
+                    }
+                    // Run callbacks after releasing the state.
+                    let action = state.borrow_mut().advance(*dt);
+                    if let Some(action) = action {
+                        (action.borrow_mut())();
+                    }
+                }
             });
+            style.on_hover_event.append({
+                let state = state.clone();
+                move |event| {
+                    let mut state = state.borrow_mut();
+                    let layout = state.bar_layout();
+                    state.bars.hover(&layout, Some(event.position()));
+                }
+            });
+            {
+                let state = state.clone();
+                watch(hovered, move |hovered| {
+                    if !hovered.get() {
+                        let mut state = state.borrow_mut();
+                        let layout = state.bar_layout();
+                        state.bars.hover(&layout, None);
+                    }
+                });
+            }
             style.on_wheel_event.append({
                 let state = state.clone();
                 move |event| {
@@ -262,42 +580,29 @@ impl BuildNode for ScrollAreaBuilder {
                 let state = state.clone();
                 move |_| {
                     let state = state.borrow();
-                    if !options.scrollbars {
-                        return;
+                    if let Some(refresh) = &state.refresh {
+                        draw_refresh_indicator(&paint, &state, refresh);
                     }
-                    paint.draw(|p| {
-                        for axis in 0..2 {
-                            if let Some((track, thumb)) = state.bar(axis) {
-                                p.fill_rounded_rect(track, 3., Color::from_rgba(128, 128, 128, 40));
-                                p.fill_rounded_rect(
-                                    thumb,
-                                    3.,
-                                    Color::from_rgba(128, 128, 128, 180),
-                                );
-                            }
-                        }
-                    });
+                    if options.scrollbars {
+                        state.bars.draw(&paint, &state.bar_layout());
+                    }
                 }
             });
             mue_macroquad::node::add_gesture(ScrollGesture {
                 state: state.clone(),
             });
             // Scrollbar input should not activate the content beneath it.
-            mue_macroquad::event::hit_test::set_hit_test_fn(Rc::new(move |node, pos, result| {
+            mue_macroquad::input::hit_test::set_hit_test_fn(Rc::new(move |node, pos, result| {
                 let state = state.borrow();
                 if !state.viewport.contains(&pos) {
                     return;
                 }
-                let on_bar = (0..2).any(|axis| {
-                    state
-                        .bar(axis)
-                        .is_some_and(|(track, _)| track.contains(&pos))
-                });
+                let on_bar = options.scrollbars && state.bars.blocks(&state.bar_layout(), pos);
                 drop(state);
                 if !on_bar {
                     let children = node.children();
                     for child in children.get_clone().iter().rev() {
-                        mue_macroquad::event::hit_test::hit_test_into(*child, pos, result);
+                        mue_macroquad::input::hit_test::hit_test_into(*child, pos, result);
                     }
                 }
                 result.hit_self(node);
@@ -306,232 +611,54 @@ impl BuildNode for ScrollAreaBuilder {
     }
 }
 
-struct ScrollState {
-    offset: Signal<Vector>,
-    options: ScrollOptions,
-    max: Vector,
-    viewport: Rect,
-    velocity: Vector,
-    drag: Option<Drag>,
-    last_offset: Vector,
-}
-
-impl ScrollState {
-    fn correct_offset(&mut self) {
-        // External navigation cancels an old fling. This also runs before the
-        // time step so an observer of prepared geometry can stop momentum.
-        if self.offset.get() != self.last_offset {
-            self.velocity = Vector::ZERO;
-        }
-        self.set_offset(self.offset.get());
-        self.last_offset = self.offset.get();
+/// Scroll so the focused node's caret (or the node) is visible above the
+/// soft keyboard, if this is the innermost scroll area containing it.
+fn reveal_focused(area: NodeHandle, state: &mut ScrollState) {
+    let (Some(area), Some(focused)) =
+        (area.get_untracked(), mue_macroquad::input::focus::focused())
+    else {
+        return;
+    };
+    if focused == area || !area.contains(focused) {
+        return;
     }
-
-    fn advance(&mut self, dt: f32) {
-        self.correct_offset();
-        if self.drag.is_none() && self.options.momentum {
-            let dt = dt.clamp(0., 0.05);
-            let decay = (-self.options.friction * dt).exp();
-            let delta = self.velocity * (1. - decay) / self.options.friction;
-            let moved = self.scroll_by(delta);
-            if (moved.x - delta.x).abs() > 0.01 {
-                self.velocity.x = 0.;
-            }
-            if (moved.y - delta.y).abs() > 0.01 {
-                self.velocity.y = 0.;
-            }
-            self.velocity *= decay;
-            if self.velocity.length() < 5. {
-                self.velocity = Vector::ZERO;
-            }
-        }
+    let inner = SCROLL_AREAS.with(|areas| {
+        areas
+            .borrow()
+            .iter()
+            .filter_map(NodeHandle::get_untracked)
+            .any(|other: NodeRef| other != area && area.contains(other) && other.contains(focused))
+    });
+    if inner {
+        return;
     }
-
-    fn set_offset(&self, value: Vector) {
-        let value = Vector::new(
-            if value.x.is_finite() { value.x } else { 0. },
-            if value.y.is_finite() { value.y } else { 0. },
-        );
-        self.offset
-            .set(self.options.axis.mask(value).clamp(Vector::ZERO, self.max));
+    let target = mue_macroquad::input::text_input::caret_rect()
+        .get_untracked()
+        .or_else(|| focused.rect().map(|rect| rect.get_untracked()));
+    let Some(target) = target else {
+        return;
+    };
+    let window = mue_macroquad::app::viewport::use_viewport().get_untracked();
+    let inset = mue_macroquad::input::text_input::keyboard_inset().get_untracked();
+    let viewport = state.viewport;
+    let bottom = viewport.bottom().min(window.height - inset) - REVEAL_MARGIN;
+    let top = viewport.y + REVEAL_MARGIN.min(viewport.h / 4.);
+    let mut delta = Vector::ZERO;
+    if target.bottom() > bottom {
+        delta.y = target.bottom() - bottom;
+    } else if target.y < top {
+        delta.y = target.y - top;
     }
-
-    fn scroll_by(&mut self, delta: Vector) -> Vector {
-        let old = self.offset.get();
-        self.set_offset(old + delta);
-        self.last_offset = self.offset.get();
-        self.last_offset - old
-    }
-
-    fn bar(&self, axis: usize) -> Option<(Rect, Rect)> {
-        if !self.options.scrollbars || self.max[axis] <= 0. {
-            return None;
-        }
-        let v = self.viewport;
-        let length = (v.size()[axis] - 12.).max(0.);
-        if length <= 0. {
-            return None;
-        }
-        let size = (length * v.size()[axis] / (v.size()[axis] + self.max[axis]))
-            .max(24.)
-            .min(length);
-        let start = (length - size) * self.offset.get()[axis] / self.max[axis];
-        Some(if axis == 0 {
-            (
-                Rect::new(v.x + 3., v.bottom() - 9., length, 6.),
-                Rect::new(v.x + 3. + start, v.bottom() - 9., size, 6.),
-            )
-        } else {
-            (
-                Rect::new(v.right() - 9., v.y + 3., 6., length),
-                Rect::new(v.right() - 9., v.y + 3. + start, 6., size),
-            )
-        })
-    }
-}
-
-struct Drag {
-    id: PointerId,
-    origin: Vector,
-    previous: Vector,
-    time: f32,
-    claimed: bool,
-    axis: ScrollAxis,
-    bar: Option<usize>,
-}
-
-struct ScrollGesture {
-    state: Rc<RefCell<ScrollState>>,
-}
-
-impl Gesture for ScrollGesture {
-    fn on_event(&mut self, event: &PointerEvent, token: &ClaimToken) {
-        let mut state = self.state.borrow_mut();
-        let options = state.options;
-        if let Some(drag) = &state.drag {
-            if drag.id != event.pointer_id() {
-                // A second finger stops the fling/drag; it is not treated as another pan.
-                state.drag = None;
-                state.velocity = Vector::ZERO;
-                token.dismiss();
-                return;
-            }
-        } else if event.action() == PointerAction::Down {
-            let bar = (0..2).find(|&axis| {
-                state
-                    .bar(axis)
-                    .is_some_and(|(track, _)| track.contains(&event.position()))
-            });
-            let allowed = match event.pointer_type() {
-                PointerType::Touch => options.touch,
-                PointerType::Mouse => {
-                    event.button_state().contains(ButtonState::PRIMARY)
-                        && (options.mouse_drag || bar.is_some())
-                }
-            };
-            if !allowed {
-                token.dismiss();
-                return;
-            }
-            state.velocity = Vector::ZERO;
-            let claimed = bar.is_some() && token.claim();
-            if bar.is_some() && !claimed {
-                token.dismiss();
-                return;
-            }
-            if let Some(axis) = bar {
-                let (track, thumb) = state.bar(axis).unwrap();
-                if !thumb.contains(&event.position()) {
-                    let mut offset = state.offset.get();
-                    let fraction =
-                        (event.position()[axis] - track.min()[axis] - thumb.size()[axis] / 2.)
-                            / (track.size()[axis] - thumb.size()[axis]).max(1.);
-                    offset[axis] = fraction * state.max[axis];
-                    state.set_offset(offset);
-                }
-            }
-            state.drag = Some(Drag {
-                id: event.pointer_id(),
-                origin: event.position(),
-                previous: event.position(),
-                time: event.time(),
-                claimed,
-                axis: options.axis,
-                bar,
-            });
-            return;
-        } else {
-            token.dismiss();
-            return;
-        }
-
-        let mut drag = state.drag.take().unwrap();
-        match event.action() {
-            PointerAction::Move => {
-                let total = event.position() - drag.origin;
-                if !drag.claimed {
-                    if total.length() <= options.drag_threshold {
-                        state.drag = Some(drag);
-                        return;
-                    }
-                    let dominant = if total.x.abs() > total.y.abs() {
-                        ScrollAxis::Horizontal
-                    } else {
-                        ScrollAxis::Vertical
-                    };
-                    if options.axis != ScrollAxis::Both && options.axis != dominant {
-                        token.dismiss();
-                        return;
-                    }
-                    if options.axis_lock {
-                        drag.axis = dominant;
-                    }
-                    let delta = -drag.axis.mask(total);
-                    let current = state.offset.get();
-                    let can_move = (current + delta).clamp(Vector::ZERO, state.max) != current;
-                    if (!can_move && options.chain) || !token.claim() {
-                        token.dismiss();
-                        return;
-                    }
-                    drag.claimed = true;
-                }
-                let delta = event.position() - drag.previous;
-                let dt = (event.time() - drag.time).clamp(0.001, 0.1);
-                if let Some(axis) = drag.bar {
-                    if let Some((track, thumb)) = state.bar(axis) {
-                        let mut movement = Vector::ZERO;
-                        movement[axis] = delta[axis] * state.max[axis]
-                            / (track.size()[axis] - thumb.size()[axis]).max(1.);
-                        state.scroll_by(movement);
-                    }
-                } else {
-                    let moved = state.scroll_by(-drag.axis.mask(delta));
-                    state.velocity = (state.velocity * 0.25 + moved / dt * 0.75)
-                        .clamp_length_max(options.max_velocity);
-                }
-                drag.previous = event.position();
-                drag.time = event.time();
-                state.drag = Some(drag);
-            }
-            PointerAction::Up | PointerAction::Cancel => {
-                if event.action() == PointerAction::Cancel
-                    || !options.momentum
-                    || drag.bar.is_some()
-                    || event.time() - drag.time > 0.1
-                {
-                    state.velocity = Vector::ZERO;
-                }
-                token.dismiss();
-            }
-            PointerAction::Down => state.drag = Some(drag),
+    if state.options.axis != ScrollAxis::Vertical {
+        let right = viewport.right() - REVEAL_MARGIN;
+        if target.right() > right {
+            delta.x = target.right() - right;
+        } else if target.x < viewport.x {
+            delta.x = target.x - viewport.x;
         }
     }
-
-    fn on_rejected(&mut self, pointer: PointerId) {
-        let mut state = self.state.borrow_mut();
-        if state.drag.as_ref().is_some_and(|drag| drag.id == pointer) {
-            state.drag = None;
-            state.velocity = Vector::ZERO;
-        }
+    if delta != Vector::ZERO {
+        state.velocity = Vector::ZERO;
+        state.scroll_by(delta);
     }
 }

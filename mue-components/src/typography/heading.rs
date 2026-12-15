@@ -5,6 +5,7 @@ use mue_macroquad::node::{Node, NodeContext};
 use mue_macroquad::style::{Style, Styleable};
 use std::rc::Rc;
 
+/// A [`heading`]'s size, from `H1` (largest) to `H6` (smallest).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HeadingLevel {
     H1,

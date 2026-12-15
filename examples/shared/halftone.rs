@@ -62,10 +62,13 @@ pub fn halftone(ctx: NodeContext, density: f32, moving: bool) -> Node {
             .expect("halftone material"),
         );
         let rect = use_layout(style).rect;
-        let time = signal(0.);
+        // A plain cell, not a signal: the animation only repaints, so it
+        // should not count as a reactive change (which re-runs layout).
+        let time = std::rc::Rc::new(std::cell::Cell::new(0_f32));
+        let clock = time.clone();
         style.on_update.append(move |dt| {
-            if moving.get() {
-                time.update(|time| *time += *dt);
+            if moving.get_untracked() {
+                clock.set(clock.get() + *dt);
             }
         });
         style.on_render.append(move |_| {

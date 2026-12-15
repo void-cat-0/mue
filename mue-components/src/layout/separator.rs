@@ -2,14 +2,17 @@ use mue_core::prop::PropValue;
 use mue_macroquad::node::flexbox::use_container;
 use mue_macroquad::node::{Node, NodeContext};
 use mue_macroquad::{
-    color::Color,
+    paint::color::Color,
     style::{Size, Style, Styleable, StyleableExt},
 };
 
+/// The direction a [`separator`] runs in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Orientation {
+    /// A line across the parent's width.
     #[default]
     Horizontal,
+    /// A line along the parent's height.
     Vertical,
 }
 impl PropValue for Orientation {}

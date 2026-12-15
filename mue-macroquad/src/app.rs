@@ -16,31 +16,39 @@
 //! External renderers should finish their target draws, close raw passes, and
 //! restore the default camera before the App frame. [`crate::RenderStateGuard`]
 //! restores material, draw mode, scissor, and viewport, not camera/pass/depth or
-//! arbitrary backend state. [`crate::node::portal`] displays a texture published
+//! arbitrary backend state. [`crate::node::portal`](fn@crate::node::portal) displays a texture published
 //! by the host; it does not invoke the renderer.
+
+// Application runtime: the App, scenes, timers, the viewport, and errors.
+pub mod error;
+pub mod runtime;
+pub mod scene;
+pub mod scene_transition;
+pub mod stats;
+pub mod viewport;
 
 use crate::{
     AppError, CallbackError, CallbackResult, Result, SceneError,
-    event::pointer::PointerManager,
-    input::InputBatch,
-    math::{Rect, Vector},
-    node::{GeometrySnapshot, IntoNode, NodeRef},
-    runtime::{Runtime, TimeoutKey, get_time},
-    scene::{
+    app::runtime::{Runtime, TimeoutKey, get_time},
+    app::scene::{
         NodeScene, Scene, SceneCommand, SceneContext, SceneEvent, SceneFrame, SceneRender,
         SceneRequest, SceneRequestData, SceneResult, SceneRoot, TransitionChoice,
     },
-    scene_transition::{
+    app::scene_transition::{
         PhaseClock, PictureCache, SceneTransition, TransitionFrame, TransitionPhase,
         TransitionTiming,
     },
-    transition,
+    input::InputBatch,
+    input::pointer::PointerManager,
+    math::{Rect, Vector},
+    motion,
+    node::{GeometrySnapshot, IntoNode, Node, NodeRef},
 };
 use mue_core::{batch, task};
 use ordered_float::NotNan;
 use std::{
     any::Any,
-    collections::{HashMap, VecDeque},
+    collections::VecDeque,
     mem,
     rc::Rc,
     sync::{Arc, atomic::Ordering},
@@ -120,6 +128,9 @@ pub struct App {
     displayed: Vec<SceneRoot>,
     layout: SceneLayout,
     pointer_manager: PointerManager,
+    opaque_window: bool,
+    /// UI above every Scene; see [`App::set_overlay`].
+    overlay: Option<Node>,
 }
 
 impl Drop for App {
@@ -129,6 +140,35 @@ impl Drop for App {
         drop(self.default_transition.take());
         self.cancel_transition();
         self.drop_scenes();
+        drop(self.overlay.take());
+        #[cfg(all(feature = "sound", not(target_arch = "wasm32")))]
+        crate::input::sound::close();
+    }
+}
+
+/// Drawing of one App frame. mue's geometry uses the batch pipeline, and
+/// every root drawn shares one text pass, so a root does not evict glyphs
+/// another drew earlier in the frame. Both end when this drops, also after
+/// a Scene's render fails.
+struct FrameDraw {
+    batching: bool,
+}
+
+impl FrameDraw {
+    fn begin() -> Self {
+        Runtime::begin_text_render_pass();
+        Self {
+            batching: crate::paint::material::begin_batching(),
+        }
+    }
+}
+
+impl Drop for FrameDraw {
+    fn drop(&mut self) {
+        if self.batching {
+            crate::paint::material::end_batching();
+        }
+        Runtime::end_text_render_pass();
     }
 }
 
@@ -150,6 +190,17 @@ fn window_viewport() -> Rect {
     )
 }
 
+/// Take a change of the window's logical size made during the frame: a Scene
+/// may set the content scale in its update or when it is dropped, and the
+/// frame then lays out and draws the window as it is now.
+fn refresh_viewport(frame: &mut SceneFrame) {
+    let viewport = window_viewport();
+    if viewport != frame.viewport {
+        frame.viewport = viewport;
+        batch(|| App::publish_viewport(viewport));
+    }
+}
+
 fn drawable(viewport: Rect) -> bool {
     viewport.size().is_finite() && viewport.w > 0. && viewport.h > 0.
 }
@@ -157,25 +208,29 @@ fn drawable(viewport: Rect) -> bool {
 impl App {
     fn initialize_host() -> Rect {
         crate::set_task_wake_callback(Some(Arc::new(miniquad::window::schedule_update)));
+        crate::input::text_input::set_host_available();
         let viewport = window_viewport();
         Self::publish_viewport(viewport);
         viewport
     }
 
     fn publish_viewport(viewport: Rect) {
-        crate::viewport::set(crate::viewport::Viewport {
+        crate::app::viewport::set(crate::app::viewport::Viewport {
             width: viewport.w,
             height: viewport.h,
+            dpi_scale: macroquad::window::screen_dpi_scale(),
         });
     }
 
     /// Build and retain one Node tree as a Scene.
     ///
     /// The root is updated, laid out, and drawn by the same scheduler used by
-    /// [`App::with_scene`]. The macroquad host must already be initialized.
-    pub fn new(root_node: impl IntoNode) -> Self {
+    /// [`App::with_scene`]. It is wrapped in a [`layer_host`](crate::overlay::layer_host),
+    /// so [`teleport`](crate::overlay::teleport) works anywhere in the tree. The
+    /// macroquad host must already be initialized.
+    pub fn new(root_node: impl IntoNode + 'static) -> Self {
         let viewport = Self::initialize_host();
-        let root = root_node.into_node();
+        let root = crate::overlay::layer_host(root_node).into_node();
         root.resolve_font_sizes();
         let root_ref = *root;
         let mut app = Self::from_scene(NodeScene { root });
@@ -205,13 +260,48 @@ impl App {
             displayed: Vec::new(),
             layout: SceneLayout::default(),
             pointer_manager: PointerManager::new(),
+            opaque_window: false,
+            overlay: None,
         }
+    }
+
+    /// Show `root` above every Scene, for UI that outlives Scene switches:
+    /// toasts, a debug HUD, a persistent player bar.
+    ///
+    /// The overlay is laid out over the whole window, updated and drawn
+    /// every frame after the top Scene and any [`SceneTransition`] (so it
+    /// does not take part in transition pictures), and receives pointer
+    /// input first. Like [`App::new`], it is wrapped in a
+    /// [`layer_host`](crate::overlay::layer_host): mount a toaster here
+    /// and its toasts stay on screen while Scenes change. Pointers pass
+    /// through wherever the overlay has no interactive node. A backdrop blur
+    /// in the overlay frosts the Scene beneath it. Replaces any previous
+    /// overlay.
+    pub fn set_overlay(&mut self, root: impl IntoNode + 'static) {
+        let root = crate::overlay::layer_host(root).over_window().into_node();
+        root.resolve_font_sizes();
+        drop(self.overlay.replace(root));
+    }
+
+    /// Remove the overlay set with [`App::set_overlay`].
+    pub fn clear_overlay(&mut self) {
+        drop(self.overlay.take());
+    }
+
+    /// Whether each frame ends by forcing the window's alpha channel to 1
+    /// (default false). mue's and macroquad's pipelines blend alpha with
+    /// "over", so a window cleared opaque stays opaque without it; turn it on
+    /// when custom materials blend alpha like color and the result must be
+    /// opaque (screenshots, surfaces that honor window alpha). It costs a
+    /// full-window pass. See [`crate::paint::render::restore_opaque_alpha`].
+    pub fn set_opaque_window(&mut self, opaque: bool) {
+        self.opaque_window = opaque;
     }
 
     /// Test the roots drawn in the last successful frame, in actual drawing order.
     /// Positions are logical window pixels. Use before frame/update mutates UI.
     pub fn hit_test_ui(&self, pos: Vector) -> bool {
-        !crate::event::pointer::hit_scene_roots(&self.displayed, pos).is_empty()
+        !crate::input::pointer::hit_scene_roots(&self.displayed, pos).is_empty()
     }
 
     /// Set a factory for fresh default effects. Called only at request selection.
@@ -305,6 +395,7 @@ impl App {
     /// The host callback runs after displayed-frame input and ready tasks, but
     /// before Scene update/layout. It runs once per normal App frame.
     pub fn try_frame_with_update(&mut self, update: impl FnOnce()) -> Result<()> {
+        stats::begin_frame();
         let input = self.pointer_manager.prepare_input();
         let time = macroquad::time::get_time();
         let frame = SceneFrame {
@@ -322,8 +413,11 @@ impl App {
         let result = self.run_frame(input, frame, update);
         let result = self.finish_frame(result);
         if drawable(frame.viewport) {
-            crate::texture::flush_pending_texture_deletions();
+            crate::paint::texture::flush_pending_texture_deletions();
         }
+        // After a large tree was dropped, give its storage back.
+        crate::app::runtime::shrink_storage();
+        mue_core::runtime::shrink_storage();
         result
     }
 
@@ -345,6 +439,7 @@ impl App {
             frame.dt = 0.;
         }
         let can_present = drawable(frame.viewport);
+        let started = stats::now();
         self.retire_transition();
         let switched = if self.state != AppState::Active {
             // Recovery never replays the drained batch, nor resumes a failed Scene.
@@ -360,6 +455,7 @@ impl App {
             self.activate(frame)?;
             self.pointer_manager
                 .dispatch_roots(plan, &self.displayed, &input);
+            crate::input::files::dispatch_dropped_files(&self.displayed);
             let entry = self.scenes.last_mut().unwrap();
             let mut ctx = SceneContext {
                 frame,
@@ -374,12 +470,13 @@ impl App {
             })?;
             false
         };
+        let input_done = stats::add(stats::Phase::Input, started);
         if self.state == AppState::Exited {
             return Ok(());
         }
         batch(|| {
             Self::publish_viewport(frame.viewport);
-            transition::advance(frame.dt);
+            motion::advance(frame.dt);
         });
         self.pointer_manager.reconcile_roots(&self.displayed);
         self.drive_tasks();
@@ -401,6 +498,7 @@ impl App {
             };
             batched_result("update", || entry.scene.update(&mut ctx))?;
         }
+        refresh_viewport(&mut frame);
         let switched = if switched {
             true
         } else if let Some(request) = self.command.take() {
@@ -408,6 +506,9 @@ impl App {
         } else {
             switch_ready && self.advance_switch_boundary(frame)?
         };
+        // A Scene dropped by the switch may have reset the content scale.
+        refresh_viewport(&mut frame);
+        stats::add(stats::Phase::Update, input_done);
         if self.state == AppState::Exited || !can_present {
             return Ok(());
         }
@@ -421,24 +522,37 @@ impl App {
 
     fn prepare_scene(&mut self, frame: SceneFrame, update_nodes: bool) -> Result<()> {
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
-        self.layout.collect(scene, &frame)?;
+        let overlay = self.overlay.as_deref().copied();
+        let started = stats::now();
+        self.layout.relaid = false;
+        self.layout.collect(scene, &frame, overlay)?;
         self.layout.prepare()?;
+        let mut since = stats::add(stats::Phase::Layout, started);
         if update_nodes {
+            let changes = mue_core::runtime::change_count();
             batch(|| {
                 Runtime::with(|rt| {
                     for node in self
                         .layout
                         .snapshots
                         .iter()
-                        .flat_map(GeometrySnapshot::nodes)
+                        .flat_map(|snapshot| snapshot.updating().iter().copied())
                     {
                         rt.invoke_hook(node.id, |hooks| &mut hooks.update, &frame.dt);
                     }
                 })
             });
-            self.layout.collect(scene, &frame)?;
-            self.layout.prepare()?;
+            // Layout depends only on signals: when the update hooks changed none (a static screen,
+            // or animations that only repaint), the geometry prepared above is still current.
+            since = stats::add(stats::Phase::Update, since);
+            if mue_core::runtime::change_count() != changes {
+                self.layout.collect(scene, &frame, overlay)?;
+                self.layout.prepare()?;
+                stats::add(stats::Phase::Layout, since);
+            }
         }
+        let nodes = self.layout.snapshots.iter().map(|snapshot| snapshot.node_count()).sum();
+        stats::record_layout(self.layout.relaid, nodes);
         Ok(())
     }
 
@@ -464,6 +578,8 @@ impl App {
 
     fn render_scene(&mut self, frame: SceneFrame) -> Result<()> {
         self.prepare_scene(frame, true)?;
+        let started = stats::now();
+        let _drawing = FrameDraw::begin();
         let roots = &self.layout.roots;
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
         let draw_normal = |scene, sample| {
@@ -488,6 +604,16 @@ impl App {
         } else {
             draw_normal(scene, None)?
         };
+        if let Some(overlay) = self.overlay.as_deref().copied()
+            && let Some(root) = roots.iter().find(|root| root.node == overlay)
+        {
+            overlay.render();
+            self.displayed.push(*root);
+        }
+        if self.opaque_window {
+            crate::paint::render::restore_opaque_alpha(frame.viewport);
+        }
+        stats::add(stats::Phase::Draw, started);
         self.pointer_manager
             .mark_undisplayed_captures(&self.displayed, |parent, child| {
                 self.layout
@@ -504,6 +630,7 @@ impl App {
         self.prepare_scene(frame, false)?;
         let roots = &self.layout.roots;
         let scene = self.scenes.last_mut().unwrap().scene.as_mut();
+        let _drawing = FrameDraw::begin();
         // Current retained picture, not last-screen pixels. No input eligibility or updates.
         self.pictures.capture_source(frame.viewport, || {
             Self::draw_scene(scene, frame, roots, None, true).map(|_| ())
@@ -846,6 +973,7 @@ impl App {
     }
 
     fn drive_tasks(&mut self) {
+        crate::input::files::deliver_picked_files();
         batch(|| {
             let time = get_time();
             Runtime::with(|rt| {
@@ -876,14 +1004,50 @@ struct SceneLayout {
     roots: Vec<SceneRoot>,
     snapshots: Vec<GeometrySnapshot>,
     forest: SceneForest,
+    /// What the last successful preparation saw; see [`Settled`].
+    settled: Option<Settled>,
+    /// The structure epoch and roots the forest was last validated for.
+    validated: Option<(u64, Vec<NodeRef>)>,
+    /// Whether the last [`SceneLayout::prepare`] laid out again.
+    relaid: bool,
+}
+
+/// Geometry depends only on the inputs each node's publication read, the
+/// Taffy trees of the roots, and the roots themselves. When none of them
+/// changed since geometry was last prepared (other signals, such as colors
+/// or opacity, may have, and so may Taffy nodes outside these trees), it is
+/// still current and preparing again would only confirm it.
+#[derive(PartialEq)]
+struct Settled {
+    geometry: u64,
+    structure: u64,
+    roots: Vec<(NodeRef, Rect)>,
+}
+
+impl Settled {
+    fn now(roots: &[SceneRoot]) -> Self {
+        Self {
+            geometry: crate::node::frame::geometry_epoch(),
+            structure: crate::node::frame::structure_epoch(),
+            roots: roots.iter().map(|root| (root.node, root.bounds)).collect(),
+        }
+    }
 }
 
 impl SceneLayout {
-    fn collect(&mut self, scene: &mut dyn Scene, frame: &SceneFrame) -> Result<()> {
+    fn collect(
+        &mut self,
+        scene: &mut dyn Scene,
+        frame: &SceneFrame,
+        overlay: Option<NodeRef>,
+    ) -> Result<()> {
         self.roots.clear();
         scene
             .layout(frame, &mut self.roots)
             .map_err(|error| CallbackError::new("layout", error))?;
+        // Last, so it is hit first; Scenes never draw it themselves.
+        self.roots
+            .extend(overlay.map(|node| SceneRoot::new(node, frame.viewport)));
         for root in &self.roots {
             if !(root.bounds.min().is_finite()
                 && root.bounds.size().is_finite()
@@ -897,44 +1061,72 @@ impl SceneLayout {
     }
 
     fn prepare(&mut self) -> std::result::Result<(), SceneError> {
+        let now = Settled::now(&self.roots);
+        // Taffy marks every ancestor of a changed node, so a change inside these trees shows at
+        // their roots; one outside them (a kept-alive page that is not shown) does not.
+        if self.settled.as_ref() == Some(&now)
+            && self.snapshots.iter().all(GeometrySnapshot::layout_clean)
+        {
+            return Ok(());
+        }
+        self.settled = None;
+        self.relaid = true;
+        self.prepare_changed()?;
+        self.settled = Some(Settled::now(&self.roots));
+        Ok(())
+    }
+
+    fn prepare_changed(&mut self) -> std::result::Result<(), SceneError> {
         self.snapshots
             .resize_with(self.roots.len(), GeometrySnapshot::default);
         let snapshots = &mut self.snapshots;
+        let roots: Vec<NodeRef> = self.roots.iter().map(|root| root.node).collect();
         for _ in 0..64 {
             // Check tree structure before recursively preparing any root.
-            self.forest.visit(&self.roots)?;
+            let structure = crate::node::frame::structure_epoch();
+            if self.validated.as_ref() != Some(&(structure, roots.clone())) {
+                self.forest.visit(&self.roots)?;
+            }
+            // The change count after the first root was prepared.
+            let mut after_first = None;
             for (root, snapshot) in self.roots.iter().zip(snapshots.iter_mut()) {
                 if !root.node.prepare_layout_snapshot(root.bounds, snapshot) {
                     return Err(SceneError::DisposedRoot);
                 }
+                after_first.get_or_insert_with(mue_core::runtime::change_count);
             }
-            // A later root can invalidate an earlier root's font or geometry.
-            // Each root already checked its own publication before returning.
-            if self.roots.len() > 1 {
-                for root in &self.roots {
-                    root.node.resolve_font_sizes();
-                }
-                if !self
+            // A later root can invalidate an earlier root's font or geometry only by changing a
+            // signal; each root already checked its own publication before returning.
+            if self.roots.len() > 1
+                && after_first != Some(mue_core::runtime::change_count())
+                && !self
                     .roots
                     .iter()
                     .zip(snapshots.iter())
                     .all(|(root, snapshot)| snapshot.is_current(root.node))
-                {
-                    continue;
-                }
+            {
+                continue;
+            }
+            let structure = crate::node::frame::structure_epoch();
+            if self.validated.as_ref() == Some(&(structure, roots.clone())) {
+                return Ok(());
             }
             if self.forest.use_snapshots(&self.roots, snapshots)? {
+                self.validated = Some((structure, roots));
                 return Ok(());
             }
         }
-        Err(SceneError::UnstableGeometry)
+        // Roots that keep moving each other draw as they are now and carry on
+        // in the next frame, as a single tree does (see prepare_layout).
+        miniquad::window::schedule_update();
+        Ok(())
     }
 }
 
 #[derive(Default)]
 struct SceneForest {
-    nodes: HashMap<NodeRef, NodeLocation>,
-    layouts: HashMap<taffy::NodeId, usize>,
+    nodes: rustc_hash::FxHashMap<NodeRef, NodeLocation>,
+    layouts: rustc_hash::FxHashMap<taffy::NodeId, usize>,
     pending: Vec<(NodeRef, Option<NodeRef>)>,
 }
 
@@ -971,7 +1163,7 @@ impl SceneForest {
                 let Some(children) = children else { continue };
                 // Test identity before descending, including layoutless cycles.
                 self.add(node, parent, index)?;
-                if let Some(children) = children.try_get_clone_untracked() {
+                if let Some(children) = children.try_get_rc_untracked() {
                     self.pending
                         .extend(children.iter().rev().map(|&child| (child, Some(node))));
                 }

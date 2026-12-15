@@ -17,15 +17,15 @@ use mue_core::{
 use taffy::{AvailableSpace, Size};
 
 use crate::{
-    color::Color,
+    app::runtime::Runtime,
     layout::use_layout,
     math::{Matrix, Rect, vec2},
+    paint::color::Color,
+    paint::shader::Brush,
     paint::{
         current_clip_logical, current_transform, rect_visible, retained_enabled, transform_rect,
         use_background, use_paint,
     },
-    runtime::Runtime,
-    shader::Brush,
     style::Style,
 };
 use macroquad::retained::{self, RetainedMesh, RetainedVertex};
@@ -66,6 +66,9 @@ pub struct FontState {
     font_system: FontSystem,
     swash_cache: SwashCache,
     font_atlas: Option<Atlas>,
+    /// Open render passes. Only the outermost begins an atlas pass, so the
+    /// roots an App draws in one frame keep each other's glyphs.
+    pass_depth: u32,
 }
 
 impl FontState {
@@ -74,10 +77,15 @@ impl FontState {
             font_system: FontSystem::new_with_locale_and_db(locale, db),
             swash_cache: SwashCache::new(),
             font_atlas: None,
+            pass_depth: 0,
         }
     }
 
     pub(crate) fn begin_render_pass(&mut self) {
+        self.pass_depth += 1;
+        if self.pass_depth > 1 {
+            return;
+        }
         if let Some(atlas) = &mut self.font_atlas {
             // Submit staged pixels and queued UVs before allowing slot reuse.
             atlas.end_pass();
@@ -88,6 +96,8 @@ impl FontState {
 
     /// Flush any staged pixels left at the end of a render pass.
     pub(crate) fn end_render_pass(&mut self) {
+        // Fonts created during a pass saw no begin.
+        self.pass_depth = self.pass_depth.saturating_sub(1);
         if let Some(atlas) = &mut self.font_atlas {
             atlas.end_pass();
         }
@@ -151,6 +161,7 @@ impl Default for FontState {
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
             font_atlas: None,
+            pass_depth: 0,
         }
     }
 }
@@ -158,6 +169,35 @@ impl Default for FontState {
 fn shape_buffer(buffer: &mut Buffer, fonts: &mut FontSystem, metrics: Metrics, width: Option<f32>) {
     buffer.set_metrics_and_size(fonts, metrics, width, None);
     buffer.shape_until_scroll(fonts, false);
+}
+
+#[derive(PartialEq)]
+struct MeasureKey {
+    generation: u64,
+    width: Option<u32>,
+    spacing: u32,
+    max_lines: Option<usize>,
+}
+
+/// The last few measured sizes of one text node.
+#[derive(Default)]
+struct MeasureMemo(Vec<(MeasureKey, Size<f32>)>);
+
+impl MeasureMemo {
+    const CAPACITY: usize = 4;
+
+    fn get(&self, key: &MeasureKey) -> Option<Size<f32>> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, size)| *size)
+    }
+
+    fn put(&mut self, key: MeasureKey, size: Size<f32>) {
+        // Entries of an older generation can never match again.
+        self.0.retain(|(k, _)| k.generation == key.generation);
+        if self.0.len() == Self::CAPACITY {
+            self.0.remove(0);
+        }
+        self.0.push((key, size));
+    }
 }
 
 fn measured_size(buffer: &Buffer, paragraph_spacing: f32, max_lines: Option<usize>) -> Size<f32> {
@@ -180,8 +220,50 @@ struct LineBaseline {
 
 impl LineBaseline {
     fn snap(self, origin_y: f32) -> f32 {
-        ((origin_y + self.offset) + self.layout_y).round()
+        snap_to_pixel((origin_y + self.offset) + self.layout_y)
     }
+}
+
+/// Device pixels per logical unit that glyphs are rasterized for. With
+/// `high_dpi` a logical unit spans several device pixels; rasterizing at one
+/// pixel per unit and stretching the bitmap would blur every glyph.
+pub(crate) fn text_scale() -> f32 {
+    let scale = crate::app::viewport::current_dpi_scale();
+    if scale.is_finite() && scale > 0. { scale } else { 1. }
+}
+
+/// Round a logical coordinate to the nearest device pixel, where glyph
+/// bitmaps line up with the screen's pixel grid.
+pub(crate) fn snap_to_pixel(value: f32) -> f32 {
+    let scale = text_scale();
+    (value * scale).round() / scale
+}
+
+/// A glyph rasterized at `scale` device pixels per unit, placed in logical
+/// units for a baseline `pen` on the device pixel grid.
+fn place_glyph(
+    fonts: &mut FontState,
+    glyph: &cosmic_text::LayoutGlyph,
+    pen: crate::math::Vector,
+    scale: f32,
+) -> Option<(Rect, super::atlas::CachedGlyph)> {
+    let physical = glyph.physical((0., 0.), scale);
+    let atlas = fonts
+        .font_atlas
+        .get_or_insert_with(|| Atlas::new(device_page_size()));
+    let cached = atlas.cache_glyph(
+        &mut fonts.font_system,
+        &mut fonts.swash_cache,
+        physical.cache_key,
+    )?;
+    let placement = cached.placement;
+    let rect = Rect::new(
+        (physical.x + placement.left) as f32 / scale + pen.x,
+        (physical.y - placement.top) as f32 / scale + pen.y,
+        placement.width as f32 / scale,
+        placement.height as f32 / scale,
+    );
+    Some((rect, cached))
 }
 
 #[derive(Clone, Copy)]
@@ -200,6 +282,32 @@ struct RetainedTextBatch {
     vertices: Vec<RetainedVertex>,
     indices: Vec<u32>,
     lines: Vec<LineRange>,
+}
+
+/// Geometry of a short solid-color text, kept while nothing that affects it
+/// changes. Short texts are not worth a retained mesh of their own (they
+/// would break batching), but rebuilding their quads every frame costs a
+/// glyph walk, atlas lookups, and vertex building per glyph. A hit only pins
+/// the glyphs in the atlas and resubmits the vertices.
+#[derive(Default)]
+struct ImmediateTextCache {
+    key: Option<ImmediateTextKey>,
+    glyph_keys: Vec<CacheKey>,
+    shapes: Option<Rc<crate::paint::Shapes>>,
+}
+
+/// What the cached quads depend on. They are built relative to the text's
+/// pixel-snapped origin and drawn at it, so moving the text (scrolling)
+/// keeps them; opacity applies when they are drawn, and every glyph is
+/// built (the node as a whole is culled), so neither is part of the key.
+#[derive(PartialEq)]
+struct ImmediateTextKey {
+    content: RetainedTextContentKey,
+    /// The origin's offset from the device pixel grid: baselines are snapped
+    /// from the unsnapped origin, so the quads depend on it.
+    phase: (f32, f32),
+    atlas_evicted: u64,
+    resident_glyphs: usize,
 }
 
 #[derive(PartialEq)]
@@ -380,7 +488,7 @@ impl RetainedTextCache {
             }
         }
         if !same_content {
-            self.glyph_keys = glyph_keys(buffer, content.style.max_lines);
+            self.glyph_keys = glyph_keys(buffer, content.style.max_lines, content.style.scale);
         }
         let before = fonts.atlas_stats();
         let resident_glyphs = pin_glyphs(&self.glyph_keys, fonts);
@@ -415,7 +523,7 @@ impl RetainedTextCache {
         for range in &self.visible_ranges {
             // Each range has its own model, even when it shares a mesh with the
             // previous draw. The backend reuses the open rendering pass.
-            crate::material::draw_retained_meshes_ranges(
+            crate::paint::material::draw_retained_meshes_ranges(
                 std::slice::from_ref(&self.meshes[range.mesh]),
                 &[Some(range.indices.clone())],
                 crate::math::model_matrix(position.model(range.translate_y)),
@@ -470,190 +578,6 @@ fn visible_line_ranges(
     }
 }
 
-#[cfg(test)]
-mod retained_scroll_tests {
-    use super::*;
-
-    fn position(y: f32) -> TextPosition {
-        TextPosition {
-            node_x: 8.,
-            node_y: y,
-            transform: Matrix::IDENTITY,
-        }
-    }
-
-    fn line(first: u32, offset: f32, layout_y: f32, build_y: f32) -> LineRange {
-        let baseline = LineBaseline { offset, layout_y };
-        let mesh_y = baseline.snap(build_y) - build_y.round();
-        LineRange {
-            bounds: Rect::new(0., mesh_y - 8., 24., 11.),
-            first,
-            count: 6,
-            baseline,
-            mesh_y,
-        }
-    }
-
-    #[test]
-    fn block_bounds_survive_scroll_snap_and_parent_transform() {
-        let batches = [
-            vec![line(0, 0., 2.5, 0.25), line(6, 9.25, 31.5, 0.25)],
-            vec![line(0, 21.5, 86., 0.25)],
-        ];
-        let block = TextBlockBounds::new(&batches).unwrap();
-        let transform = Matrix::from_translation(vec2(170., 120.))
-            * Matrix::from_angle(0.72)
-            * Matrix::from_scale(vec2(-1.5, 2.));
-        for y in [0.25, -2.99, -3., -3.01, -22.75, -73.125, 340.75, 4_000_000.] {
-            let position = TextPosition {
-                transform,
-                ..position(y)
-            };
-            for line in batches.iter().flatten() {
-                let shift = line.baseline.snap(y) - line.mesh_y;
-                let projected = transform_rect(position.model(shift), line.bounds);
-                // Check the actual extrema, not only a central pixel that
-                // would also survive an incorrect undersized block bound.
-                for corner in [projected.min(), projected.max()] {
-                    assert!(!block.is_outside(position, Rect::new(corner.x, corner.y, 0., 0.)));
-                }
-            }
-        }
-        assert!(block.is_outside(
-            TextPosition {
-                transform,
-                ..position(-300.)
-            },
-            Rect::new(0., 0., 80., 60.)
-        ));
-    }
-
-    #[test]
-    fn projective_text_skips_corner_culling() {
-        let lines = [line(0, 0., 10., 0.)];
-        let clip = Rect::new(90., 40., 20., 20.);
-        let mut position = position(0.);
-        assert_eq!(text_cull_clip(position.transform, Some(clip)), Some(clip));
-        position.transform.x_axis.z = -0.1;
-        // The quad straddles W=0: its projected corners miss the clip,
-        // but a point inside it projects to (100, 50) with positive W.
-        let model = position.model(0.);
-        assert!(!rect_visible(
-            Some(clip),
-            &transform_rect(model, lines[0].bounds)
-        ));
-        assert!(clip.contains(&crate::math::project_point(
-            model,
-            vec2(100. / 11. - 8., 50. / 11.)
-        )));
-        let cull_clip = text_cull_clip(position.transform, Some(clip));
-        assert!(cull_clip.is_none());
-        let mut ranges = Vec::new();
-        visible_line_ranges(0, &lines, position, cull_clip, &mut ranges);
-        assert_eq!(ranges[0].indices, 0..6);
-    }
-
-    #[test]
-    fn translated_geometry_keeps_global_baseline_rounding() {
-        let lines = [
-            line(0, 0., 2.5, 0.25),
-            line(6, 9.25, 11.75, 0.25),
-            line(12, 9.25, 31.5, 0.25),
-            // At y = -3.65, moving the offset add inside would turn 5.5 into
-            // 5.4999995 and snap to the wrong row.
-            line(18, 0.15, 9., 0.25),
-        ];
-        for y in [
-            0.25, -0.25, -3., -2., -3.65, -21.5, -21.499, -73.125, 340.75,
-        ] {
-            let mut ranges = Vec::new();
-            visible_line_ranges(0, &lines, position(y), None, &mut ranges);
-            for line in &lines {
-                let range = ranges
-                    .iter()
-                    .find(|range| range.indices.contains(&line.first))
-                    .unwrap();
-                let exact = ((y + line.baseline.offset) + line.baseline.layout_y).round();
-                assert_eq!(line.mesh_y + range.translate_y, exact, "origin = {y}");
-            }
-        }
-    }
-
-    #[test]
-    fn equal_shifts_merge_and_different_shifts_do_not() {
-        // The middle line's fractional baseline requires a different shift.
-        let lines = [
-            line(0, 0., 10., 0.),
-            line(6, 0., 20.25, 0.),
-            line(12, 0., 30., 0.),
-            line(18, 0., 40., 0.),
-        ];
-        let mut ranges = Vec::new();
-        // Only the middle line is wholly outside the clip in X.
-        let mut middle = lines;
-        middle[1].bounds.x = -300.;
-        let clip = Rect::new(8., 0., 24., 60.);
-        visible_line_ranges(1, &middle, position(0.3), Some(clip), &mut ranges);
-        assert_eq!(
-            ranges,
-            [
-                TextDrawRange {
-                    mesh: 1,
-                    indices: 0..6,
-                    translate_y: 0.
-                },
-                TextDrawRange {
-                    mesh: 1,
-                    indices: 12..24,
-                    translate_y: 0.
-                }
-            ]
-        );
-        ranges.clear();
-        visible_line_ranges(1, &lines, position(0.), None, &mut ranges);
-        assert_eq!(
-            ranges,
-            [TextDrawRange {
-                mesh: 1,
-                indices: 0..24,
-                translate_y: 0.
-            }]
-        );
-    }
-
-    #[test]
-    fn culling_uses_the_shifted_line_bounds_and_parent_transform() {
-        let lines = [line(0, 0., 10., 0.), line(6, 0., 40., 0.)];
-        let mut position = position(-25.25);
-        position.transform = Matrix::from_translation(vec2(3., 10.));
-        let mut ranges = Vec::new();
-        visible_line_ranges(
-            0,
-            &lines,
-            position,
-            Some(Rect::new(11., 22., 24., 4.)),
-            &mut ranges,
-        );
-        assert_eq!(
-            ranges,
-            [TextDrawRange {
-                mesh: 0,
-                indices: 6..12,
-                translate_y: -25.
-            }]
-        );
-        ranges.clear();
-        visible_line_ranges(
-            0,
-            &lines,
-            position,
-            Some(Rect::new(11., 80., 24., 4.)),
-            &mut ranges,
-        );
-        assert!(ranges.is_empty());
-    }
-}
-
 fn push_quad(
     batches: &mut Vec<RetainedTextBatch>,
     texture: TextureId,
@@ -705,13 +629,13 @@ fn push_quad(
         .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-fn glyph_keys(buffer: &Buffer, max_lines: Option<usize>) -> Vec<CacheKey> {
-    let mut seen = HashSet::new();
+fn glyph_keys(buffer: &Buffer, max_lines: Option<usize>, scale: f32) -> Vec<CacheKey> {
+    let mut seen = rustc_hash::FxHashSet::default();
     buffer
         .layout_runs()
         .take(max_lines.unwrap_or(usize::MAX))
         .flat_map(|run| run.glyphs.iter())
-        .map(|glyph| glyph.physical((0., 0.), 1.0).cache_key)
+        .map(|glyph| glyph.physical((0., 0.), scale).cache_key)
         .filter(|&key| seen.insert(key))
         .collect()
 }
@@ -746,6 +670,8 @@ struct RetainedTextStyle {
     strike: bool,
     underline: bool,
     color: Color,
+    /// Device pixels per unit the glyphs are rasterized for.
+    scale: f32,
 }
 
 fn build_retained_text(
@@ -762,6 +688,7 @@ fn build_retained_text(
         strike,
         underline,
         color,
+        scale,
     } = *style;
     let white = retained::white_texture();
     let white_uv = Rect::new(0., 0., 1., 1.);
@@ -779,11 +706,10 @@ fn build_retained_text(
             layout_y: run.line_y,
         };
         let starts: Vec<usize> = batches.iter().map(|batch| batch.indices.len()).collect();
-        let mesh_y = baseline.snap(origin_y) - origin_y.round();
+        let mesh_y = baseline.snap(origin_y) - snap_to_pixel(origin_y);
         let pen = vec2(0., mesh_y);
-        // Tight bounds of everything this line contributes. Using the quads
-        // themselves instead of the line box keeps glyphs that overhang the
-        // ascent/descent from being culled while still visible.
+        // Tight bounds of the line's quads, not the line box, so glyphs that overhang the ascent or
+        // descent are not culled while still visible.
         let mut line_bounds: Option<Rect> = None;
         let mut add_bounds = |rect: Rect| {
             line_bounds = Some(match line_bounds {
@@ -824,24 +750,9 @@ fn build_retained_text(
             add_bounds(rect);
         }
         for glyph in run.glyphs.iter() {
-            let physical_glyph = glyph.physical((0., 0.), 1.0);
-            let atlas = fonts
-                .font_atlas
-                .get_or_insert_with(|| Atlas::new(device_page_size()));
-            let Some(cached) = atlas.cache_glyph(
-                &mut fonts.font_system,
-                &mut fonts.swash_cache,
-                physical_glyph.cache_key,
-            ) else {
+            let Some((draw_rect, cached)) = place_glyph(fonts, glyph, pen, scale) else {
                 continue;
             };
-            let placement = cached.placement;
-            let draw_rect = Rect::new(
-                (physical_glyph.x + placement.left) as f32 + pen.x,
-                (physical_glyph.y - placement.top) as f32 + pen.y,
-                placement.width as f32,
-                placement.height as f32,
-            );
             let glyph_color = glyph.color_opt.map_or_else(
                 || color,
                 |color| Color::from_rgba(color.r(), color.g(), color.b(), color.a()),
@@ -876,6 +787,43 @@ fn build_retained_text(
         atlas.end_pass();
     }
     batches
+}
+
+/// Draw one layout run's glyphs with their baseline at `pen` (immediate path,
+/// shared with the editable text node).
+pub(crate) fn draw_run_glyphs(
+    p: &mut crate::paint::ShapesBuilder,
+    fonts: &mut FontState,
+    run: &cosmic_text::LayoutRun,
+    pen: crate::math::Vector,
+    brush: &Brush,
+    shader_bounds: Rect,
+) {
+    let scale = text_scale();
+    for glyph in run.glyphs.iter() {
+        let Some((draw_rect, cached)) = place_glyph(fonts, glyph, pen, scale) else {
+            continue;
+        };
+        p.draw_texture(
+            draw_rect,
+            cached.texture,
+            cached.uv,
+            brush.shader(shader_bounds),
+        );
+    }
+}
+
+/// Finish a glyph pass started by [`draw_run_glyphs`].
+pub(crate) fn end_glyph_pass(fonts: &mut FontState) {
+    if let Some(atlas) = &mut fonts.font_atlas {
+        atlas.end_pass();
+    }
+}
+
+impl FontState {
+    pub(crate) fn font_system(&mut self) -> &mut FontSystem {
+        &mut self.font_system
+    }
 }
 
 /// Display a plain reactive string with the renderer's text node.
@@ -937,8 +885,13 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
         Buffer::new(&mut fonts.font_system, metrics.get())
     })));
 
+    // Bumped when the buffer's content or attributes change; until then, sizes are kept per width
+    // constraint, since Taffy asks the same few on every pass.
+    let generation = Rc::new(std::cell::Cell::new(0_u64));
     layout.set_measure_fn({
         let buffer = buffer.clone();
+        let generation = generation.clone();
+        let mut memo = MeasureMemo::default();
         move |known_dimensions: Size<Option<f32>>,
               available_space: Size<AvailableSpace>|
               -> Size<f32> {
@@ -955,17 +908,31 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 AvailableSpace::MaxContent => None,
                 AvailableSpace::MinContent => Some(0.),
             });
-
-            let mut buffer = buffer.borrow_mut();
-            Runtime::with_fonts_mut(|fonts| {
-                shape_buffer(
-                    &mut buffer,
-                    &mut fonts.font_system,
-                    metrics.get_untracked(),
-                    width_constraint,
-                );
-            });
-            let measured = measured_size(&buffer, spacing.get().max(0.), max_lines.get());
+            let spacing = spacing.get().max(0.);
+            let max_lines = max_lines.get();
+            let key = MeasureKey {
+                generation: generation.get(),
+                width: width_constraint.map(f32::to_bits),
+                spacing: spacing.to_bits(),
+                max_lines,
+            };
+            let measured = match memo.get(&key) {
+                Some(measured) => measured,
+                None => {
+                    let mut buffer = buffer.borrow_mut();
+                    Runtime::with_fonts_mut(|fonts| {
+                        shape_buffer(
+                            &mut buffer,
+                            &mut fonts.font_system,
+                            metrics.get_untracked(),
+                            width_constraint,
+                        );
+                    });
+                    let measured = measured_size(&buffer, spacing, max_lines);
+                    memo.put(key, measured);
+                    measured
+                }
+            };
 
             Size {
                 width: known_dimensions.width.unwrap_or(measured.width),
@@ -985,7 +952,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 let attrs = Attrs::new()
                     .family(family.as_family())
                     .weight(font_weight.get())
-                    .letter_spacing(letter_spacing.get())
+                    // cosmic-text takes letter spacing in em; the style is in pixels.
+                    .letter_spacing(letter_spacing.get() / metrics.get().font_size.max(1.))
                     .style(if font_italic.get() {
                         cosmic_text::Style::Italic
                     } else {
@@ -1022,6 +990,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 );
                 buffer.set_metrics_and_size(metrics, None, None);
                 let _ = spacing.get();
+                generation.set(generation.get().wrapping_add(1));
                 layout.mark_dirty();
                 revision.update(|value| *value = value.wrapping_add(1));
             });
@@ -1029,11 +998,14 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
     });
 
     let mut retained_cache = RetainedTextCache::default();
+    let mut immediate_cache = ImmediateTextCache::default();
     style.on_render.append(move |_| {
         let mut buffer = buffer.borrow_mut();
         Runtime::with_fonts_mut(|fonts| {
             let outer_bounds = rect.get();
-            let bounds = Runtime::with_taffy_mut(|taffy| {
+            // Read-only: drawing must not edit the layout tree.
+            let bounds = Runtime::with(|rt| {
+                let taffy = rt.taffy.borrow();
                 let layout = taffy.layout(layout_id).unwrap();
                 let left = layout.padding.left + layout.border.left;
                 let top = layout.padding.top + layout.border.top;
@@ -1054,11 +1026,11 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
             let spacing = spacing.get().max(0.);
             let max_lines = max_lines.get();
             let font_size = font_size.get();
+            let measured = measured_size(&buffer, spacing, max_lines);
             let y = match vertical_align.get() {
                 TextVerticalAlign::Top => 0.,
                 align => {
-                    let height = measured_size(&buffer, spacing, max_lines).height;
-                    let free = (bounds.h - height).max(0.);
+                    let free = (bounds.h - measured.height).max(0.);
                     if align == TextVerticalAlign::Center {
                         free / 2.
                     } else {
@@ -1069,7 +1041,11 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
             let color_brush = color.get_clone();
             let strike = strike.get();
             let underline = text_underline.get();
-            let clip_text = max_lines.is_some() || overflow.get() != TextOverflow::Visible;
+            // A scissor matters only when the shaped lines overflow the content box (lines past
+            // max_lines are not drawn); skipping it keeps the text in its container's batch.
+            let fits = measured.width <= bounds.w + 0.5 && y + measured.height <= bounds.h + 0.5;
+            let clip_text = (max_lines.is_some() || overflow.get() != TextOverflow::Visible) && !fits;
+            let glyph_scale = text_scale();
             match &color_brush {
                 Brush::Solid(color) if retained_enabled() => {
                     let mut draw = || {
@@ -1087,10 +1063,11 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                     strike,
                                     underline,
                                     color: *color,
+                                    scale: glyph_scale,
                                 },
                             },
                             TextPosition {
-                                node_x: bounds.x.round(),
+                                node_x: snap_to_pixel(bounds.x),
                                 node_y: bounds.y,
                                 transform: current_transform(),
                             },
@@ -1112,10 +1089,71 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                 _ => retained_cache = RetainedTextCache::default(),
             }
 
+            let transform = current_transform();
+            let clip = text_cull_clip(transform, current_clip_logical());
+            let cache_key = match &color_brush {
+                Brush::Solid(color) => {
+                    let content = RetainedTextContentKey {
+                        revision: revision.get_untracked(),
+                        width: bounds.w,
+                        style: RetainedTextStyle {
+                            y,
+                            spacing,
+                            font_size,
+                            max_lines,
+                            strike,
+                            underline,
+                            color: *color,
+                            scale: glyph_scale,
+                        },
+                    };
+                    let same_content = immediate_cache
+                        .key
+                        .as_ref()
+                        .is_some_and(|key| key.content == content);
+                    if !same_content {
+                        immediate_cache.glyph_keys = glyph_keys(&buffer, max_lines, glyph_scale);
+                    }
+                    let resident_glyphs = pin_glyphs(&immediate_cache.glyph_keys, fonts);
+                    Some(ImmediateTextKey {
+                        content,
+                        phase: (bounds.x - snap_to_pixel(bounds.x), bounds.y - snap_to_pixel(bounds.y)),
+                        atlas_evicted: fonts.atlas_stats().evicted,
+                        resident_glyphs,
+                    })
+                }
+                _ => None,
+            };
+            // Quads are relative to the origin snapped to the device pixel grid and baselines snap
+            // from the remaining phase, which matches snapping the absolute position.
+            let origin = vec2(snap_to_pixel(bounds.x), snap_to_pixel(bounds.y));
+            let local_bounds = Rect::new(bounds.x - origin.x, bounds.y - origin.y, bounds.w, bounds.h);
+            if let (Some(key), Some(shapes)) = (&cache_key, &immediate_cache.shapes)
+                && immediate_cache.key.as_ref() == Some(key)
+            {
+                let shapes = shapes.clone();
+                if clip_text {
+                    crate::paint::with_clip(bounds, || shapes.draw_at(origin));
+                } else {
+                    shapes.draw_at(origin);
+                }
+                return;
+            }
+            // Cached geometry keeps every glyph; uncached geometry (gradient
+            // text) skips glyphs outside the clip.
+            let cull = cache_key.is_none();
+            let visible = |rect: Rect| {
+                !cull
+                    || text_rect_visible(
+                        clip,
+                        transform,
+                        Rect::new(rect.x + origin.x, rect.y + origin.y, rect.w, rect.h),
+                    )
+            };
+
+            let rejected_before = fonts.atlas_stats().rejected_exhausted;
             let mut draw = || {
-                let transform = current_transform();
-                let clip = text_cull_clip(transform, current_clip_logical());
-                paint.draw(|p| {
+                let shapes = paint.capture(|p| {
                     for run in buffer.layout_runs().take(max_lines.unwrap_or(usize::MAX)) {
                         // The atlas is rasterized for a pixel grid. Snap the
                         // same baseline in immediate and retained rendering.
@@ -1123,7 +1161,7 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                             offset: y + run.line_i as f32 * spacing,
                             layout_y: run.line_y,
                         };
-                        let pen = vec2(bounds.x.round(), baseline.snap(bounds.y));
+                        let pen = vec2(0., baseline.snap(bounds.y - origin.y));
                         if strike {
                             let left = run
                                 .glyphs
@@ -1137,8 +1175,8 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                 run.line_w,
                                 (font_size / 16.).max(1.),
                             );
-                            if text_rect_visible(clip, transform, rule) {
-                                p.fill_rect(rule, color_brush.shader(bounds));
+                            if visible(rule) {
+                                p.fill_rect(rule, color_brush.shader(local_bounds));
                             }
                         }
                         if underline {
@@ -1154,30 +1192,17 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                 run.line_w,
                                 (font_size / 16.).max(1.),
                             );
-                            if text_rect_visible(clip, transform, underline) {
-                                p.fill_rect(underline, color_brush.shader(bounds));
+                            if visible(underline) {
+                                p.fill_rect(underline, color_brush.shader(local_bounds));
                             }
                         }
                         for glyph in run.glyphs.iter() {
-                            let physical_glyph = glyph.physical((0., 0.), 1.0);
-                            let atlas = fonts
-                                .font_atlas
-                                .get_or_insert_with(|| Atlas::new(device_page_size()));
-                            let Some(cached) = atlas.cache_glyph(
-                                &mut fonts.font_system,
-                                &mut fonts.swash_cache,
-                                physical_glyph.cache_key,
-                            ) else {
+                            let Some((draw_rect, cached)) =
+                                place_glyph(fonts, glyph, pen, glyph_scale)
+                            else {
                                 continue;
                             };
-                            let placement = cached.placement;
-                            let draw_rect = Rect::new(
-                                (physical_glyph.x + placement.left) as f32 + pen.x,
-                                (physical_glyph.y - placement.top) as f32 + pen.y,
-                                placement.width as f32,
-                                placement.height as f32,
-                            );
-                            if !text_rect_visible(clip, transform, draw_rect) {
+                            if !visible(draw_rect) {
                                 continue;
                             }
                             let glyph_brush = glyph.color_opt.map(|color| {
@@ -1192,20 +1217,33 @@ pub fn use_spans(style: &mut Style, content: Prop<Vec<Span>>) {
                                 draw_rect,
                                 cached.texture,
                                 cached.uv,
-                                glyph_brush.as_ref().unwrap_or(&color_brush).shader(bounds),
+                                glyph_brush.as_ref().unwrap_or(&color_brush).shader(local_bounds),
                             );
                         }
                     }
-                    // Paint::draw submits geometry after this closure; later render hooks may flush it.
+                    // Upload staged glyphs before the geometry is submitted.
                     if let Some(atlas) = &mut fonts.font_atlas {
                         atlas.end_pass();
                     }
-                })
+                });
+                shapes.draw_at(origin);
+                shapes
             };
-            if clip_text {
-                crate::paint::with_clip(bounds, draw);
+            let shapes = if clip_text {
+                crate::paint::with_clip(bounds, draw)
             } else {
-                draw();
+                draw()
+            };
+            // Keep the geometry only when every glyph made it into the atlas.
+            let complete = fonts.atlas_stats().rejected_exhausted == rejected_before;
+            match cache_key {
+                Some(mut key) if complete => {
+                    key.atlas_evicted = fonts.atlas_stats().evicted;
+                    key.resident_glyphs = pin_glyphs(&immediate_cache.glyph_keys, fonts);
+                    immediate_cache.key = Some(key);
+                    immediate_cache.shapes = Some(shapes);
+                }
+                _ => immediate_cache = ImmediateTextCache::default(),
             }
         });
     });

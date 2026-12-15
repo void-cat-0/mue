@@ -17,13 +17,13 @@ use macroquad::prelude::*;
 use mue_components::prelude::*;
 use mue_core::prelude::*;
 use mue_macroquad::{
-    App, RenderStateGuard, Shadow,
-    color::Color as MueColor,
+    App, BoxShadows, RenderStateGuard,
     font::{FamilyOwned, load_font},
     input::InputSubscriber,
     node::portal,
-    shader::SharedTexture,
-    style::{Size, Styleable},
+    paint::color::Color as MueColor,
+    paint::shader::SharedTexture,
+    style::Styleable,
 };
 use session::{CommandQueue, GameUiCommand, MockSession, command_queue, drain};
 use target::TargetMap;
@@ -270,7 +270,7 @@ fn ui(
                         gap: 12px;
                         align-items: center;
                     })
-                    .shadow(Shadow::new(18., 16.))
+                    .box_shadow(BoxShadows::elevation(12.))
                     .shadow_cache(true)
                     .children((
                         heading(title).style(mue_macroquad::style! {
@@ -284,7 +284,7 @@ fn ui(
                                 height: 153px;
                                 flex-shrink: 0;
                             })
-                            .clip_radius(Size::Px(12.))
+                            .clip_radius(12.)
                             .children(portal(texture).style(mue_macroquad::style! {
                                 width: 100%;
                                 height: 100%;
@@ -326,7 +326,7 @@ fn ui(
 }
 
 pub async fn run() {
-    let font_bytes = include_bytes!("../../basics/assets/fonts/SpaceMono-Regular.ttf");
+    let font_bytes = include_bytes!("../../shared/assets/fonts/SpaceMono-Regular.ttf");
     let font = load_font(font_bytes.to_vec()).remove(0);
     // The channel draws its own text, so it needs macroquad's font stack too.
     // This is a separate loader from mue's cosmic-text font system.

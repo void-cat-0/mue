@@ -11,9 +11,9 @@ An interactive **offline consumer** of the public Scene APIs: retained details â
 ## Project layout
 
 - [Entry point](<src/main.rs>): bundled font initialization, window configuration and the ordinary App loop.
-- [Scene module](<src/scene/mod.rs>): the public crossfade requested for Details/PlayFlow topology changes.
+- [Scene module](<src/scene.rs>): the public crossfade requested for Details/PlayFlow topology changes.
 - [Details](<src/scene/details.rs>): retained selection/filter, its own command slot and the returned-result summary.
-- [PlayFlow](<src/scene/play_flow/mod.rs>): one Scene with local Loading, Failure, Ready, Running and Results states; it owns the request, session and texture.
+- [PlayFlow](<src/scene/play_flow.rs>): one Scene with local Loading, Failure, Ready, Running and Results states; it owns the request, session and texture.
 - [Views](<src/ui.rs>): declarative Node trees and result text. Each button captures only its Scene's `Rc<Cell<Action>>`; its signals belong to the Scene's `OwnedScope`, kept alive through Node cleanup.
 - [Keyboard collectors](<src/input.rs>): each Scene owns its own edge-triggered collector. Raw keyboard handling is independent of automatic Node UI dispatch; no global input/action state is shared between Scenes.
 - [Resource source](<src/assets.rs>) and [CPU/session model](<src/flow.rs>): the offline asset and UI-independent loading/attempt logic.
@@ -39,7 +39,7 @@ User pause and Scene lifecycle pause remain distinct. `Pause` stops the session 
 Only Details/PlayFlow stack changes request an animation:
 
 ```rust
-use mue_macroquad::{SceneTransition, transition::Transition};
+use mue_macroquad::{SceneTransition, motion::Transition};
 
 ctx.push(play_flow)
     .transition(SceneTransition::crossfade(Transition::linear(0.25)));

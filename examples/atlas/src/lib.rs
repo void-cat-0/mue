@@ -22,7 +22,7 @@ use mue_core::{prelude::*, prop::Prop};
 use mue_macroquad::{
     App,
     font::{self, GlyphAtlasStats, glyph_atlas_stats},
-    style::{FontSize, Size, Styleable, StyleableExt},
+    style::{FontSize, Size, Styleable, StyleableExt, px},
 };
 
 const SAMPLE: &str = "The quick brown fox jumps over the lazy dog. 你好，世界。";
@@ -167,7 +167,7 @@ pub async fn run(options: Options) {
     let body = count.map(|n| format!("{}\n\n{SAMPLE}", cjk_sweep(n)));
     let size_prop: Prop<f32> = size.into();
     let font_size: Prop<FontSize> = size_prop.map(FontSize::Px);
-    let line_height: Prop<Size> = size_prop.map(|value| Size::Px(value * 1.35));
+    let line_height: Prop<Size> = size_prop.map(|value| px(value * 1.35));
     let stats_text = stats.map(|value| value.clone());
 
     let content = scroll_area()

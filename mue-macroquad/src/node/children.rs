@@ -357,6 +357,42 @@ where
     })
 }
 
+/// Build `node_fn`'s subtree while `condition` holds and drop it when it
+/// stops, like Vue's `v-if` (`if` in `view!`). Each time the condition turns
+/// true the subtree is built fresh; [`show_if`] keeps one mounted instead.
+pub fn when<N: IntoNode + 'static>(
+    condition: impl Into<Prop<bool>>,
+    mut node_fn: impl FnMut() -> N + 'static,
+) -> ChildrenPlan {
+    let condition = condition.into();
+    ChildrenPlan::new(move || {
+        let owner_scope = current_scope();
+        // Dispose the node's consumers before callback-created resources.
+        let mut current: Option<(Node, OwnedScope)> = None;
+        computed(move |previous: Option<&Rc<[NodeRef]>>| {
+            let on = condition.get();
+            untracked(|| match (on, current.is_some()) {
+                (true, true) | (false, false) => previous.cloned().unwrap_or_default(),
+                (true, false) => {
+                    let (node, scope) = owner_scope.run(|| {
+                        let scope = OwnedScope::new_inherited();
+                        let node = scope.run(|| node_fn().into_node());
+                        (node, scope)
+                    });
+                    let refs = Rc::from([*node]);
+                    current = Some((node, scope));
+                    refs
+                }
+                (false, true) => {
+                    current = None;
+                    Rc::default()
+                }
+            })
+        })
+        .owned()
+    })
+}
+
 /// Show an existing or deferred node conditionally, retaining its state while hidden.
 pub fn show_if(condition: impl Into<Prop<bool>>, node: impl IntoNode + 'static) -> ChildrenPlan {
     let condition = condition.into();

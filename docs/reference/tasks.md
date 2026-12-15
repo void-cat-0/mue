@@ -88,7 +88,7 @@ async fn scoped_example() {
 
 On `Poll::Ready`, the wrapper drops the inner future under its scope and drops the owner before returning the output, even if the completed wrapper is retained. Dropping a pending wrapper performs the same scoped destruction and owner cleanup.
 
-Owned effect and computed cleanups run before the scope tree's signals are removed, so they may read still-live signals in that tree. During teardown, cleanup must not create reactive resources, reparent scopes, or mutate the disposing graph; cleanup panics remain fatal.
+Disposal first stops every effect and computed value the scope tree owns, then runs their registered cleanups once, then removes the tree's signals. Cleanups may read those signals; a computed value in the tree returns its last value without recomputing, so read it beforehand if a cleanup needs it fresh. A write from a cleanup still notifies live effects outside the tree. During teardown, cleanup must not create reactive resources or reparent scopes; cleanup panics remain fatal.
 
 Local reactive handles returned as output are already invalid; return owned data or use a separate owner that outlives the operation. Only resources constructed while the wrapper's scope is installed belong to it.
 

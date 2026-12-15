@@ -197,7 +197,8 @@ impl Prop<bool> {
     /// ```
     /// use mue_core::prelude::*;
     ///
-    /// let _ = Scope::null().run(|| {
+    /// let owner = OwnedScope::new();
+    /// owner.run(|| {
     ///     let on = signal(false);
     ///     let flag: Prop<bool> = on.into();
     ///     let width = flag.select(10_f32, 4_f32);
@@ -226,7 +227,8 @@ impl Prop<bool> {
     /// ```
     /// use mue_core::prelude::*;
     ///
-    /// let _ = Scope::null().run(|| {
+    /// let owner = OwnedScope::new();
+    /// owner.run(|| {
     ///     let selected = signal(false);
     ///     let accent = signal(1_f32);
     ///     let panel = signal(2_f32);
@@ -365,6 +367,13 @@ impl_prop_value_tuple!(T1 T2 T3 T4 T5);
 impl_prop_value_tuple!(T1 T2 T3 T4 T5 T6);
 impl_prop_value_tuple!(T1 T2 T3 T4 T5 T6 T7);
 impl_prop_value_tuple!(T1 T2 T3 T4 T5 T6 T7 T8);
+
+/// Formats the current value, tracked; see [`ReadSignal`]'s `Display`.
+impl<T: std::fmt::Display + Clone + 'static> std::fmt::Display for Prop<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.get_clone(), f)
+    }
+}
 
 #[cfg(test)]
 mod tests {

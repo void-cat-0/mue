@@ -1,0 +1,5 @@
+Lucide 1.88.0 icons, for the playground and the Phira scene
+https://github.com/lucide-icons/lucide
+Source: icons/*.svg at commit 2f44fd7ca3943a86f73de4416ab316c8261eb232 (tag 1.88.0),
+unmodified. License: LICENSE-Lucide.txt (ISC; some icons derive from Feather, MIT,
+whose notice is part of that file).

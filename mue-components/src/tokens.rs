@@ -52,6 +52,7 @@ impl<T> Default for TokenSet<T> {
 }
 
 impl<T> TokenSet<T> {
+    /// An empty set.
     pub fn new() -> Self {
         Self::default()
     }
@@ -67,18 +68,22 @@ impl<T> TokenSet<T> {
         self.entries.insert(key.into(), value);
     }
 
+    /// The value named `key`, if any.
     pub fn get(&self, key: &str) -> Option<&T> {
         self.entries.get(key)
     }
 
+    /// All entries, in no particular order.
     pub fn iter(&self) -> impl Iterator<Item = (&Rc<str>, &T)> {
         self.entries.iter()
     }
 
+    /// The number of entries.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether the set has no entries.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -245,6 +250,7 @@ struct Registration {
 }
 
 impl Theme {
+    /// A theme with no keys registered.
     pub fn new() -> Self {
         Self::default()
     }

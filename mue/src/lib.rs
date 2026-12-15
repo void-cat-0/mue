@@ -37,13 +37,13 @@ pub use mue_macroquad as renderer;
 pub use mue_i18n as i18n;
 
 pub use mue_macroquad::{App, Scene};
-pub use mue_macros::{component, node, style};
+pub use mue_macros::{component, node, style, view, view_file};
 
 pub mod guide;
 
 /// Common imports for application UI and custom components.
 pub mod prelude {
-    pub use crate::components::{button, center, heading, hstack, stack, vstack};
+    pub use crate::components::{button, center, heading, hstack, presence, stack, vstack};
     pub use crate::core::{
         effect::computed,
         prop::Prop,
@@ -51,8 +51,16 @@ pub mod prelude {
         signal::{Access, ReadSignal, Signal, signal},
     };
     pub use crate::renderer::{
-        node::{Component, IntoNode, Node, NodeContext, flexbox, text},
+        input::cursor::Cursor,
+        input::focus::FocusScope,
+        node::{
+            Component, IntoNode, Node, NodeContext, NodeHandle, NodeRef, flexbox, path, svg, text,
+        },
+        paint::path::{PathData, StrokeStyle},
+        paint::svg::SvgDocument,
         style::{Style, Styleable, StyleableExt},
+        text,
     };
-    pub use crate::{component, node, style};
+    pub use crate::core::rstr;
+    pub use crate::{component, node, style, view, view_file};
 }

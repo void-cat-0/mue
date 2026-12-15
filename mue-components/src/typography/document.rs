@@ -34,6 +34,7 @@ impl SpanExt for Span {
 /// Newlines delimit paragraphs. Blank lines add paragraph spacing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Document {
+    /// The styled runs, in reading order.
     pub spans: Vec<Span>,
 }
 
@@ -41,6 +42,7 @@ impl PropValue for Document {}
 
 /// Content accepted by the document node, including reactive documents.
 pub trait IntoDocumentProp {
+    /// Convert into a static or reactive document.
     fn into_document_prop(self) -> Prop<Document>;
 }
 
@@ -91,14 +93,17 @@ impl Document {
         Self { spans }
     }
 
+    /// A bold run scaled like a [`heading`](super::heading::heading) of `level`.
     pub fn heading(text: impl Into<String>, level: super::heading::HeadingLevel) -> Self {
         Self::rich([Span::new(text).heading(level)])
     }
 
+    /// A monospace run.
     pub fn code(text: impl Into<String>) -> Self {
         Self::rich([Span::new(text).monospace()])
     }
 
+    /// An italic run.
     pub fn em(text: impl Into<String>) -> Self {
         Self::rich([Span::new(text).italic()])
     }
@@ -245,6 +250,7 @@ pub fn document(content: impl IntoDocumentProp) -> DocumentViewBuilder {
     document_view(content.into_document_prop())
 }
 
+/// The node behind [`document`]; call that instead.
 #[doc(hidden)]
 #[mue_macros::node]
 pub fn document_view(ctx: NodeContext, content: Document) -> Node {

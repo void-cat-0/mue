@@ -1,3 +1,16 @@
+// Painting: the paint helpers below, colors, brushes and shaders, materials,
+// textures, paths and SVG, clipping, shadows, offscreen layers, and render state.
+pub mod clip;
+pub mod color;
+pub mod material;
+pub mod offscreen;
+pub mod path;
+pub mod render;
+pub mod shader;
+pub mod shadow;
+pub mod svg;
+pub mod texture;
+
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -22,8 +35,9 @@ use mue_core::{
 use smallvec::SmallVec;
 
 use crate::{
-    math::{Matrix, Rect, Vector, vec2},
-    shader::{Brush, IntoShader, Shader, SharedTexture},
+    math::{CornerRadii, Edges, Matrix, Rect, Vector, vec2},
+    paint::path::{CornerShape, FillRule, PathData, StrokeStyle},
+    paint::shader::{Brush, IntoShader, Shader, SharedTexture},
     style::Style,
 };
 use macroquad::retained::RetainedVertex;
@@ -34,9 +48,22 @@ struct Cache {
     stroke_tess: StrokeTessellator,
 }
 
-thread_local! {
+mue_core::local! {
     static CACHE: RefCell<Cache> = RefCell::default();
     static DRAW_TRANSFORM: Cell<Matrix> = const { Cell::new(Matrix::IDENTITY) };
+    /// Window pixel position of the current render target's top-left corner:
+    /// non-zero while drawing into an offscreen layer that covers only part
+    /// of the window. Scissor rectangles are in target pixels.
+    static TARGET_ORIGIN: Cell<(f32, f32)> = const { Cell::new((0., 0.)) };
+}
+
+/// See `TARGET_ORIGIN`.
+pub(crate) fn target_origin() -> (f32, f32) {
+    TARGET_ORIGIN.get()
+}
+
+pub(crate) fn set_target_origin(origin: (f32, f32)) {
+    TARGET_ORIGIN.set(origin);
 }
 
 /// Apply a transform to a subtree without changing its layout coordinates.
@@ -65,7 +92,10 @@ pub(crate) fn current_transform() -> Matrix {
 /// Check both the backend and the currently selected material before building
 /// retained geometry. Unmatched custom materials keep the immediate path.
 pub(crate) fn retained_enabled() -> bool {
-    macroquad::retained::is_supported() && crate::material::retained_material_matches()
+    // Retained shaders read clips from uniforms only.
+    crate::paint::clip::vertex_clip().is_none()
+        && macroquad::retained::is_supported()
+        && crate::paint::material::retained_material_matches()
 }
 
 /// Axis-aligned bounds of a rectangle after a canvas transform.
@@ -86,10 +116,11 @@ pub(crate) fn transform_rect(transform: Matrix, rect: Rect) -> Rect {
 pub(crate) fn current_clip_logical() -> Option<Rect> {
     let scale = macroquad::window::screen_dpi_scale().max(f32::EPSILON);
     let gl = unsafe { get_internal_gl() };
+    let (ox, oy) = TARGET_ORIGIN.get();
     gl.quad_gl.get_scissor().map(|(x, y, w, h)| {
         Rect::new(
-            x as f32 / scale,
-            y as f32 / scale,
+            (x as f32 + ox) / scale,
+            (y as f32 + oy) / scale,
             w as f32 / scale,
             h as f32 / scale,
         )
@@ -101,6 +132,12 @@ pub(crate) fn rect_visible(clip: Option<Rect>, rect: &Rect) -> bool {
     clip.is_none_or(|clip| clip.intersect(rect).is_some())
 }
 
+/// [`with_clip`] when `clip` is true; otherwise draw unclipped. A clip
+/// starts a new draw call, so skip it when nothing can overflow.
+pub(crate) fn with_clip_if<R>(clip: bool, rect: Rect, draw: impl FnOnce() -> R) -> R {
+    if clip { with_clip(rect, draw) } else { draw() }
+}
+
 /// Restrict drawing to an axis-aligned rectangle, preserving an enclosing clip.
 pub fn with_clip<R>(rect: Rect, draw: impl FnOnce() -> R) -> R {
     let transform = DRAW_TRANSFORM.get();
@@ -108,9 +145,10 @@ pub fn with_clip<R>(rect: Rect, draw: impl FnOnce() -> R) -> R {
     let gl = unsafe { macroquad::window::get_internal_gl() }.quad_gl;
     let previous = gl.get_scissor();
     let scale = macroquad::window::screen_dpi_scale();
+    let (ox, oy) = TARGET_ORIGIN.get();
     let mut bounds = Rect::new(
-        rect.x * scale,
-        rect.y * scale,
+        rect.x * scale - ox,
+        rect.y * scale - oy,
         rect.w * scale,
         rect.h * scale,
     );
@@ -132,49 +170,73 @@ pub fn with_clip<R>(rect: Rect, draw: impl FnOnce() -> R) -> R {
     result
 }
 
+/// Marks paint consumers built inside the node mount protocol, where the
+/// node renderer applies transforms and opacity.
 #[derive(Clone)]
-struct PaintContext {
-    opacity: Prop<f32>,
+struct PaintContext;
+
+mue_core::local! {
+    /// Opacity of what is being drawn: the product of the opacities of the
+    /// nodes being rendered, outermost to innermost.
+    static RENDER_ALPHA: Cell<f32> = const { Cell::new(1.) };
 }
 
-fn combine_opacity(inherited: Option<Prop<f32>>, local: Prop<f32>) -> Prop<f32> {
-    match inherited {
-        Some(Prop::Static(parent)) => local.map(move |local| parent * local),
-        Some(parent) => computed(move |_| parent.get() * local.get()).into(),
-        None => local,
-    }
+/// The opacity everything drawn now is multiplied by: the product of the
+/// `opacity` of the node being rendered and all of its ancestors. It comes
+/// from the node tree as drawn, so a subtree fades with its parent however
+/// and whenever its nodes were built.
+pub fn render_alpha() -> f32 {
+    RENDER_ALPHA.get()
 }
 
-/// Bind this node's final opacity before mounting its children or paint consumers.
+/// Draw `f` with the render alpha multiplied by `alpha`.
+pub(crate) fn with_render_alpha<R>(alpha: f32, f: impl FnOnce() -> R) -> R {
+    let outer = RENDER_ALPHA.get();
+    RENDER_ALPHA.set(outer * alpha);
+    let result = f();
+    RENDER_ALPHA.set(outer);
+    result
+}
+
+/// Bind this node's opacity before mounting its children or paint consumers.
 ///
-/// Called once after transition binding, this retains the local property in Style
-/// while publishing the effective alpha for both this node and its descendants.
+/// Called once after transition binding. The node keeps its local opacity;
+/// the renderer multiplies it into [`render_alpha`] around the subtree.
 pub(crate) fn bind_node_style(style: &mut Style) {
-    let inherited = inject::<PaintContext>().map(|context| context.opacity);
-    let opacity = combine_opacity(
-        inherited,
-        style.declared_opacity().unwrap_or(Prop::Static(1.)),
-    );
-    provide(PaintContext { opacity });
+    let opacity = style.declared_opacity().unwrap_or(Prop::Static(1.));
+    crate::node::NodeInner::with_mut(|node| node.opacity = opacity);
+    provide(PaintContext);
 }
 
-/// Draw geometry using the node's paint transform and effective inherited opacity.
+/// Draw geometry using the node's paint transform and opacity.
 pub struct Paint {
     pub transform: Prop<Matrix>,
-    opacity: Prop<f32>,
+    /// `None` inside the node protocol: the renderer's [`render_alpha`]
+    /// applies when shapes are drawn.
+    opacity: Option<Prop<f32>>,
     tolerance: Prop<f32>,
 }
 
 impl Paint {
-    /// Effective alpha for retained geometry.
+    /// Effective alpha of what this paint draws now.
     pub(crate) fn opacity(&self) -> f32 {
-        self.opacity.get()
+        match &self.opacity {
+            None => render_alpha(),
+            Some(opacity) => opacity.get() * render_alpha(),
+        }
     }
 
-    /// Build cached shapes that update whenever their tracked dependencies change.
+    /// Alpha baked into built geometry; the render alpha is applied when
+    /// [`Shapes`] are drawn.
+    fn baked_alpha(&self) -> Prop<f32> {
+        self.opacity.unwrap_or(Prop::Static(1.))
+    }
+
+    /// Build cached shapes that update whenever their tracked dependencies
+    /// change. They are drawn with the opacity current at drawing time.
     pub fn build(&self, mut f: impl FnMut(&mut ShapesBuilder) + 'static) -> ReadSignal<Rc<Shapes>> {
         let transform = self.transform;
-        let alpha = self.opacity;
+        let alpha = self.baked_alpha();
         let tolerance = self.tolerance;
         computed_always(move |_| {
             let mut shapes = Shapes::default();
@@ -191,14 +253,33 @@ impl Paint {
         })
     }
 
-    /// Draw shapes immediately in immediate mode.
-    pub fn draw(&self, f: impl FnOnce(&mut ShapesBuilder)) {
+    /// Build shapes with this paint's transform without drawing them, for
+    /// callers that keep the geometry while its inputs are unchanged.
+    pub fn capture(&self, f: impl FnOnce(&mut ShapesBuilder)) -> Rc<Shapes> {
         let mut shapes = Shapes::default();
         CACHE.with_borrow_mut(|cache| {
             f(&mut ShapesBuilder::new(
                 cache,
                 self.transform.get(),
-                self.opacity.get(),
+                self.baked_alpha().get(),
+                self.tolerance.get(),
+                &mut shapes,
+            ));
+        });
+        Rc::new(shapes)
+    }
+
+    /// Draw shapes immediately in immediate mode.
+    pub fn draw(&self, f: impl FnOnce(&mut ShapesBuilder)) {
+        if render_alpha() <= 0. {
+            return;
+        }
+        let mut shapes = Shapes::default();
+        CACHE.with_borrow_mut(|cache| {
+            f(&mut ShapesBuilder::new(
+                cache,
+                self.transform.get(),
+                self.baked_alpha().get(),
                 self.tolerance.get(),
                 &mut shapes,
             ));
@@ -207,18 +288,23 @@ impl Paint {
     }
 
     /// Submit a solid quad without allocating temporary Shapes or tessellation buffers.
-    pub(crate) fn draw_solid_rect(&self, rect: Rect, color: crate::color::Color) {
+    pub(crate) fn draw_solid_rect(&self, rect: Rect, color: crate::paint::color::Color) {
         self.draw_quad(rect, color, None);
     }
 
     /// Bind a cached mask. Its material derives high-precision UVs from local position.
     pub(crate) fn draw_mask_rect(&self, rect: Rect, texture: &Texture2D) {
-        self.draw_quad(rect, crate::color::Color::WHITE, Some(texture));
+        self.draw_quad(rect, crate::paint::color::Color::WHITE, Some(texture));
     }
 
-    fn draw_quad(&self, rect: Rect, color: crate::color::Color, texture: Option<&Texture2D>) {
+    fn draw_quad(
+        &self,
+        rect: Rect,
+        color: crate::paint::color::Color,
+        texture: Option<&Texture2D>,
+    ) {
         let transform = self.transform.get();
-        let alpha = self.opacity.get();
+        let alpha = self.opacity();
         // Row-major corners and the diagonal match ShapesBuilder::fill_quad.
         let vertices = [
             rect.min(),
@@ -227,6 +313,10 @@ impl Paint {
             rect.max(),
         ]
         .map(|point| color.new_vertex(&transform, &point, alpha));
+        let mut vertices = vertices;
+        if let Some(clip) = crate::paint::clip::vertex_clip() {
+            vertices.iter_mut().for_each(|vertex| clip.apply(vertex));
+        }
         const INDICES: [u16; 6] = [0, 1, 3, 0, 3, 2];
         let gl = unsafe { get_internal_gl() }.quad_gl;
         gl.texture(texture);
@@ -241,17 +331,17 @@ fn frobenius_norm(m: &Matrix) -> f32 {
 
 /// Obtain this node's already bound paint state while building its consumers.
 pub fn use_paint(style: &mut Style) -> Paint {
-    let (transform, opacity) = if let Some(context) = inject::<PaintContext>() {
-        // Node::render applies the node transform around the entire subtree.
-        // Geometry stays in layout coordinates, and local alpha is already bound.
-        (Prop::Static(Matrix::IDENTITY), context.opacity)
+    let (transform, opacity) = if inject::<PaintContext>().is_some() {
+        // Node::render applies the node transform and opacity around the
+        // entire subtree. Geometry stays in layout coordinates.
+        (Prop::Static(Matrix::IDENTITY), None)
     } else {
         // Preserve direct use outside the node mount protocol.
         (
             style
                 .declared_matrix_transform()
                 .unwrap_or(Prop::Static(Matrix::IDENTITY)),
-            style.declared_opacity().unwrap_or(Prop::Static(1.)),
+            Some(style.declared_opacity().unwrap_or(Prop::Static(1.))),
         )
     };
     let tolerance = transform.map(|t| {
@@ -336,8 +426,17 @@ impl Shapes {
     }
 
     pub fn draw(&self) {
+        self.draw_at(Vector::ZERO);
+    }
+
+    /// Draw geometry built in local coordinates with its origin at `origin`.
+    ///
+    /// Building shapes relative to their node and placing them here keeps a
+    /// cache valid while the node moves (scrolling, sliding pages): only the
+    /// translation changes, not the tessellation.
+    pub fn draw_at(&self, origin: Vector) {
         for shape in &self.shapes {
-            shape.draw();
+            shape.draw(origin);
         }
     }
 
@@ -354,9 +453,8 @@ impl Shapes {
     }
 }
 
-// These are intentionally below macroquad's default capacities (10,000 vertices and
-// 5,000 indices). Keeping indices triangle-aligned also means every submitted
-// geometry buffer contains complete triangles.
+// Below macroquad's default capacities (10,000 vertices, 5,000 indices); triangle-aligned indices
+// keep every submitted geometry buffer made of complete triangles.
 const MAX_SHAPE_VERTICES: usize = 9_996;
 const MAX_SHAPE_INDICES: usize = 4_998;
 const MAX_TILE_CELLS: usize = MAX_SHAPE_INDICES / 6;
@@ -376,11 +474,44 @@ impl Default for Shape {
 }
 
 impl Shape {
-    fn draw(&self) {
+    fn draw(&self, origin: Vector) {
+        let alpha = render_alpha();
+        if alpha <= 0. || self.buffers.indices.is_empty() {
+            return;
+        }
         let gl = unsafe { get_internal_gl() }.quad_gl;
-        gl.texture(self.texture.as_deref());
+        match self.texture.as_deref() {
+            Some(texture) => gl.texture(Some(texture)),
+            // Untextured geometry has UV 0, 0, which is white on the glyph
+            // atlas too: drawing with it keeps shapes and text in one batch.
+            None => match crate::node::atlas::solid_texture() {
+                Some(atlas) => gl.texture(Some(&*atlas)),
+                None => gl.texture(None),
+            },
+        }
         gl.draw_mode(DrawMode::Triangles);
-        gl.geometry(&self.buffers.vertices, &self.buffers.indices);
+        let clip = crate::paint::clip::vertex_clip();
+        if alpha >= 1. && origin == Vector::ZERO && clip.is_none() {
+            gl.geometry(&self.buffers.vertices, &self.buffers.indices);
+            return;
+        }
+        // Offset, fade, and vertex-clip the cached vertices here on their way into the batch: a
+        // model matrix would split batches under a clip material.
+        let offset = macroquad::math::vec3(origin.x, origin.y, 0.);
+        let fade = alpha < 1.;
+        gl.geometry_with(&self.buffers.vertices, &self.buffers.indices, |vertex| {
+            let mut vertex = Vertex {
+                position: vertex.position + offset,
+                ..*vertex
+            };
+            if fade {
+                vertex.color[3] = (vertex.color[3] as f32 * alpha).round() as u8;
+            }
+            if let Some(clip) = clip {
+                clip.apply(&mut vertex);
+            }
+            vertex
+        });
     }
 }
 
@@ -416,6 +547,253 @@ fn texture_vertex(
     let mut vertex = shader.new_vertex(&transform, &point, alpha);
     vertex.uv = macroquad::math::vec2(uv.x, uv.y);
     vertex
+}
+
+/// Logical-to-device scale of `transform` (pixels per local unit).
+fn device_scale(transform: Matrix) -> f32 {
+    let det = (transform.x_axis.x * transform.y_axis.y - transform.x_axis.y * transform.y_axis.x)
+        .abs()
+        .sqrt();
+    let dpi = crate::app::viewport::current_dpi_scale();
+    let scale = det * dpi;
+    if scale.is_finite() && scale > 0. {
+        scale
+    } else {
+        1.
+    }
+}
+
+/// Closed contours of a filled region and, for each, whether it bounds a hole.
+pub(crate) struct Contours {
+    points: Vec<Vec<Vector>>,
+    holes: Vec<bool>,
+}
+
+impl Contours {
+    fn single(points: Vec<Vector>) -> Self {
+        Self {
+            holes: vec![false],
+            points: vec![points],
+        }
+    }
+
+    /// Flatten path events into contours and classify holes by `rule`.
+    fn from_events(events: &[PathEvent], rule: FillRule, tolerance: f32) -> Self {
+        use lyon::path::iterator::PathIterator;
+        let mut points: Vec<Vec<Vector>> = Vec::new();
+        let mut current: Vec<Vector> = Vec::new();
+        for event in events.iter().copied().flattened(tolerance) {
+            match event {
+                PathEvent::Begin { at } => {
+                    current.clear();
+                    current.push(vec2(at.x, at.y));
+                }
+                PathEvent::Line { to, .. } => {
+                    // Zero-length segments have no normal; their fringe
+                    // would spike (an ellipse repeats its start point).
+                    let point = vec2(to.x, to.y);
+                    if current.last().is_none_or(|last| last.distance_squared(point) > 1e-8) {
+                        current.push(point);
+                    }
+                }
+                PathEvent::End { .. } => {
+                    while current.len() > 1
+                        && current[0].distance_squared(*current.last().unwrap()) <= 1e-8
+                    {
+                        current.pop();
+                    }
+                    if current.len() >= 3 {
+                        points.push(std::mem::take(&mut current));
+                    } else {
+                        current.clear();
+                    }
+                }
+                _ => {}
+            }
+        }
+        let areas: Vec<f32> = points
+            .iter()
+            .map(|c| crate::paint::path::signed_area(c))
+            .collect();
+        let holes = (0..points.len())
+            .map(|i| {
+                let probe = points[i][0];
+                let containers: Vec<usize> = (0..points.len())
+                    .filter(|&j| j != i && crate::paint::path::polygon_contains(&points[j], probe))
+                    .collect();
+                match rule {
+                    FillRule::EvenOdd => containers.len() % 2 == 1,
+                    // Nonzero: a contour winding against its innermost container cuts a hole.
+                    FillRule::NonZero => containers
+                        .iter()
+                        .min_by(|&&a, &&b| areas[a].abs().total_cmp(&areas[b].abs()))
+                        .is_some_and(|&j| areas[j].signum() != areas[i].signum()),
+                }
+            })
+            .collect();
+        Self { points, holes }
+    }
+}
+
+/// Antialias the edges of a filled region: a strip one device pixel wide
+/// along every contour, fading from the fill color to transparent away from
+/// the filled side. It keeps the fill batched with everything else.
+fn push_fringe(
+    buffers: &mut VertexBuffers<Vertex, u32>,
+    shader: &impl Shader,
+    transform: Matrix,
+    alpha: f32,
+    contours: &Contours,
+) {
+    let width = 1. / device_scale(transform);
+    // Points closer than a sixteenth of a pixel make edges too short for a reliable direction (a
+    // rounded corner's last point next to a straight edge's first spiked here).
+    let close = (width / 16.) * (width / 16.);
+    let mut kept: Vec<Vector> = Vec::new();
+    for (contour, &hole) in contours.points.iter().zip(&contours.holes) {
+        kept.clear();
+        for &point in contour {
+            if kept.last().is_none_or(|last| last.distance_squared(point) > close) {
+                kept.push(point);
+            }
+        }
+        while kept.len() > 1 && kept[0].distance_squared(*kept.last().unwrap()) <= close {
+            kept.pop();
+        }
+        let points = &kept;
+        let n = points.len();
+        if n < 3 {
+            continue;
+        }
+        let area = crate::paint::path::signed_area(points);
+        if area.abs() <= f32::EPSILON {
+            continue;
+        }
+        // Normals point away from the contour's own region; a hole's fringe
+        // points into it, away from the filled side.
+        let outward = if (area > 0.) != hole { 1. } else { -1. };
+        let normal = |a: Vector, b: Vector| {
+            let d = (b - a).normalize_or_zero();
+            vec2(d.y, -d.x) * outward
+        };
+        let base = buffers.vertices.len() as u32;
+        for i in 0..n {
+            let prev = points[(i + n - 1) % n];
+            let point = points[i];
+            let next = points[(i + 1) % n];
+            let (n0, n1) = (normal(prev, point), normal(point, next));
+            let miter = (n0 + n1).normalize_or_zero();
+            let along = if miter == Vector::ZERO { n1 } else { miter };
+            let scale = along.dot(n1).max(0.35);
+            let outer = point + along * (width / scale);
+            buffers
+                .vertices
+                .push(shader.new_vertex(&transform, &point, alpha));
+            buffers
+                .vertices
+                .push(shader.new_vertex(&transform, &outer, 0.));
+        }
+        for i in 0..n as u32 {
+            let j = (i + 1) % n as u32;
+            let (a, b, c, d) = (
+                base + i * 2,
+                base + i * 2 + 1,
+                base + j * 2 + 1,
+                base + j * 2,
+            );
+            buffers.indices.extend([a, b, c, a, c, d]);
+        }
+    }
+}
+
+/// Antialias a stroke mesh: a strip `width` wide outward from every edge
+/// of its outline (edges used by one triangle only), fading from the stroke
+/// color to transparent. Where two outline edges meet, the strip follows
+/// their miter so it has no gaps at corners.
+fn push_stroke_fringe(
+    buffers: &mut VertexBuffers<Vertex, u32>,
+    shader: &impl Shader,
+    transform: Matrix,
+    alpha: f32,
+    mesh: &VertexBuffers<Vector, u32>,
+    width: f32,
+) {
+    use rustc_hash::FxHashMap;
+    // Lyon repeats positions across joins: identify vertices by position.
+    let quantum = 1024. / width.max(1e-6);
+    let key = |p: Vector| ((p.x * quantum).round() as i64, (p.y * quantum).round() as i64);
+    let mut ids: FxHashMap<(i64, i64), u32> = FxHashMap::default();
+    let mut points: Vec<Vector> = Vec::new();
+    let canonical: Vec<u32> = mesh
+        .vertices
+        .iter()
+        .map(|&p| {
+            *ids.entry(key(p)).or_insert_with(|| {
+                points.push(p);
+                points.len() as u32 - 1
+            })
+        })
+        .collect();
+    // Undirected edge -> (uses, outward normal of its last use, endpoints).
+    type Use = (u32, Vector, (u32, u32));
+    let mut edges: FxHashMap<(u32, u32), Use> = FxHashMap::default();
+    for triangle in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = triangle.map(|index| canonical[index as usize]);
+        if a == b || b == c || a == c {
+            continue;
+        }
+        for (u, v, w) in [(a, b, c), (b, c, a), (c, a, b)] {
+            let (pu, pv, pw) = (points[u as usize], points[v as usize], points[w as usize]);
+            let d = (pv - pu).normalize_or_zero();
+            let mut normal = vec2(d.y, -d.x);
+            // Point away from the triangle's third corner.
+            if normal.dot(pw - (pu + pv) * 0.5) > 0. {
+                normal = -normal;
+            }
+            let entry = edges
+                .entry((u.min(v), u.max(v)))
+                .or_insert((0, normal, (u, v)));
+            entry.0 += 1;
+            entry.1 = normal;
+        }
+    }
+    let outline: Vec<(u32, u32, Vector)> = edges
+        .values()
+        .filter(|(uses, normal, _)| *uses == 1 && *normal != Vector::ZERO)
+        .map(|(_, normal, (u, v))| (*u, *v, *normal))
+        .collect();
+    // Per vertex: the normals of the outline edges that touch it.
+    let mut touching: FxHashMap<u32, SmallVec<[Vector; 2]>> = FxHashMap::default();
+    for &(u, v, normal) in &outline {
+        touching.entry(u).or_default().push(normal);
+        touching.entry(v).or_default().push(normal);
+    }
+    let offset = |vertex: u32, edge_normal: Vector| -> Vector {
+        match touching.get(&vertex).map(|normals| normals.as_slice()) {
+            Some(&[a, b]) => {
+                let miter = (a + b).normalize_or_zero();
+                if miter == Vector::ZERO {
+                    edge_normal * width
+                } else {
+                    miter * (width / miter.dot(edge_normal).max(0.35))
+                }
+            }
+            _ => edge_normal * width,
+        }
+    };
+    for (u, v, normal) in outline {
+        let (pu, pv) = (points[u as usize], points[v as usize]);
+        let base = buffers.vertices.len() as u32;
+        buffers.vertices.extend([
+            shader.new_vertex(&transform, &pu, alpha),
+            shader.new_vertex(&transform, &pv, alpha),
+            shader.new_vertex(&transform, &(pv + offset(v, normal)), 0.),
+            shader.new_vertex(&transform, &(pu + offset(u, normal)), 0.),
+        ]);
+        buffers
+            .indices
+            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
 }
 
 struct Inner<'a> {
@@ -466,7 +844,6 @@ fn append_mesh(
     for triangle in buffers.indices.as_chunks::<3>().0 {
         let mut needed = SmallVec::<[u32; 3]>::new();
         for &index in triangle {
-            assert!((index as usize) < buffers.vertices.len());
             if !needed.contains(&index) {
                 needed.push(index);
             }
@@ -510,7 +887,25 @@ impl<'a> Inner<'a> {
             &mut BuffersBuilder<Vertex, u32, ShaderConstructor<S>>,
         ) -> TessellationResult,
     ) {
+        self.build_with_fringe(shapes, shader, None, f);
+    }
+
+    fn build_with_fringe<S: Shader>(
+        &mut self,
+        shapes: &mut Shapes,
+        shader: S,
+        fringe: Option<&Contours>,
+        f: impl FnOnce(
+            &mut Cache,
+            &mut BuffersBuilder<Vertex, u32, ShaderConstructor<S>>,
+        ) -> TessellationResult,
+    ) {
         let texture = shader.texture();
+        // The fringe borrows the shader before tessellation takes it.
+        let mut edge = VertexBuffers::<Vertex, u32>::new();
+        if let Some(contours) = fringe {
+            push_fringe(&mut edge, &shader, self.transform, self.alpha, contours);
+        }
         let constructor = ShaderConstructor {
             transform: self.transform,
             shader,
@@ -522,7 +917,8 @@ impl<'a> Inner<'a> {
             &mut BuffersBuilder::new(&mut buffers, constructor),
         )
         .unwrap();
-        append_mesh(shapes, texture, buffers);
+        append_mesh(shapes, texture.clone(), buffers);
+        append_mesh(shapes, texture, edge);
     }
 }
 
@@ -555,6 +951,84 @@ impl<'a> ShapesBuilder<'a> {
 }
 
 impl ShapesBuilder<'_> {
+    /// A rounded rectangle whose edge fades over `feather` on each side: full
+    /// `color` inside `rect` shrunk by `feather`, half at `rect`, transparent
+    /// at `rect` grown by `feather`. A cheap, batchable stand-in for a small
+    /// Gaussian blur (box shadows under opaque nodes).
+    pub(crate) fn fill_feathered_rounded_rect(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        feather: f32,
+        color: crate::paint::color::Color,
+    ) {
+        let feather = feather.max(0.5);
+        let scale = device_scale(self.inner.transform);
+        let segments = crate::paint::path::corner_segments(radius + feather, scale).max(2);
+        let ring = |offset: f32| -> Vec<Vector> {
+            let r = (radius + offset).max(0.);
+            let grown = Rect::new(
+                rect.x - offset,
+                rect.y - offset,
+                (rect.w + 2. * offset).max(0.),
+                (rect.h + 2. * offset).max(0.),
+            );
+            let r = r.min(grown.w.min(grown.h) / 2.);
+            let corners = [
+                (vec2(grown.right() - r, grown.y + r), -std::f32::consts::FRAC_PI_2),
+                (vec2(grown.right() - r, grown.bottom() - r), 0.),
+                (vec2(grown.x + r, grown.bottom() - r), std::f32::consts::FRAC_PI_2),
+                (vec2(grown.x + r, grown.y + r), std::f32::consts::PI),
+            ];
+            let mut points = Vec::with_capacity(4 * (segments + 1));
+            for (center, start) in corners {
+                for i in 0..=segments {
+                    let angle = start + std::f32::consts::FRAC_PI_2 * i as f32 / segments as f32;
+                    points.push(center + vec2(angle.cos(), angle.sin()) * r);
+                }
+            }
+            points
+        };
+        // A piecewise-linear erf: 1, 0.5, 0 across the blurred edge.
+        let rings = [(ring(-feather), 1.), (ring(0.), 0.5), (ring(feather), 0.)];
+        let count = rings[0].0.len();
+        let vertex_count = 1 + count * rings.len();
+        let index_count = count * 3 + (rings.len() - 1) * count * 6;
+        if vertex_count > MAX_SHAPE_VERTICES || index_count > MAX_SHAPE_INDICES {
+            return;
+        }
+        let shape = self.shapes.shape_for_texture(None);
+        if shape.buffers.vertices.len() + vertex_count > MAX_SHAPE_VERTICES
+            || shape.buffers.indices.len() + index_count > MAX_SHAPE_INDICES
+        {
+            self.shapes.shapes.push(Shape::default());
+        }
+        let shape = self.shapes.shape_for_texture(None);
+        let (transform, alpha) = (self.inner.transform, self.inner.alpha);
+        let vertex = |point: Vector, weight: f32| {
+            crate::paint::color::Color { a: color.a * weight, ..color }.new_vertex(&transform, &point, alpha)
+        };
+        let base = shape.buffers.vertices.len() as u16;
+        shape.buffers.vertices.push(vertex(rect.center(), 1.));
+        for (points, weight) in &rings {
+            for point in points {
+                shape.buffers.vertices.push(vertex(*point, *weight));
+            }
+        }
+        let n = count as u16;
+        let at = |ring: u16, i: usize| base + 1 + ring * n + (i % count) as u16;
+        for i in 0..count {
+            shape.buffers.indices.extend([base, at(0, i), at(0, i + 1)]);
+        }
+        for ring in 0..rings.len() as u16 - 1 {
+            for i in 0..count {
+                let (a, b) = (at(ring, i), at(ring, i + 1));
+                let (c, d) = (at(ring + 1, i), at(ring + 1, i + 1));
+                shape.buffers.indices.extend([a, c, b, b, c, d]);
+            }
+        }
+    }
+
     pub fn draw_texture<S: IntoShader>(
         &mut self,
         draw_rect: Rect,
@@ -564,7 +1038,7 @@ impl ShapesBuilder<'_> {
     ) {
         self.fill_quad(
             draw_rect,
-            0.,
+            CornerRadii::ZERO,
             Some(texture),
             Some(uv_rect),
             color.into_shader(),
@@ -574,14 +1048,54 @@ impl ShapesBuilder<'_> {
     fn fill_quad(
         &mut self,
         rect: Rect,
-        radius: f32,
+        radii: CornerRadii,
         texture: Option<SharedTexture>,
         uv: Option<Rect>,
         shader: impl Shader,
     ) {
-        let (columns, rows) = shader.subdivisions(rect);
-        let columns = columns.max(1);
-        let rows = rows.max(1);
+        if radii.is_zero()
+            && uv.is_none()
+            && shader.grid(rect).is_none()
+            && let Some((start, end, cuts)) = shader.bands()
+            && (end - start).length_squared() > 0.
+        {
+            self.fill_bands(rect, texture, &shader, (start, end), &cuts);
+            return;
+        }
+        let uniform = |count: usize| -> Vec<f32> {
+            let count = count.max(1);
+            (0..=count).map(|i| i as f32 / count as f32).collect()
+        };
+        // Rounded corners add rows at their outline's vertex heights, so the grid's edge is exactly
+        // the antialiased outline and no gap opens between them.
+        let (xs, mut stops) = shader.grid(rect).unwrap_or_else(|| {
+            let (columns, rows) = shader.subdivisions(rect);
+            (uniform(columns), uniform(rows))
+        });
+        let columns = xs.len() - 1;
+        if !radii.is_zero() && rect.h > 0. {
+            let scale = device_scale(self.inner.transform);
+            for (radius, top) in [
+                (radii.top_left, true),
+                (radii.top_right, true),
+                (radii.bottom_right, false),
+                (radii.bottom_left, false),
+            ] {
+                if radius <= 0. {
+                    continue;
+                }
+                let segments = crate::paint::path::corner_segments(radius, scale);
+                for i in 0..=segments {
+                    let t = i as f32 / segments as f32 * std::f32::consts::FRAC_PI_2;
+                    let depth = radius * (1. - t.sin());
+                    let y = if top { depth } else { rect.h - depth };
+                    stops.push((y / rect.h).clamp(0., 1.));
+                }
+            }
+            stops.sort_by(f32::total_cmp);
+            stops.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+        }
+        let rows = stops.len() - 1;
         // Each tile fits even when a custom shader requests more than u16 vertices.
         // Sampling uses the original grid coordinates, including rounded edges/UVs.
         let tile_width = columns.min(MAX_TILE_CELLS);
@@ -605,18 +1119,12 @@ impl ShapesBuilder<'_> {
                 }
                 let shape = self.shapes.shape_for_texture(texture.clone());
                 let offset = shape.buffers.vertices.len() as u16;
-                for y in y0..=y1 {
-                    let v = y as f32 / rows as f32;
+                for &v in &stops[y0..=y1] {
                     let py = rect.h * v;
-                    let dy = (radius - py.min(rect.h - py)).max(0.);
-                    let inset = if radius > 0. {
-                        radius - (radius * radius - dy * dy).max(0.).sqrt()
-                    } else {
-                        0.
-                    };
-                    for x in x0..=x1 {
-                        let u = x as f32 / columns as f32;
-                        let point = vec2(rect.x + inset + (rect.w - 2. * inset) * u, rect.y + py);
+                    let left = corner_inset(radii.top_left, radii.bottom_left, py, rect.h);
+                    let right = corner_inset(radii.top_right, radii.bottom_right, py, rect.h);
+                    for &u in &xs[x0..=x1] {
+                        let point = vec2(rect.x + left + (rect.w - left - right) * u, rect.y + py);
                         let vertex = if let Some(uv) = uv {
                             texture_vertex(
                                 &shader,
@@ -644,73 +1152,292 @@ impl ShapesBuilder<'_> {
         }
     }
 
-    /// Fill a path with the given shader.
+    /// Fill `rect` cut into strips along the lines where the shader's color
+    /// changes slope (see [`Shader::bands`]), so each strip is linear and
+    /// its vertex colors draw it exactly.
+    fn fill_bands(&mut self, rect: Rect, texture: Option<SharedTexture>, shader: &impl Shader, (start, end): (Vector, Vector), cuts: &[f32]) {
+        let direction = end - start;
+        let along = |p: Vector| (p - start).dot(direction) / direction.length_squared();
+        // Splits a convex polygon into its parts before and after the line `along == cut`.
+        let split = |polygon: &[Vector], cut: f32| {
+            let (mut before, mut after) = (Vec::new(), Vec::new());
+            for (i, &a) in polygon.iter().enumerate() {
+                let b = polygon[(i + 1) % polygon.len()];
+                let (ta, tb) = (along(a) - cut, along(b) - cut);
+                if ta <= 0. {
+                    before.push(a);
+                }
+                if ta >= 0. {
+                    after.push(a);
+                }
+                if (ta < 0. && tb > 0.) || (ta > 0. && tb < 0.) {
+                    let p = a + (b - a) * (ta / (ta - tb));
+                    before.push(p);
+                    after.push(p);
+                }
+            }
+            (before, after)
+        };
+        let mut rest = vec![
+            vec2(rect.x, rect.y),
+            vec2(rect.x + rect.w, rect.y),
+            vec2(rect.x + rect.w, rect.y + rect.h),
+            vec2(rect.x, rect.y + rect.h),
+        ];
+        let mut pieces = Vec::new();
+        for &cut in cuts {
+            let (before, after) = split(&rest, cut);
+            if before.len() >= 3 {
+                pieces.push(before);
+            }
+            rest = after;
+            if rest.len() < 3 {
+                break;
+            }
+        }
+        if rest.len() >= 3 {
+            pieces.push(rest);
+        }
+        for piece in pieces {
+            let shape = self.shapes.shape_for_texture(texture.clone());
+            if shape.buffers.vertices.len() + piece.len() > MAX_SHAPE_VERTICES
+                || shape.buffers.indices.len() + (piece.len() - 2) * 3 > MAX_SHAPE_INDICES
+            {
+                self.shapes.shapes.push(Shape { texture: texture.clone(), ..Default::default() });
+            }
+            let shape = self.shapes.shape_for_texture(texture.clone());
+            let offset = shape.buffers.vertices.len() as u16;
+            for point in &piece {
+                shape.buffers.vertices.push(shader.new_vertex(&self.inner.transform, point, self.inner.alpha));
+            }
+            for i in 1..piece.len() as u16 - 1 {
+                shape.buffers.indices.extend([offset, offset + i, offset + i + 1]);
+            }
+        }
+    }
+
+    /// Fill a path with the given shader (nonzero rule).
     pub fn fill_path<I, S>(&mut self, path: I, shader: S)
     where
         I: IntoIterator<Item = PathEvent>,
         S: IntoShader,
     {
-        self.inner
-            .build(self.shapes, shader.into_shader(), |cache, builder| {
+        let events: Vec<PathEvent> = path.into_iter().collect();
+        let contours =
+            Contours::from_events(&events, FillRule::NonZero, self.fill_options.tolerance);
+        let options = self.fill_options;
+        self.inner.build_with_fringe(
+            self.shapes,
+            shader.into_shader(),
+            Some(&contours),
+            |cache, builder| {
                 cache
                     .fill_tess
-                    .tessellate(path, &self.fill_options, builder)
-            });
+                    .tessellate(events.iter().copied(), &options, builder)
+            },
+        );
     }
 
-    /// Fill a rectangle with the given shader.
+    /// Fill a path with the given rule. Edges are antialiased.
+    pub fn fill<S: IntoShader>(&mut self, path: &PathData, rule: FillRule, shader: S) {
+        let options = self.fill_options.with_fill_rule(rule.into());
+        let events: Vec<PathEvent> = path.iter().collect();
+        let contours = Contours::from_events(&events, rule, self.fill_options.tolerance);
+        self.inner.build_with_fringe(
+            self.shapes,
+            shader.into_shader(),
+            Some(&contours),
+            |cache, builder| {
+                cache
+                    .fill_tess
+                    .tessellate(events.iter().copied(), &options, builder)
+            },
+        );
+    }
+
+    /// Stroke a path with the given line style.
+    /// Stroke `path`, with antialiased edges: the stroke is tessellated one
+    /// device pixel narrower, and a one-pixel strip fading to transparent is
+    /// added along its outline, so the edge sits where `style.width` puts it.
+    pub fn stroke<S: IntoShader>(&mut self, path: &PathData, style: &StrokeStyle, shader: S) {
+        if style.width <= 0. {
+            return;
+        }
+        let shader = shader.into_shader();
+        let transform = self.inner.transform;
+        let pixel = 1. / device_scale(transform);
+        // Strokes thinner than a pixel keep a sliver of core and fade by
+        // their coverage instead.
+        let coverage = (style.width / pixel).min(1.);
+        let alpha = self.inner.alpha * coverage;
+        let core = StrokeStyle {
+            width: (style.width - pixel).max(pixel * 0.05),
+            ..*style
+        };
+        let options = core.options(self.stroke_options.tolerance);
+        let mut geometry = VertexBuffers::<Vector, u32>::new();
+        if self
+            .inner
+            .cache
+            .stroke_tess
+            .tessellate(
+                path.iter(),
+                &options,
+                &mut BuffersBuilder::new(&mut geometry, |vertex: StrokeVertex| {
+                    let p = vertex.position();
+                    vec2(p.x, p.y)
+                }),
+            )
+            .is_err()
+        {
+            return;
+        }
+        let mut buffers = VertexBuffers::<Vertex, u32>::new();
+        buffers.vertices.extend(
+            geometry
+                .vertices
+                .iter()
+                .map(|point| shader.new_vertex(&transform, point, alpha)),
+        );
+        buffers.indices.extend_from_slice(&geometry.indices);
+        push_stroke_fringe(&mut buffers, &shader, transform, alpha, &geometry, pixel);
+        append_mesh(self.shapes, shader.texture(), buffers);
+    }
+
+    /// Fill an axis-aligned rectangle. Interior samples follow the shader.
     pub fn fill_rect<S>(&mut self, rect: Rect, shader: S)
     where
         S: IntoShader,
     {
         let shader = shader.into_shader();
-        self.fill_quad(rect, 0., shader.texture(), None, shader);
+        self.fill_quad(rect, CornerRadii::ZERO, shader.texture(), None, shader);
     }
 
-    pub fn fill_rounded_rect<S>(&mut self, rect: Rect, radius: f32, shader: S)
+    /// Fill a rectangle with per-corner radii, sampling the interior for gradients.
+    pub fn fill_rounded_rect<S>(&mut self, rect: Rect, radii: CornerRadii, shader: S)
     where
+        S: IntoShader,
+    {
+        self.fill_shaped_rect(rect, radii, CornerShape::Round, shader);
+    }
+
+    /// Fill a rectangle whose corners have `radii` and `shape`, with
+    /// antialiased edges.
+    pub(crate) fn fill_shaped_rect<S>(
+        &mut self,
+        rect: Rect,
+        radii: CornerRadii,
+        shape: CornerShape,
+        shader: S,
+    ) where
         S: IntoShader,
     {
         let shader = shader.into_shader();
-        let radius = radius.max(0.).min(rect.w.min(rect.h) / 2.);
-        // Boundary-only tessellation misses the center of a radial gradient.
-        // Sample the interior too, curving the grid's edges around the corners.
-        if shader.subdivisions(rect) != (1, 1) {
-            self.fill_quad(rect, radius, shader.texture(), None, shader);
+        let radii = radii.fit(rect);
+        if radii.is_zero() {
+            self.fill_quad(rect, radii, shader.texture(), None, shader);
             return;
         }
-        let mut path = lyon::path::Path::builder();
-        path.add_rounded_rectangle(
-            &lyon::geom::Box2D::from_origin_and_size(
-                lyon::geom::point(rect.x, rect.y),
-                lyon::geom::size(rect.w, rect.h),
-            ),
-            &lyon::path::builder::BorderRadii::new(radius),
-            lyon::path::Winding::Positive,
+        let mut outline = Vec::new();
+        crate::paint::path::corner_outline(
+            rect,
+            radii,
+            shape,
+            device_scale(self.inner.transform),
+            &mut outline,
         );
-        let path = path.build();
-        self.inner.build(self.shapes, shader, |cache, builder| {
-            cache
-                .fill_tess
-                .tessellate(path.iter(), &self.fill_options, builder)
-        });
-    }
-
-    /// Fill a circle with the given shader.
-    pub fn fill_circle<S>(&mut self, center: Vector, radius: f32, shader: S)
-    where
-        S: IntoShader,
-    {
+        let contours = Contours::single(outline);
+        // Boundary-only tessellation misses the center of a radial gradient.
+        // Round corners sample the interior on a grid curved around the corners.
+        if (shader.subdivisions(rect) != (1, 1) || shader.grid(rect).is_some()) && shape == CornerShape::Round {
+            let mut edge = VertexBuffers::<Vertex, u32>::new();
+            push_fringe(
+                &mut edge,
+                &shader,
+                self.inner.transform,
+                self.inner.alpha,
+                &contours,
+            );
+            let texture = shader.texture();
+            self.fill_quad(rect, radii, texture.clone(), None, shader);
+            append_mesh(self.shapes, texture, edge);
+            return;
+        }
+        let path = polygon_path(&contours.points);
+        let options = self.fill_options;
         self.inner
-            .build(self.shapes, shader.into_shader(), |cache, builder| {
-                cache.fill_tess.tessellate_circle(
-                    lyon::geom::point(center.x, center.y),
-                    radius,
-                    &self.fill_options,
-                    builder,
-                )
+            .build_with_fringe(self.shapes, shader, Some(&contours), |cache, builder| {
+                cache.fill_tess.tessellate(path.iter(), &options, builder)
             });
     }
+
+    /// Fill the ring between two rectangles whose corners share `shape`,
+    /// with antialiased edges.
+    pub(crate) fn fill_shaped_ring<S>(
+        &mut self,
+        outer: (Rect, CornerRadii),
+        inner: (Rect, CornerRadii),
+        shape: CornerShape,
+        shader: S,
+    ) where
+        S: IntoShader,
+    {
+        let scale = device_scale(self.inner.transform);
+        let mut outer_points = Vec::new();
+        crate::paint::path::corner_outline(outer.0, outer.1, shape, scale, &mut outer_points);
+        let mut inner_points = Vec::new();
+        crate::paint::path::corner_outline(inner.0, inner.1, shape, scale, &mut inner_points);
+        if outer_points.len() < 3 {
+            return;
+        }
+        let contours = if inner_points.len() >= 3 {
+            Contours {
+                points: vec![outer_points, inner_points],
+                holes: vec![false, true],
+            }
+        } else {
+            Contours::single(outer_points)
+        };
+        let path = polygon_path(&contours.points);
+        let options = self
+            .fill_options
+            .with_fill_rule(lyon::tessellation::FillRule::EvenOdd);
+        self.inner.build_with_fringe(
+            self.shapes,
+            shader.into_shader(),
+            Some(&contours),
+            |cache, builder| cache.fill_tess.tessellate(path.iter(), &options, builder),
+        );
+    }
+}
+
+/// A lyon path of closed polygons.
+fn polygon_path(contours: &[Vec<Vector>]) -> lyon::path::Path {
+    let mut builder = lyon::path::Path::builder();
+    for contour in contours {
+        let mut points = contour.iter();
+        let Some(first) = points.next() else {
+            continue;
+        };
+        builder.begin(lyon::math::point(first.x, first.y));
+        for point in points {
+            builder.line_to(lyon::math::point(point.x, point.y));
+        }
+        builder.end(true);
+    }
+    builder.build()
+}
+
+/// Horizontal inset of a rounded edge at height `py` within a box of height `h`.
+fn corner_inset(top: f32, bottom: f32, py: f32, h: f32) -> f32 {
+    let inset = |radius: f32, distance: f32| {
+        if radius <= 0. || distance >= radius {
+            return 0.;
+        }
+        let dy = radius - distance;
+        radius - (radius * radius - dy * dy).max(0.).sqrt()
+    };
+    inset(top, py).max(inset(bottom, h - py))
 }
 
 impl ShapesBuilder<'_> {
@@ -727,85 +1454,250 @@ impl ShapesBuilder<'_> {
                     .tessellate(path, &self.stroke_options, builder)
             });
     }
-
-    /// Stroke a rectangle with the given shader.
-    pub fn stroke_rect<S>(&mut self, rect: Rect, shader: S)
-    where
-        S: IntoShader,
-    {
-        self.inner
-            .build(self.shapes, shader.into_shader(), |cache, builder| {
-                cache.stroke_tess.tessellate_rectangle(
-                    &lyon::geom::Box2D::from_origin_and_size(
-                        lyon::geom::point(rect.x, rect.y),
-                        lyon::geom::size(rect.w, rect.h),
-                    ),
-                    &self.stroke_options,
-                    builder,
-                )
-            });
-    }
-
-    /// Stroke a circle with the given shader.
-    pub fn stroke_circle<S>(&mut self, center: Vector, radius: f32, shader: S)
-    where
-        S: IntoShader,
-    {
-        self.inner
-            .build(self.shapes, shader.into_shader(), |cache, builder| {
-                cache.stroke_tess.tessellate_circle(
-                    lyon::geom::point(center.x, center.y),
-                    radius,
-                    &self.stroke_options,
-                    builder,
-                )
-            });
-    }
 }
 
-/// Cache background geometry and draw it before the node's content hooks.
+/// Resolve the four corner radius properties into one reactive value.
+pub(crate) fn take_corner_radii(style: &mut Style) -> Prop<CornerRadii> {
+    use crate::style::units::resolve_length;
+    let corners = [
+        resolve_length(style.take_radius_top_left(), "radius"),
+        resolve_length(style.take_radius_top_right(), "radius"),
+        resolve_length(style.take_radius_bottom_right(), "radius"),
+        resolve_length(style.take_radius_bottom_left(), "radius"),
+    ];
+    if let [
+        Prop::Static(top_left),
+        Prop::Static(top_right),
+        Prop::Static(bottom_right),
+        Prop::Static(bottom_left),
+    ] = corners
+    {
+        return Prop::Static(CornerRadii {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        });
+    }
+    let [top_left, top_right, bottom_right, bottom_left] = corners;
+    computed(move |_| CornerRadii {
+        top_left: top_left.get(),
+        top_right: top_right.get(),
+        bottom_right: bottom_right.get(),
+        bottom_left: bottom_left.get(),
+    })
+    .into()
+}
+
+/// The declared corner radii without consuming them (so `use_background` can
+/// still take them).
+/// The corner radii declared on `style`, resolved to logical pixels, without
+/// taking them (the background still draws with them). Fit them to a rect
+/// with [`CornerRadii::fit`] before use.
+pub fn declared_corner_radii(style: &Style) -> Prop<CornerRadii> {
+    let mut copy = Style::new();
+    if let Some(value) = style.declared_radius_top_left() {
+        copy.put_radius_top_left(value);
+    }
+    if let Some(value) = style.declared_radius_top_right() {
+        copy.put_radius_top_right(value);
+    }
+    if let Some(value) = style.declared_radius_bottom_right() {
+        copy.put_radius_bottom_right(value);
+    }
+    if let Some(value) = style.declared_radius_bottom_left() {
+        copy.put_radius_bottom_left(value);
+    }
+    take_corner_radii(&mut copy)
+}
+
+fn is_transparent(brush: &Prop<Brush>) -> bool {
+    matches!(brush, Prop::Static(Brush::Solid(color)) if color.a <= 0.)
+}
+
+/// Cache background, border, and outline geometry for a node.
+///
+/// The drop shadow, background, and border draw before the node's content
+/// hooks; the outline draws after its children. Border widths come from the
+/// node's layout (`border` widths); `border_color` paints them.
+/// The radii of a contour `widths` inside one with `radii`. A convex corner
+/// shrinks; a concave one (scoop, notch) keeps its size, since its cut moves
+/// inward with the edges (exactly for a notch, within half a pixel for a
+/// scoop).
+fn inset_radii(radii: CornerRadii, widths: Edges, shape: CornerShape) -> CornerRadii {
+    if shape.exponent() < 1. { radii } else { radii.inset(widths) }
+}
+
+/// The radii of a contour `amount` outside one with `radii`; see
+/// [`inset_radii`].
+fn outset_radii(radii: CornerRadii, amount: f32, shape: CornerShape) -> CornerRadii {
+    if shape.exponent() < 1. { radii } else { radii.outset(amount) }
+}
+
 pub fn use_background(style: &mut Style, rect: ReadSignal<Rect>) {
     let background = style.take_background();
-    let radius = crate::style::units::resolve_length(style.take_radius(), "radius");
-    let shadow = style.take_shadow();
+    // Small shadows under an opaque background take the batched fast path.
+    let opaque = background.clone();
+    let radii = take_corner_radii(style);
+    let corner_shape = style.take_corner_shape();
+    let border_color = style.take_border_color();
+    let outline_width =
+        crate::style::units::resolve_length(style.take_outline_width(), "outline-width");
+    let outline_offset =
+        crate::style::units::resolve_length(style.take_outline_offset(), "outline-offset");
+    let outline_color = style.take_outline_color();
+    let shadows = style.take_box_shadow();
     let shadow_cache = style.take_shadow_cache();
-    let mut shadow_mask = crate::shadow::ShadowMaskState::default();
+    let backdrop_blur =
+        crate::style::units::resolve_length(style.take_backdrop_blur(), "backdrop-blur");
+    let backdrop = (!matches!(backdrop_blur, Prop::Static(blur) if blur <= 0.))
+        .then(crate::paint::offscreen::backdrop_user);
+    let mut shadow_masks: Vec<crate::paint::shadow::ShadowMaskState> = Vec::new();
     let paint = use_paint(style);
+    let border = crate::node::NodeInner::with_mut(|node| *node.layout.border);
+    // Geometry is built at the origin and drawn at the node's position, so
+    // moving the node (scrolling, sliding) keeps the tessellation.
+    let local = rect.map(Rect::local);
     // Default transparent containers need no cache, even during inherited opacity changes.
-    let shapes = if matches!(&background, Prop::Static(Brush::Solid(color)) if color.a <= 0.) {
+    let shapes = if is_transparent(&background) && is_transparent(&border_color) {
         None
     } else {
         Some(paint.build(move |p| {
-            let rect = rect.get();
+            let rect = local.get();
             if rect.w <= 0. || rect.h <= 0. {
                 return;
             }
+            let radii = radii.get().fit(rect);
+            let shape = corner_shape.get();
             let brush = background.get_clone();
-            if matches!(&brush, Brush::Solid(color) if color.a <= 0.) {
-                return;
-            }
-            let radius = radius.get().max(0.).min(rect.w.min(rect.h) / 2.);
-            if radius > 0. {
-                p.fill_rounded_rect(rect, radius, brush.shader(rect));
+            let border_brush = border_color.get_clone();
+            let widths: Edges = if border.is_null() {
+                Edges::ZERO
             } else {
-                p.fill_rect(rect, brush.shader(rect));
+                border.get()
+            };
+            let uniform = widths.top == widths.right
+                && widths.top == widths.bottom
+                && widths.top == widths.left;
+            if !matches!(&brush, Brush::Solid(color) if color.a <= 0.) {
+                // Under an opaque border at least a pixel wide, fill only inside it: a fill to the
+                // outer edge would bleed its antialiased rim past the border.
+                let covered = uniform
+                    && widths.top >= 1.
+                    && matches!(&border_brush, Brush::Solid(color) if color.a >= 1.);
+                let (area, area_radii) = if covered {
+                    (rect.deflate(widths), inset_radii(radii, widths, shape))
+                } else {
+                    (rect, radii)
+                };
+                if area_radii.is_zero() {
+                    p.fill_rect(area, brush.shader(rect));
+                } else {
+                    p.fill_shaped_rect(area, area_radii, shape, brush.shader(rect));
+                }
+            }
+            if !widths.is_zero() && !matches!(&border_brush, Brush::Solid(color) if color.a <= 0.) {
+                if radii.is_zero() && !uniform {
+                    // Square corners with uneven sides (a bottom-only border) draw each side alone:
+                    // a ring would leave antialiasing hairlines on the bare sides.
+                    let inner_h = (rect.h - widths.top - widths.bottom).max(0.);
+                    let sides = [
+                        Rect::new(rect.x, rect.y, rect.w, widths.top),
+                        Rect::new(rect.x, rect.y + rect.h - widths.bottom, rect.w, widths.bottom),
+                        Rect::new(rect.x, rect.y + widths.top, widths.left, inner_h),
+                        Rect::new(rect.x + rect.w - widths.right, rect.y + widths.top, widths.right, inner_h),
+                    ];
+                    for side in sides {
+                        if side.w > 0. && side.h > 0. {
+                            p.fill_rect(side, border_brush.shader(rect));
+                        }
+                    }
+                    return;
+                }
+                let inner = rect.deflate(widths);
+                p.fill_shaped_ring(
+                    (rect, radii),
+                    (inner, inset_radii(radii, widths, shape)),
+                    shape,
+                    border_brush.shader(rect),
+                );
             }
         }))
     };
+    let outline = if matches!(outline_width, Prop::Static(width) if width <= 0.)
+        || is_transparent(&outline_color)
+    {
+        None
+    } else {
+        Some(paint.build(move |p| {
+            let rect = local.get();
+            let width = outline_width.get();
+            if rect.w <= 0. || rect.h <= 0. || width <= 0. {
+                return;
+            }
+            let offset = outline_offset.get();
+            let radii = radii.get().fit(rect);
+            let inner = rect.outset(offset);
+            let outer = inner.outset(width);
+            let shape = corner_shape.get();
+            p.fill_shaped_ring(
+                (outer, outset_radii(radii, offset + width, shape)),
+                (inner, outset_radii(radii, offset, shape)),
+                shape,
+                outline_color.get_clone().shader(outer),
+            );
+        }))
+    };
+    if let Some(outline) = outline {
+        crate::node::on_after_clip(move |_| outline.get_clone().draw_at(rect.get().min()));
+    }
     style.on_render.append(move |_| {
         let rect = rect.get();
         if rect.w <= 0. || rect.h <= 0. {
-            shadow_mask.reset();
+            shadow_masks.clear();
             return;
         }
-        if let Some(shadow) = shadow.try_get() {
-            crate::shadow::draw_shadow(&paint, rect, shadow, shadow_cache.get(), &mut shadow_mask);
-        } else {
-            shadow_mask.reset();
+        match shadows.try_get_clone() {
+            Some(list) if !list.is_empty() => crate::paint::shadow::draw_box_shadows(
+                &paint,
+                rect,
+                radii.get().fit(rect),
+                &list,
+                shadow_cache.get(),
+                &mut shadow_masks,
+                matches!(opaque.try_get_clone(), Some(Brush::Solid(color)) if color.a >= 0.999),
+            ),
+            _ => shadow_masks.clear(),
+        }
+        if backdrop.is_some() {
+            // Fading glass is drawn opaque with its blur radius scaled by the opacity, so it frosts
+            // and clears instead of showing the page sharp through a translucent blur.
+            let alpha = paint.opacity();
+            let blur = backdrop_blur.get() * alpha;
+            if blur >= 0.5 {
+                let radii = radii.get().fit(rect);
+                let region = transform_rect(current_transform(), rect);
+                crate::paint::offscreen::draw_backdrop(blur, region, |texture| {
+                    let texture = SharedTexture::from(texture.clone());
+                    with_render_alpha(1. / alpha, || paint.draw(|p| {
+                        let shader = crate::paint::shader::TextureShader::new(
+                            texture,
+                            Rect::new(0., 0., 1., 1.),
+                            rect,
+                            crate::paint::color::Color::WHITE,
+                        );
+                        if radii.is_zero() {
+                            p.fill_rect(rect, shader);
+                        } else {
+                            p.fill_shaped_rect(rect, radii, corner_shape.get(), shader);
+                        }
+                    }));
+                });
+            }
         }
         // Keep submission on the immediate path so neighboring backgrounds can batch.
         if let Some(shapes) = shapes {
-            shapes.get_clone().draw();
+            shapes.get_clone().draw_at(rect.min());
         }
     });
 }

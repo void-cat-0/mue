@@ -16,7 +16,6 @@ use std::{
     cell::RefCell,
     future::Future,
     marker::PhantomData,
-    ops::Deref,
     pin::Pin,
     rc::Rc,
     task::{Context, Poll},
@@ -26,7 +25,7 @@ use rustc_hash::FxHashMap;
 use slotmap::{Key, new_key_type};
 
 use crate::{
-    Disposable,
+    Disposable, Owned,
     effect::{Effect, EffectId},
     runtime::Runtime,
     signal::{ReadSignal, SignalId},
@@ -36,7 +35,7 @@ new_key_type! {
     pub(crate) struct ScopeId;
 }
 
-thread_local! {
+crate::local! {
     pub(crate) static CURRENT_SCOPE: RefCell<Scope> = RefCell::new(Scope::null());
 }
 
@@ -127,47 +126,38 @@ pub struct Scope {
 /// fn assert_sync<T: Sync>() {}
 /// assert_sync::<mue_core::scope::OwnedScope>();
 /// ```
-pub struct OwnedScope {
-    scope: Scope,
-}
+pub type OwnedScope = Owned<Scope>;
 
-impl OwnedScope {
+impl Owned<Scope> {
+    /// Same as `Scope::new_detached().owned()`.
     #[track_caller]
     pub fn new() -> Self {
-        Self {
-            scope: Scope::new_detached(),
-        }
+        Scope::new_detached().owned()
     }
 
-    /// Create a detached owner with context lookup inherited from the current scope.
-    /// This does not give the current scope ownership of the new scope.
+    /// Same as `Scope::new_inherited().owned()`.
     #[track_caller]
     pub fn new_inherited() -> Self {
-        let owner = Self::new();
-        owner.set_context_parent(current_scope());
-        owner
+        Scope::new_inherited().owned()
     }
 
     pub fn scope(&self) -> Scope {
-        self.scope
+        **self
     }
 
     /// Relinquish RAII ownership. The caller must dispose the returned scope or
     /// transfer it to a parent with [`Scope::push_subscope`].
+    #[deprecated = "use `Owned::into_inner`"]
     pub fn into_scope(self) -> Scope {
-        let scope = self.scope;
-        std::mem::forget(self);
-        scope
+        self.into_inner()
     }
 }
 
 /// A future whose reactive resources belong to an inherited scope.
 ///
 /// Polling and dropping the wrapped future run inside this scope. Its resources
-/// are disposed before returning `Ready` or when dropped. Effect cleanup callbacks
-/// run before any signal owned by this scope or its attached subscopes is removed;
-/// they may read those live signals, but must not create reactive resources or mutate
-/// the disposing graph. Unrelated derived dependencies must still be live when read.
+/// are disposed before returning `Ready` or when dropped, as described on
+/// [`on_cleanup`](crate::effect::on_cleanup).
 ///
 /// ```compile_fail,E0277
 /// fn assert_send<T: Send>() {}
@@ -260,23 +250,9 @@ impl<F> Drop for ScopedFuture<F> {
     }
 }
 
-impl Default for OwnedScope {
+impl Default for Owned<Scope> {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-impl Deref for OwnedScope {
-    type Target = Scope;
-
-    fn deref(&self) -> &Scope {
-        &self.scope
-    }
-}
-
-impl Drop for OwnedScope {
-    fn drop(&mut self) {
-        self.scope.dispose();
     }
 }
 
@@ -296,7 +272,8 @@ impl Scope {
     }
 
     /// Create an unparented scope, independent of the current scope's lifetime
-    /// and context lookup chain. Prefer [`OwnedScope`] for automatic cleanup.
+    /// and context lookup chain. Call [`Disposable::owned`] on it to have it
+    /// disposed on drop.
     #[track_caller]
     pub fn new_detached() -> Self {
         Runtime::with(|rt| {
@@ -310,6 +287,16 @@ impl Scope {
                 _thread_affinity: PhantomData,
             }
         })
+    }
+
+    /// Create a detached scope that looks up context from the current scope.
+    /// The current scope does not own it: dispose it yourself, or call
+    /// [`Disposable::owned`] on it.
+    #[track_caller]
+    pub fn new_inherited() -> Self {
+        let scope = Self::new_detached();
+        scope.set_context_parent(current_scope());
+        scope
     }
 
     pub fn null() -> Self {
@@ -360,6 +347,14 @@ impl Scope {
             rt.assert_scope_not_disposing(self.id);
             rt.scopes.borrow_mut()[self.id].effects.push(effect.id);
         });
+    }
+
+    /// Record an effect registered while this scope is current; the caller
+    /// has already checked that it is not disposing.
+    pub(crate) fn own_effect(self, rt: &Runtime, effect: EffectId) {
+        if !self.is_null() {
+            rt.scopes.borrow_mut()[self.id].effects.push(effect);
+        }
     }
 
     pub fn push_subscope(&self, subscope: Scope) {
@@ -523,19 +518,17 @@ impl Disposable for Scope {
             let Some(scope_ids) = rt.begin_scope_disposal(self.id) else {
                 return;
             };
-            loop {
-                let cleanups = rt.take_scope_cleanups(&scope_ids);
-                if cleanups.is_empty() {
-                    break;
-                }
-                for (scope_id, cleanup) in cleanups {
-                    let owner = Scope {
-                        id: scope_id,
-                        _thread_affinity: PhantomData,
-                    };
-                    rt.without_effect(|| owner.run_disposal(cleanup));
-                }
+            // Stopped first, so a cleanup that writes or reads the graph cannot
+            // rerun an effect of this tree and register more cleanups.
+            let (cleanups, stopped) = rt.stop_scope_tree(&scope_ids);
+            for (scope_id, cleanup) in cleanups {
+                let owner = Scope {
+                    id: scope_id,
+                    _thread_affinity: PhantomData,
+                };
+                rt.without_effect(|| owner.run_disposal(cleanup));
             }
+            drop(stopped);
 
             let scope = rt.scopes.borrow_mut().remove(self.id);
             if let Some(scope) = scope {
@@ -555,7 +548,10 @@ pub fn current_scope() -> Scope {
 #[cfg(test)]
 mod test {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
 
     #[test]
     fn scoped_future_cleans_before_ready_even_when_wrapper_is_retained() {
@@ -792,7 +788,7 @@ mod test {
 
     #[test]
     fn provide_with_keeps_snapshot_but_does_not_recreate_a_disposed_scope() {
-        let scope = OwnedScope::new().into_scope();
+        let scope = Scope::new_detached();
         scope.provide(String::from("previous"));
         scope.provide_with(|old: Option<&String>| {
             scope.dispose();
@@ -826,10 +822,53 @@ mod test {
         );
         second.set_context_parent(Scope::null());
         assert_eq!(second.inject::<u32>(), None);
-        first.push_subscope(second.into_scope());
+        first.push_subscope(second.into_inner());
     }
 
     use crate::prelude::*;
+
+    #[test]
+    fn disposal_runs_each_cleanup_once_without_rerunning_owned_effects() {
+        use crate::runtime::resource_counts;
+
+        let baseline = resource_counts();
+        let outer = signal(0);
+        let cleanups = Rc::new(Cell::new(0));
+        let external = Rc::new(Cell::new(0));
+        let seen_by_cleanup = Rc::new(Cell::new(-1));
+        watch(*outer, {
+            let external = external.clone();
+            move |_| external.set(external.get() + 1)
+        });
+        let owner = OwnedScope::new();
+        owner.run(|| {
+            let doubled = computed(move |_| outer.get() * 2);
+            watch_effect({
+                let cleanups = cleanups.clone();
+                let seen = seen_by_cleanup.clone();
+                move || {
+                    outer.get();
+                    let cleanups = cleanups.clone();
+                    let seen = seen.clone();
+                    on_cleanup(move || {
+                        cleanups.set(cleanups.get() + 1);
+                        if cleanups.get() < 50 {
+                            outer.update(|n| *n += 1);
+                            seen.set(doubled.get());
+                        }
+                    });
+                }
+            });
+        });
+        drop(owner);
+        assert_eq!(cleanups.get(), 1);
+        // Live watchers outside the scope are still notified, and a stopped
+        // computed keeps its cached value.
+        assert_eq!(external.get(), 1);
+        assert_eq!(seen_by_cleanup.get(), 0);
+        outer.dispose();
+        assert_eq!(resource_counts().effects, baseline.effects + 1);
+    }
 
     #[test]
     fn test_scope_disposes_on_drop() {
