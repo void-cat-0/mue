@@ -6,8 +6,10 @@ crate::local! {
 }
 
 /// A snapshot of update metadata. Values are looked up by their concrete type.
+///
+/// Cloning a snapshot shares it; it is copied only when metadata is added.
 #[derive(Clone, Default)]
-pub struct UpdateContext(Vec<Rc<dyn Any>>);
+pub struct UpdateContext(Option<Rc<Vec<Rc<dyn Any>>>>);
 
 impl UpdateContext {
     /// Capture the metadata of the current reactive update. Empty while the
@@ -21,7 +23,8 @@ impl UpdateContext {
 
     /// Read the innermost value of type `T`.
     pub fn get<T: 'static>(&self) -> Option<&T> {
-        self.0.iter().rev().find_map(|value| value.downcast_ref())
+        let values = self.0.as_deref()?;
+        values.iter().rev().find_map(|value| value.downcast_ref())
     }
 
     /// Run a callback with this snapshot, restoring the previous context afterwards.
@@ -53,7 +56,7 @@ pub(crate) fn restore(context: UpdateContext) {
 /// The runtime preserves this context through computed signals and batches.
 pub fn with_update_context<T: 'static, R>(value: T, f: impl FnOnce() -> R) -> R {
     let mut context = UpdateContext::current();
-    context.0.push(Rc::new(value));
+    Rc::make_mut(context.0.get_or_insert_default()).push(Rc::new(value));
     context.run(f)
 }
 
@@ -75,6 +78,24 @@ mod tests {
         assert_eq!(*observed.borrow(), Some(42));
         state.set(2);
         assert_eq!(*observed.borrow(), None);
+    }
+
+    #[test]
+    fn nested_metadata_overrides_without_changing_earlier_snapshots() {
+        let outer = with_update_context(1u32, || {
+            let outer = UpdateContext::current();
+            with_update_context(2u32, || {
+                with_update_context("inner", || {
+                    let inner = UpdateContext::current();
+                    assert_eq!(inner.get::<u32>(), Some(&2));
+                    assert_eq!(inner.get::<&str>(), Some(&"inner"));
+                });
+            });
+            outer
+        });
+        assert_eq!(outer.get::<u32>(), Some(&1));
+        assert_eq!(outer.get::<&str>(), None);
+        assert!(UpdateContext::current().get::<u32>().is_none());
     }
 
     #[test]
