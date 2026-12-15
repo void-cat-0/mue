@@ -249,10 +249,12 @@ pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// Register a cleanup function to be called when the current effect is re-run or disposed.
-/// During scope disposal, owned effects and computed producers are cleaned before their
-/// scope tree signals are removed, so cleanup may read those live signals. Teardown
-/// cleanup must not create reactive resources or mutate the disposing graph. This
-/// function should only be called within an effect callback.
+/// Call it only within an effect or computed callback.
+///
+/// Disposing a scope first stops every effect and computed value it owns, then
+/// runs their cleanups once, then removes its signals. A cleanup may read those
+/// signals; a computed value of the disposed scope returns its last value
+/// without recomputing. It must not create reactive resources.
 ///
 /// # Example
 /// ```

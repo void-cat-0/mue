@@ -1977,7 +1977,7 @@ mod tests {
     }
 
     #[test]
-    fn scope_cleanup_can_read_dirty_computed_and_drains_its_new_cleanup() {
+    fn scope_cleanup_reads_the_cached_value_of_a_stopped_computed() {
         let baseline = resource_counts();
         let owner = OwnedScope::new();
         let cleanup_reads = Rc::new(Cell::new(0));
@@ -1997,7 +1997,7 @@ mod tests {
             watch_effect(move || {
                 let reads = reads.clone();
                 on_cleanup(move || {
-                    assert_eq!(derived.get(), 8);
+                    assert_eq!(derived.get(), 6);
                     reads.set(reads.get() + 1);
                 });
             });
@@ -2009,7 +2009,7 @@ mod tests {
             drop(owner);
         });
         assert_eq!(cleanup_reads.get(), 1);
-        assert_eq!(computed_cleanups.get(), 2);
+        assert_eq!(computed_cleanups.get(), 1);
         assert_eq!(resource_counts(), baseline);
     }
 

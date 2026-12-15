@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell, RefMut},
-    collections::HashSet,
     mem,
 };
 
@@ -509,45 +508,41 @@ impl Runtime {
         Some(scope_ids)
     }
 
-    pub(crate) fn take_scope_cleanups(
+    /// Stop every effect and computed producer the scope tree owns: remove it,
+    /// unsubscribe it, and unlink computed outputs, which keep their cached
+    /// values. Returns their cleanups with the owning scope, and the removed
+    /// effects for the caller to drop after the cleanups ran.
+    pub(crate) fn stop_scope_tree(
         &self,
         scope_ids: &[ScopeId],
-    ) -> Vec<(ScopeId, CleanupCallback)> {
-        let mut effect_scopes = Vec::new();
-        let mut seen = HashSet::new();
-        {
-            let scopes = self.scopes.borrow();
-            let signals = self.signals.borrow();
-            for scope_id in scope_ids {
-                let Some(scope) = scopes.get(*scope_id) else {
+    ) -> (Vec<(ScopeId, CleanupCallback)>, Vec<EffectInner>) {
+        let scopes = self.scopes.borrow();
+        let mut signals = self.signals.borrow_mut();
+        let mut effects = self.effects.borrow_mut();
+        let mut cleanups = Vec::new();
+        let mut stopped = Vec::new();
+        for scope_id in scope_ids {
+            let Some(scope) = scopes.get(*scope_id) else {
+                continue;
+            };
+            let producers = scope
+                .signals
+                .iter()
+                .filter_map(|id| signals.get_mut(*id)?.effect.take());
+            for effect_id in scope.effects.iter().copied().chain(producers.collect::<Vec<_>>()) {
+                let Some(mut effect) = effects.remove(effect_id) else {
                     continue;
                 };
-                for effect_id in &scope.effects {
-                    if seen.insert(*effect_id) {
-                        effect_scopes.push((*scope_id, *effect_id));
+                for signal_id in &*effect.dependencies {
+                    if let Some(signal) = signals.get_mut(*signal_id) {
+                        signal.subscribers.remove(&effect_id);
                     }
                 }
-                for signal_id in &scope.signals {
-                    if let Some(effect_id) =
-                        signals.get(*signal_id).and_then(|signal| signal.effect)
-                        && seen.insert(effect_id)
-                    {
-                        effect_scopes.push((*scope_id, effect_id));
-                    }
-                }
+                cleanups.extend(effect.cleanups.drain(..).map(|cleanup| (*scope_id, cleanup)));
+                stopped.push(effect);
             }
         }
-        let mut effects = self.effects.borrow_mut();
-        effect_scopes
-            .into_iter()
-            .filter_map(|(scope_id, effect_id)| {
-                let effect = effects.get_mut(effect_id)?;
-                Some((scope_id, mem::take(&mut effect.cleanups)))
-            })
-            .flat_map(|(scope_id, cleanups)| {
-                cleanups.into_iter().map(move |cleanup| (scope_id, cleanup))
-            })
-            .collect()
+        (cleanups, stopped)
     }
 
     pub(crate) fn assert_resource_creation_allowed(&self) {

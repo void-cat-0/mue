@@ -164,10 +164,8 @@ impl OwnedScope {
 /// A future whose reactive resources belong to an inherited scope.
 ///
 /// Polling and dropping the wrapped future run inside this scope. Its resources
-/// are disposed before returning `Ready` or when dropped. Effect cleanup callbacks
-/// run before any signal owned by this scope or its attached subscopes is removed;
-/// they may read those live signals, but must not create reactive resources or mutate
-/// the disposing graph. Unrelated derived dependencies must still be live when read.
+/// are disposed before returning `Ready` or when dropped, as described on
+/// [`on_cleanup`](crate::effect::on_cleanup).
 ///
 /// ```compile_fail,E0277
 /// fn assert_send<T: Send>() {}
@@ -523,19 +521,17 @@ impl Disposable for Scope {
             let Some(scope_ids) = rt.begin_scope_disposal(self.id) else {
                 return;
             };
-            loop {
-                let cleanups = rt.take_scope_cleanups(&scope_ids);
-                if cleanups.is_empty() {
-                    break;
-                }
-                for (scope_id, cleanup) in cleanups {
-                    let owner = Scope {
-                        id: scope_id,
-                        _thread_affinity: PhantomData,
-                    };
-                    rt.without_effect(|| owner.run_disposal(cleanup));
-                }
+            // Stopped first, so a cleanup that writes or reads the graph cannot
+            // rerun an effect of this tree and register more cleanups.
+            let (cleanups, stopped) = rt.stop_scope_tree(&scope_ids);
+            for (scope_id, cleanup) in cleanups {
+                let owner = Scope {
+                    id: scope_id,
+                    _thread_affinity: PhantomData,
+                };
+                rt.without_effect(|| owner.run_disposal(cleanup));
             }
+            drop(stopped);
 
             let scope = rt.scopes.borrow_mut().remove(self.id);
             if let Some(scope) = scope {
@@ -555,7 +551,10 @@ pub fn current_scope() -> Scope {
 #[cfg(test)]
 mod test {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
 
     #[test]
     fn scoped_future_cleans_before_ready_even_when_wrapper_is_retained() {
@@ -830,6 +829,45 @@ mod test {
     }
 
     use crate::prelude::*;
+
+    #[test]
+    fn disposal_runs_each_cleanup_once_without_rerunning_owned_effects() {
+        let baseline = crate::runtime::resource_counts();
+        let outer = signal(0);
+        let cleanups = Rc::new(Cell::new(0));
+        let external = Rc::new(Cell::new(0));
+        let seen_by_cleanup = Rc::new(Cell::new(-1));
+        watch(*outer, {
+            let external = external.clone();
+            move |_| external.set(external.get() + 1)
+        });
+        let owner = OwnedScope::new();
+        owner.run(|| {
+            let doubled = computed(move |_| outer.get() * 2);
+            watch_effect({
+                let cleanups = cleanups.clone();
+                let seen = seen_by_cleanup.clone();
+                move || {
+                    outer.get();
+                    let cleanups = cleanups.clone();
+                    let seen = seen.clone();
+                    on_cleanup(move || {
+                        cleanups.set(cleanups.get() + 1);
+                        if cleanups.get() < 50 {
+                            outer.update(|n| *n += 1);
+                            seen.set(doubled.get());
+                        }
+                    });
+                }
+            });
+        });
+        drop(owner);
+        assert_eq!(cleanups.get(), 1);
+        assert_eq!(external.get(), 1, "live watchers outside the scope are still notified");
+        assert_eq!(seen_by_cleanup.get(), 0, "a stopped computed keeps its cached value");
+        outer.dispose();
+        assert_eq!(crate::runtime::resource_counts().effects, baseline.effects + 1);
+    }
 
     #[test]
     fn test_scope_disposes_on_drop() {
