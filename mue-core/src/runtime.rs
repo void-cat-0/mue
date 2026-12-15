@@ -722,7 +722,7 @@ mod tests {
         std::thread::spawn(move || {
             let held = CallsBack(in_effect);
             let value = signal(CallsBack(in_signal));
-            let owner = crate::scope::OwnedScope::new();
+            let owner = crate::scope::Scope::new_detached();
             owner.run(move || {
                 watch_effect(move || {
                     let _ = &held;
@@ -734,7 +734,6 @@ mod tests {
                 });
             });
             // Owned by nothing when the thread's runtime is dropped.
-            let _ = owner.into_scope();
         })
         .join()
         .expect("no panic during thread exit");

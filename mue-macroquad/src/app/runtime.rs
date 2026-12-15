@@ -79,7 +79,7 @@ impl Drop for Runtime {
     fn drop(&mut self) {
         for node in self.nodes.get_mut().values_mut() {
             for scope in node.owned_scopes.drain(..) {
-                scope.into_scope();
+                scope.into_inner();
             }
         }
     }

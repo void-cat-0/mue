@@ -16,7 +16,6 @@ use std::{
     cell::RefCell,
     future::Future,
     marker::PhantomData,
-    ops::Deref,
     pin::Pin,
     rc::Rc,
     task::{Context, Poll},
@@ -26,7 +25,7 @@ use rustc_hash::FxHashMap;
 use slotmap::{Key, new_key_type};
 
 use crate::{
-    Disposable,
+    Disposable, Owned,
     effect::{Effect, EffectId},
     runtime::Runtime,
     signal::{ReadSignal, SignalId},
@@ -127,37 +126,30 @@ pub struct Scope {
 /// fn assert_sync<T: Sync>() {}
 /// assert_sync::<mue_core::scope::OwnedScope>();
 /// ```
-pub struct OwnedScope {
-    scope: Scope,
-}
+pub type OwnedScope = Owned<Scope>;
 
-impl OwnedScope {
+impl Owned<Scope> {
+    /// Same as `Scope::new_detached().owned()`.
     #[track_caller]
     pub fn new() -> Self {
-        Self {
-            scope: Scope::new_detached(),
-        }
+        Scope::new_detached().owned()
     }
 
-    /// Create a detached owner with context lookup inherited from the current scope.
-    /// This does not give the current scope ownership of the new scope.
+    /// Same as `Scope::new_inherited().owned()`.
     #[track_caller]
     pub fn new_inherited() -> Self {
-        let owner = Self::new();
-        owner.set_context_parent(current_scope());
-        owner
+        Scope::new_inherited().owned()
     }
 
     pub fn scope(&self) -> Scope {
-        self.scope
+        **self
     }
 
     /// Relinquish RAII ownership. The caller must dispose the returned scope or
     /// transfer it to a parent with [`Scope::push_subscope`].
+    #[deprecated = "use `Owned::into_inner`"]
     pub fn into_scope(self) -> Scope {
-        let scope = self.scope;
-        std::mem::forget(self);
-        scope
+        self.into_inner()
     }
 }
 
@@ -258,23 +250,9 @@ impl<F> Drop for ScopedFuture<F> {
     }
 }
 
-impl Default for OwnedScope {
+impl Default for Owned<Scope> {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-impl Deref for OwnedScope {
-    type Target = Scope;
-
-    fn deref(&self) -> &Scope {
-        &self.scope
-    }
-}
-
-impl Drop for OwnedScope {
-    fn drop(&mut self) {
-        self.scope.dispose();
     }
 }
 
@@ -294,7 +272,8 @@ impl Scope {
     }
 
     /// Create an unparented scope, independent of the current scope's lifetime
-    /// and context lookup chain. Prefer [`OwnedScope`] for automatic cleanup.
+    /// and context lookup chain. Call [`Disposable::owned`] on it to have it
+    /// disposed on drop.
     #[track_caller]
     pub fn new_detached() -> Self {
         Runtime::with(|rt| {
@@ -308,6 +287,16 @@ impl Scope {
                 _thread_affinity: PhantomData,
             }
         })
+    }
+
+    /// Create a detached scope that looks up context from the current scope.
+    /// The current scope does not own it: dispose it yourself, or call
+    /// [`Disposable::owned`] on it.
+    #[track_caller]
+    pub fn new_inherited() -> Self {
+        let scope = Self::new_detached();
+        scope.set_context_parent(current_scope());
+        scope
     }
 
     pub fn null() -> Self {
@@ -799,7 +788,7 @@ mod test {
 
     #[test]
     fn provide_with_keeps_snapshot_but_does_not_recreate_a_disposed_scope() {
-        let scope = OwnedScope::new().into_scope();
+        let scope = Scope::new_detached();
         scope.provide(String::from("previous"));
         scope.provide_with(|old: Option<&String>| {
             scope.dispose();
@@ -833,7 +822,7 @@ mod test {
         );
         second.set_context_parent(Scope::null());
         assert_eq!(second.inject::<u32>(), None);
-        first.push_subscope(second.into_scope());
+        first.push_subscope(second.into_inner());
     }
 
     use crate::prelude::*;
