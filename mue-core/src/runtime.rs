@@ -8,7 +8,6 @@ use crate::local::AccessError;
 use slotmap::Key;
 
 use crate::arena::Arena;
-use smallvec::SmallVec;
 
 use crate::{
     effect::{
@@ -24,29 +23,36 @@ crate::local! {
     static RUNTIME: Runtime = Runtime::new();
 }
 
+/// Each tracked read and the change count right after it, for all runs in
+/// progress: a nested run appends after the run it is nested in and removes
+/// its part when it ends.
+type ReadLog = Vec<(SignalId, u64)>;
+
+/// The capacity an empty read log keeps between runs, about 16 KiB.
+const KEPT_READS: usize = 1024;
+
 struct DependencyTracker {
     dependencies: DependencyList,
     index: usize,
     new_dependencies: DependencyList,
     /// The change count when the run began.
     started: u64,
-    /// Each read of this run and the change count right after it.
-    reads: SmallVec<[(SignalId, u64); 4]>,
+    /// Where this run's reads begin in the runtime's read log.
+    reads_from: usize,
 }
 
 impl DependencyTracker {
-    pub fn new(dependencies: DependencyList) -> Self {
+    pub fn new(dependencies: DependencyList, reads_from: usize) -> Self {
         Self {
             dependencies,
             index: 0,
             new_dependencies: DependencyList::new(),
             started: change_count(),
-            reads: SmallVec::new(),
+            reads_from,
         }
     }
 
     pub fn push(&mut self, signal_id: SignalId) {
-        self.reads.push((signal_id, change_count()));
         if self.new_dependencies.is_empty() && self.dependencies.get(self.index) == Some(&signal_id)
         {
             self.index += 1;
@@ -57,9 +63,14 @@ impl DependencyTracker {
 
     /// Whether a value this run read was changed afterwards by someone else
     /// (another effect running nested in this one): the run saw a stale value.
-    fn read_stale(&self, effect: EffectId, signals: &Arena<SignalId, SignalInner>) -> bool {
+    fn read_stale(
+        &self,
+        effect: EffectId,
+        signals: &Arena<SignalId, SignalInner>,
+        reads: &ReadLog,
+    ) -> bool {
         self.started != change_count()
-            && self.reads.iter().any(|&(id, read_at)| {
+            && reads[self.reads_from..].iter().any(|&(id, read_at)| {
                 signals.get(id).is_some_and(|signal| {
                     signal.changed_at > read_at && signal.changed_by != Some(effect)
                 })
@@ -87,6 +98,7 @@ impl Drop for EffectRun<'_> {
         rt.running.set(self.previous_running);
         let tracker = rt.tracker.replace(self.previous_tracker.take());
         let mut rerun = false;
+        let mut reads = rt.reads.borrow_mut();
 
         // The callback may have disposed itself or its owning scope. Never
         // resurrect resources removed while their callback was executing.
@@ -105,7 +117,8 @@ impl Drop for EffectRun<'_> {
             }
             effect.state = EffectState::Clean;
             if let Some(mut tracker) = tracker {
-                rerun = tracker.read_stale(self.effect_id, &signals);
+                rerun = tracker.read_stale(self.effect_id, &signals, &reads);
+                end_reads(&mut reads, tracker.reads_from);
                 for signal_id in tracker.dependencies.drain(tracker.index..) {
                     if let Some(signal) = signals.get_mut(signal_id) {
                         signal.subscribers.remove(&self.effect_id);
@@ -126,12 +139,14 @@ impl Drop for EffectRun<'_> {
                 effect.dependency_revision = effect.dependency_revision.wrapping_add(1);
             }
         } else if let Some(tracker) = tracker {
+            end_reads(&mut reads, tracker.reads_from);
             for signal_id in tracker.dependencies.iter().chain(&tracker.new_dependencies) {
                 if let Some(signal) = signals.get_mut(*signal_id) {
                     signal.subscribers.remove(&self.effect_id);
                 }
             }
         }
+        drop(reads);
         drop(signals);
         drop(effects);
         // A write that mark_stale ignored because this effect was still
@@ -140,6 +155,14 @@ impl Drop for EffectRun<'_> {
             rt.mark_stale(self.effect_id, EffectState::Dirty);
             rt.rerun_queued.set(true);
         }
+    }
+}
+
+/// Remove a finished run's reads; an empty log keeps a bounded capacity.
+fn end_reads(reads: &mut ReadLog, from: usize) {
+    reads.truncate(from);
+    if from == 0 {
+        reads.shrink_to(KEPT_READS);
     }
 }
 
@@ -161,6 +184,7 @@ pub(crate) struct Runtime {
     /// A finished run queued itself to run again (see `read_stale`).
     rerun_queued: Cell<bool>,
     tracker: RefCell<Option<DependencyTracker>>,
+    reads: RefCell<ReadLog>,
 
     batch_depth: Cell<usize>,
     pending_updates: RefCell<Vec<EffectId>>,
@@ -189,6 +213,7 @@ impl Runtime {
             running: Cell::new(None),
             rerun_queued: Cell::new(false),
             tracker: RefCell::default(),
+            reads: RefCell::default(),
 
             batch_depth: Cell::new(0),
             pending_updates: RefCell::default(),
@@ -259,6 +284,7 @@ impl Runtime {
     pub fn track(&self, signal_id: SignalId) {
         if let Some(tracker) = self.tracker.borrow_mut().as_mut() {
             tracker.push(signal_id);
+            self.reads.borrow_mut().push((signal_id, change_count()));
         }
     }
 
@@ -317,7 +343,8 @@ impl Runtime {
         let tracker = match &mut effect.dependencies {
             Dependencies::Static(_) => None,
             Dependencies::Dynamic(deps) => {
-                let tracker = DependencyTracker::new(mem::take(deps));
+                let reads_from = self.reads.borrow().len();
+                let tracker = DependencyTracker::new(mem::take(deps), reads_from);
                 effect.dependency_revision = effect.dependency_revision.wrapping_add(1);
                 Some(tracker)
             }
@@ -757,6 +784,7 @@ mod tests {
             assert_eq!(rt.batch_depth.get(), 0);
             assert!(rt.current_effect.borrow().is_none());
             assert!(rt.tracker.borrow().is_none());
+            assert!(rt.reads.borrow().is_empty());
         });
     }
 
