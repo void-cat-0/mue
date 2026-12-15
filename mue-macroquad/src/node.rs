@@ -60,9 +60,11 @@ mue_core::local! {
 }
 
 pub(crate) struct NodeInner {
+    /// The node's main scope and the scopes it retains, disposed by
+    /// `dispose_inner`. When the thread ends with the node still alive they
+    /// go to the reactive runtime, which frees them without running cleanups.
     pub scope: Scope,
     pub(crate) retained_scopes: Vec<Scope>,
-    pub(crate) owned_scopes: Vec<OwnedScope>,
     hover_owners: Vec<Rc<HoverOwner>>,
     pub(crate) hovered: Option<Signal<bool>>,
     pub(crate) hovered_aliases: Vec<Signal<bool>>,
@@ -174,7 +176,6 @@ impl NodeInner {
         Self {
             scope,
             retained_scopes: Vec::new(),
-            owned_scopes: Vec::new(),
             hover_owners: Vec::new(),
             hovered: None,
             hovered_aliases: Vec::new(),
@@ -705,8 +706,9 @@ impl Node {
         NodeContext::new().finish_without_defaults(|_| {})
     }
 
+    /// Dispose `scope` with this node.
     pub fn retain_owned_scope(&self, scope: OwnedScope) {
-        Runtime::with(|rt| rt.nodes.borrow_mut()[self.id].owned_scopes.push(scope));
+        self.retain_scope(scope.into_inner());
     }
 
     /// Create a leaf node with the given styles, configuring it in `body`.
@@ -719,11 +721,10 @@ impl Node {
     fn finish_parts(owner: OwnedScope, style: &mut Style, body: impl FnOnce(&mut Style)) -> Node {
         // A panic inside `body` unwinds out of the application: the runtime does not
         // attempt to recover, so the node stays on the CONTEXT stack and is not disposed.
-        let scope = owner.scope();
+        let scope = owner.into_inner();
         scope.run(|| {
             let children = ().into_children();
-            let mut node = NodeInner::new(scope, children);
-            node.owned_scopes.push(owner);
+            let node = NodeInner::new(scope, children);
             CONTEXT.with_borrow_mut(|stack| stack.push(Box::new(node)));
             crate::motion::transition::bind_style(style);
             crate::paint::bind_node_style(style);

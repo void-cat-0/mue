@@ -71,20 +71,6 @@ pub(crate) struct Runtime {
     pub timeouts: RefCell<BTreeMap<TimeoutKey, Box<dyn FnOnce()>>>,
 }
 
-/// The runtime is dropped when its thread exits, after the App has released
-/// its Scenes. Owned scopes of the nodes left then go to the reactive runtime
-/// undisposed: disposing them would run cleanups that reach back into this
-/// runtime. The reactive runtime frees them without running cleanups.
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        for node in self.nodes.get_mut().values_mut() {
-            for scope in node.owned_scopes.drain(..) {
-                scope.into_inner();
-            }
-        }
-    }
-}
-
 impl Runtime {
     fn new() -> Self {
         let mut taffy = TaffyTree::new();
